@@ -1,3 +1,4 @@
+import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Copy } from 'lucide-react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
@@ -239,6 +240,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
                 : <span className="w-full" style={{ color: 'var(--mila-card-placeholder)' }}>Start typing...</span>}
         </div>
       )}
+      <GitAttachmentBadges item={item} />
       <LinkLabelChips item={item} className="mila-note-label-chips" style={{ margin: '0 24px 12px' }}
         searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />
       {isSelected && !isEditing && !isUnsorted && onLinkStart && !readOnly && <LinkButton onPointerDown={onLinkStart} item={item} />}

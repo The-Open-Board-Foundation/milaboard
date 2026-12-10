@@ -1,4 +1,5 @@
-import { BOARD_ITEM_TYPE_SET, canBeColumnCard, ITEM_TYPES, supportsAttachedComments } from './itemTypes';
+import { isValidGitAttachments, isValidGitCardData } from './gitCard';
+import { BOARD_ITEM_TYPE_SET, canBeColumnCard, ITEM_TYPES, supportsAttachedComments, supportsGitAttachments } from './itemTypes';
 import { isValidBoardCoverImageUrl } from './containerContent';
 import { MAX_BOARD_DATA_BYTES, MAX_BOARD_ITEMS, MAX_BOARD_REQUEST_BYTES, MAX_ITEM_DATA_BYTES } from './limits';
 import { hasValidItemSection, itemSection } from './itemSections';
@@ -58,6 +59,9 @@ const validateItemDataInternal = (item: unknown, { nested = false, allowRedacted
   if (!nested && (!Number.isFinite(item.x) || !Number.isFinite(item.y))) return `Item ${item.id || ''} has invalid coordinates.`;
 
   const data = item.data;
+  if (data.gitAttachments !== undefined && (!supportsGitAttachments(item.type) || !isValidGitAttachments(data.gitAttachments))) {
+    return `Item ${item.id || ''} has invalid Git attachments.`;
+  }
   const reactionError = validateItemReactions(data.reactions);
   if (reactionError) return `Item ${item.id || ''} has invalid reactions.`;
   for (const field of ['width', 'height', 'originalWidth', 'originalHeight']) {
@@ -128,6 +132,7 @@ const validateItemDataInternal = (item: unknown, { nested = false, allowRedacted
     return `Item ${item.id || ''} cannot contain duplicate prompt data.`;
   }
   if (item.type === ITEM_TYPES.LINK) {
+    if (data.git !== undefined && data.git !== null && !isValidGitCardData(data.git)) return `Link ${item.id || ''} has invalid Git details.`;
     if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) return `Link ${item.id || ''} has an invalid accent color.`;
     if (data.imageSize !== undefined && data.imageSize !== null && !isValidLinkImageSize(data.imageSize)) return `Link ${item.id || ''} has invalid image dimensions.`;
     if (data.imageFrameSize !== undefined && data.imageFrameSize !== null

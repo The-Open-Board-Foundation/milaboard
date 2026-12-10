@@ -1,3 +1,4 @@
+import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getSetEditing, getUpdateItemData } from '../../tools/toolContext';
@@ -802,6 +803,8 @@ export function TodoCard({ item, ctx }: CardProps) {
           </div>
         )}
       </div>
+
+      <GitAttachmentBadges item={item} />
 
       {pickerTask && !readOnly && <Suspense fallback={null}><TaskDueDatePicker due={pickerTask.due} anchor={duePicker?.anchor} use24HourTime={ctx.use24HourTime === true}
         onSave={(due: TaskDue | null) => setTaskDue(pickerTask.id, due)} onClose={closeDueDatePicker} /></Suspense>}

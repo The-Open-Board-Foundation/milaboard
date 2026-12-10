@@ -1,3 +1,8 @@
+import { updateGitCardItem } from '../shared/domain/gitCardItems';
+import { MAX_ITEM_DATA_BYTES } from '../shared/domain/limits';
+import { isValidGitAttachments, isValidGitCardData } from '../shared/domain/gitCard';
+import type { GitAttachment, GitHubLinkPreview } from '../shared/domain/gitCard';
+import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from './tools/link/linkPreviewMetadata';
 import { getCurrentSelectedLabelTargets, getSelectedColorTargets, getSelectedLinkTargets, useSelectionInspector } from './features/workspace/useSelectionInspector';
 import { useWorkspaceFileFlows } from './features/workspace/useWorkspaceFileFlows';
 import { useWorkspaceRouting } from './features/workspace/useWorkspaceRouting';
@@ -21,6 +26,8 @@ import { getDrawingPalette } from './lib/drawingPalette';
 import { createColorSwatchCaption, createColorSwatchData, getColorSwatchDisplayValue, getColorSwatchHex, getColorSwatchName, isValidColorSwatchData, normalizeColorSwatchColor, parseColorSwatchValue } from '../shared/domain/colorSwatch';
 import { getColorSwatchCaptionText } from '../shared/domain/itemText';
 import { getLinkCaptionText } from '../shared/domain/linkContent';
+import { getNoteText } from '../shared/domain/noteContent';
+import { getTodoTaskText } from '../shared/domain/todoContent';
 import { isDocumentDetailView } from '../shared/domain/documentContent';
 import { canToggleLinkPreview, isLinkMediaOnlyPreferred, isLinkMediaVisible, shouldShowLinkMediaOnly } from '../shared/domain/linkMediaDisplay';
 import { ColorSwatchPreviewProvider } from './features/colors/ColorSwatchPreviewContext';
@@ -96,7 +103,7 @@ import { getLineStyle } from '../shared/domain/lineStyle';
 import { createDefaultLineGeometry } from './features/lines/defaultLineGeometry';
 import { matchesDrawingTargetSnapshot, translateDrawingStrokes } from './tools/draw/drawingTargetSnapshot';
 import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteBackgroundColor, isItemAccentColor } from '../shared/domain/itemColor';
-import { canBeColumnCard, supportsAttachedComments } from '../shared/domain/itemTypes';
+import { canBeColumnCard, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
 import { planLineConnections } from '../shared/domain/lineConnections';
 import { api } from './lib/api';
 import { clearEditorLinkInvitation } from './lib/editorLinkInvitation';
@@ -149,7 +156,7 @@ import { useBoardExport } from './features/exports/useBoardExport';
 import { is24HourTime, nextInterfaceSize } from '../shared/domain/settings';
 import { resolveTableLocale } from '../shared/domain/tableLocale';
 import { normalizeTableCurrency } from '../shared/domain/tableCurrency';
-import { accountPath, accountProfilePath, attachmentsConfigPath, boardPathFor, boardReferenceOriginalLocationPath, editorLinksAcceptPath, invitesAcceptPath } from '../shared/api/routes';
+import { accountPath, accountProfilePath, attachmentsConfigPath, boardPathFor, boardReferenceOriginalLocationPath, editorLinksAcceptPath, invitesAcceptPath, refreshGitBatchPath } from '../shared/api/routes';
 import { COLOR_SWATCH_DRAG_MIME } from '../shared/domain/clipboardTypes';
 import { hasMenuInReadOnlyBoard, opensInReadOnlyBoard } from './tools/cardCapabilities';
 
@@ -1670,6 +1677,17 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       })()
       : allItems.find((item: any) => item.id === selectedItemPresentation.itemId && item.type === selectedItemPresentation.type)?.data
     : null;
+  const selectedItemSupportsGit = supportsGitAttachments(selectedItemPresentation?.type) && Boolean(selectedItemPresentationData);
+  const githubCanEdit = !isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey
+    && (accessRole === 'owner' || accessRole === 'editor');
+  const selectedItemDraftText = () => {
+    const data = selectedItemPresentationData;
+    const body = selectedItemPresentation?.type === 'todo'
+      ? (Array.isArray(data?.tasks) ? data.tasks.map(getTodoTaskText).filter(Boolean).join('\n') : '')
+      : getNoteText(data);
+    const title = typeof data?.title === 'string' ? data.title.trim() : '';
+    return { title: (title || body.trim().split(/\r?\n/, 1)[0]).slice(0, 256), body: body.trim().slice(0, 2048) };
+  };
   const selectedColorDisplay = selectedItemPresentation?.type === 'color'
     ? selectedItemPresentationData?.showColorValue === false
       ? 'Off'
@@ -1992,10 +2010,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, [boardLoaded, coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, setAllItems]);
 
   const updateItemData = useCallback((id: any, newData: any) => {
-    if (isReadOnly) return;
+    if (isReadOnly) return false;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
-    setAllItems((prev: any) => {
+    return setAllItems((prev: any) => {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
         || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return prev;
@@ -2007,6 +2025,36 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       });
     });
   }, [coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, setAllItems]);
+  const updateSelectedItemGitAttachments = (update: (current: GitAttachment[]) => GitAttachment[]) => {
+    const target = selectedItemPresentation;
+    const current: any = stateRef.current;
+    if (!target || !selectedItemSupportsGit || !githubCanEdit || !current?.canWriteBoardItems
+      || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
+      || current.actorIdentity !== itemPresentationActorIdentity) return false;
+    const container = current.allItems.find((item: any) => item.id === (target.containerId || target.itemId));
+    const item = target.containerId ? container?.data?.cards?.find((card: any) => card.id === target.itemId) : container;
+    if (item?.type !== target.type || item.data?.locked || container?.data?.locked) return false;
+
+    const change = (data: any) => {
+      if (data.locked) return data;
+      const previous = isValidGitAttachments(data.gitAttachments) ? data.gitAttachments : [];
+      const next = update(previous);
+      return next === previous ? data : { ...data, gitAttachments: next };
+    };
+    return updateItemData(target.containerId || target.itemId, (data: any) => {
+      if (!target.containerId) return change(data);
+      if (data.locked || !Array.isArray(data.cards)) return data;
+      let changed = false;
+      const cards = data.cards.map((card: any) => {
+        if (card.id !== target.itemId || card.type !== target.type) return card;
+        const next = change(card.data);
+        if (next === card.data) return card;
+        changed = true;
+        return { ...card, data: { ...next, modifiedAt: Date.now() } };
+      });
+      return changed ? { ...data, cards } : data;
+    });
+  };
   const selectedLines = useMemo(() => {
     if (nestedSelection || !selectedItemIds.length) return [];
     const selected = selectedItemIds.map((id: any) => allItems.find((item: any) => item.id === id));
@@ -4029,6 +4077,85 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     }
   }, [boardLoaded, isEditorNavigationCurrent, isReadOnly, operationCoordinator, prepareEditorNavigationTicket, setAllItems, setIsUnsortedOpen, stateRef]);
 
+  const githubRefreshUrls = useMemo(() => {
+    const urls = new Set<string>();
+    if (githubCanEdit) {
+      for (const item of allItems) {
+        updateGitCardItem(item, (_git, url) => {
+          if (urls.size < 15) urls.add(url);
+          return undefined;
+        }, true);
+        if (urls.size === 15) break;
+      }
+    }
+    return [...urls];
+  }, [allItems, githubCanEdit]);
+
+  const refreshBoardGitHub = async () => {
+    const { results, failed } = await api.post(refreshGitBatchPath, { urls: githubRefreshUrls });
+    const requested = new Set(githubRefreshUrls);
+    const refreshed = new Set<string>();
+    const accepted = setAllItems((previous: any[]) => {
+      const current = stateRef.current;
+      if (!current?.boardLoaded || !current.canWriteBoardItems || current.isReadOnly
+        || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
+        || current.actorIdentity !== itemPresentationActorIdentity) return previous;
+
+      const encoder = new TextEncoder();
+      return previous.map(item => {
+        const itemUrls = new Set<string>();
+        const updated = updateGitCardItem(item, (stored, url) => {
+          const git = requested.has(url) ? results?.[url] : undefined;
+          if (!isValidGitCardData(git) || Date.parse(stored.syncedAt) > Date.parse(git.syncedAt)) return;
+          itemUrls.add(url);
+          return git;
+        }, true);
+        if (updated === item || encoder.encode(JSON.stringify(updated.data)).byteLength > MAX_ITEM_DATA_BYTES) return item;
+        for (const url of itemUrls) refreshed.add(url);
+        return updated;
+      });
+    });
+    if (accepted === false || stateRef.current?.boardKey !== coordinatorBoardKey
+      || stateRef.current?.actorIdentity !== itemPresentationActorIdentity) throw new Error('The board is unavailable.');
+    return { refreshed: refreshed.size, failed };
+  };
+
+  const addGitHubItems = (previews: GitHubLinkPreview[], columnTitle?: string) => {
+    const current = stateRef.current;
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (!rect || !current?.boardLoaded || current.isReadOnly || current.actorId !== authState?.userId
+      || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey) return 0;
+
+    const createdAt = Date.now();
+    const cards = previews.slice(0, 25).map(preview => ({
+      id: createId(),
+      type: 'link' as const,
+      data: {
+        ...applyLinkPreviewMetadata(toolRegistry.link.getInitialData(), normalizeLinkPreviewResult(preview)),
+        createdAt
+      }
+    }));
+    if (!cards.length) return 0;
+    const item = columnTitle === undefined ? cards[0] : {
+      id: createId(),
+      type: 'column' as const,
+      data: { ...toolRegistry.column.getInitialData(), title: columnTitle, createdAt, cards }
+    };
+    if (item.type === 'column') {
+      const encoder = new TextEncoder();
+      while (cards.length && encoder.encode(JSON.stringify(item.data)).byteLength > MAX_ITEM_DATA_BYTES) cards.pop();
+    }
+    if (!cards.length) return 0;
+    const camera = current.transform;
+    const dimensions = getItemDimensions(item);
+    const x = (rect.width / 2 - camera.x) / camera.scale - dimensions.width / 2;
+    const y = (rect.height / 2 - camera.y) / camera.scale - dimensions.height / 2;
+    const added = setAllItems((previous: any) => [...previous, {
+      ...item, section: SECTION_CANVAS, x: current.snapToGrid(x), y: current.snapToGrid(y)
+    }]);
+    return added === false ? 0 : cards.length;
+  };
+
   const createUnsortedItemFromToolbar = useCallback((rawType: any, beforeId: any = null, suppliedColorData: any = null) => {
     if (!isSupportedUnsortedToolbarDrop(rawType)) return false;
 
@@ -4929,7 +5056,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           <div className="fixed inset-0 z-under-bar" style={{ pointerEvents: isMoreToolbarDragging ? 'none' : undefined }} onPointerDown={() => setIsMoreToolbarOpen(false)} />
         )}
 
-        {(!serverReadOnly || preserveToolbarDragSource) && !presentationActive && <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="Sidebar">
+        {(!serverReadOnly || preserveToolbarDragSource || selectedItemSupportsGit) && !presentationActive && <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="Sidebar">
         <Sidebar
           visibleToolbarItems={userSettings.toolbarVisibleItems || defaultToolbarVisibleItems}
           selectedBoard={selectedBoard}
@@ -4969,6 +5096,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             key: selectedItemPresentationKey,
             type: selectedItemPresentation.type,
             reactions: selectedItemPresentationData.reactions,
+            gitAttachmentsReadOnly: selectedItemPresentationData.locked === true || Boolean(selectedItemPresentation.containerId
+              && allItems.find((item: any) => item.id === selectedItemPresentation.containerId)?.data?.locked),
             titleVisible: selectedItemPresentationData.showTitle === true,
             backgroundColor: selectedItemPresentation.type === 'column'
               ? getColumnBackgroundColor(selectedItemPresentationData.backgroundColor)
@@ -5057,6 +5186,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onCreateDocument={createDocumentFromSidebar}
           onUploadFiles={(files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
           onAddImageFiles={addImageFilesToCanvas}
+          githubInspectorOnly={serverReadOnly && !preserveToolbarDragSource}
+          githubBoardId={stableBoardId}
+          githubCanEdit={githubCanEdit}
+          selectedItemGitAttachments={isValidGitAttachments(selectedItemPresentationData?.gitAttachments) ? selectedItemPresentationData.gitAttachments : []}
+          selectedItemDraftText={selectedItemDraftText}
+          updateSelectedItemGitAttachments={updateSelectedItemGitAttachments}
+          onGitHubIssueAttachmentFailed={setItemActionNotice}
+          githubBoardScope={JSON.stringify([authState?.userId, coordinatorBoardKey])}
+          onRefreshBoardGitHub={githubRefreshUrls.length ? refreshBoardGitHub : undefined}
+          onAddGitHubCard={(preview: GitHubLinkPreview) => addGitHubItems([preview]) === 1}
+          onAddGitHubColumn={(title: string, previews: GitHubLinkPreview[]) => addGitHubItems(previews, title)}
+          onOpenIntegrationsSettings={() => void openSettings('integrations')}
           boardImages={boardImages}
           onStartDrawing={isReadOnly ? () => {} : startDrawing}
           isMoreToolbarOpen={isMoreToolbarOpen}

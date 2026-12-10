@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ImagePicker from './ImagePicker';
 import { createPortal } from 'react-dom';
 import { MessageSquare, Trash2 } from 'lucide-react';
@@ -13,11 +13,14 @@ import { useColorSwatchPreview } from '../features/colors/ColorSwatchPreviewCont
 import LinkLabelsControl from '../features/labels/LinkLabelsControl';
 import { LineToolbar } from '../tools/arrow/arrowTool';
 import ItemReactionControl from '../features/items/ItemReactionControl';
-import { supportsItemReactions } from '../../shared/domain/itemTypes';
+import GitHubAttachmentsControl from '../features/items/GitHubAttachmentsControl';
+import { supportsGitAttachments, supportsItemReactions } from '../../shared/domain/itemTypes';
 import { BoardToolbar } from '../tools/board/boardTool';
 import { LinkSidebarControls } from '../tools/link/linkTool';
 import SidebarActionControl from './SidebarActionControl';
 import RenderBoundary from './RenderBoundary';
+
+const GitHubPicker = lazy(() => import('./GitHubPicker'));
 
 const SIDEBAR_SLIDE_FALLBACK_MS = 400;
 
@@ -262,6 +265,18 @@ export default function Sidebar({
   onStartDrawing,
   onUploadFiles,
   onAddImageFiles,
+  githubBoardScope,
+  githubBoardId,
+  githubCanEdit,
+  githubInspectorOnly,
+  selectedItemGitAttachments,
+  selectedItemDraftText,
+  updateSelectedItemGitAttachments,
+  onGitHubIssueAttachmentFailed,
+  onRefreshBoardGitHub,
+  onAddGitHubCard,
+  onAddGitHubColumn,
+  onOpenIntegrationsSettings,
   boardImages = [],
   isMoreToolbarOpen,
   onToggleMoreToolbar,
@@ -355,6 +370,10 @@ export default function Sidebar({
   const hasColorSelection = selectedItemPresentation?.type === 'color';
   const uploadInputRef = useRef<any>(null);
   const [imagePickerTop, setImagePickerTop] = useState<number | null>(null);
+  const [githubPicker, setGitHubPicker] = useState<{ top: number; scope: string } | null>(null);
+  const githubPickerTop = githubPicker?.scope === githubBoardScope ? githubPicker?.top ?? null : null;
+  const closeGitHubPicker = useCallback(() => setGitHubPicker(null), []);
+  useEffect(() => { closeGitHubPicker(); }, [githubBoardScope, disabled, closeGitHubPicker]);
   const previousMoreItemsKeyRef = useRef<any>(null);
   const toolbarVisibility = Array.isArray(visibleToolbarItems) ? visibleToolbarItems : defaultToolbarVisibleItems;
   const { mainItems, moreItems } = useMemo(
@@ -402,11 +421,19 @@ export default function Sidebar({
     }
     if (item.action === 'draw') onStartDrawing();
     if (item.action === 'upload') uploadInputRef.current?.click();
-    if (item.action === 'image') {
+    if (item.action === 'image' || item.action === 'github') {
       const tile = event?.currentTarget?.getBoundingClientRect?.();
-      const pickerHeight = 464 * interfaceScale;
+      const pickerHeight = (item.action === 'github' ? 510 : 464) * interfaceScale;
       const centered = tile ? tile.top + tile.height / 2 - pickerHeight / 2 : 8;
-      setImagePickerTop(current => current === null ? Math.max(8, Math.min(centered, window.innerHeight - pickerHeight - 8)) : null);
+      const top = Math.max(8, Math.min(centered, window.innerHeight - pickerHeight - 8));
+      closeMoreToolbar();
+      if (item.action === 'github') {
+        setImagePickerTop(null);
+        setGitHubPicker(githubPickerTop === null ? { top, scope: githubBoardScope } : null);
+      } else {
+        closeGitHubPicker();
+        setImagePickerTop(current => current === null ? top : null);
+      }
     }
     if (item.type === 'document') onCreateDocument?.();
   };
@@ -471,10 +498,18 @@ export default function Sidebar({
       scopeKey={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`}
       onToggleReaction={onToggleItemReaction} />
     : null;
-  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedComment || hasSelectedItemLabels || selectedItemSupportsReactions
+  const githubAttachmentsControl = supportsGitAttachments(selectedItemPresentation?.type) && !multiSelectionActive
+    && typeof updateSelectedItemGitAttachments === 'function'
+    ? <GitHubAttachmentsControl key={`${githubBoardScope}:${selectedItemPresentation.key}`}
+      boardId={githubBoardId} canEdit={githubCanEdit && !selectedItemPresentation.gitAttachmentsReadOnly}
+      disabled={disabled && !githubInspectorOnly} attachments={selectedItemGitAttachments}
+      draft={selectedItemDraftText} onUpdate={updateSelectedItemGitAttachments} onIssueAttachmentFailed={onGitHubIssueAttachmentFailed} />
+    : null;
+  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedComment || hasSelectedItemLabels || selectedItemSupportsReactions || githubAttachmentsControl
     ? <div className="mila-link-toolbar-controls">
       {hasSelectedItemLabels && <LinkLabelsControl key={linkLabelScopeKey} labels={linkLabelCatalog} locale={linkLabelLocale} suggestedColors={linkLabelSuggestedColors} selectedLabelStates={selectedItemLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />}
       {selectedItemReactionControl}
+      {githubAttachmentsControl}
       {hasSelectedComment && <SidebarActionControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedItem} dataAttachedCommentRequest />}
       <LinkSidebarControls disabled={disabled} hasPreview={hasSelectedLinkPreview} previewActive={selectedLinkPreviewActive} onPreview={onToggleLinkPreview} hasDisplayInfo={hasSelectedLinkDisplayInfo} mediaOnlyPreferred={selectedLinkMediaOnlyPreferred} onDisplayInfo={onToggleLinkDisplayInfo} hasRename={hasSelectedLinkRename} onRename={onRenameSelectedLink} hasCaption={hasSelectedLinkCaption} captionVisible={selectedLinkCaptionVisible} onCaption={onToggleLinkCaption} />
     </div>
@@ -505,6 +540,12 @@ export default function Sidebar({
     onMore: onMoreSelectedNote,
     onRename: onRenameSelectedItem
   };
+
+  if (githubInspectorOnly) {
+    return githubAttachmentsControl && <div className="absolute left-0 top-0 z-sticky rounded-ui-sm bg-menu p-2 text-menu-text">
+      {githubAttachmentsControl}
+    </div>;
+  }
 
   return (
     <div
@@ -570,12 +611,18 @@ export default function Sidebar({
                     className={`group/tool relative flex w-full flex-col items-center gap-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
                     onClick={() => {
                       if (isMoreToolbarOpen) closeMoreToolbar();
-                      else onToggleMoreToolbar?.();
+                      else {
+                        closeGitHubPicker();
+                        setImagePickerTop(null);
+                        onToggleMoreToolbar?.();
+                      }
                     }}
                     onKeyDown={(event) => {
                       if (event.key === 'ArrowDown' && !isMoreToolbarOpen && !disabled) {
                         event.preventDefault();
                         event.stopPropagation();
+                        closeGitHubPicker();
+                        setImagePickerTop(null);
                         onToggleMoreToolbar?.();
                         requestAnimationFrame(() => {
                           const firstOption = document.getElementById('sidebar-more-toolbar')?.querySelector('button:not(:disabled)');
@@ -611,6 +658,9 @@ export default function Sidebar({
               <div
                 key={item.id}
                 data-image-picker-trigger={item.action === 'image' ? '' : undefined}
+                data-github-picker-trigger={item.action === 'github' ? '' : undefined}
+                aria-expanded={item.action === 'github' ? githubPickerTop !== null : undefined}
+                aria-haspopup={item.action === 'github' ? 'dialog' : undefined}
                 draggable={isDraggable || preserveActiveDragSource}
                 role={item.action || !isDraggable || item.type === 'document' || item.type === 'heading' ? 'button' : undefined}
                 tabIndex={item.action || !isDraggable || item.type === 'document' || item.type === 'heading' ? 0 : undefined}
@@ -702,6 +752,8 @@ export default function Sidebar({
                   draggable={moreDraggable}
                   disabled={!moreAvailable || disabled}
                   aria-disabled={!moreAvailable || disabled}
+                  data-github-picker-trigger={moreItem.action === 'github' ? '' : undefined}
+                  aria-haspopup={moreItem.action === 'github' ? 'dialog' : undefined}
                   className={`mila-toolbar-more-item flex min-w-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${moreDraggable ? 'mila-toolbar-draggable' : ''} ${!moreAvailable || disabled ? 'cursor-not-allowed opacity-50' : moreDraggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
                   onPointerDown={() => { if (moreItem.id === 'heading' || moreItem.id === 'color' || moreItem.id === 'audio' || moreItem.id === 'video') hideHeadingTooltip(); }}
                   onDragStart={event => {
@@ -734,6 +786,7 @@ export default function Sidebar({
                       nudgeHeading(event);
                       return;
                     }
+                    if (moreAvailable && !disabled && moreItem.action === 'github') handleItemClick(moreItem, event);
                     if (moreAvailable && !disabled && moreItem.action === 'draw') onStartDrawing();
                     if (moreAvailable && !disabled && moreItem.type === 'document') onCreateDocument?.();
                     closeMoreToolbar();
@@ -750,6 +803,26 @@ export default function Sidebar({
             })}
           </div>
         </div>,
+        document.body
+      )}
+      {githubPickerTop !== null && !disabled && typeof document !== 'undefined' && createPortal(
+        <Suspense fallback={null}>
+          <GitHubPicker
+            left={sidebarWidth + 8}
+            top={githubPickerTop}
+            boardScope={githubBoardScope}
+            boardId={githubBoardId}
+            canEdit={githubCanEdit}
+            onRefreshBoardGitHub={onRefreshBoardGitHub}
+            onAddCard={onAddGitHubCard}
+            onAddColumn={onAddGitHubColumn}
+            onOpenIntegrations={() => {
+              closeGitHubPicker();
+              onOpenIntegrationsSettings();
+            }}
+            onClose={closeGitHubPicker}
+          />
+        </Suspense>,
         document.body
       )}
       {imagePickerTop !== null && !disabled && typeof document !== 'undefined' && createPortal(

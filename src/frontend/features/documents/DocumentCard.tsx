@@ -1,3 +1,4 @@
+import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Copy, FileText } from 'lucide-react';
 import type { CardProps, ItemData, ToolItem, UpdateItemData } from '../../tools/cardConfiguration';
@@ -382,6 +383,7 @@ export default function DocumentCard({ item, ctx }: CardProps) {
           </Suspense>
           : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
       </div>}
+      {detailView && <GitAttachmentBadges item={item} />}
       {detailView && <LinkLabelChips item={item} className="mila-document-label-chips"
         style={{ margin: '0 18px 12px' }} searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />}
       {detailView && accentColor && <div className={`mila-document-color-bar${isSelected || isEditing ? ' mila-document-color-target' : ''}`} aria-hidden="true" style={{ backgroundColor: accentColor }} />}

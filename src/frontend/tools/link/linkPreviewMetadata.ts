@@ -1,3 +1,4 @@
+import { isValidGitCardData } from '../../../shared/domain/gitCard';
 import type { ItemData } from '../cardConfiguration';
 import { getLinkCaptionContent } from '../../../shared/domain/linkContent';
 import { isValidLinkImageSize } from '../../../shared/domain/linkImage';
@@ -28,6 +29,7 @@ export function normalizeLinkPreviewResult(result: Record<string, unknown> | nul
     mediaType: (typeof result.mediaType === 'string' && ['RICH', 'IMAGE', 'NO_MEDIA'].includes(result.mediaType))
       ? result.mediaType : (typeof result.image === 'string' && result.image ? 'IMAGE' : 'NO_MEDIA'),
     media: result.mediaType === 'RICH' && isValidLinkMedia(result.media) ? result.media : null,
+    ...(isValidGitCardData(result.git) ? { git: result.git } : {}),
     imageSize: result.mediaType !== 'RICH' && isValidLinkImageSize(result.imageSize) ? result.imageSize : null
   };
   if (metadata.mediaType === 'RICH' && !metadata.media) {
@@ -39,12 +41,14 @@ export function normalizeLinkPreviewResult(result: Record<string, unknown> | nul
 /** Apply normalized preview fields and the LinkTool caption defaults. */
 export function applyLinkPreviewMetadata(currentData: ItemData, metadata: ReturnType<typeof normalizeLinkPreviewResult>) {
   const next: ItemData = { ...currentData, ...metadata };
+  if (!metadata.git) delete next.git;
   if (metadata.mediaType === 'RICH') delete next.imageFrameSize;
   else next.imageFrameSize = null;
   if (currentData.caption === undefined) {
-    next.caption = getLinkCaptionContent({ description: metadata.description }) || EMPTY_CAPTION;
+    const hasGitResourceDetails = metadata.git && metadata.git.kind !== 'repository';
+    next.caption = hasGitResourceDetails ? EMPTY_CAPTION : (getLinkCaptionContent({ description: metadata.description }) || EMPTY_CAPTION);
     if (currentData.showCaption === undefined) {
-      next.showCaption = metadata.mediaType === 'RICH' ? false : Boolean(metadata.description);
+      next.showCaption = (metadata.mediaType === 'RICH' || hasGitResourceDetails) ? false : Boolean(metadata.description);
     }
   }
   return next;

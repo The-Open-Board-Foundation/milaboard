@@ -1,3 +1,9 @@
+import { githubWebhookPath } from '../shared/api/routes';
+import { handleGitHubWebhook } from './integrations/github-webhook.service';
+import { handleIntegrationsRoutes } from './routes/integrations.routes';
+import { resolveGitUrlForUser } from './integrations/integration.service';
+import { parseGitUrl } from './integrations/git/registry';
+import { IntegrationError } from './integrations/github-http';
 import { handleAuthRoutes } from './routes/auth.routes';
 import { isIP } from 'node:net';
 import { createRateLimiter } from './http/rateLimit';
@@ -157,6 +163,7 @@ const requestIsAllowed = (request: any, url: any) => {
       } catch { return false; }
     }
   }
+  if (request.method === 'POST' && url.pathname === githubWebhookPath) return true;
   if (isClipperPath(url.pathname)) {
     return isAllowedClipperOrigin(request.headers.get('origin'), requestHost, configuredOrigin, developmentOrigins, isProduction);
   }
@@ -355,6 +362,11 @@ Bun.serve({
     const notificationResponse = await handleNotificationRoutes(request, url);
     if (notificationResponse) return notificationResponse;
 
+    if (url.pathname === '/api/webhooks/github') return handleGitHubWebhook(request);
+
+    const integrationsResponse = await handleIntegrationsRoutes(request, url, isRateLimited);
+    if (integrationsResponse) return integrationsResponse;
+
     const accountResponse = await handleAccountRoutes(request, url);
     if (accountResponse) return accountResponse;
 
@@ -408,12 +420,14 @@ Bun.serve({
         return json({ error: 'Too many link previews. Try again shortly.' }, 429);
       }
       try {
-        const preview = await fetchLinkPreview(body.url);
+        const preview = parseGitUrl(body.url)
+          ? await resolveGitUrlForUser(user.user_id, body.url)
+          : await fetchLinkPreview(body.url);
         if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
         return json(preview);
       } catch (error: any) {
         if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-        if (error instanceof LinkPreviewError) return json({ error: error.message }, error.status);
+        if (error instanceof LinkPreviewError || error instanceof IntegrationError) return json({ error: error.message }, error.status);
         console.error('Link preview request failed.');
         return json({ error: 'This link preview could not be loaded.' }, 422);
       } finally {

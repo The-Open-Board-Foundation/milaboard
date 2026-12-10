@@ -3,7 +3,7 @@ import { normalizeTableCurrency } from './tableCurrency';
 
 export const DEFAULT_TOOLBAR_VISIBLE_ITEMS = Object.freeze([
   'note', 'link', 'todo', 'arrow', 'board', 'column',
-  'comment', 'table', 'image', 'upload', 'draw'
+  'comment', 'table', 'image', 'upload', 'draw', 'github'
 ]);
 export const TOOLBAR_ITEM_IDS = Object.freeze([
   ...DEFAULT_TOOLBAR_VISIBLE_ITEMS,

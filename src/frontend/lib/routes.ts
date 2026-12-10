@@ -5,6 +5,7 @@ import { getEditorLinkInvitation } from './editorLinkInvitation';
 
 export const settingsTabToPath = {
   account: '/account/settings',
+  integrations: '/account/integrations',
   emails: '/account/notifications',
   appearance: '/account/interface',
   preferences: '/account/preferences',
@@ -18,7 +19,11 @@ const settingsPathToTab = {
   ...Object.fromEntries(Object.entries(settingsTabToPath).map(([tab, path]) => [path, tab]))
 };
 
-export const getSettingsTabFromPath = () => settingsPathToTab[window.location.pathname] || null;
+export const getSettingsTabFromPath = () => {
+  if (window.location.pathname === settingsTabToPath.account
+    && new URLSearchParams(window.location.search).get('tab') === 'integrations') return 'integrations';
+  return settingsPathToTab[window.location.pathname] || null;
+};
 
 const FILE_ITEM_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 

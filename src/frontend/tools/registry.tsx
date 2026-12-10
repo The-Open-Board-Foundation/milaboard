@@ -1,4 +1,4 @@
-import { MapPinned, MoreHorizontal } from 'lucide-react';
+import { GitBranch, MapPinned, MoreHorizontal } from 'lucide-react';
 import { arrowCard } from './arrow/arrowTool';
 import { boardCard, shortcutCard } from './board/boardTool';
 import { columnCard } from './column/columnTool';
@@ -77,13 +77,18 @@ export const isSupportedUnsortedToolbarDrop = (type: string) => unsortedToolbarD
 
 // Sidebar toolbar layout. `action` entries trigger app behavior instead of
 // creating an item ('more' opens the overflow panel, 'draw' starts drawing).
+const githubToolbar: ToolbarDefinition = {
+  type: 'github', label: 'GitHub', icon: GitBranch, draggable: false, action: 'github', available: true, settingsGroup: 'actions'
+};
+
 export const sidebarToolbarItems: ToolbarDefinition[] = [
   ...cardToolbars,
   { type: 'more', label: '', icon: MoreHorizontal, draggable: false, accent: 'bg-n-600 text-white', action: 'more' },
   { type: 'divider' },
   imageToolbar as ToolbarDefinition,
   fileCard.toolbar as ToolbarDefinition,
-  drawCard.toolbar as ToolbarDefinition
+  drawCard.toolbar as ToolbarDefinition,
+  githubToolbar
 ];
 
 
@@ -142,7 +147,8 @@ const responsiveToolbarDefinitions: ResponsiveToolbarDefinition[] = [
   { id: 'divider', source: mainByType.divider, height: 'divider', priority: 0 },
   { id: 'image', source: mainByType.image, height: 'square', priority: 2, behavior: 'hide', action: true },
   { id: 'upload', source: mainByType.upload, height: 'square', priority: 2, behavior: 'hide', action: true },
-  { id: 'draw', source: mainByType.draw, height: 'square', priority: 2, behavior: 'hide', action: true }
+  { id: 'draw', source: mainByType.draw, height: 'square', priority: 2, behavior: 'hide', action: true },
+  { id: 'github', source: mainByType.github, height: 'square', priority: 2, action: true }
 ];
 
 interface ToolbarSizeMetrics {

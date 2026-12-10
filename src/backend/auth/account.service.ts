@@ -1,3 +1,4 @@
+import { integrationsStore } from '../integrations/integrations-instance';
 import { db } from '../database/connection';
 import { insertAccountInto } from './account-insert';
 import { revokePendingUnboundInvitesForEmail } from '../boards/invite-lifecycle.service';
@@ -18,5 +19,6 @@ export const deleteAccountData = db.transaction((userId: any, guard?: any) => {
   queueOwnerAttachmentCleanup(db, userId);
   db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
   db.query('DELETE FROM users WHERE id = ?').run(userId);
+  integrationsStore().deleteUserIntegrations(userId);
   return { searchRecipients };
 });

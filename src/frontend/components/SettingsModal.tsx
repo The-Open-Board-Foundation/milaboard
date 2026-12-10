@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import ModalShell from './ModalShell';
 import { api } from '../lib/api';
+import { settingsTabToPath } from '../lib/routes';
 import { defaultToolbarVisibleItems } from '../tools/registry';
 import { DEFAULT_INTERFACE_SIZE, DEFAULT_LOCALIZATION, DEFAULT_SETTINGS } from '../../shared/domain/settings';
 import { uiPx } from '../lib/uiScale';
@@ -10,6 +11,7 @@ import { ICON_SIZE } from '../lib/uiScale';
 import { useBoardArchiveImport } from '../features/exports/useBoardArchiveImport';
 import { Banner, Button, NavList, NavListItem, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
+const IntegrationsTab = lazy(() => import('../features/settings/IntegrationsTab'));
 const EmailsTab = lazy(() => import('../features/settings/EmailsTab'));
 const AppearanceTab = lazy(() => import('../features/settings/AppearanceTab'));
 const PrivacyTab = lazy(() => import('../features/settings/PrivacyTab'));
@@ -140,6 +142,7 @@ const splitName = (name: any) => {
 
 const NAV_ITEMS = [
   { id: 'account', label: 'Account settings' },
+  { id: 'integrations', label: 'Integrations' },
   { id: 'emails', label: 'Emails & notifications' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'preferences', label: 'Preferences' },
@@ -266,6 +269,16 @@ export default function SettingsModal({
     current.searchParams.delete('appleLinkResult');
     window.history.replaceState(window.history.state, '', `${current.pathname}${current.search}${current.hash}`);
   }, [isOpen]);
+
+  const [githubResult] = useState(() => new URLSearchParams(window.location.search).get('github'));
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'integrations') return;
+    const current = new URL(window.location.href);
+    if (current.searchParams.get('tab') !== 'integrations') return;
+    current.searchParams.delete('tab');
+    current.searchParams.delete('github');
+    window.history.replaceState(window.history.state, '', `${settingsTabToPath.integrations}${current.search}${current.hash}`);
+  }, [isOpen, activeTab]);
 
   if (!isOpen) return null;
 
@@ -640,6 +653,7 @@ export default function SettingsModal({
             <div key={activeTab} className="mila-tab-enter">
               {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}
               {activeTab === 'delete' && <DeleteAccountTab deleteEmail={deleteEmail} displayEmail={displayEmail} setDeleteEmail={setDeleteEmail} setDeleteError={setDeleteError} deleteAccount={deleteAccount} cancelDeleteAccount={cancelDeleteAccount} deletePassword={deletePassword} setDeletePassword={setDeletePassword} deleteError={deleteError} isDeletingAccount={isDeletingAccount} />}
+              {activeTab === 'integrations' && <Suspense fallback={null}><IntegrationsTab callbackResult={githubResult} /></Suspense>}
               {activeTab === 'emails' && <Suspense fallback={null}><EmailsTab notifications={notifications} updateNotification={updateNotification} updateMentionDesktop={updateMentionDesktop} updateReminderDesktop={updateReminderDesktop} desktopMentionStatus={desktopMentionStatus} desktopReminderStatus={desktopReminderStatus} desktopReminderPermission={desktopReminderPermission} /></Suspense>}
               {activeTab === 'appearance' && <Suspense fallback={null}><AppearanceTab themeMode={themeMode} appearance={appearance} updateUserSetting={updateUserSetting} onChangeThemeMode={onChangeThemeMode} /></Suspense>}
               {activeTab === 'preferences' && <Suspense fallback={null}><PreferencesTab preferences={preferences} canvasSettings={canvasSettings} updateUserSetting={updateUserSetting} updateCanvasSetting={updateCanvasSetting} /></Suspense>}

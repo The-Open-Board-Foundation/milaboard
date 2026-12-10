@@ -39,6 +39,33 @@ if (googleRedirectUri) {
     throw new Error('MILABOARD_GOOGLE_REDIRECT_URI must use MILABOARD_PUBLIC_ORIGIN.');
   }
 }
+const integrationSecret = Bun.env.MILABOARD_INTEGRATION_SECRET || '';
+if (Bun.env.MILABOARD_INTEGRATION_SECRET !== undefined && integrationSecret.length < 16) {
+  throw new Error('MILABOARD_INTEGRATION_SECRET must have at least 16 characters.');
+}
+const githubWebhookSecret = Bun.env.MILABOARD_GITHUB_WEBHOOK_SECRET || '';
+if (githubWebhookSecret && githubWebhookSecret.length < 16) {
+  throw new Error('MILABOARD_GITHUB_WEBHOOK_SECRET must be at least 16 characters.');
+}
+const githubClientId = Bun.env.MILABOARD_GITHUB_CLIENT_ID || '';
+const githubClientSecret = Bun.env.MILABOARD_GITHUB_CLIENT_SECRET || '';
+const githubRedirectUri = Bun.env.MILABOARD_GITHUB_REDIRECT_URI || '';
+const githubConfigValues = [githubClientId, githubClientSecret, githubRedirectUri];
+if (githubConfigValues.some(Boolean) && !githubConfigValues.every(Boolean)) {
+  throw new Error('All MILABOARD_GITHUB_* OAuth settings must be set together.');
+}
+if (githubRedirectUri) {
+  let redirect;
+  try { redirect = new URL(githubRedirectUri); } catch { throw new Error('MILABOARD_GITHUB_REDIRECT_URI must be an absolute URL.'); }
+  const localHttp = !['localhost', '127.0.0.1', '[::1]'].includes(redirect.hostname);
+  if (!['http:', 'https:'].includes(redirect.protocol) || (redirect.protocol !== 'https:' && (Bun.env.NODE_ENV === 'production' || localHttp))
+      || redirect.username || redirect.password || redirect.search || redirect.hash || redirect.pathname !== '/api/integrations/github/callback') {
+    throw new Error('MILABOARD_GITHUB_REDIRECT_URI must use HTTPS and the /api/integrations/github/callback path.');
+  }
+  if (Bun.env.NODE_ENV === 'production' && Bun.env.MILABOARD_PUBLIC_ORIGIN && redirect.origin !== new URL(Bun.env.MILABOARD_PUBLIC_ORIGIN).origin) {
+    throw new Error('MILABOARD_GITHUB_REDIRECT_URI must use MILABOARD_PUBLIC_ORIGIN.');
+  }
+}
 const appleClientId = Bun.env.MILABOARD_APPLE_CLIENT_ID || '';
 const appleTeamId = Bun.env.MILABOARD_APPLE_TEAM_ID || '';
 const appleKeyId = Bun.env.MILABOARD_APPLE_KEY_ID || '';
@@ -75,6 +102,11 @@ export const config = Object.freeze({
   isProduction: Bun.env.NODE_ENV === 'production',
   allowRegistration: Bun.env.MILABOARD_ALLOW_REGISTRATION === 'true',
   publicOrigin: Bun.env.MILABOARD_PUBLIC_ORIGIN || '',
+  integrationSecret,
+  githubWebhookSecret,
+  githubClientId,
+  githubClientSecret,
+  githubRedirectUri,
   googleClientId,
   googleClientSecret,
   googleRedirectUri,

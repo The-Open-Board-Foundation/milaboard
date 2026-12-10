@@ -1,6 +1,9 @@
+import { isValidGitCardData } from '../../../shared/domain/gitCard';
+import type { GitCardData } from '../../../shared/domain/gitCard';
+import { GitCardPreview, GitStateBadge } from './GitCardPreview';
 import { cardCapabilities } from '../cardCapabilities';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { Captions, Image, Link2, Music, Pencil, Video } from 'lucide-react';
+import { BookMarked, Captions, CircleDot, GitPullRequest, Image, Link2, Music, Pencil, Video } from 'lucide-react';
 
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia';
@@ -695,7 +698,9 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const imageUrl = safeAssetUrl(item.data.image);
   const iconUrl = safeAssetUrl(item.data.icon) || (parsedItemUrl ? `${parsedItemUrl.origin}/favicon.ico` : '');
   const showFavicon = Boolean(iconUrl && failedIconUrl !== iconUrl);
-  const hasPreviewMedia = Boolean(imageUrl) && item.data.showMedia !== false;
+  const git = isValidGitCardData(item.data.git) ? item.data.git : null;
+  const LinkIcon = git?.kind === 'issue' ? CircleDot : git?.kind === 'pull_request' ? GitPullRequest : git ? BookMarked : Link2;
+  const hasPreviewMedia = !git && Boolean(imageUrl) && item.data.showMedia !== false;
   const imageMediaOnly = shouldShowLinkMediaOnly(item.data, linkWidthGU);
   const storedImageSize = isValidLinkImageSize(item.data.imageSize) ? item.data.imageSize : null;
   const transientImageSize = naturalImageSize?.itemId === item.id
@@ -787,7 +792,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     }
   };
 
-  if (isRichLinkMediaVisible(item.data, Boolean(imageUrl))) {
+  if (!git && isRichLinkMediaVisible(item.data, Boolean(imageUrl))) {
     const mediaWidthGU = linkWidthGU;
     const mediaOnly = shouldShowLinkMediaOnly(item.data, mediaWidthGU, Boolean(imageUrl));
     const handleMediaReset = (event: ReactMouseEvent) => {
@@ -855,6 +860,16 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     />;
   }
 
+  const applyGitRefresh = (fresh: GitCardData) => {
+    const live = latestRef.current;
+    if (!mountedRef.current || !live?.canEdit || live.itemId !== item.id || live.scopeKey !== scopeKey) return;
+    live.ctx.updateItemData?.(item.id, (currentData: ItemData) => {
+      if (currentData.url !== item.data.url || !isValidGitCardData(currentData.git)
+        || currentData.git.syncedAt !== git?.syncedAt) return currentData;
+      return { ...currentData, title: fresh.title, description: fresh.description, git: fresh };
+    });
+  };
+
   if (!hasPreviewMedia) {
     if (!item.data.url) {
       return (
@@ -872,19 +887,32 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
       );
     }
 
+    const hasGitResourceDetails = Boolean(git && git.kind !== 'repository');
+    const captionDuplicatesGitBody = hasGitResourceDetails && Boolean(git?.description)
+      && getLinkCaptionText(item.data).trim() === git?.description.trim();
+    const showCardCaption = showCaption && !captionDuplicatesGitBody;
+
     return (
       <div {...linkContainerAttributes} className="relative group" style={{ width: displayDimensions.width, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)' }}>
         {colorBar}
-        <div className="flex items-center" style={{ padding: `${physicalCssPx(isColumnCard && interfaceSize === 'large' ? 26 : layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
-          {showFavicon
-            ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} onError={() => setFailedIconUrl(iconUrl)} />
-            : <Link2 size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
-          <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 truncate" style={{ color: 'var(--mila-c-500)', fontSize: 12, lineHeight: '12px' }} onClick={handleOpenLink}>{displayUrl}</a>
+        <div className="flex items-center justify-between gap-2" style={{ padding: `${physicalCssPx(isColumnCard && interfaceSize === 'large' ? 26 : layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
+          <div className="flex min-w-0 items-center">
+            {showFavicon && !git
+              ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} onError={() => setFailedIconUrl(iconUrl)} />
+              : <LinkIcon size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 10, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
+            <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 truncate" style={{ color: 'var(--mila-c-500)', fontSize: 12, lineHeight: '14px' }} onClick={handleOpenLink}>
+              {git ? (git.kind === 'repository' ? `GitHub · ${git.owner}` : `${git.owner}/${git.repo}${git.number ? ` #${git.number}` : ''}`) : displayUrl}
+            </a>
+          </div>
+          {hasGitResourceDetails && git?.state && <GitStateBadge state={git.state} />}
         </div>
-        {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
-          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' })
-          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold underline underline-offset-2" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
-        {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
+        {(item.data.title || git?.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
+          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: hasGitResourceDetails ? 'var(--mila-heading)' : 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' })
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className={`block whitespace-pre-wrap break-words font-semibold ${git ? 'no-underline hover:underline' : 'underline'} underline-offset-2`} style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: hasGitResourceDetails ? 'var(--mila-heading)' : 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title ?? git?.title} query={textSearchQuery} mode="phrase" /></a>)}
+        {showCardCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(git ? 0 : layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
+        {git && <div style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
+          <GitCardPreview key={item.data.url} git={git} url={item.data.url} onRefresh={canEdit ? applyGitRefresh : undefined} />
+        </div>}
         {labelChips}
         {itemReactionControl}
         {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}

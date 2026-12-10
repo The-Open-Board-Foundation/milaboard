@@ -30,3 +30,6 @@ export const supportsItemReactions = (itemOrType: unknown) => ITEM_REACTION_TYPE
 export const isContainerItem = (item: unknown) => item !== null && typeof item === 'object' && 'type' in item && item.type === ITEM_TYPES.COLUMN;
 export const isArrowItem = (item: unknown) => item !== null && typeof item === 'object' && 'type' in item && item.type === ITEM_TYPES.ARROW;
 export const canBeColumnCard = (item: unknown) => Boolean(item) && !isContainerItem(item) && !isArrowItem(item);
+
+const GIT_ATTACHMENT_TYPES = new Set<unknown>([ITEM_TYPES.NOTE, ITEM_TYPES.TODO, ITEM_TYPES.DOCUMENT]);
+export const supportsGitAttachments = (itemOrType: unknown) => GIT_ATTACHMENT_TYPES.has(itemType(itemOrType));
