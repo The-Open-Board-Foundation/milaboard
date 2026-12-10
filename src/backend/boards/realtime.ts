@@ -497,7 +497,7 @@ function selectableIds(boardId: any) {
 }
 
 export function revalidateConnections() {
-  for (const entry of [...connections.values()]) {
+  for (const entry of Array.from(connections.values())) {
     refreshEntryAccess(entry);
   }
 }
@@ -506,7 +506,7 @@ export function publishSearchAccessChanges(userIds: any) {
   const recipients = new Set<any>(Array.isArray(userIds) ? userIds.filter(userId => typeof userId === 'string' && userId) : []);
   const message = JSON.stringify({ type: 'search.accessChanged' });
   for (const userId of recipients) {
-    for (const entry of [...(connectionsByUser.get(userId) || [])]) {
+    for (const entry of Array.from<any>(connectionsByUser.get(userId) || [])) {
       if (!connections.has(entry.socket)) continue;
       try {
         // This event carries no board or user data. Send before access
@@ -692,7 +692,7 @@ export function publishBoardChanges(boardIds: any, referenceAccessChangedBoardId
     selectableIdsByBoard.delete(boardId);
     referencesByBoard.delete(boardId);
   }
-  for (const entry of [...connections.values()]) {
+  for (const entry of Array.from(connections.values())) {
     const access = accessFor(entry);
     if (!access) { close(entry); continue; }
     if (changed.has(entry.boardId) && (entry.drawingDraft || entry.pendingDrawingSnapshot)

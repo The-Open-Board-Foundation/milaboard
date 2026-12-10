@@ -32,7 +32,7 @@ export const sanitizePastedNoteHTML = (html: any) => {
       element.removeAttribute('data-mention-label');
     });
   parsed.querySelectorAll('code').forEach((element) => {
-    for (const name of [...element.classList]) {
+    for (const name of Array.from(element.classList)) {
       if (!name.startsWith('language-')) continue;
       const language = name.slice('language-'.length);
       const hasControl = [...language].some((character) => {
