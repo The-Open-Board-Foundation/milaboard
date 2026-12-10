@@ -1,3 +1,4 @@
+import { createLogger } from '../utils/logger';
 import { config } from '../config';
 import { readJson, safeDecodeURIComponent } from '../http/request';
 import { parseCookies } from '../http/cookies';
@@ -8,6 +9,8 @@ import {
   publicLinkCookieName, hashPublicLinkSessionToken, publicLinkPasswordStatus, publicLinkSessionIsValid, unlockPublicLink,
   publicBoardIsInScope, publicFileIsInScope, getPublicPdfPreview
 } from '../boards/public-links.service';
+
+const logger = createLogger('public-links');
 
 type PublicLinkRouteOptions = {
   clientIp: () => string;
@@ -58,6 +61,7 @@ async function unlockPublicLinkRoute(request: Request, publicUnlockMatch: RegExp
   const cookie = `${publicLinkCookieName(token)}=${unlocked.sessionToken}; HttpOnly; SameSite=Lax; Path=/api/public/${token}; Max-Age=86400${isProduction ? '; Secure' : ''}`;
   const response = json({ ok: true }, 200, { 'Referrer-Policy': 'no-referrer' });
   response.headers.append('Set-Cookie', cookie);
+  logger.info('Public link unlocked');
   return response;
 }
 

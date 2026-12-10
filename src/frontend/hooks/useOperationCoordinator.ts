@@ -391,7 +391,10 @@ function createCoordinator(actor: any, onUnauthorized: any) {
 
   const refreshDirty = (id: any, board = boards.get(id)) => {
     if (board && !sameItems(board.baseline, board.desired)) dirtyBoardIds.add(id);
-    else dirtyBoardIds.delete(id);
+    else {
+      dirtyBoardIds.delete(id);
+      if (board) delete board.archiveImportPending;
+    }
   };
   const applyInteractionRollback = (id: any, board: any, interaction: any) => {
     if (!board || !interaction) return false;
@@ -794,10 +797,12 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const operations = buildFlightOperations(changed);
     const body = {
       mutationId: `${rootBoard.epoch}:${crypto.randomUUID()}`, baseRevision: rootBoard.revision,
-      boardRevisions: Object.fromEntries(changed.map(([, board]) => [board.stableId, board.revision])), operations: clone(operations)
+      boardRevisions: Object.fromEntries(changed.map(([, board]) => [board.stableId, board.revision])), operations: clone(operations),
+      ...(changed.some(([, board]) => board.archiveImportPending) ? { source: 'board-archive-import' } : {})
     };
     assertFlightBodySize(body);
     const pending = collectPendingCloneSources(changed, rootBoard.payload?.ownerUserId);
+    for (const [, board] of changed) delete board.archiveImportPending;
     return {
       root, kind: 'edit', captured: Object.fromEntries(changed.map(([id, board]) => [id, clone(board.desired)])),
       accessGenerations: Object.fromEntries(changed.map(([id, board]) => [id, board.accessGeneration || 0])),
@@ -3548,7 +3553,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       if (!dirty() && !flight && !running) drainRemote();
       return true;
     },
-    observeBoard(id: any, items: any) {
+    observeBoard(id: any, items: any, imported = false) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !actor) return;
@@ -3558,6 +3563,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         flight.deferredPositionFollowup.sealed = true;
       }
       board.desired = clone(items);
+      if (imported) board.archiveImportPending = true;
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
       board.mentionCloneSources = pruneMentionCloneSources(board.mentionCloneSources, board.desired, board.baseline);

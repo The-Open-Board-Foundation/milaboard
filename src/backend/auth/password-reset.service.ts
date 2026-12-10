@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { config } from '../config';
 import { db } from '../database/connection';
-import { smtpEnabled, smtpFromAddress, smtpMailer } from '../mail/smtp';
+import { sendSmtpMail, smtpEnabled, smtpFromAddress, smtpMailer } from '../mail/smtp';
 
 const TOKEN_TTL_MS = 30 * 60_000;
 const ACCOUNT_COOLDOWN_MS = 5 * 60_000;
@@ -41,7 +41,7 @@ export const sendPasswordResetEmail = async ({ email, rawToken, tokenHash: hash 
   if (!mailer) return;
   const resetUrl = `${config.publicOrigin}/reset-password#token=${encodeURIComponent(rawToken)}`;
   try {
-    await mailer.sendMail({
+    await sendSmtpMail(mailer, {
       from: smtpFromAddress(),
       to: email,
       subject: 'Reset your Milaboard password',

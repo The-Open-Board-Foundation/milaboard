@@ -1,3 +1,4 @@
+import { createLogger, elapsedMs, formatError } from '../utils/logger';
 import { randomBytes } from 'node:crypto';
 import { accessSync, constants, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +12,8 @@ import {
 
 import { backupDir, dataDir, filesDir } from './backup-paths';
 import { isMaintenance } from './maintenance';
+
+const logger = createLogger('backup');
 
 export { backupDir };
 const workerPath = new URL('./snapshot-worker.ts', import.meta.url).pathname;
@@ -151,8 +154,15 @@ const run = async (command: string[], failure: string) => {
 
 // `localOnly` skips the cloud upload. A safety backup before a restore uses it.
 export const runBackup = async (trigger: 'schedule' | 'manual', actor = 'system', options: { localOnly?: boolean } = {}) => {
-  if (current) return { ok: false, error: 'A backup is already running.' };
+  if (current) {
+    logger.warn('Backup request rejected', { trigger, reason: 'already_running' });
+    return { ok: false, error: 'A backup is already running.' };
+  }
+  const startedAt = performance.now();
   const settings = getBackupSettings();
+  const upload = settings.remote.enabled && !options.localOnly;
+  const destination = upload ? 'local_and_s3' : 'local';
+  logger.info('Backup started', { trigger, destination, archiveType: 'tar.gz' });
   const runId = adminStore.startRun(trigger, actor);
   current = { id: runId, startedAt: new Date().toISOString() };
   const staging = join(dataDir, STAGING_PREFIX + randomBytes(4).toString('hex'));
@@ -160,6 +170,7 @@ export const runBackup = async (trigger: 'schedule' | 'manual', actor = 'system'
   let partial = '';
   let localKept = false;
   let sizeBytes = 0;
+  let phase = 'prepare';
   try {
     mkdirSync(backupDir, { recursive: true, mode: 0o700 });
     try { accessSync(backupDir, constants.W_OK); } catch {
@@ -167,7 +178,9 @@ export const runBackup = async (trigger: 'schedule' | 'manual', actor = 'system'
     }
     mkdirSync(staging, { mode: 0o700 });
 
+    phase = 'snapshot';
     await snapshotBackup(staging);
+    phase = 'archive';
 
     name = `milaboard-${stamp()}-${suffix()}.tar.gz`;
     partial = join(backupDir, `.${name}.partial`);
@@ -179,22 +192,34 @@ export const runBackup = async (trigger: 'schedule' | 'manual', actor = 'system'
     localKept = true;
     sizeBytes = statSync(join(backupDir, name)).size;
 
-    const upload = settings.remote.enabled && !options.localOnly;
-    if (upload) await uploadBackup(settings, name, runId);
+    if (upload) {
+      phase = 'upload';
+      await uploadBackup(settings, name, runId);
+    }
+    phase = 'finalize';
     pruneLocal(settings.keep);
     adminStore.finishRun(runId, { ok: true, name, sizeBytes, message: upload ? 'Saved locally and uploaded.' : 'Saved locally.' });
     adminStore.audit({ actor, action: 'backup.run', target: name, detail: `${trigger}, ${sizeBytes} bytes` });
+    logger.info('Backup completed', { trigger, destination, bytes: sizeBytes, durationMs: elapsedMs(startedAt) });
     return { ok: true, name };
   } catch (error) {
     const message = cleanError(error);
     adminStore.finishRun(runId, { ok: false, name: localKept ? name : '', sizeBytes, message });
     adminStore.audit({ actor, action: 'backup.failed', target: name, detail: message });
-    console.warn('Backup failed:', message);
+    logger.error('Backup failed', {
+      trigger, destination, phase, localKept, durationMs: elapsedMs(startedAt),
+      ...formatError(error, 'Could not finish backup')
+    });
     return { ok: false, error: message };
   } finally {
-    if (partial) rmSync(partial, { force: true });
-    rmSync(staging, { recursive: true, force: true });
-    current = null;
+    try {
+      if (partial) rmSync(partial, { force: true });
+      rmSync(staging, { recursive: true, force: true });
+    } catch (error) {
+      logger.warn('Backup staging cleanup failed', formatError(error, 'Could not remove temporary backup files'));
+    } finally {
+      current = null;
+    }
   }
 };
 
@@ -241,18 +266,22 @@ export const startBackupScheduler = () => {
   try {
     for (const entry of readdirSync(dataDir)) if (entry.startsWith(STAGING_PREFIX)) rmSync(join(dataDir, entry), { recursive: true, force: true });
     if (existsSync(backupDir)) for (const entry of readdirSync(backupDir)) if (entry.endsWith('.partial')) rmSync(join(backupDir, entry), { force: true });
-  } catch { /* leftovers are harmless */ }
+  } catch (error) {
+    logger.warn('Backup staging cleanup failed', formatError(error, 'Could not remove stale backup files'));
+  }
   const tick = () => {
     if (current || isMaintenance()) return;
     const due = nextBackupAt();
-    if (due && Date.now() >= due.getTime()) void runBackup('schedule');
+    if (due && Date.now() >= due.getTime()) {
+      void runBackup('schedule').catch(error => logger.error('Scheduled backup failed', formatError(error, 'Could not run backup job')));
+    }
   };
   // The first check waits a minute, so the server settles after a start.
   const first = setTimeout(tick, 60_000);
   const timer = setInterval(tick, 30_000);
   first.unref?.();
   timer.unref?.();
-  return timer;
+  return () => { clearTimeout(first); clearInterval(timer); };
 };
 
 async function snapshotBackup(staging: string) {
@@ -281,5 +310,6 @@ async function uploadBackup(settings: BackupSettings, name: string, runId: Retur
   }
   try { await pruneRemote(settings); } catch (error) {
     adminStore.audit({ actor: 'system', action: 'backup.prune-remote-failed', detail: cleanError(error) });
+    logger.warn('Remote backup retention failed', formatError(error, 'Could not prune remote backups'));
   }
 }

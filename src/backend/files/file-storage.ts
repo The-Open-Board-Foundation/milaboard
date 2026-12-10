@@ -1,8 +1,11 @@
+import { createLogger, formatError } from '../utils/logger';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmod, link, lstat, mkdir, open, readdir, realpath, rm, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { config } from '../config';
 import { UPLOAD_IDLE_TIMEOUT_MS, UPLOAD_TOTAL_TIMEOUT_MS } from './file-config';
+
+const logger = createLogger('attachments');
 
 const TEMP_PREFIX = '.upload-';
 const TEMP_SUFFIX = '.tmp';
@@ -218,7 +221,9 @@ export const initializeFileStorage = async (db: any) => {
 
 export const startAttachmentCleanup = (db: any, intervalMs = 60 * 60 * 1000) => {
   const timer = setInterval(() => {
-    void cleanupStaleFileRecords(db).then(() => processAttachmentCleanupQueue(db)).catch(() => {});
+    void cleanupStaleFileRecords(db).then(() => processAttachmentCleanupQueue(db)).catch(error => {
+      logger.warn('Attachment cleanup job failed', formatError(error, 'Could not clean stale attachment files'));
+    });
   }, intervalMs);
   timer.unref?.();
   return timer;

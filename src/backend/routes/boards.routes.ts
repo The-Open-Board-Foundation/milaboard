@@ -9,6 +9,9 @@ import { getBoardPayload } from '../boards/board.service';
 import { resolveBoardForUser } from '../boards/access.service';
 import { recordBoardView } from '../search/search.repository';
 import { validateBoardId } from '../validation';
+import { createLogger } from '../utils/logger';
+
+const logger = createLogger('operations');
 
 export async function handleBoardRoutes(request: Request, url: URL) {
   const operationsMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/operations$/);
@@ -51,9 +54,15 @@ async function applyOperations(request: Request, match: RegExpMatchArray, shared
   const user = getSessionUser(request);
   if (!user) return json({ error: 'Unauthorized' }, 401);
   const protocolError = requireProtocolVersion(request);
-  if (protocolError) return protocolError;
+  if (protocolError) {
+    logger.warn('Operation request rejected', { reason: 'protocol_version', status: protocolError.status });
+    return protocolError;
+  }
   const parsed = await readJson(request, MAX_REQUEST_BYTES);
-  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  if (parsed.error) {
+    logger.warn('Operation request rejected', { reason: 'invalid_request', status: parsed.status });
+    return json({ error: parsed.error }, parsed.status);
+  }
   if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
   const decoded = safeDecodeURIComponent(match[1]);
   if (decoded === null) return json({ error: 'Invalid board id encoding.' }, 400);

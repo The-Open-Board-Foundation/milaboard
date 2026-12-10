@@ -66,6 +66,8 @@ autoprefixer setup. The styles support Safari 16.4, Chrome 111 and Firefox 128 a
 | --- | --- |
 | `NODE_ENV` | `production` turns on strict host and origin checks and serves `dist/`. |
 | `MILABOARD_HOST` | Address the backend binds to. |
+| `LOG_LEVEL` | Minimum backend log level. Set `debug` to see routine HTTP requests and operation commits. Default `info`. |
+| `LOG_FORMAT` | Backend log format on stderr. Use `pretty` for text or `json` for one JSON object per line. Default `pretty`. |
 | `MILABOARD_PUBLIC_ORIGIN` | Public `https://` origin. Required in production. |
 | `MILABOARD_DATABASE_PATH` | SQLite file. Use a new path for a new database. |
 | `MILABOARD_FILE_STORAGE_PATH` | Folder for uploads. Keep it with the database. |

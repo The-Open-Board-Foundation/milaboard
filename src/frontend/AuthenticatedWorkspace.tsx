@@ -982,7 +982,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const serverReadOnly = (() => !boardCanEdit || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.recoveryUnavailable)();
   const visualReadOnly = (() => serverReadOnly || (presentationActive && presentationSettings.preventEditing === true))();
   const isReadOnly = (() => visualReadOnly || operationCoordinator.contentLocked)();
-  const setAllItems = useCallback((updater: any) => isReadOnly ? false : rawSetItems(updater), [rawSetItems, isReadOnly]);
+  const setAllItems = useCallback((updater: any, imported = false) => isReadOnly ? false : rawSetItems(updater, imported), [rawSetItems, isReadOnly]);
   const [movePicker, setMovePicker] = useState<{ x: number; y: number; itemId: string; columnId: string | null } | null>(null);
   const moveToBoard = useMoveToBoard({ stateRef, operationCoordinator, setAllItems, onNotice: setItemActionNotice });
   const { canvasItems: items, unsortedItems, setCanvasItems: setItems } = useBoardSections({

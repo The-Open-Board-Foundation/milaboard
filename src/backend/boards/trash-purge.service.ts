@@ -1,3 +1,4 @@
+import { createLogger, formatError } from '../utils/logger';
 import { db } from '../database/connection';
 import { queueUnreferencedTrashAttachments } from '../files/trash-attachment-cleanup';
 import { processAttachmentCleanupQueue } from '../files/file-storage';
@@ -6,6 +7,8 @@ import { getBoardAccess } from './access.service';
 import { publishBoardChanges } from './realtime';
 import { retireEntityIds } from './entity-ids.repository';
 import { invalidateTrashHistory } from './trash-history';
+
+const logger = createLogger('boards');
 
 const fail = (message: any, status: any) => { throw Object.assign(new Error(message), { status }); };
 const validIntentId = (value: any) => typeof value === 'string'
@@ -151,6 +154,7 @@ const commitTrashPurge = (actorUserId: any, makePlan: any, receipt: any = null) 
       affectedBoardIds: [...visibleChangedBoards],
       removedBoardIds: [...visibleRemovedBoards],
       publishBoardIds: [...changedBoards, ...removedBoards],
+      deletedBoardIds: [...removedBoards],
       cleanupResults,
       replayed: false,
     };
@@ -165,8 +169,11 @@ const commitTrashPurge = (actorUserId: any, makePlan: any, receipt: any = null) 
   }).immediate();
 
   if (!committed.replayed) {
+    for (const boardId of committed.deletedBoardIds) logger.info('Board deleted', { boardId });
     publishBoardChanges(committed.publishBoardIds);
-    void processAttachmentCleanupQueue(db).catch(() => {});
+    void processAttachmentCleanupQueue(db).catch(error => {
+      logger.warn('Trash attachment cleanup failed', formatError(error, 'Could not process cleanup queue'));
+    });
   }
   return {
     purgedCount: committed.purgedCount,

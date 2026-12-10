@@ -1,5 +1,5 @@
 import { config } from '../config';
-import { smtpEnabled, smtpFromAddress, smtpMailer } from '../mail/smtp';
+import { sendSmtpMail, smtpEnabled, smtpFromAddress, smtpMailer } from '../mail/smtp';
 
 const plainText = (value: any, fallback: any) => String(value || fallback)
   .replace(/[\r\n\t]+/g, ' ')
@@ -20,7 +20,7 @@ export const sendBoardInviteEmail = async ({ email, token, boardId, boardTitle, 
   const safeBoardTitle = plainText(boardTitle, 'a board');
   const safeInviterName = plainText(inviterName, 'A Milaboard user');
   const inviteUrl = `${config.publicOrigin}/${encodeURIComponent(boardId)}?p=${encodeURIComponent(token)}`;
-  const result = await mailer.sendMail({
+  const result = await sendSmtpMail(mailer, {
     from: smtpFromAddress(),
     to: recipient,
     subject: `${safeInviterName} invited you to a Milaboard board`,

@@ -105,7 +105,7 @@ import { currentUtcTimestamp } from './database/timestamp';
 import {
   handleRealtimeOpen,
   handleRealtimeMessage,
-  handleRealtimeClose,
+  closeRealtimeConnections, handleRealtimeClose,
   publishReferenceAccessChanges,
   publishSearchAccessChanges,
   revalidateConnections
@@ -124,8 +124,24 @@ import {
   type StockImageMode
 } from './stock-images/provider';
 
+import { createLogger, formatError } from './utils/logger';
+import { createRequestLogger } from './http/request-log';
+
+const startupLog = createLogger('startup');
+const integrationLog = createLogger('integrations');
+const accountLog = createLogger('auth');
+const sharingLog = createLogger('sharing');
+const realtimeLog = createLogger('realtime');
+const httpLog = createLogger('http');
+const logRequest = createRequestLogger('http');
+
 const { port, frontendPort, host, isProduction, publicOrigin } = config;
-await initializeServerStorage();
+startupLog.info('Starting Milaboard', { mode: isProduction ? 'production' : 'development' });
+const stopAttachmentCleanup = await initializeServerStorage().catch(error => {
+  startupLog.error('Storage initialization failed', formatError(error, 'Could not initialize server storage'));
+  if (import.meta.main) process.exit(1);
+  throw error;
+});
 // Read on every request, so the admin panel can change it without a restart.
 const registrationMode = () => adminStore.getRegistrationMode();
 const oauthRegistrationAllowed = () => registrationMode() === 'open';
@@ -150,15 +166,15 @@ const developmentOrigins = new Set<any>([...developmentHostsAndPorts].map((value
 const MAX_WEBSOCKET_MESSAGE_BYTES = 8 * 1024;
 const WEBSOCKET_BACKPRESSURE_LIMIT = 2 * MAX_REQUEST_BYTES;
 const WEBSOCKET_HEARTBEAT_SECONDS = 30;
-const requestIsAllowed = (request: any, url: any) => {
+const requestRejectionReason = (request: any, url: any) => {
   const requestHost = request.headers.get('host');
-  if (!requestHostIsAllowed(request, requestHost)) return false;
-  if (request.method === 'POST' && url.pathname === githubWebhookPath) return true;
+  if (!requestHostIsAllowed(request, requestHost)) return 'host';
+  if (request.method === 'POST' && url.pathname === githubWebhookPath) return null;
   if (isClipperPath(url.pathname)) {
-    return isAllowedClipperOrigin(request.headers.get('origin'), requestHost, configuredOrigin, developmentOrigins, isProduction);
+    return isAllowedClipperOrigin(request.headers.get('origin'), requestHost, configuredOrigin, developmentOrigins, isProduction) ? null : 'origin';
   }
-  if (!mutatingMethods.has(request.method) || !url.pathname.startsWith('/api/')) return true;
-  return writeOriginIsAllowed(request, url, requestHost);
+  if (!mutatingMethods.has(request.method) || !url.pathname.startsWith('/api/')) return null;
+  return writeOriginIsAllowed(request, url, requestHost) ? null : 'origin';
 };
 
 function requestHostIsAllowed(request: Request, requestHost: string | null) {
@@ -209,9 +225,10 @@ const websocketOriginAllowed = (request: any) => {
 
 purgeExpiredSessions();
 ensureOperationEpoch();
-startTrashRetention();
-startMutationRetention();
-startTaskReminderNotifications();
+const stopTrashRetention = startTrashRetention();
+const stopMutationRetention = startMutationRetention();
+const stopTaskReminderNotifications = startTaskReminderNotifications();
+startupLog.info('Trash, mutation, and task reminder schedulers started');
 
 const parseSettings = (value: any) => {
   try {
@@ -331,7 +348,10 @@ function websocketNamespaceIsAllowed(namespace: string, role: string, userId: st
 // ---------------------------------------------------------------------------
 
 function upgradeBoardSubscription(request: Request, url: URL, server: Bun.Server<unknown>) {
-  if (!websocketOriginAllowed(request)) return json({ error: 'Origin is not allowed.' }, 403);
+  if (!websocketOriginAllowed(request)) {
+    realtimeLog.warn('WebSocket upgrade rejected', { reason: 'origin' });
+    return json({ error: 'Origin is not allowed.' }, 403);
+  }
   const user = getSessionUser(request);
   const sessionHash = getSessionHash(request);
   const subscription = resolveWebsocketSubscription(
@@ -340,9 +360,13 @@ function upgradeBoardSubscription(request: Request, url: URL, server: Bun.Server
     url.searchParams.get('namespace'),
     url.searchParams.get('requestId')
   );
-  if (!user || !sessionHash || !subscription) return json({ error: 'Unauthorized' }, 401);
+  if (!user || !sessionHash || !subscription) {
+    realtimeLog.warn('WebSocket upgrade rejected', { reason: 'session_or_access' });
+    return json({ error: 'Unauthorized' }, 401);
+  }
   const socketData = { userId: user.user_id, sessionHash, ...subscription };
   if (((server as any)).upgrade(request, { data: socketData })) return undefined;
+  realtimeLog.warn('WebSocket upgrade rejected', { reason: 'upgrade_failed' });
   return json({ error: 'WebSocket upgrade failed.' }, 426);
 }
 
@@ -409,8 +433,11 @@ async function handleLinkPreview(request: Request, url: URL) {
     return json(preview);
   } catch (error: any) {
     if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-    if (error instanceof LinkPreviewError || error instanceof IntegrationError) return json({ error: error.message }, error.status);
-    console.error('Link preview request failed.');
+    if (error instanceof LinkPreviewError || error instanceof IntegrationError) {
+      integrationLog.warn('Link preview failed', { status: error.status });
+      return json({ error: error.message }, error.status);
+    }
+    integrationLog.error('Link preview failed', formatError(error, 'Could not fetch link preview'));
     return json({ error: 'This link preview could not be loaded.' }, 422);
   } finally {
     releaseLinkPreviewRequest(user.user_id);
@@ -701,9 +728,12 @@ async function removeAccount(request: Request) {
   try {
     publishSearchAccessChanges(deleted.searchRecipients);
   } catch {
-    console.warn('Account deletion search refresh could not be published.');
+    accountLog.warn('Account deletion search refresh could not be published');
   }
-  await removeOwnerAttachmentFiles(sessionUser.user_id).catch(() => {});
+  accountLog.info('Account deleted');
+  await removeOwnerAttachmentFiles(sessionUser.user_id).catch(error => {
+    accountLog.warn('Account attachment cleanup failed', formatError(error, 'Could not remove account files'));
+  });
   clearRateLimit(rateLimitKey);
   revalidateConnections();
   return jsonWithCookie({ ok: true }, clearSessionCookie());
@@ -735,8 +765,11 @@ async function handleStockImages(request: Request, url: URL) {
     const result = await listStockImages(config.stockImageProvider, config.stockImageApiKey, mode, query, page);
     return json(result, 200, { 'Cache-Control': 'private, no-store' });
   } catch (error: any) {
-    if (error instanceof StockImageError) return json({ error: error.message }, error.status);
-    console.error('Stock image request failed.');
+    if (error instanceof StockImageError) {
+      integrationLog.warn('Stock image request failed', { status: error.status });
+      return json({ error: error.message }, error.status);
+    }
+    integrationLog.error('Stock image request failed', formatError(error, 'Could not fetch stock images'));
     return json({ error: 'Stock photos could not be loaded.' }, 502);
   }
 }
@@ -1027,6 +1060,7 @@ async function enableEditorLink(request: Request, userId: string, boardId: strin
       || parsed.body.enabled !== true) return json({ error: 'A boolean enabled value is required.' }, 400);
   if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
   const result = enableOwnerEditorLink(userId, boardId);
+  if (result) sharingLog.info('Editor link enabled', { boardId });
   return result ? json(result, 200, { 'Cache-Control': 'no-store' }) : json({ error: 'Board was not found.' }, 404);
 }
 
@@ -1048,6 +1082,7 @@ function handleEditorLink(request: Request, editorLinkMatch: RegExpMatchArray) {
   if (request.method === 'DELETE') {
     if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
     const result = disableOwnerEditorLink(user.user_id, boardId);
+    if (result) sharingLog.info('Editor link disabled', { boardId });
     return result ? json(result, 200, { 'Cache-Control': 'no-store' }) : json({ error: 'Board was not found.' }, 404);
   }
   return json({ error: 'Method not allowed.' }, 405);
@@ -1069,6 +1104,7 @@ async function handleEditorLinkAcceptance(request: Request) {
   if (result.status === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
   if (result.status !== 'ok') return json({ error: 'Editor link is invalid or disabled.' }, 400);
   publishReferenceAccessChanges(user.user_id);
+  sharingLog.info('Editor link accepted', { boardId: result.boardId });
   return json({ ok: true, boardId: result.boardId });
 }
 
@@ -1095,6 +1131,7 @@ async function updateOwnerPublicLink(request: Request, userId: string, decoded: 
   if (!update) return json({ error: 'A boolean enabled, showDownloadLinks, or publishedFeedbackEnabled value is required.' }, 400);
   if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
   const result = update.save(userId, decoded, update.value);
+  if (result && update.save !== setOwnerPublicLink) sharingLog.info('Public link settings changed', { boardId: decoded });
   return result ? json(result) : json({ error: 'Board was not found.' }, 404);
 }
 
@@ -1135,6 +1172,7 @@ async function handlePublicLinkPassword(request: Request, publicLinkPasswordMatc
   if (result.status === 'disabled') return json({ error: 'Enable the public link before setting a password.' }, 409);
   if (result.status === 'changed') return json({ error: 'The public link changed. Try again.' }, 409);
   if (result.status !== 'ok') return json({ error: 'Board was not found.' }, 404);
+  sharingLog.info('Public link password protection changed', { boardId, passwordProtected: result.passwordProtected });
   return json({ passwordProtected: result.passwordProtected });
 }
 
@@ -1378,26 +1416,23 @@ async function handleWorkspaceRequest(request: Request, url: URL, server: Bun.Se
   return serveStatic(url.pathname, { sensitive: url.searchParams.has('p') });
 }
 
-Bun.serve({
+function startListener<T>(listener: 'backend' | 'admin', start: () => T): T {
+  try {
+    return start();
+  } catch (error) {
+    startupLog.error('Server could not listen', { listener, ...formatError(error, 'Could not start HTTP listener') });
+    if (import.meta.main) process.exit(1);
+    throw error;
+  }
+}
+
+const backendServer = startListener('backend', () => Bun.serve({
   port,
   hostname: host,
   maxRequestBodySize: Math.max(MAX_REQUEST_BYTES, config.maxFileBytes),
   async fetch(request, server) {
     const url = new URL(request.url);
-
-    if (!requestIsAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
-
-    // During a restore the server refuses normal requests. The health check still answers.
-    if (isMaintenance() && url.pathname !== '/api/health') {
-      return json({ error: 'The server is restoring a backup. Try again in a minute.' }, 503, { 'Retry-After': '30' });
-    }
-
-    if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') return upgradeBoardSubscription(request, url, server);
-
-    // ── Health ──────────────────────────────────────────────────────────────
-    if (url.pathname === '/api/health') return getHealthResponse();
-
-    return handleRequestRoutes(request, url, server);
+    return logRequest(request, url, () => handleHttpRequest(request, url, server));
   },
   websocket: {
     maxPayloadLength: MAX_WEBSOCKET_MESSAGE_BYTES,
@@ -1406,18 +1441,83 @@ Bun.serve({
     idleTimeout: WEBSOCKET_HEARTBEAT_SECONDS * 2,
     open(socket) { handleRealtimeOpen(socket); },
     message(socket, message) { handleRealtimeMessage(socket, message); },
-    close(socket) { handleRealtimeClose(socket); }
+    close(socket, code) { handleRealtimeClose(socket, code); }
   },
-  error(error) {
-    console.error(error);
+  error() {
     return json({ error: 'Internal server error.' }, 500);
   }
+}));
+
+function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknown>) {
+  const rejection = requestRejectionReason(request, url);
+  if (rejection) {
+    httpLog.warn('Request host or origin rejected', { reason: rejection });
+    if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
+      realtimeLog.warn('WebSocket upgrade rejected', { reason: rejection });
+    }
+    return json({ error: 'Origin is not allowed.' }, 403);
+  }
+
+  // During a restore the server refuses normal requests. The health check still answers.
+  if (isMaintenance() && url.pathname !== '/api/health') {
+    return json({ error: 'The server is restoring a backup. Try again in a minute.' }, 503, { 'Retry-After': '30' });
+  }
+
+  if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') return upgradeBoardSubscription(request, url, server);
+
+  // ── Health ──────────────────────────────────────────────────────────────
+  if (url.pathname === '/api/health') return getHealthResponse();
+
+  return handleRequestRoutes(request, url, server);
+}
+
+const adminServer = startListener('admin', startAdminServer);
+startupLog.info('Server listening', {
+  host: backendServer.hostname,
+  port: backendServer.port,
+  mode: isProduction ? 'production' : 'development',
+  adminEnabled: Boolean(adminServer),
+  adminHost: adminServer?.hostname,
+  adminPort: adminServer?.port
 });
 
-console.log(`Milaboard server listening on http://localhost:${port}`);
-
-const adminServer = startAdminServer();
-if (adminServer) console.log(`Milaboard admin panel listening on http://${config.adminHost}:${config.adminPort}`);
-
-startBackupScheduler();
+const stopBackupScheduler = startBackupScheduler();
+startupLog.info('Backup scheduler started');
 finalizeRestore();
+
+const shutdownKey = Symbol.for('milaboard.shutdown');
+const shutdownState = globalThis as typeof globalThis & {
+  [shutdownKey]?: (signal: 'SIGINT' | 'SIGTERM') => void;
+};
+
+if (import.meta.main) {
+  if (!shutdownState[shutdownKey]) {
+    process.on('SIGINT', () => shutdownState[shutdownKey]?.('SIGINT'));
+    process.on('SIGTERM', () => shutdownState[shutdownKey]?.('SIGTERM'));
+  }
+  let stopping = false;
+  shutdownState[shutdownKey] = (signal) => {
+    if (stopping) return;
+    stopping = true;
+    startupLog.info('Shutdown started', { signal });
+    stopTrashRetention();
+    stopMutationRetention();
+    stopTaskReminderNotifications();
+    stopBackupScheduler();
+    stopAttachmentCleanup();
+    closeRealtimeConnections();
+    const deadline = setTimeout(() => {
+      startupLog.warn('Shutdown grace period expired');
+      process.exit(1);
+    }, 15_000);
+    void Promise.all([backendServer.stop(), adminServer?.stop()]).then(() => {
+      clearTimeout(deadline);
+      startupLog.info('Shutdown complete');
+      process.exit(0);
+    }).catch(error => {
+      clearTimeout(deadline);
+      startupLog.error('Shutdown failed', formatError(error, 'Could not stop HTTP servers'));
+      process.exit(1);
+    });
+  };
+}

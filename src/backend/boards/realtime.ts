@@ -1,3 +1,4 @@
+import { createLogger } from '../utils/logger';
 import { randomUUID } from 'node:crypto';
 import { getBoardAccess, getSharedBoardPayload } from './access.service';
 import { getBoardPayload } from './board.service';
@@ -22,6 +23,8 @@ import {
   validateLiveDrawingSnapshotStart,
 } from '../../shared/domain/liveDrawing';
 
+const logger = createLogger('realtime');
+
 // One process owns the live subscriptions. Reconnect always reads a fresh
 // snapshot; HTTP mutation IDs and results remain durable in SQLite.
 const connections = new Map<any, any>();
@@ -41,6 +44,9 @@ function accessFor(entry: any) {
 }
 
 function close(entry: any, code = 4403, reason = 'Session or board access expired.') {
+  if (code === 4403) logger.warn('WebSocket access revoked');
+  else if (code === 4400) logger.warn('WebSocket message rejected', { reason });
+  else if (code === 1013) logger.warn('WebSocket send dropped or failed');
   remove(entry.socket);
   try { entry.socket.close(code, reason); } catch { /* Socket already closed. */ }
 }
@@ -127,6 +133,7 @@ function clearDrawingDraft(entry: any, { publish = true }: any = {}) {
 }
 
 function sendDrawingError(entry: any, code: any) {
+  logger.warn('WebSocket drawing message rejected', { reason: code });
   send(entry, { type: 'drawing.error', payload: { code } });
 }
 
@@ -441,6 +448,7 @@ function remove(socket: any) {
   if (!entry) return;
   clearDrawingDraft(entry);
   connections.delete(socket);
+  logger.debug('WebSocket disconnected', { activeConnections: connections.size });
 
   const boardConnections = connectionsByBoard.get(entry.boardId);
   boardConnections?.delete(entry);
@@ -551,7 +559,7 @@ export function collectSearchAccessRecipientsForBoards(boardIds: any) {
     }
   } catch {
     // Search refresh collection must not reject a committed board mutation.
-    console.warn('Search access refresh could not be published.');
+    logger.warn('Search access refresh could not be published');
     return null;
   }
   return [...recipients];
@@ -603,6 +611,7 @@ export function handleRealtimeOpen(socket: any) {
   const data = socket.data;
   const accountCount = connectionsByUser.get(data.userId)?.size || 0;
   if (connections.size >= MAX_CONNECTIONS || accountCount >= MAX_ACCOUNT_CONNECTIONS) {
+    logger.warn('WebSocket connection limit reached', { activeConnections: connections.size, accountConnections: accountCount });
     socket.close(1013, 'Too many live connections.'); return;
   }
   const entry = {
@@ -621,6 +630,7 @@ export function handleRealtimeOpen(socket: any) {
   // Registration and snapshot reads are synchronous on the same event loop as
   // commits. No write can occur between the subscription and its watermark.
   add(entry);
+  logger.debug('WebSocket connected', { activeConnections: connections.size });
   snapshot(entry);
   if (!connections.has(socket)) return;
   const boardPeers = peers(entry);
@@ -666,7 +676,11 @@ function updatePresence(entry: any, value: any) {
 
 export function handleRealtimeMessage(socket: any, message: any) {
   const entry = connections.get(socket);
-  if (!entry) { socket.close(4403, 'Subscription is unavailable.'); return; }
+  if (!entry) {
+    logger.warn('WebSocket message rejected', { reason: 'subscription_unavailable' });
+    socket.close(4403, 'Subscription is unavailable.');
+    return;
+  }
   if (!accessFor(entry)) { close(entry); return; }
   try {
     if (Buffer.byteLength(message) > 8192) { close(entry, 4400, 'Message is too large.'); return; }
@@ -681,7 +695,15 @@ export function handleRealtimeMessage(socket: any, message: any) {
   } catch { close(entry, 4400, 'Invalid live message.'); }
 }
 
-export function handleRealtimeClose(socket: any) { remove(socket); }
+export function closeRealtimeConnections() {
+  for (const entry of connections.values()) close(entry, 1001, 'Server is shutting down.');
+}
+
+export function handleRealtimeClose(socket: any, code?: number) {
+  if (connections.has(socket) && code === 1009) logger.warn('WebSocket payload exceeded transport limit');
+  if (connections.has(socket) && code === 1013) logger.warn('WebSocket closed under backpressure');
+  remove(socket);
+}
 
 export function publishBoardChanges(boardIds: any, referenceAccessChangedBoardIds: any[] = []) {
   // Hierarchy changes can revoke a descendant without changing its revision.

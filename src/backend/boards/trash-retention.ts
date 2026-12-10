@@ -1,11 +1,20 @@
+import { createLogger, formatError } from '../utils/logger';
 import { db } from '../database/connection';
 import { purgeExpiredTrash } from './trash-purge.service';
+
+const logger = createLogger('trash-retention');
 
 export const startTrashRetention: any = () => {
   let stopped = false;
   let timer: any;
-  const schedule = (work: any, delay: any) => {
-    timer = setTimeout(work, delay);
+  const schedule = (work: () => void, delay: number) => {
+    timer = setTimeout(() => {
+      try { work(); }
+      catch (error) {
+        logger.warn('Trash retention sweep failed', formatError(error, 'Could not scan expired trash'));
+        schedule(sweep, 60 * 60 * 1000);
+      }
+    }, delay);
     timer.unref?.();
   };
   const sweep = () => {
@@ -22,8 +31,12 @@ export const startTrashRetention: any = () => {
       if (stopped) return;
       if (position >= owners.length) { schedule(sweep, 60 * 60 * 1000); return; }
       const owner = owners[position++];
-      try { purgeExpiredTrash(owner.owner_user_id, now); }
-      catch { console.warn('Trash retention skipped an account with inconsistent saved data.'); }
+      try {
+        const result = purgeExpiredTrash(owner.owner_user_id, now);
+        if (result.purgedCount) logger.info('Expired trash purged', { count: result.purgedCount });
+      } catch (error) {
+        logger.warn('Trash retention failed for an account', formatError(error, 'Could not purge expired trash'));
+      }
       // Yield between accounts so maintenance does not hold the event loop for
       // a whole installation. Each account remains one atomic transaction.
       schedule(next, 25);

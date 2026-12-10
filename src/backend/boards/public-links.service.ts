@@ -14,6 +14,9 @@ import { getReferencedLabelProjection } from '../labels/label-catalog.service';
 import { getContentCounts } from '../../shared/domain/contentCounts';
 import { supportsAttachedComments } from '../../shared/domain/itemTypes';
 import { parseBoardBackground } from '../../shared/domain/boardBackground';
+import { createLogger } from '../utils/logger';
+
+const logger = createLogger('public-links');
 
 const tokenPattern = /^(?:[A-Za-z0-9_-]{43}|[0-9A-Za-z]{11})$/;
 const boardIdPattern = /^[0-9A-Za-z_-]{1,128}$/;
@@ -112,7 +115,9 @@ const setOwnerPublicLinkShowDownloadLinksTransaction = db.transaction((userId, b
 export const setOwnerPublicLinkShowDownloadLinks = (userId: any, boardId: any, showDownloadLinks: any) =>
   setOwnerPublicLinkShowDownloadLinksTransaction.immediate(userId, boardId, showDownloadLinks);
 
-const updateOwnerPublicLink = db.transaction((userId, boardId, enabled) => {
+type PublicLinkChange = { boardId?: string; action?: 'created' | 'revoked' };
+
+const updateOwnerPublicLink = db.transaction((userId, boardId, enabled, change: PublicLinkChange) => {
   const board = shareableOwnerBoard(userId, boardId);
   if (!board) return null;
   const feedback = {
@@ -125,6 +130,8 @@ const updateOwnerPublicLink = db.transaction((userId, boardId, enabled) => {
       db.query(`UPDATE public_board_links SET revoked_at = CURRENT_TIMESTAMP,
         updated_at = CURRENT_TIMESTAMP WHERE board_id = ?`).run(board.id);
       db.query('DELETE FROM public_link_sessions WHERE board_id = ?').run(board.id);
+      change.boardId = board.id;
+      change.action = 'revoked';
     }
     const updated = db.query('SELECT password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
     return {
@@ -136,6 +143,8 @@ const updateOwnerPublicLink = db.transaction((userId, boardId, enabled) => {
     enabled: true, token: current.token,
     passwordProtected: Boolean(current.password_hash), showDownloadLinks: current.show_download_links !== 0, ...feedback
   };
+  change.boardId = board.id;
+  change.action = 'created';
   const token = createId(11);
   db.query(`INSERT INTO public_board_links(board_id, token) VALUES (?, ?)
     ON CONFLICT(board_id) DO UPDATE SET token = excluded.token, revoked_at = NULL, updated_at = CURRENT_TIMESTAMP`).run(board.id, token);
@@ -147,7 +156,12 @@ const updateOwnerPublicLink = db.transaction((userId, boardId, enabled) => {
   };
 });
 
-export const setOwnerPublicLink = (userId: any, boardId: any, enabled: any) => updateOwnerPublicLink.immediate(userId, boardId, enabled);
+export const setOwnerPublicLink = (userId: any, boardId: any, enabled: any) => {
+  const change: PublicLinkChange = {};
+  const result = updateOwnerPublicLink.immediate(userId, boardId, enabled, change);
+  if (change.action) logger.info(change.action === 'created' ? 'Public link created' : 'Public link revoked', { boardId: change.boardId });
+  return result;
+};
 
 const setOwnerPublicLinkPasswordTransaction = db.transaction((userId, boardId, expectedToken, expectedPasswordHash, passwordHash) => {
   const board = shareableOwnerBoard(userId, boardId);

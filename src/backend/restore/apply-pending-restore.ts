@@ -1,3 +1,4 @@
+import { createLogger, elapsedMs, formatError } from '../utils/logger';
 // Runs when the server starts, before the database is opened. If a restore was
 // prepared in the panel, this swaps the prepared data in. If any step fails, it
 // puts the old data back and the server starts with it.
@@ -7,6 +8,8 @@ import { Database } from 'bun:sqlite';
 import {
   dataDir, databaseFile, filesDir, pendingRestorePath, restoreResultPath, RESTORE_PREVIOUS_PREFIX, RESTORE_STAGING_PREFIX
 } from '../backup/backup-paths';
+
+const logger = createLogger('restore');
 
 const relocate = (from: string, to: string) => {
   mkdirSync(dirname(to), { recursive: true });
@@ -21,6 +24,8 @@ const relocate = (from: string, to: string) => {
 
 export const applyPendingRestore = () => {
   if (!existsSync(pendingRestorePath)) return;
+  const startedAt = performance.now();
+  logger.info('Applying pending restore');
   let pending: any = null;
   const writeResult = (result: Record<string, unknown>) => {
     writeFileSync(restoreResultPath, JSON.stringify({ ...result, archive: pending?.archive || '', actor: pending?.actor || 'system', at: new Date().toISOString(), safetyBackup: pending?.safetyBackup || '' }));
@@ -31,6 +36,7 @@ export const applyPendingRestore = () => {
       throw new Error('Invalid restore request.');
     }
   } catch {
+    logger.error('Pending restore request could not be read');
     rmSync(pendingRestorePath, { force: true });
     writeResult({ ok: false, error: 'The restore request could not be read.' });
     return;
@@ -66,7 +72,9 @@ export const applyPendingRestore = () => {
     rmSync(pendingRestorePath, { force: true });
     rmSync(staging, { recursive: true, force: true });
     writeResult({ ok: true, previous });
+    logger.info('Pending restore applied', { durationMs: elapsedMs(startedAt) });
   } catch (error: any) {
+    logger.error('Pending restore failed', { durationMs: elapsedMs(startedAt), ...formatError(error, 'Could not apply staged restore') });
     rollbackRestoreMoves(staging, moved);
     rmSync(pendingRestorePath, { force: true });
     if (validStaging) rmSync(staging, { recursive: true, force: true });

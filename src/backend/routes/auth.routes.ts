@@ -1,3 +1,6 @@
+import { createLogger } from '../utils/logger';
+
+const logger = createLogger('auth');
 async function requestReset(request: Request, { boundedString, clientIp, isRateLimited, json, passwordResetEnabled, readJson, requestPasswordReset, sendPasswordResetEmail, server, validateEmail }: any) {
   const ip = clientIp(request, server);
   const limited = isRateLimited(`password-reset:${ip}`);
@@ -13,6 +16,8 @@ async function requestReset(request: Request, { boundedString, clientIp, isRateL
       }
     }, 0);
   }
+  if (limited) logger.warn('Password reset request rate limited');
+  else logger.info('Password reset requested');
   return json({ ok: true }, 202, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
 }
 
@@ -30,6 +35,7 @@ async function confirmReset(request: Request, { boundedString, clientIp, confirm
   const resetUserId = await confirmPasswordReset(token, password);
   if (!resetUserId) return json({ ok: false }, 400, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   revalidateConnections();
+  logger.info('Password reset completed');
   return json({ ok: true }, 200, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
 }
 
@@ -82,7 +88,11 @@ async function finishAppleLoginSignIn(state: any, identity: any, origin: string,
   } catch {
     outcome = { kind: 'unavailable' };
   }
-  if (outcome.kind !== 'login') return appleSeeOther(appleCallbackDestination(state, outcome.kind, origin), [clearAppleStateCookie()]);
+  if (outcome.kind !== 'login') {
+    logger.warn('OAuth sign-in failed', { provider: 'apple', reason: outcome.kind });
+    return appleSeeOther(appleCallbackDestination(state, outcome.kind, origin), [clearAppleStateCookie()]);
+  }
+  logger.info('OAuth sign-in completed', { provider: 'apple', accountCreated: outcome.created === true });
   return appleSeeOther(appleCallbackDestination(state, '', origin), [outcome.session.cookie, clearAppleStateCookie()]);
 }
 
@@ -95,12 +105,14 @@ async function finishAppleSignIn(request: Request, url: URL, deps: any) {
     ? { error: parsedForm.error }
     : await finishAppleAuthorization(parsedForm, stateCookie);
   if (!result.state || result.error) {
+    logger.warn('OAuth callback rejected', { provider: 'apple', reason: 'invalid_response' });
     const destination = appleCallbackDestination(result.state, result.error || 'invalid_response', url.origin);
     return appleSeeOther(destination, result.state ? [clearAppleStateCookie()] : []);
   }
 
   const identity: any = result.identity;
   if (identity.email && validateEmail(identity.email)) {
+    logger.warn('OAuth callback rejected', { provider: 'apple', reason: 'invalid_identity' });
     return appleSeeOther(appleCallbackDestination(result.state, 'invalid_identity', url.origin), [clearAppleStateCookie()]);
   }
   if (result.state.purpose === 'link') return finishAppleLinkSignIn(result.state, identity, url.origin, deps);
@@ -188,6 +200,7 @@ async function finishGoogleSignIn(request: Request, url: URL, dependencies: any)
     loginWithIdentity, oauthRegistrationAllowed, randomBytes, validateEmail, validateFirstName } = dependencies;
   const result = await finishGoogleAuthorization(request);
   if (!result.state || result.error) {
+    logger.warn('OAuth callback rejected', { provider: 'google', reason: 'invalid_response' });
     const error = result.error || 'invalid_response';
     const destination = googleCallbackDestination(result.state, error, url.origin);
     return new Response(null, { status: 302, headers: {
@@ -201,6 +214,7 @@ async function finishGoogleSignIn(request: Request, url: URL, dependencies: any)
   const emailError = validateEmail(identity.email);
   const firstNameError = validateFirstName(identity.firstName);
   if (emailError || firstNameError) {
+    logger.warn('OAuth callback rejected', { provider: 'google', reason: 'invalid_identity' });
     return new Response(null, { status: 302, headers: {
       Location: googleCallbackDestination(result.state, 'invalid_identity', url.origin),
       'Set-Cookie': clearGoogleStateCookie(),
@@ -220,12 +234,14 @@ async function finishGoogleSignIn(request: Request, url: URL, dependencies: any)
     outcome = { kind: 'unavailable' };
   }
   if (outcome.kind !== 'login') {
+    logger.warn('OAuth sign-in failed', { provider: 'google', reason: outcome.kind });
     return new Response(null, { status: 302, headers: {
       Location: googleCallbackDestination(result.state, outcome.kind, url.origin),
       'Set-Cookie': clearGoogleStateCookie(),
       'Cache-Control': 'no-store'
     } });
   }
+  logger.info('OAuth sign-in completed', { provider: 'google', accountCreated: outcome.created === true });
   const headers = new Headers({
     Location: googleCallbackDestination(result.state, '', url.origin),
     'Cache-Control': 'no-store'
@@ -350,6 +366,7 @@ function finishRegistration(input: { email: string; firstName: string; lastName:
     return json({ error: 'An account with this email already exists.' }, 409);
   }
   adminStore.audit({ actor: 'system', action: 'user.register', target: email, detail: needsCode ? 'with code ' + inviteCode.replace(/^([A-Za-z0-9]{4}).*([A-Za-z0-9]{4})$/, '$1-****-$2') : 'open registration' });
+  logger.info('Account registered');
   return jsonWithCookie({ ok: true, ...buildAuthPayload({
     id: userId,
     email,
@@ -361,17 +378,21 @@ function finishRegistration(input: { email: string; firstName: string; lastName:
 }
 
 async function loginAccount(request: Request, { boundedString, buildAuthPayload, clearRateLimit, clientIp, createSession, db, isRateLimited, json, jsonWithCookie, readJson, server, validateEmail }: any) {
+  const reject = (reason: string, message: string, status: number) => {
+    logger.warn('Password sign-in rejected', { reason });
+    return json({ error: message }, status);
+  };
   const parsed = await readJson(request);
-  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  if (parsed.error) return reject('invalid_request', parsed.error, parsed.status);
   const body = parsed.body;
   const email = boundedString(body?.email, 254)?.trim().toLowerCase() || '';
   const password = boundedString(body?.password) || '';
   const rateLimitKey = `login:${clientIp(request, server)}:${email}`;
-  if (isRateLimited(rateLimitKey)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+  if (isRateLimited(rateLimitKey)) return reject('rate_limit', 'Too many attempts. Try again in a few minutes.', 429);
 
   const emailError = validateEmail(email);
-  if (emailError) return json({ error: emailError }, 400);
-  if (!password) return json({ error: 'Password is required.' }, 400);
+  if (emailError) return reject('invalid_input', emailError, 400);
+  if (!password) return reject('invalid_input', 'Password is required.', 400);
 
   const user = db
     .query(`SELECT users.id, users.email, users.first_name, users.last_name, users.password_hash,
@@ -381,12 +402,12 @@ async function loginAccount(request: Request, { boundedString, buildAuthPayload,
     .get(email);
 
   if (!user) {
-    return json({ error: 'Invalid email or password.' }, 401);
+    return reject('credentials_or_lock', 'Invalid email or password.', 401);
   }
 
   const valid = await Bun.password.verify(password, user.password_hash);
   if (!valid) {
-    return json({ error: 'Invalid email or password.' }, 401);
+    return reject('credentials', 'Invalid email or password.', 401);
   }
 
   const login = db.transaction(() => {
@@ -398,8 +419,9 @@ async function loginAccount(request: Request, { boundedString, buildAuthPayload,
     if (!current) return null;
     return { user: current, ...createSession(current.id) };
   }).immediate();
-  if (!login) return json({ error: 'Invalid email or password.' }, 401);
+  if (!login) return reject('account_changed', 'Invalid email or password.', 401);
   clearRateLimit(rateLimitKey);
+  logger.info('Password sign-in completed');
   return jsonWithCookie({ ok: true, ...buildAuthPayload(login.user) }, login.cookie);
 }
 
@@ -409,6 +431,7 @@ function logoutAccount(request: Request, { clearSessionCookie, db, getSessionHas
     db.query('DELETE FROM sessions WHERE id = ?').run(sessionHash);
     revalidateConnections();
   }
+  logger.info('Sign-out requested', { hadSession: Boolean(sessionHash) });
   return jsonWithCookie({ ok: true }, clearSessionCookie());
 }
 

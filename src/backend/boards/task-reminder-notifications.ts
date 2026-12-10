@@ -1,9 +1,12 @@
+import { createLogger, formatError } from '../utils/logger';
 import { randomUUID } from 'node:crypto';
 import { getBoardTitle } from '../../shared/domain/containerContent';
 import { getTodoTaskText } from '../../shared/domain/todoContent';
 import { isValidTaskDue } from '../../shared/domain/taskDueDate';
 import { db } from '../database/connection';
 import { getBoardAccess } from './access.service';
+
+const logger = createLogger('task-reminders');
 
 const DELIVERY_INTERVAL_MS = 15_000;
 const DELIVERY_BATCH_SIZE = 100;
@@ -139,7 +142,7 @@ function taskLookup(items: any) {
 
 function deliverDueTaskReminders(now = new Date()) {
   const nowIso = now.toISOString();
-  db.transaction(() => {
+  const delivered = db.transaction(() => {
     const dueRows = db.query(`SELECT id, recipient_user_id, board_id, item_id, task_id,
         reminder_at, reminder_type
       FROM task_reminder_notifications
@@ -154,6 +157,7 @@ function deliverDueTaskReminders(now = new Date()) {
       WHERE id = ? AND state = 'pending'`);
 
     const itemsByBoard = new Map<any, any>();
+    let count = 0;
     for (const row of dueRows) {
       const board = activeBoard(row.board_id);
       if (!board || board.owner_user_id !== row.recipient_user_id) {
@@ -169,9 +173,11 @@ function deliverDueTaskReminders(now = new Date()) {
         continue;
       }
       updateText.run(textLimit(getTodoTaskText(task), 1000), textLimit(current.item.data.title, 200), row.id);
-      deliver.run(nowIso, row.id);
+      count += deliver.run(nowIso, row.id).changes;
     }
+    return count;
   }).immediate();
+  if (delivered) logger.info('Task reminders dispatched', { count: delivered });
 }
 
 export function listTaskReminderNotifications(userId: any) {
@@ -214,7 +220,7 @@ export function startTaskReminderNotifications() {
   const run = () => {
     if (stopped) return;
     try { deliverDueTaskReminders(); }
-    catch { console.warn('Task reminder delivery skipped an inconsistent database state.'); }
+    catch (error) { logger.warn('Task reminder delivery failed', formatError(error, 'Could not dispatch due reminders')); }
     if (!stopped) {
       timer = setTimeout(run, DELIVERY_INTERVAL_MS);
       timer.unref?.();
@@ -222,7 +228,7 @@ export function startTaskReminderNotifications() {
   };
 
   try { reconcileAll(); }
-  catch { console.warn('Task reminder schedule could not be rebuilt; delivery will retry on restart.'); }
+  catch (error) { logger.warn('Task reminder schedule rebuild failed', formatError(error, 'Could not rebuild pending reminders')); }
   run();
   return () => { stopped = true; if (timer !== null) clearTimeout(timer); };
 }

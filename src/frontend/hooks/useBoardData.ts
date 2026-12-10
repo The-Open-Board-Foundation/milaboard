@@ -660,7 +660,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     return () => loadAbortRef.current?.abort();
   }, [currentBoardId, enabled, loadBoard, authState]);
 
-  const coordinatedSetItems = useCallback((updater: any) => {
+  const coordinatedSetItems = useCallback((updater: any, imported = false) => {
     if (!enabledRef.current || !canEditRef.current || !hasLoadedBoardRef.current
         || coordinatorRef.current?.contentLocked
         || loadedIdentityRef.current !== coordinatorKey(shared, currentBoardIdRef.current)) return false;
@@ -669,7 +669,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     itemsRef.current = next;
     localChangeVersionRef.current += 1;
     setItems(next);
-    coordinatorRef.current?.observeBoard(coordinatorKey(shared, currentBoardIdRef.current), next);
+    coordinatorRef.current?.observeBoard(coordinatorKey(shared, currentBoardIdRef.current), next, imported);
     return true;
   }, [shared]);
 

@@ -1,3 +1,4 @@
+import { createLogger } from '../utils/logger';
 import { createHash } from 'node:crypto';
 import { createId } from '../../shared/id';
 import { getCurrentSessionUser, getSessionUser } from '../auth/session.service';
@@ -10,6 +11,8 @@ import { acceptEditorLink } from '../boards/editor-links.service';
 import { inviteEmailEnabled, sendBoardInviteEmail } from '../boards/invite-email.service';
 import { publishReferenceAccessChanges } from '../boards/realtime';
 import { createBoardInvite, revokeBoardMember, revokeBoardInvite, changeBoardMemberRole, acceptBoardInvite } from '../boards/sharing.service';
+
+const logger = createLogger('sharing');
 
 const boundedString = (value: any, max = 128) => typeof value === 'string' && value.length <= max ? value : null;
 
@@ -53,6 +56,7 @@ function createInvitation(user: SessionUser, decoded: string | null, access: Wri
   const created = createBoardInvite(user, decoded, access, email, role, tokenHash, inviteId);
   if (created === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
   if (created !== 'ok') return json({ error: 'Forbidden' }, 403);
+  logger.info('Board invitation created', { boardId: access.boardId, role });
   return json({ ok: true, inviteId, inviteToken: token, sharedBoardId: access.boardId });
 }
 
@@ -160,7 +164,10 @@ function removeMember(request: Request, match: RegExpMatchArray) {
   const revoked = revokeBoardMember(user, boardKey, memberId);
   if (revoked.status === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
   if (revoked.status !== 'ok') return json({ error: 'Forbidden' }, 403);
-  if (revoked.removed) publishReferenceAccessChanges(memberId);
+  if (revoked.removed) {
+    logger.info('Direct board access revoked', { boardId: access.boardId });
+    publishReferenceAccessChanges(memberId);
+  }
   return json({ ok: true, removed: revoked.removed, effectiveRole: revoked.effectiveRole });
 }
 
@@ -172,6 +179,7 @@ function removeInvite(request: Request, match: RegExpMatchArray) {
   const revoked = revokeBoardInvite(user, boardKey, inviteId);
   if (revoked === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
   if (revoked !== 'ok') return json({ error: 'Forbidden' }, 403);
+  logger.info('Board invitation revoked', { boardId: access.boardId });
   return json({ ok: true });
 }
 
@@ -191,6 +199,7 @@ async function updateMemberRole(request: Request, match: RegExpMatchArray) {
   if (result.status === 'forbidden') return json({ error: 'Forbidden' }, 403);
   if (result.status === 'missing') return json({ error: 'Member was not found.' }, 404);
   publishReferenceAccessChanges(memberId);
+  logger.info('Board member role changed', { boardId: access.boardId, role });
   return json({ ok: true, directRole: result.directRole, effectiveRole: result.effectiveRole });
 }
 
@@ -215,6 +224,7 @@ async function acceptInvite(request: Request, isRateLimited: (key: string) => bo
       if (editorLinkResult.status === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
       if (editorLinkResult.status === 'ok') {
         publishReferenceAccessChanges(user.user_id);
+        logger.info('Editor link accepted', { boardId: editorLinkResult.boardId });
         return json({ ok: true, boardId: editorLinkResult.boardId });
       }
       return json({ error: 'Invite is invalid or expired.' }, 400);
@@ -222,6 +232,7 @@ async function acceptInvite(request: Request, isRateLimited: (key: string) => bo
     throw error;
   }
   publishReferenceAccessChanges(user.user_id);
+  logger.info('Board invitation accepted', { boardId: acceptedBoardId });
   return json({ ok: true, boardId: acceptedBoardId });
 }
 

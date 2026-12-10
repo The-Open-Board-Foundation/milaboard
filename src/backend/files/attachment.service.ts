@@ -1,3 +1,4 @@
+import { createLogger, formatError } from '../utils/logger';
 import { randomUUID } from 'node:crypto';
 import { config } from '../config';
 import { MAX_FILE_CARD_TITLE_LENGTH } from '../../shared/domain/itemValidation';
@@ -6,6 +7,8 @@ import {
   discardTempUpload, ownerStorageKey, publishUpload, readBlob, removeBlob,
   removeOwnerDirectory, writeUploadStream
 } from './file-storage';
+
+const logger = createLogger('attachments');
 
 export const MAX_ATTACHMENT_NAME_LENGTH = MAX_FILE_CARD_TITLE_LENGTH;
 export const MAX_UPLOAD_KEY_LENGTH = 128;
@@ -35,6 +38,21 @@ export const attachmentDisposition = (name: any) => {
   const encoded = encodeURIComponent(safe).replace(/['()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 };
+
+const loggedMediaTypes = new Set([
+  'application/octet-stream', 'application/pdf', 'application/json', 'application/zip',
+  'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'audio/mpeg', 'audio/ogg', 'audio/wav', 'image/avif', 'image/gif', 'image/jpeg', 'image/png',
+  'image/svg+xml', 'image/webp', 'text/csv', 'text/html', 'text/markdown', 'text/plain', 'video/mp4', 'video/webm'
+]);
+
+function attachmentLogFields(row: { origin_board_id: string | null; size_bytes: number; media_type: string }) {
+  return {
+    boardId: row.origin_board_id,
+    bytes: row.size_bytes,
+    mimeType: loggedMediaTypes.has(row.media_type) ? row.media_type : 'other'
+  };
+}
 
 const cleanMediaType = (value: any) => {
   if (typeof value !== 'string' || value.length > 127 || [...value].some((character) => {
@@ -106,7 +124,10 @@ const startReservation = (db: any, { actorId, boardId, uploadKey, reserveBytes, 
   }
   const stored = db.query('SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM attachments WHERE owner_user_id = ?').get(board.owner_user_id).bytes;
   const pending = db.query('SELECT COALESCE(SUM(reserved_bytes), 0) AS bytes FROM attachment_uploads WHERE owner_user_id = ? AND expires_at > ?').get(board.owner_user_id, now).bytes;
-  if (stored + pending + reserveBytes > config.fileQuotaBytes) fail('This account has reached its file storage quota.', 413);
+  if (stored + pending + reserveBytes > config.fileQuotaBytes) {
+    logger.warn('Attachment quota exceeded', { boardId, bytes: reserveBytes });
+    fail('This account has reached its file storage quota.', 413);
+  }
   const reservationId = randomUUID();
   db.query(`INSERT INTO attachment_uploads
     (id, owner_user_id, actor_user_id, board_id, upload_key, reserved_bytes, created_at, expires_at)
@@ -162,7 +183,10 @@ export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filena
       const stored = db.query('SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM attachments WHERE owner_user_id = ?').get(reservation.ownerId).bytes;
       const pending = db.query('SELECT COALESCE(SUM(reserved_bytes), 0) AS bytes FROM attachment_uploads WHERE owner_user_id = ? AND expires_at > ? AND id != ?')
         .get(reservation.ownerId, Date.now(), reservation.reservationId).bytes;
-      if (stored + pending + upload.size > config.fileQuotaBytes) fail('This account has reached its file storage quota.', 413);
+      if (stored + pending + upload.size > config.fileQuotaBytes) {
+        logger.warn('Attachment quota exceeded', { boardId, bytes: upload.size });
+        fail('This account has reached its file storage quota.', 413);
+      }
       const id = `att_${randomUUID()}`;
       const inserted: any = db.query(`INSERT INTO attachments
         (id, owner_user_id, origin_board_id, created_by, upload_key, blob_key, original_name, size_bytes, media_type, sha256)
@@ -172,10 +196,13 @@ export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filena
       db.query('DELETE FROM attachment_uploads WHERE id = ?').run(reservation.reservationId);
       return inserted;
     }).immediate();
+    logger.info('Attachment uploaded', attachmentLogFields(saved));
     return { attachment: dto(saved), created: true };
   } catch (error: any) {
     if (reservation.reservationId) db.query('DELETE FROM attachment_uploads WHERE id = ?').run(reservation.reservationId);
-    if (blobKey) await removeBlob(reservation.ownerId, blobKey).catch(() => {});
+    if (blobKey) await removeBlob(reservation.ownerId, blobKey).catch(error => {
+      logger.warn('Failed upload cleanup failed', formatError(error, 'Could not remove uploaded file'));
+    });
     if (upload?.path) await discardTempUpload(upload.path);
     throw error;
   }
@@ -291,7 +318,13 @@ export const deleteUnclaimedAttachment = async ({ db, actorId, attachmentId, rea
     db.query('DELETE FROM attachments WHERE id = ?').run(attachmentId);
     return row;
   }).immediate();
-  await removeBlob(removed.owner_user_id, removed.blob_key);
+  logger.info('Attachment deleted', attachmentLogFields(removed));
+  try {
+    await removeBlob(removed.owner_user_id, removed.blob_key);
+  } catch (error) {
+    logger.warn('Attachment cleanup failed', formatError(error, 'Could not remove deleted file'));
+    throw error;
+  }
   return { ok: true };
 };
 

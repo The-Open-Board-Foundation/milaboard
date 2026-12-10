@@ -1,3 +1,4 @@
+import { createLogger, formatError } from '../utils/logger';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { GIT_OWNER_PATTERN, GIT_REPO_PATTERN } from '../../shared/domain/gitCard';
 import type { GitCardData } from '../../shared/domain/gitCard';
@@ -10,6 +11,8 @@ import { json } from '../http/responses';
 import { projectBoardSearchDocuments } from '../search/search.repository';
 import { toGitHubCard } from './git/github.provider';
 import { canReadGitHubResource } from './integration.service';
+
+const logger = createLogger('github-webhook');
 
 const maxBodyBytes = 512 * 1024;
 
@@ -102,6 +105,18 @@ async function applySnapshot(snapshot: GitCardData, privateResourceUrl: string |
 }
 
 export async function handleGitHubWebhook(request: Request) {
+  logger.debug('GitHub webhook received');
+  try {
+    const response = await processGitHubWebhook(request);
+    if (!response.ok) logger.warn('GitHub webhook rejected', { status: response.status });
+    return response;
+  } catch (error) {
+    logger.error('GitHub webhook processing failed', formatError(error, 'Could not apply webhook event'));
+    throw error;
+  }
+}
+
+async function processGitHubWebhook(request: Request) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, { Allow: 'POST' });
   const { webhookSecret } = getEffectiveGitHubConfig();
   if (!webhookSecret) return json({ error: 'GitHub webhooks are not configured.' }, 503);
@@ -113,9 +128,15 @@ export async function handleGitHubWebhook(request: Request) {
   const body = await readSignedWebhookBody(request, webhookSecret, signature[1], tooLarge);
   if (body.error) return body.error;
   const event = request.headers.get('x-github-event');
-  if (event === 'ping') return json({ ok: true, pong: true });
+  if (event === 'ping') {
+    logger.info('GitHub webhook processed', { event: 'ping' });
+    return json({ ok: true, pong: true });
+  }
   const kind = event === 'issues' ? 'issue' : event === 'pull_request' ? event : null;
-  if (!kind) return json({ ok: true, updatedBoards: 0, updatedItems: 0 });
+  if (!kind) {
+    logger.debug('GitHub webhook ignored', { reason: 'unsupported_event' });
+    return json({ ok: true, updatedBoards: 0, updatedItems: 0 });
+  }
 
   return applyWebhookEvent(kind, body);
 }
@@ -140,6 +161,7 @@ async function applyWebhookEvent(kind: 'issue' | 'pull_request', body: { chunks:
   }
   const { changedBoards, updatedItems } = await applySnapshot(snapshot, payload.repository.private === true ? url : null);
   if (changedBoards.length) publishBoardChanges(changedBoards);
+  logger.info('GitHub webhook processed', { event: kind, updatedBoards: changedBoards.length, updatedItems });
   return json({ ok: true, updatedBoards: changedBoards.length, updatedItems });
 }
 

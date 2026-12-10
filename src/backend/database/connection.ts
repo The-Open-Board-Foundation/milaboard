@@ -1,3 +1,4 @@
+import { createLogger, elapsedMs } from '../utils/logger';
 import { Database } from 'bun:sqlite';
 import { config } from '../config';
 import { SCHEMA_DDL, SCHEMA_VERSION, validateCurrentDatabase } from './schema';
@@ -6,7 +7,10 @@ import { initializeTrashIndexes } from './trash-indexes';
 import { applyPendingRestore } from '../restore/apply-pending-restore';
 import { initializeFileStorage, startAttachmentCleanup } from '../files/file-storage';
 
+const logger = createLogger('storage');
+
 export const createDatabase = (path = config.databasePath) => {
+  const startedAt = performance.now();
   const database = new Database(path);
   const useWal = path !== ':memory:';
   const hasSchemaObjects = Boolean(database.query(`SELECT 1 FROM sqlite_master
@@ -21,8 +25,8 @@ export const createDatabase = (path = config.databasePath) => {
       }
       validateCurrentDatabase(database);
       if (useWal) database.exec('PRAGMA journal_mode = WAL;');
-      initializeSearchIndex(database);
-      initializeTrashIndexes(database);
+      initializeDatabaseIndexes(database, useWal);
+      if (useWal) logger.info('SQLite database ready', { schemaVersion: SCHEMA_VERSION, durationMs: elapsedMs(startedAt) });
       return database;
     } catch (error: any) {
       database.close();
@@ -45,15 +49,22 @@ export const createDatabase = (path = config.databasePath) => {
   }
   try {
     validateCurrentDatabase(database);
-    if (useWal) initializeSearchIndex(database);
-    else database.query('UPDATE search_index_state SET projection_version = ? WHERE id = 1').run(SEARCH_PROJECTION_VERSION);
-    initializeTrashIndexes(database);
+    initializeDatabaseIndexes(database, useWal, isFresh);
   } catch (error: any) {
     database.close();
     throw error;
   }
+  if (useWal) logger.info('SQLite database ready', { schemaVersion: SCHEMA_VERSION, durationMs: elapsedMs(startedAt) });
   return database;
 };
+
+function initializeDatabaseIndexes(database: Database, useWal: boolean, fresh = false) {
+  const startedAt = performance.now();
+  if (useWal || !fresh) initializeSearchIndex(database);
+  else database.query('UPDATE search_index_state SET projection_version = ? WHERE id = 1').run(SEARCH_PROJECTION_VERSION);
+  initializeTrashIndexes(database);
+  if (useWal) logger.info('Search and trash index maintenance complete', { durationMs: elapsedMs(startedAt) });
+}
 
 let defaultDatabase: Database | undefined;
 let testDatabase: Database | undefined;
@@ -89,8 +100,15 @@ export const db = new Proxy({} as Database, {
 });
 
 export const initializeServerStorage = async () => {
+  logger.info('Checking for a pending restore');
   applyPendingRestore();
+  logger.info('Opening SQLite database');
   const database = activeDatabase();
+  logger.info('Initializing file storage');
+  const startedAt = performance.now();
   await initializeFileStorage(database);
-  startAttachmentCleanup(database);
+  logger.info('File storage ready', { durationMs: elapsedMs(startedAt) });
+  const cleanup = startAttachmentCleanup(database);
+  logger.info('Attachment cleanup scheduler started');
+  return () => clearInterval(cleanup);
 };

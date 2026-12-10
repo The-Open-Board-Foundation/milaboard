@@ -1,3 +1,4 @@
+import { createLogger, formatError } from '../utils/logger';
 import { createUndoHandlers } from './operations/undo';
 import { createItemHandlers, createOperationHandler } from './operations/handlers/item.handlers';
 import { createBoardHandlers } from './operations/handlers/board.handlers';
@@ -83,6 +84,8 @@ import {
   applyQuickNoteTransferEffect
 } from '../quick-notes/quick-notes.service';
 import { NOTE_CONVERT_TYPE_OPERATION } from '../../shared/domain/operationTypes';
+
+const logger = createLogger('operations');
 
 const fail: (message: string, status?: number, code?: string) => never = (message, status = 409, code = undefined) => {
   throw Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
@@ -572,7 +575,10 @@ function touch(ctx: any, boardId: any, body: any, { allowReadOnly = false }: any
   if (access.ownerId !== ctx.owner) fail('Moves between different owners are not supported.');
   const expected = board.id === ctx.root ? body.baseRevision : body.boardRevisions?.[board.id];
   if (!integer(expected)) fail('An expected revision is required for every board.', 400);
-  if (board.revision !== expected) fail('The board has changed. Download your work, then reload the saved boards.');
+  if (board.revision !== expected) {
+    logger.warn('Board revision conflict', { boardId: board.id, expectedRevision: expected, revision: board.revision });
+    fail('The board has changed. Download your work, then reload the saved boards.');
+  }
   if (!ctx.writableBoards.has(boardId)) {
     board = { ...board };
     ctx.boards.set(boardId, board);
@@ -591,7 +597,10 @@ function originalItem(ctx: any, boardId: any, id: any, expected: any) {
   const item = ctx.before.get(boardId)?.find((row: any) => row.id === id);
   if (!item) fail('The item was deleted or moved. Reload the saved boards.');
   if (!integer(expected)) fail('An expected item revision is required.', 400);
-  if (item.revision !== expected) fail('The item has changed. Reload the saved boards.');
+  if (item.revision !== expected) {
+    logger.warn('Item revision conflict', { boardId, expectedRevision: expected, revision: item.revision });
+    fail('The item has changed. Reload the saved boards.');
+  }
   return item;
 }
 
@@ -1877,6 +1886,16 @@ function apply(actor: any, requested: any, body: any, shared = false, publicatio
   for (const changedBoardId of changedBoards) reconcileTaskReminderNotifications(changedBoardId);
   recordBoardChangeNotifications(actor, semanticChanges.filter(boardId => changedBoards.has(boardId)));
   publication.changedBoardIds = [...changedBoards];
+  publication.boardEvents = [...changedBoards].flatMap(boardId => {
+    const before = ctx.beforeBoards.get(boardId);
+    const board = ctx.boards.get(boardId);
+    if (!board) return [];
+    if (!before) return [{ boardId, message: ctx.cloneSourceBoardIds ? 'Board cloned' : 'Board created' }];
+    if (Boolean(before.trashed_at) !== Boolean(board.trashed_at)) {
+      return [{ boardId, message: board.trashed_at ? 'Board trashed' : 'Board restored' }];
+    }
+    return [];
+  });
   const payloads = buildMutationBoardPayloads(ctx, actor, body, shared, epoch, changedBoards);
   const inverse = buildMutationInverse(ctx, body, changedBoards);
   const result = buildMutationResult(ctx, body, root, shared, payloads, transfer);
@@ -1921,26 +1940,50 @@ function cleanupExpiredMutations() {
       // Keep expiry markers durable even if attachment collection fails.
       db.exec('ROLLBACK TO SAVEPOINT attachment_gc; RELEASE SAVEPOINT attachment_gc');
       if (typeof error?.code !== 'string' || !error.code.startsWith('SQLITE_CONSTRAINT')) throw error;
-      console.warn('Attachment cleanup skipped after a cleanup queue constraint error.');
+      logger.warn('Attachment cleanup queue rejected mutation retention changes');
       queuedCount = 0;
     }
     return queuedCount;
   }).immediate();
-  if (cleanup > 0) void processAttachmentCleanupQueue(db).catch(() => {});
+  if (cleanup > 0) void processAttachmentCleanupQueue(db).catch(error => {
+    logger.warn('Mutation attachment cleanup failed', formatError(error, 'Could not process cleanup queue'));
+  });
 }
 
 export function startMutationRetention() {
   const timer = setInterval(() => {
     try { cleanupExpiredMutations(); }
-    catch { console.warn('Mutation retention failed.'); }
+    catch (error) { logger.warn('Mutation retention failed', formatError(error, 'Could not expire old mutations')); }
   }, 60 * 60 * 1000);
   timer.unref?.();
   return () => clearInterval(timer);
 }
 
+function commitOperationBatch(commit: () => any, publication: Record<string, any>, imported = false) {
+  let result;
+  try {
+    result = db.transaction(commit).immediate();
+  } catch (error: any) {
+    if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 500) {
+      logger.warn('Operation batch rejected', { status: error.status });
+    }
+    throw error;
+  }
+  if (publication.changedBoardIds) {
+    for (const { boardId, message } of publication.boardEvents) logger.info(message, { boardId });
+    if (imported) logger.info('Board archive changes imported', { boardId: result.boardId });
+    logger.debug('Operation batch committed', {
+      boardId: result.boardId, revision: result.revision, changedBoards: publication.changedBoardIds.length,
+      operations: result.operations.length
+    });
+  }
+  return result;
+}
+
 export function applyBoardOperations(actor: any, boardId: any, body: any, { shared = false }: any = {}) {
   const publication: Record<string, any> = {};
-  const result = db.transaction(() => apply(actor, boardId, body, shared, publication)).immediate();
+  const result = commitOperationBatch(() => apply(actor, boardId, body, shared, publication), publication,
+    body?.source === 'board-archive-import');
   publishBoardChanges(publication.changedBoardIds || (result.boards || []).map((board: any) => board.sharedBoardId || board.boardId),
     publication.referenceAccessChangedBoardIds || []);
   publishSearchAccessChangesForBoards(publication.searchAccessChangedBoardIds || [],
@@ -1951,7 +1994,7 @@ export function applyBoardOperations(actor: any, boardId: any, body: any, { shar
 export function applyOwnerPreviewFeedbackOperations(actor: any, rootBoardId: any, targetBoardId: any, body: any, currentSession: any) {
   const publication: Record<string, any> = {};
   const preview = { rootBoardId, targetBoardId, currentSession };
-  const result = db.transaction(() => apply(actor, targetBoardId, body, false, publication, null, preview)).immediate();
+  const result = commitOperationBatch(() => apply(actor, targetBoardId, body, false, publication, null, preview), publication);
   publishBoardChanges(publication.changedBoardIds || (result.boards || []).map((board: any) => board.sharedBoardId || board.boardId),
     publication.referenceAccessChangedBoardIds || []);
   publishSearchAccessChangesForBoards(publication.searchAccessChangedBoardIds || [],
@@ -1990,7 +2033,7 @@ export function transferQuickNoteToBoard(actor: any, sourceNoteId: any, body: an
         section, data: { content: { type: 'doc', content: [{ type: 'paragraph' }] } } } }]
   };
   const publication: Record<string, any> = {};
-  const result = db.transaction(() => apply(actor, body.targetBoardId, operationBody, shared, publication, transfer)).immediate();
+  const result = commitOperationBatch(() => apply(actor, body.targetBoardId, operationBody, shared, publication, transfer), publication);
   publishBoardChanges(publication.changedBoardIds || (result.boards || []).map((board: any) => board.sharedBoardId || board.boardId),
     publication.referenceAccessChangedBoardIds || []);
   publishSearchAccessChangesForBoards(publication.searchAccessChangedBoardIds || [],

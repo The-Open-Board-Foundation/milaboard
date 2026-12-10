@@ -1,3 +1,4 @@
+import { createLogger, elapsedMs, formatError } from '../utils/logger';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,6 +9,8 @@ import {
   dataDir, pendingRestorePath, restoreResultPath, RESTORE_PREVIOUS_PREFIX, RESTORE_STAGING_PREFIX
 } from './backup-paths';
 import { isMaintenance, setMaintenance } from './maintenance';
+
+const logger = createLogger('restore');
 
 const workerPath = new URL('../restore/restore-check-worker.ts', import.meta.url).pathname;
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -24,8 +27,11 @@ export const startRestore = async (name: string, actor: string): Promise<Outcome
   if (!archive) return { ok: false, status: 404, error: 'Archive not found.' };
   if (isMaintenance() || backupStatus().running) return { ok: false, status: 409, error: 'A backup or restore is already running.' };
 
+  const startedAt = performance.now();
+  logger.info('Restore started');
   setMaintenance(true);
   const staging = join(dataDir, RESTORE_STAGING_PREFIX + randomBytes(4).toString('hex'));
+  let phase = 'safety_backup';
   try {
     adminStore.audit({ actor, action: 'backup.restore-start', target: name });
     await wait(1500); // let requests that are already running finish
@@ -35,6 +41,7 @@ export const startRestore = async (name: string, actor: string): Promise<Outcome
     if (!safety.ok || !('name' in safety)) throw new Error(`The safety backup failed, so nothing was changed. ${'error' in safety ? safety.error : ''}`);
 
     // 2. Check the archive and extract it.
+    phase = 'archive_check';
     const worker = Bun.spawn([process.execPath, workerPath, archive, staging, String(SCHEMA_VERSION)], { stdout: 'pipe', stderr: 'pipe' });
     const [out, err, code] = await Promise.all([new Response(worker.stdout).text(), new Response(worker.stderr).text(), worker.exited]);
     let result: any = null;
@@ -42,10 +49,14 @@ export const startRestore = async (name: string, actor: string): Promise<Outcome
     if (code !== 0 || !result?.ok) throw new Error(`${result?.error || err.trim().slice(0, 300) || 'The archive check failed.'} Nothing was changed.`);
 
     // 3. Ask for the swap at the next start, then restart.
+    phase = 'staging';
     writeFileSync(pendingRestorePath, JSON.stringify({ stagingDir: staging, archive: name, actor, requestedAt: new Date().toISOString(), safetyBackup: safety.name }), { mode: 0o600 });
+    logger.info('Restore staged', { durationMs: elapsedMs(startedAt) });
+    logger.info('Restore restart scheduled', { delayMs: 1500 });
     setTimeout(() => process.exit(0), 1500); // lets this answer reach the panel first
     return { ok: true };
   } catch (error: any) {
+    logger.error('Restore staging failed', { phase, durationMs: elapsedMs(startedAt), ...formatError(error, 'Could not stage restore') });
     rmSync(staging, { recursive: true, force: true });
     rmSync(pendingRestorePath, { force: true });
     setMaintenance(false);
@@ -79,6 +90,6 @@ export const finalizeRestore = () => {
       }
     }
   } catch (error) {
-    console.warn('Restore cleanup failed:', error);
+    logger.warn('Restore cleanup failed', formatError(error, 'Could not remove restore leftovers'));
   }
 };

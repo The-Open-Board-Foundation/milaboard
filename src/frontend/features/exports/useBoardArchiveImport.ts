@@ -14,7 +14,8 @@ function postArchiveOperations(boardId: string, epoch: string, revision: number,
       mutationId: `${epoch}:${crypto.randomUUID()}`,
       baseRevision: revision,
       boardRevisions: { [boardId]: revision },
-      operations
+      operations,
+      source: 'board-archive-import'
     },
     { headers: { [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) }, signal }
   );
@@ -86,12 +87,12 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
     setImportStatus('');
 
     if (!parsed.isArchive) {
-      setItems?.(cloneBoardItems(parsed.items, 0));
+      setItems?.(cloneBoardItems(parsed.items, 0), true);
       return;
     }
 
     // Archive items already have fresh IDs that match childBoards[].boardId.
-    setItems?.(parsed.items);
+    setItems?.(parsed.items, true);
 
     if (parsed.childBoards.length === 0 && parsed.commentPosts.length === 0) {
       setImportStatus(`Imported 1 board (${parsed.itemCount} items).`);

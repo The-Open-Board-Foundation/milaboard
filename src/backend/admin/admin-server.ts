@@ -1,3 +1,4 @@
+import { createLogger, formatError } from '../utils/logger';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from '../config';
 import { db } from '../database/connection';
@@ -21,6 +22,11 @@ import {
   getAppleAdminStatus, getGoogleAdminStatus, getSmtpAdminStatus, saveAppleAdminSettings, saveGoogleAdminSettings,
   saveSmtpAdminSettings, validateAppleRedirectUri, validateGoogleRedirectUri
 } from '../integrations/sign-in-config';
+
+import { createRequestLogger } from '../http/request-log';
+
+const logger = createLogger('admin');
+const logRequest = createRequestLogger('admin-http');
 
 const SESSION_COOKIE = 'milaboard_admin';
 const SESSION_MS = 8 * 60 * 60_000;
@@ -465,8 +471,11 @@ async function deleteUser(userId: string, user: { email: string }, self: boolean
   adminStore.revokeAdmin(userId);
   dropPanelSessions(userId);
   log('user.delete', user.email);
-  try { publishSearchAccessChanges(deleted.searchRecipients); } catch { console.warn('Account deletion search refresh could not be published.'); }
-  await removeOwnerAttachmentFiles(userId).catch(() => {});
+  logger.info('Account deleted by administrator');
+  try { publishSearchAccessChanges(deleted.searchRecipients); } catch { logger.warn('Account deletion search refresh could not be published'); }
+  await removeOwnerAttachmentFiles(userId).catch(error => {
+    logger.warn('Account attachment cleanup failed', formatError(error, 'Could not remove account files'));
+  });
   revalidateConnections();
   return json({ ok: true });
 }
@@ -500,12 +509,14 @@ async function lockUser(userId: string, user: { email: string }, self: boolean, 
   dropPanelSessions(userId);
   revalidateConnections();
   log('user.lock', user.email, reason);
+  logger.info('Account locked by administrator');
   return json({ ok: true });
 }
 
 function unlockUser(userId: string, user: { email: string }, { log }: AdminApiContext) {
   db.query('DELETE FROM account_security_locks WHERE user_id = ?').run(userId);
   log('user.unlock', user.email);
+  logger.info('Account unlocked by administrator');
   return json({ ok: true });
 }
 
@@ -668,44 +679,49 @@ export const startAdminServer = () => {
     maxRequestBodySize: 64 * 1024,
     async fetch(request, server) {
       const url = new URL(request.url);
-      const rejection = validateAdminRequest(request, url, hosts);
-      if (rejection) return rejection;
-      if (url.pathname === '/' && request.method === 'GET') return new Response(ADMIN_PAGE, { headers: PAGE_HEADERS });
+      return logRequest(request, url, async () => {
+        const rejection = validateAdminRequest(request, url, hosts);
+        if (rejection) return rejection;
+        if (url.pathname === '/' && request.method === 'GET') return new Response(ADMIN_PAGE, { headers: PAGE_HEADERS });
 
-      if (url.pathname === '/api/login' && request.method === 'POST') {
-        return signInAdmin(request, url, server.requestIP(request)?.address || 'unknown', passwordDigest);
-      }
+        if (url.pathname === '/api/login' && request.method === 'POST') {
+          return signInAdmin(request, url, server.requestIP(request)?.address || 'unknown', passwordDigest);
+        }
 
-      if (url.pathname === '/api/logout' && request.method === 'POST') {
-        return signOutAdmin(request, url);
-      }
+        if (url.pathname === '/api/logout' && request.method === 'POST') {
+          return signOutAdmin(request, url);
+        }
 
-      if (!url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
-      const session = activeSession(request);
-      if (!session) return json({ error: 'Sign in required.' }, 401);
-      try {
-        return await handleApi(request, url, session);
-      } catch (error) {
-        console.error('Admin request failed:', error);
-        return json({ error: 'Request failed.' }, 500);
-      }
+        if (!url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
+        const session = activeSession(request);
+        if (!session) return json({ error: 'Sign in required.' }, 401);
+        return handleApi(request, url, session);
+      });
+    },
+    error() {
+      return json({ error: 'Request failed.' }, 500);
     }
   });
 };
 
 async function signInAdmin(request: Request, url: URL, ip: string, passwordDigest: ReturnType<typeof digest> | null) {
-  if (rateLimited(`login:${ip}`)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+  if (rateLimited(`login:${ip}`)) {
+    logger.warn('Admin sign-in rejected', { reason: 'rate_limit' });
+    return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+  }
   const parsed = await readJson(request, 4 * 1024);
   const email = parsed.error ? '' : (text(parsed.body?.email, 254) || '').trim().toLowerCase();
   const password = parsed.error ? '' : text(parsed.body?.password, 256) || '';
   const signedIn = await verifyAdminCredentials(email, password, passwordDigest);
   if (!signedIn) {
     adminStore.audit({ actor: email || OPERATOR, action: 'login.failed', detail: ip });
+    logger.warn('Admin sign-in rejected', { reason: parsed.error ? 'invalid_request' : 'credentials_or_access' });
     return json({ error: email ? 'Incorrect email or password, or this account is not an admin.' : 'Incorrect password.' }, 401);
   }
   const token = randomBytes(32).toString('hex');
   sessions.set(token, { expires: Date.now() + SESSION_MS, ...signedIn });
   adminStore.audit({ actor: signedIn.actor, action: 'login', detail: ip });
+  logger.info('Admin signed in', { account: Boolean(signedIn.userId) });
   return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION_MS / 1000, url.protocol === 'https:') });
 }
 
@@ -713,7 +729,10 @@ function signOutAdmin(request: Request, url: URL) {
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
   const session = token ? sessions.get(token) : undefined;
   if (token) sessions.delete(token);
-  if (session) adminStore.audit({ actor: session.actor, action: 'logout' });
+  if (session) {
+    adminStore.audit({ actor: session.actor, action: 'logout' });
+    logger.info('Admin signed out');
+  }
   return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, url.protocol === 'https:') });
 }
 
@@ -733,8 +752,12 @@ async function verifyAdminCredentials(email: string, password: string, passwordD
 
 function validateAdminRequest(request: Request, url: URL, hosts: ReturnType<typeof allowedHostnames>) {
   // The host check blocks DNS rebinding. The origin check blocks cross-site writes.
-  if (!hosts.has(url.hostname.toLowerCase()) && !isIpLiteral(url.hostname)) return json({ error: 'Host is not allowed.' }, 403);
+  if (!hosts.has(url.hostname.toLowerCase()) && !isIpLiteral(url.hostname)) {
+    logger.warn('Admin request host rejected');
+    return json({ error: 'Host is not allowed.' }, 403);
+  }
   if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.get('origin') !== url.origin) {
+    logger.warn('Admin request origin rejected');
     return json({ error: 'Origin is not allowed.' }, 403);
   }
 }
