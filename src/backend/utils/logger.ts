@@ -6,6 +6,9 @@ const configuredLevel = Bun.env.LOG_LEVEL?.toLowerCase();
 const threshold = configuredLevel && Object.hasOwn(levels, configuredLevel)
   ? levels[configuredLevel as Level] : levels.info;
 const jsonFormat = Bun.env.LOG_FORMAT?.toLowerCase() === 'json';
+const configuredTimestamps = Bun.env.LOG_TIMESTAMPS?.toLowerCase() ?? 'auto';
+const includeTimestamp = configuredTimestamps !== 'false'
+  && (jsonFormat || configuredTimestamps === 'true' || Boolean(process.stderr.isTTY));
 
 function prettyValue(value: Context[string]) {
   if (typeof value !== 'string' || /^[a-zA-Z0-9._:/-]+$/.test(value)) return String(value);
@@ -16,10 +19,11 @@ function prettyValue(value: Context[string]) {
 export function createLogger(scope: string) {
   const write = (level: Level, message: string, context: Context = {}) => {
     if (levels[level] < threshold) return;
-    const timestamp = new Date().toISOString();
+    const timestamp = includeTimestamp ? new Date().toISOString() : undefined;
+    const prefix = timestamp ? `${timestamp} ` : '';
     const line = jsonFormat
       ? JSON.stringify({ timestamp, level, scope, message, context })
-      : [`${timestamp} ${level.toUpperCase().padEnd(5)} [${scope}] ${message}`,
+      : [`${prefix}${level.toUpperCase().padEnd(5)} [${scope}] ${message}`,
         ...Object.entries(context).filter(([, value]) => value !== undefined)
           .map(([key, value]) => `${key}=${prettyValue(value)}`)
       ].join(' ');
