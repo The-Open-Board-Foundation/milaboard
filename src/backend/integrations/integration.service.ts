@@ -3,7 +3,7 @@ import type { GitCardData, GitHubItemFilters } from '../../shared/domain/gitCard
 import { githubIntegrationCallbackPath } from '../../shared/api/routes';
 import { getSessionHash, getSessionUser, hashSessionToken, isSessionActive } from '../auth/session.service';
 import { getBoardAccess } from '../boards/access.service';
-import { config } from '../config';
+import { getEffectiveGitHubConfig } from './github-config';
 import { db } from '../database/connection';
 import { parseCookies } from '../http/cookies';
 import { githubProvider } from './git/github.provider';
@@ -11,21 +11,20 @@ import { getGitProvider, listGitProviders, parseGitUrl } from './git/registry';
 import type { GitProviderId } from './git/types';
 import { fetchGitHubJson, IntegrationError } from './github-http';
 import { integrationsStore } from './integrations-instance';
-import { decryptToken, encryptToken } from './token-crypto';
+import { decryptToken, encryptToken, isTokenStorageConfigured } from './token-crypto';
 
 const providerId = githubProvider.id;
 const settingsPath = '/account/settings';
 const stateCookie = 'github_integration_state';
 const stateLifetime = 600;
-const oauthConfigured = Boolean(config.githubClientId && config.githubClientSecret && config.githubRedirectUri);
-const tokenStorageConfigured = Boolean(config.integrationSecret);
 
 function oauthCookie(state: string, maxAge: number) {
-  const secure = config.githubRedirectUri.startsWith('https:') ? '; Secure' : '';
+  const secure = getEffectiveGitHubConfig().redirectUri.startsWith('https:') ? '; Secure' : '';
   return `${stateCookie}=${state}; HttpOnly; SameSite=Lax; Path=${githubIntegrationCallbackPath}; Max-Age=${maxAge}${secure}`;
 }
 
 export function listUserIntegrations(userId: string) {
+  const { oauthConfigured, tokenStorageConfigured } = getEffectiveGitHubConfig();
   return listGitProviders().map(provider => {
     const row = integrationsStore().getStatus(userId, provider.id);
     return {
@@ -41,7 +40,7 @@ export function listUserIntegrations(userId: string) {
 }
 
 async function saveGitHubToken(userId: string, rawToken: unknown, sessionHash: string, scopes = '') {
-  if (!tokenStorageConfigured) throw new IntegrationError('Integration token storage is unavailable.', 503);
+  if (!isTokenStorageConfigured()) throw new IntegrationError('Integration token storage is unavailable.', 503);
   const token = typeof rawToken === 'string' ? rawToken.trim() : '';
   if (!/^[\x21-\x7e]{1,2048}$/.test(token)) throw new IntegrationError('Enter a valid GitHub access token.', 400);
   const viewer = await githubProvider.getViewer(token);
@@ -64,15 +63,16 @@ export function disconnectIntegration(userId: string, provider: GitProviderId) {
 }
 
 export function startGitHubOAuth(userId: string, sessionHash: string, returnTo: unknown) {
-  if (!oauthConfigured || !tokenStorageConfigured) throw new IntegrationError('GitHub OAuth is unavailable.', 503);
+  const github = getEffectiveGitHubConfig();
+  if (!github.oauthConfigured || !github.tokenStorageConfigured) throw new IntegrationError('GitHub OAuth is unavailable.', 503);
   const destination = returnTo === '/account/integrations' ? returnTo : settingsPath;
   const state = randomBytes(32).toString('hex');
   integrationsStore().saveOAuthState(hashSessionToken(state), providerId, userId, sessionHash, destination,
     new Date(Date.now() + stateLifetime * 1000).toISOString());
   const authorizationUrl = new URL('https://github.com/login/oauth/authorize');
   authorizationUrl.search = new URLSearchParams({
-    client_id: config.githubClientId,
-    redirect_uri: config.githubRedirectUri,
+    client_id: github.clientId,
+    redirect_uri: github.redirectUri,
     scope: 'repo',
     state
   }).toString();
@@ -90,7 +90,8 @@ export async function finishGitHubOAuth(request: Request, url: URL) {
       'Referrer-Policy': 'no-referrer'
     }
   });
-  if (!oauthConfigured || !tokenStorageConfigured) return redirect('unavailable');
+  const github = getEffectiveGitHubConfig();
+  if (!github.oauthConfigured || !github.tokenStorageConfigured) return redirect('unavailable');
   const sessionHash = getSessionHash(request);
   const user = getSessionUser(request);
   const state = url.searchParams.get('state');
@@ -107,9 +108,9 @@ export async function finishGitHubOAuth(request: Request, url: URL) {
       method: 'POST',
       headers: { Accept: 'application/json', 'User-Agent': 'Milaboard' },
       body: new URLSearchParams({
-        client_id: config.githubClientId,
-        client_secret: config.githubClientSecret,
-        redirect_uri: config.githubRedirectUri,
+        client_id: github.clientId,
+        client_secret: github.clientSecret,
+        redirect_uri: github.redirectUri,
         code
       })
     });
@@ -123,7 +124,7 @@ export async function finishGitHubOAuth(request: Request, url: URL) {
 }
 
 function getGitToken(userId: string, provider: GitProviderId = providerId) {
-  const stored = tokenStorageConfigured ? integrationsStore().getToken(userId, provider) : null;
+  const stored = isTokenStorageConfigured() ? integrationsStore().getToken(userId, provider) : null;
   if (stored) {
     try { return decryptToken(stored); } catch { return undefined; }
   }

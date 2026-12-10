@@ -2,6 +2,8 @@
 
 Google sign-in is optional. Set `MILABOARD_GOOGLE_CLIENT_ID`, `MILABOARD_GOOGLE_CLIENT_SECRET`, and `MILABOARD_GOOGLE_REDIRECT_URI` to enable it. The redirect URI must exactly match the URI registered with Google and must end with `/api/auth/google/callback`. Production uses HTTPS and the URI must use `MILABOARD_PUBLIC_ORIGIN`. Keep the client secret outside the repository. Compose passes host environment values to the container. Docker daemon administrators can inspect container environment values.
 
+You can also enter the client ID, client secret, and an optional redirect URI in **Admin Panel > Integrations**. Changes apply at once, without a restart. The default redirect URI is `MILABOARD_PUBLIC_ORIGIN` followed by `/api/auth/google/callback`. The client secret is encrypted in `admin.sqlite` and is never shown again. When `MILABOARD_GOOGLE_CLIENT_ID` is set, the environment values take precedence and the panel fields are read-only.
+
 The server uses Google's OpenID Connect issuer and Authorization Code flow. Each sign-in uses one-use state, PKCE, and a nonce. The server validates the authorization response and ID token before it uses the verified subject and email. A Google identity is stored by its stable subject, not by its email address.
 
 New Google accounts are created only when registration is enabled and Google reports a verified email. If that email already belongs to a Milaboard account, sign-in stops and directs the user to the existing account. Google sign-in does not link accounts by matching email. A signed-in user can link Google from account settings after entering the current password. The OAuth result must return to the same active session and the password must remain unchanged during the flow.

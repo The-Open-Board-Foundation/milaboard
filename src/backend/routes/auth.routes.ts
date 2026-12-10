@@ -1,11 +1,11 @@
-export async function handleAuthRoutes(request: Request, url: URL, { DEFAULT_SETTINGS, adminStore, appleCallbackDestination, appleLinkCompletionDestination, appleLinkTicketCookie, appleSignInEnabled, attachIdentity, boundedString, buildAuthPayload, clearAppleLinkTicketCookie, clearAppleStateCookie, clearGoogleStateCookie, clearRateLimit, clearSessionCookie, clientIp, config, confirmPasswordReset, consumeAppleLinkCompletion, createAppleLinkCompletion, createSession, currentUtcTimestamp, db, finishAppleAuthorization, finishGoogleAuthorization, getCurrentSessionUser, getIdentityForSubject, getSessionHash, getSessionUser, googleCallbackDestination, googleSignInEnabled, insertAccount, isIdentityUserLocked, isPasswordResetTokenValid, isRateLimited, json, jsonWithCookie, loginWithIdentity, oauthRegistrationAllowed, parseCookies, passwordResetEnabled, randomBytes, readAppleFormPost, readJson, registrationMode, requestPasswordReset, revalidateConnections, safeAppleReturnTo, safeAuthReturnTo, sendPasswordResetEmail, server, startAppleAuthorization, startGoogleAuthorization, validateEmail, validateFirstName }: any) {
+export async function handleAuthRoutes(request: Request, url: URL, { DEFAULT_SETTINGS, adminStore, appleCallbackDestination, appleLinkCompletionDestination, appleLinkTicketCookie, appleRedirectUri, appleSignInEnabled, attachIdentity, boundedString, buildAuthPayload, clearAppleLinkTicketCookie, clearAppleStateCookie, clearGoogleStateCookie, clearRateLimit, clearSessionCookie, clientIp, config, confirmPasswordReset, consumeAppleLinkCompletion, createAppleLinkCompletion, createSession, currentUtcTimestamp, db, finishAppleAuthorization, finishGoogleAuthorization, getCurrentSessionUser, getIdentityForSubject, getSessionHash, getSessionUser, googleCallbackDestination, googleSignInEnabled, insertAccount, isIdentityUserLocked, isPasswordResetTokenValid, isRateLimited, json, jsonWithCookie, loginWithIdentity, oauthRegistrationAllowed, parseCookies, passwordResetEnabled, randomBytes, readAppleFormPost, readJson, registrationMode, requestPasswordReset, revalidateConnections, safeAppleReturnTo, safeAuthReturnTo, sendPasswordResetEmail, server, startAppleAuthorization, startGoogleAuthorization, validateEmail, validateFirstName }: any) {
 
     if (url.pathname === '/api/auth/password-reset/request' && request.method === 'POST') {
       const ip = clientIp(request, server);
       const limited = isRateLimited(`password-reset:${ip}`);
       const parsed = await readJson(request, 8 * 1024);
       const email = parsed.error ? '' : boundedString(parsed.body?.email, 254)?.trim().toLowerCase() || '';
-      if (!limited && passwordResetEnabled && validateEmail(email) === null) {
+      if (!limited && passwordResetEnabled() && validateEmail(email) === null) {
         setTimeout(() => {
           try {
             const reset = requestPasswordReset(email);
@@ -25,7 +25,7 @@ export async function handleAuthRoutes(request: Request, url: URL, { DEFAULT_SET
       if (parsed.error) return json({ ok: false }, 400, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
       const token = boundedString(parsed.body?.token, 64) || '';
       const password = boundedString(parsed.body?.password, 128) || '';
-      if (!passwordResetEnabled || !isPasswordResetTokenValid(token)
+      if (!passwordResetEnabled() || !isPasswordResetTokenValid(token)
           || password.length < 12 || password.length > 128) {
         return json({ ok: false }, 400, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
       }
@@ -38,7 +38,7 @@ export async function handleAuthRoutes(request: Request, url: URL, { DEFAULT_SET
     // ── Auth routes ─────────────────────────────────────────────────────────
 
     if (url.pathname === '/api/auth/apple/start' && request.method === 'GET') {
-      if (!appleSignInEnabled) return Response.redirect(new URL('/login?appleError=unavailable', config.publicOrigin || url.origin), 302);
+      if (!appleSignInEnabled()) return Response.redirect(new URL('/login?appleError=unavailable', config.publicOrigin || url.origin), 302);
       const rateLimitKey = `apple-start:${clientIp(request, server)}`;
       if (isRateLimited(rateLimitKey)) return Response.redirect(new URL('/login?appleError=rate_limited', config.publicOrigin || url.origin), 302);
       try {
@@ -98,7 +98,7 @@ export async function handleAuthRoutes(request: Request, url: URL, { DEFAULT_SET
           } });
         }
         const headers = new Headers({
-          Location: new URL('/api/auth/apple/link/complete', new URL(config.appleRedirectUri).origin).href,
+          Location: new URL('/api/auth/apple/link/complete', new URL(appleRedirectUri()).origin).href,
           'Cache-Control': 'no-store',
           'Referrer-Policy': 'no-referrer',
           'X-Frame-Options': 'DENY'
@@ -170,7 +170,7 @@ export async function handleAuthRoutes(request: Request, url: URL, { DEFAULT_SET
     }
 
     if (url.pathname === '/api/auth/google/start' && request.method === 'GET') {
-      if (!googleSignInEnabled) return Response.redirect(new URL('/login?googleError=unavailable', config.publicOrigin || url.origin), 302);
+      if (!googleSignInEnabled()) return Response.redirect(new URL('/login?googleError=unavailable', config.publicOrigin || url.origin), 302);
       const rateLimitKey = `google-start:${clientIp(request, server)}`;
       if (isRateLimited(rateLimitKey)) return Response.redirect(new URL('/login?googleError=rate_limited', config.publicOrigin || url.origin), 302);
       try {

@@ -1,5 +1,5 @@
 import { config } from '../config';
-import { smtpEnabled, smtpMailer } from '../mail/smtp';
+import { smtpEnabled, smtpFromAddress, smtpMailer } from '../mail/smtp';
 
 const plainText = (value: any, fallback: any) => String(value || fallback)
   .replace(/[\r\n\t]+/g, ' ')
@@ -13,14 +13,15 @@ const plainText = (value: any, fallback: any) => String(value || fallback)
 export const inviteEmailEnabled = smtpEnabled;
 
 export const sendBoardInviteEmail = async ({ email, token, boardId, boardTitle, role, inviterName }: any) => {
-  if (!smtpMailer) return false;
+  const mailer = smtpMailer();
+  if (!mailer) return false;
   const recipient = plainText(email, '');
   const safeRole = role === 'editor' ? 'Editor' : 'Viewer';
   const safeBoardTitle = plainText(boardTitle, 'a board');
   const safeInviterName = plainText(inviterName, 'A Milaboard user');
   const inviteUrl = `${config.publicOrigin}/${encodeURIComponent(boardId)}?p=${encodeURIComponent(token)}`;
-  const result = await smtpMailer.sendMail({
-    from: config.passwordResetFrom,
+  const result = await mailer.sendMail({
+    from: smtpFromAddress(),
     to: recipient,
     subject: `${safeInviterName} invited you to a Milaboard board`,
     text: `${safeInviterName} invited you to access “${safeBoardTitle}” as a ${safeRole}.\n\nOpen this link to accept the invitation. It expires seven days after it was created.\n\n${inviteUrl}\n\nIf you did not expect this invitation, you can ignore this email.`,

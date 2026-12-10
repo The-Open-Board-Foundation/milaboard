@@ -4,17 +4,28 @@ Milaboard creates link cards for GitHub repositories, issues, pull requests, bra
 
 ## Server setup
 
+Personal access tokens work without setup. On first use, Milaboard creates a random encryption key and keeps it in `admin.sqlite`. To use your own key, set `MILABOARD_INTEGRATION_SECRET`.
+
+Configure GitHub OAuth and webhooks in the **Admin Panel**, on the **Integrations** page. Changes apply at once, without a restart. The page shows:
+
+- The **OAuth Callback URL**. Register this URL as the authorization callback URL in the GitHub OAuth app.
+- The **Webhook URL**, for use in the repository webhook settings.
+- Fields for the client ID, client secret, and an optional callback URL override. The client secret is encrypted and is never shown again after you save it. Leave the field empty to keep the saved secret.
+- A webhook secret field. Select **Generate** to create a random secret. The panel shows the generated secret one time, so copy it into GitHub immediately.
+
+The default callback URL uses `MILABOARD_PUBLIC_ORIGIN`. Without it, the callback URL uses `http://localhost` and the frontend port. Use HTTPS in production.
+
+Environment variables are still supported and take precedence. When a value comes from the environment, the panel shows "Set by environment" and you cannot edit it there.
+
 | Variable | Value |
 | --- | --- |
-| `MILABOARD_INTEGRATION_SECRET` | Secret used to encrypt tokens. Use at least 16 characters. Generate a random value, for example with `openssl rand -hex 32`. Set this variable to enable personal access tokens and OAuth connections. |
+| `MILABOARD_INTEGRATION_SECRET` | Optional secret used to encrypt tokens and saved panel secrets. Use at least 16 characters, for example from `openssl rand -hex 32`. |
 | `MILABOARD_GITHUB_WEBHOOK_SECRET` | Optional shared secret for signed GitHub webhooks. Use at least 16 characters. |
 | `MILABOARD_GITHUB_CLIENT_ID` | Client ID of a GitHub OAuth app. |
 | `MILABOARD_GITHUB_CLIENT_SECRET` | Client secret of the OAuth app. |
 | `MILABOARD_GITHUB_REDIRECT_URI` | Authorization callback URL, for example `https://boards.example.com/api/integrations/github/callback`. |
 
-For OAuth, set the client ID, client secret, and redirect URI. Register the exact redirect URI as the authorization callback URL in the GitHub OAuth app. Use HTTPS in production and use the same origin as `MILABOARD_PUBLIC_ORIGIN`. HTTP is available on localhost during development. Restart Milaboard after you change these variables.
-
-For Docker Compose, put the values in the deployment's `.env` file and add the variables you use under `services.app.environment` in a local Compose override. Recreate the service to apply the environment. Keep secrets outside version control.
+Set the three OAuth variables together. The redirect URI must use the same origin as `MILABOARD_PUBLIC_ORIGIN` in production. Restart Milaboard after you change environment variables.
 
 ## Repository access
 
@@ -26,7 +37,7 @@ Milaboard uses the connected account's access when loading or refreshing a GitHu
 
 Milaboard stores encrypted credentials and board repository defaults in `integrations.sqlite`, next to the main database. Set `MILABOARD_INTEGRATIONS_DATABASE_PATH` to change this path. In the standard container setup, the default path is `/data/integrations.sqlite`.
 
-Keep the encryption secret if you migrate the database. If you change or lose the secret, disconnect and reconnect the affected accounts. Back up the integration database separately when you need to preserve connections. Store the database backup and the secret securely.
+The encryption key is in `admin.sqlite`, or in `MILABOARD_INTEGRATION_SECRET` when you set it. Keep the key if you migrate the database. If you change or lose the key, enter the OAuth client secret and webhook secret again in the Admin Panel, and disconnect and reconnect the affected accounts. Back up the integration database and `admin.sqlite` when you need to preserve connections. Store the backups and the key securely.
 
 ## GitHub toolbar
 
@@ -40,7 +51,7 @@ On an editable issue or pull request card, select **Show details**. Enter up to 
 
 ## Live sync and batch refresh
 
-Set `MILABOARD_GITHUB_WEBHOOK_SECRET` and restart Milaboard. In each repository, open **Settings > Webhooks > Add webhook**. Set the payload URL to your Milaboard HTTPS address followed by `/api/webhooks/github`. Choose `application/json` and enter the same secret. Select **Issues** and **Pull requests** as individual events. Save the webhook and check the ping delivery.
+Set a webhook secret in the Admin Panel, or set `MILABOARD_GITHUB_WEBHOOK_SECRET` and restart Milaboard. In each repository, open **Settings > Webhooks > Add webhook**. Set the payload URL to the Webhook URL from the Admin Panel, which is your Milaboard HTTPS address followed by `/api/webhooks/github`. Choose `application/json` and enter the same secret. Select **Issues** and **Pull requests** as individual events. Save the webhook and check the ping delivery.
 
 Milaboard refreshes matching cards and attachments when GitHub sends an issue or pull request event. For private repositories, the board owner must connect a GitHub account that can read the resource. Check and review summaries retain their last values until the next manual refresh.
 

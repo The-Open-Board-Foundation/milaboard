@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { config } from '../config';
 import { db } from '../database/connection';
-import { smtpEnabled, smtpMailer } from '../mail/smtp';
+import { smtpEnabled, smtpFromAddress, smtpMailer } from '../mail/smtp';
 
 const TOKEN_TTL_MS = 30 * 60_000;
 const ACCOUNT_COOLDOWN_MS = 5 * 60_000;
@@ -25,7 +25,7 @@ const createResetRequestTransaction = db.transaction((email, rawToken, now, expi
 });
 
 export const requestPasswordReset = (email: any) => {
-  if (!smtpEnabled) return null;
+  if (!smtpEnabled()) return null;
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
   const rawToken = randomBytes(32).toString('base64url');
@@ -37,11 +37,12 @@ export const requestPasswordReset = (email: any) => {
 };
 
 export const sendPasswordResetEmail = async ({ email, rawToken, tokenHash: hash }: any) => {
-  if (!smtpMailer) return;
+  const mailer = smtpMailer();
+  if (!mailer) return;
   const resetUrl = `${config.publicOrigin}/reset-password#token=${encodeURIComponent(rawToken)}`;
   try {
-    await smtpMailer.sendMail({
-      from: config.passwordResetFrom,
+    await mailer.sendMail({
+      from: smtpFromAddress(),
       to: email,
       subject: 'Reset your Milaboard password',
       text: `Use this link to reset your Milaboard password. It expires in 30 minutes.\n\n${resetUrl}\n\nIf you did not request this, you can ignore this email.`,

@@ -1,11 +1,33 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { adminStore } from '../admin/admin-instance';
 import { config } from '../config';
 
 export type EncryptedToken = { encrypted_access_token: string; token_iv: string; token_tag: string };
 
+const AUTO_SECRET_KEY = 'integration_secret';
+
+// MILABOARD_INTEGRATION_SECRET takes precedence. Without it, a random secret is
+// created once and kept in admin.sqlite. An empty result means no storage is available.
+export function getIntegrationSecret(): string {
+  if (config.integrationSecret) return config.integrationSecret;
+  try {
+    const saved = adminStore.getSetting(AUTO_SECRET_KEY);
+    if (saved) return saved;
+    adminStore.setSetting(AUTO_SECRET_KEY, randomBytes(32).toString('hex'));
+    return adminStore.getSetting(AUTO_SECRET_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export const integrationSecretSource = (): 'env' | 'auto' => (config.integrationSecret ? 'env' : 'auto');
+
+export const isTokenStorageConfigured = () => Boolean(getIntegrationSecret());
+
 function encryptionKey() {
-  if (!config.integrationSecret) throw new Error('Integration token storage requires MILABOARD_INTEGRATION_SECRET.');
-  return createHash('sha256').update(config.integrationSecret).digest();
+  const secret = getIntegrationSecret();
+  if (!secret) throw new Error('Integration token storage is unavailable.');
+  return createHash('sha256').update(secret).digest();
 }
 
 export function encryptToken(token: string): EncryptedToken {

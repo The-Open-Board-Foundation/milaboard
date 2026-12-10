@@ -98,7 +98,7 @@ export async function handleSharingRoutes(request: Request, url: URL, isRateLimi
     if (isRateLimited(`invite-email-invitation:${inviteId}`)) {
       return json({ error: 'Too many invitation email attempts. Try again later.' }, 429);
     }
-    if (!inviteEmailEnabled) {
+    if (!inviteEmailEnabled()) {
       return json({ error: 'Invitation email is not configured.' }, 503);
     }
     const board = db.query('SELECT title FROM boards_v2 WHERE id = ?').get(access.boardId);

@@ -4,6 +4,7 @@ import { importPKCS8, SignJWT } from 'jose';
 import * as oidc from 'openid-client';
 import { config } from '../config';
 import { db } from '../database/connection';
+import { getEffectiveAppleConfig } from '../integrations/sign-in-config';
 
 const APPLE_ISSUER = new URL('https://appleid.apple.com');
 const STATE_TTL_MS = 10 * 60_000;
@@ -12,17 +13,22 @@ const MAX_FORM_BYTES = 16 * 1024;
 const STATE_COOKIE = 'apple_oauth_state';
 const LINK_TICKET_COOKIE = 'apple_link_ticket';
 let signingKeyPromise: any;
+let signingKeySource = '';
+let configurationKey = '';
 let configurationPromise: any;
 let configurationExpiresAt = 0;
 
 const hash = (value: any) => createHash('sha256').update(value).digest('hex');
 
-export const appleSignInEnabled = Boolean(config.appleClientId && config.appleTeamId && config.appleKeyId
-  && config.applePrivateKeyPath && config.appleRedirectUri);
+export const appleSignInEnabled = () => getEffectiveAppleConfig().enabled;
 
-const getSigningKey: any = async () => {
-  if (!signingKeyPromise) {
-    signingKeyPromise = readFile(config.applePrivateKeyPath, 'utf8')
+export const appleRedirectUri = () => getEffectiveAppleConfig().redirectUri;
+
+const getSigningKey: any = async (apple: ReturnType<typeof getEffectiveAppleConfig>) => {
+  const keySource = apple.privateKeyPath ? 'path:' + apple.privateKeyPath : 'pem:' + apple.privateKey;
+  if (!signingKeyPromise || keySource !== signingKeySource) {
+    signingKeySource = keySource;
+    signingKeyPromise = (apple.privateKeyPath ? readFile(apple.privateKeyPath, 'utf8') : Promise.resolve(apple.privateKey))
       .then(pem => importPKCS8(pem, 'ES256'))
       .catch(error => {
         signingKeyPromise = null;
@@ -32,12 +38,12 @@ const getSigningKey: any = async () => {
   return signingKeyPromise;
 };
 
-const createAppleClientSecret = async () => {
-  const key = await getSigningKey();
+const createAppleClientSecret = async (apple: ReturnType<typeof getEffectiveAppleConfig>) => {
+  const key = await getSigningKey(apple);
   return new SignJWT({})
-    .setProtectedHeader({ alg: 'ES256', kid: config.appleKeyId })
-    .setIssuer(config.appleTeamId)
-    .setSubject(config.appleClientId)
+    .setProtectedHeader({ alg: 'ES256', kid: apple.keyId })
+    .setIssuer(apple.teamId)
+    .setSubject(apple.clientId)
     .setAudience(APPLE_ISSUER.origin)
     .setIssuedAt()
     .setExpirationTime('5m')
@@ -45,15 +51,18 @@ const createAppleClientSecret = async () => {
 };
 
 const getClientConfiguration: any = async () => {
-  if (!appleSignInEnabled) return null;
-  if (!configurationPromise || Date.now() >= configurationExpiresAt) {
+  const apple = getEffectiveAppleConfig();
+  if (!apple.enabled) return null;
+  const key = JSON.stringify([apple.clientId, apple.teamId, apple.keyId, apple.privateKeyPath, apple.privateKey, apple.redirectUri]);
+  if (!configurationPromise || Date.now() >= configurationExpiresAt || key !== configurationKey) {
+    configurationKey = key;
     configurationExpiresAt = Date.now() + 4 * 60_000;
     configurationPromise = (async () => {
-      const clientSecret = await createAppleClientSecret();
+      const clientSecret = await createAppleClientSecret(apple);
       return oidc.discovery(
         APPLE_ISSUER,
-        config.appleClientId,
-        { redirect_uris: [config.appleRedirectUri], response_types: ['code'] },
+        apple.clientId,
+        { redirect_uris: [apple.redirectUri], response_types: ['code'] },
         oidc.ClientSecretPost(clientSecret),
         { execute: [oidc.enableNonRepudiationChecks] }
       );
@@ -69,7 +78,7 @@ const getClientConfiguration: any = async () => {
 export const safeAppleReturnTo = (value: any) => {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
   try {
-    const origin = new URL(config.appleRedirectUri).origin;
+    const origin = new URL(appleRedirectUri()).origin;
     const target = new URL(value, origin);
     if (target.origin !== origin || target.username || target.password
         || ['/login', '/register', '/forgotten-password', '/reset-password', '/api/auth/apple/callback', '/api/auth/apple/link/complete'].includes(target.pathname)) return '/';
@@ -110,7 +119,7 @@ export const startAppleAuthorization = async ({ purpose = 'login', returnTo = '/
     throw new Error('Too many pending Apple sign-ins.');
   }
   const authorizationUrl = oidc.buildAuthorizationUrl(client, {
-    redirect_uri: config.appleRedirectUri,
+    redirect_uri: appleRedirectUri(),
     response_type: 'code',
     response_mode: 'form_post',
     scope: 'name email',
@@ -199,7 +208,7 @@ export const finishAppleAuthorization = async (form: any, cookieState: any) => {
   if (form.error) return { state, error: 'cancelled' };
   try {
     const client = await getClientConfiguration();
-    const callbackUrl = new URL(config.appleRedirectUri);
+    const callbackUrl = new URL(appleRedirectUri());
     callbackUrl.searchParams.set('code', form.code);
     callbackUrl.searchParams.set('state', form.state);
     const tokens = await oidc.authorizationCodeGrant(client, callbackUrl, {

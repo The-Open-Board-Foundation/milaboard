@@ -2,22 +2,30 @@ import { createHash } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { config } from '../config';
 import { db } from '../database/connection';
+import { getEffectiveGoogleConfig } from '../integrations/sign-in-config';
 
 const GOOGLE_ISSUER = new URL('https://accounts.google.com');
 const STATE_TTL_MS = 10 * 60_000;
 let clientConfigurationPromise: any;
+let clientConfigurationKey = '';
 
 const hash = (value: any) => createHash('sha256').update(value).digest('hex');
 
-export const googleSignInEnabled = Boolean(config.googleClientId && config.googleClientSecret && config.googleRedirectUri);
+export const googleSignInEnabled = () => getEffectiveGoogleConfig().enabled;
+
+export const googleRedirectUri = () => getEffectiveGoogleConfig().redirectUri;
 
 const clientConfiguration: any = async () => {
-  if (!googleSignInEnabled) return null;
-  if (!clientConfigurationPromise) {
+  const google = getEffectiveGoogleConfig();
+  if (!google.enabled) return null;
+  // Discovery is cached until the effective client settings change.
+  const key = JSON.stringify([google.clientId, google.clientSecret, google.redirectUri]);
+  if (!clientConfigurationPromise || key !== clientConfigurationKey) {
+    clientConfigurationKey = key;
     clientConfigurationPromise = oidc.discovery(
       GOOGLE_ISSUER,
-      config.googleClientId,
-      { redirect_uris: [config.googleRedirectUri], response_types: ['code'], client_secret: config.googleClientSecret },
+      google.clientId,
+      { redirect_uris: [google.redirectUri], response_types: ['code'], client_secret: google.clientSecret },
       undefined,
       { execute: [oidc.enableNonRepudiationChecks] }
     ).catch(error => {
@@ -31,7 +39,7 @@ const clientConfiguration: any = async () => {
 export const safeAuthReturnTo = (value: any) => {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
   try {
-    const origin = new URL(config.googleRedirectUri).origin;
+    const origin = new URL(googleRedirectUri()).origin;
     const target = new URL(value, origin);
     if (target.origin !== origin || target.username || target.password
         || ['/login', '/register', '/forgotten-password', '/reset-password', '/api/auth/google/callback'].includes(target.pathname)) return '/';
@@ -79,7 +87,7 @@ export const startGoogleAuthorization = async ({ purpose = 'login', returnTo = '
   }, new Date().toISOString());
   if (!stateStored) throw new Error('Too many pending Google sign-ins.');
   const authorizationUrl = oidc.buildAuthorizationUrl(client, {
-    redirect_uri: config.googleRedirectUri,
+    redirect_uri: googleRedirectUri(),
     response_type: 'code',
     scope: 'openid email profile',
     state,
@@ -111,7 +119,7 @@ export const finishGoogleAuthorization = async (request: any) => {
 
   try {
     const client = await clientConfiguration();
-    const callbackUrl = new URL(config.googleRedirectUri);
+    const callbackUrl = new URL(googleRedirectUri());
     for (const key of ['code', 'state', 'error', 'error_description', 'error_uri', 'iss']) {
       for (const value of requestUrl.searchParams.getAll(key)) callbackUrl.searchParams.append(key, value);
     }

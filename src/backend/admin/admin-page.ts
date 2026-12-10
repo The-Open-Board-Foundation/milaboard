@@ -24,8 +24,8 @@ header { display:flex; align-items:center; justify-content:space-between; gap:12
 h1 { font-size:20px; margin:0; }
 h2 { font-size:15px; margin:0 0 12px; }
 section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
-button, input, select { font:inherit; color:inherit; }
-input, select { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:7px 9px; min-width:0; }
+button, input, select, textarea { font:inherit; color:inherit; }
+input, select, textarea { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:7px 9px; min-width:0; }
 button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:7px 12px; cursor:pointer; font-weight:600; }
 button.quiet { background:transparent; color:var(--text); border:1px solid var(--line); }
 button.danger { background:transparent; color:var(--danger); border:1px solid var(--danger); }
@@ -72,6 +72,7 @@ label.choice input { margin-top:3px; }
       <a href="#/users" data-tab="users">Users <span class="count" id="nav-users"></span></a>
       <a href="#/registration" data-tab="registration">Registration <span class="count" id="nav-mode"></span></a>
       <a href="#/backups" data-tab="backups">Backups <span class="count" id="nav-backups"></span></a>
+      <a href="#/integrations" data-tab="integrations">Integrations <span class="count" id="nav-github"></span></a>
       <a href="#/audit" data-tab="audit">Audit log</a>
     </nav>
     <div>
@@ -217,6 +218,118 @@ label.choice input { margin-top:3px; }
       </section>
     </div>
 
+    <div data-pane="integrations" class="hidden">
+      <section>
+        <h2>GitHub integration</h2>
+        <p class="muted">Personal access tokens work without setup. Tokens are encrypted with <span id="g-key-source"></span>.
+          Changes here apply at once, without a restart. Environment variables take precedence over these settings.</p>
+        <p>OAuth callback URL: <code id="g-callback"></code> <button id="g-copy-callback" class="quiet" type="button">Copy</button></p>
+        <p>Webhook URL: <code id="g-webhook-url"></code> <button id="g-copy-webhook" class="quiet" type="button">Copy</button></p>
+      </section>
+
+      <section>
+        <h2>OAuth app <span class="tag" id="g-oauth-source"></span></h2>
+        <p class="muted">Create an OAuth app in GitHub under Settings, Developer settings, OAuth Apps. Use the callback URL above as the authorization callback URL.</p>
+        <p id="g-oauth-env" class="muted hidden">Set by environment. Change the MILABOARD_GITHUB_* variables to edit these values.</p>
+        <form id="g-form">
+          <div class="row" style="margin:8px 0">
+            <input id="g-client-id" class="grow" placeholder="Client ID" maxlength="200" autocomplete="off">
+            <input id="g-client-secret" class="grow" type="password" placeholder="Client secret" maxlength="256" autocomplete="new-password">
+            <span id="g-secret-saved" class="tag hidden">Saved</span>
+          </div>
+          <div class="row" style="margin:8px 0">
+            <input id="g-redirect" class="grow" placeholder="Callback URL override (optional)" maxlength="500" autocomplete="off">
+          </div>
+          <p class="muted">Leave the client secret empty to keep the saved secret. The secret is never shown again.</p>
+          <p class="row"><button id="g-save" type="submit">Save</button><button id="g-clear" class="quiet" type="button">Clear</button></p>
+        </form>
+      </section>
+
+      <section>
+        <h2>Webhooks <span class="tag" id="g-webhook-source"></span></h2>
+        <p class="muted">In each repository, add a webhook with the webhook URL above, content type application/json, and the Issues and Pull requests events.</p>
+        <p id="g-webhook-env" class="muted hidden">Set by environment. Change MILABOARD_GITHUB_WEBHOOK_SECRET to edit this value.</p>
+        <form id="g-webhook-form">
+          <div class="row" style="margin:8px 0">
+            <input id="g-webhook-secret" class="grow" type="password" placeholder="Webhook secret (at least 16 characters)" maxlength="256" autocomplete="new-password">
+            <span id="g-webhook-saved" class="tag hidden">Saved</span>
+          </div>
+          <p id="g-generated" class="hidden">New secret. Copy it into GitHub now. It is not shown again: <code id="g-generated-value"></code></p>
+          <p class="row"><button id="g-webhook-save" type="submit">Save</button><button id="g-generate" class="quiet" type="button">Generate</button><button id="g-webhook-clear" class="quiet" type="button">Clear</button></p>
+        </form>
+      </section>
+
+      <section>
+        <h2>Google sign-in <span class="tag" id="go-source"></span></h2>
+        <p class="muted">Create an OAuth client of type Web application in Google Cloud. Add the callback URL below as an authorized redirect URI.</p>
+        <p>Callback URL: <code id="go-callback"></code> <button id="go-copy-callback" class="quiet" type="button">Copy</button></p>
+        <p id="go-env" class="muted hidden">Set by environment. Change the MILABOARD_GOOGLE_* variables to edit these values.</p>
+        <form id="go-form">
+          <div class="row" style="margin:8px 0">
+            <input id="go-client-id" class="grow" placeholder="Client ID" maxlength="200" autocomplete="off">
+            <input id="go-client-secret" class="grow" type="password" placeholder="Client secret" maxlength="256" autocomplete="new-password">
+            <span id="go-secret-saved" class="tag hidden">Saved</span>
+          </div>
+          <div class="row" style="margin:8px 0">
+            <input id="go-redirect" class="grow" placeholder="Callback URL override (optional)" maxlength="500" autocomplete="off">
+          </div>
+          <p class="muted">Leave the client secret empty to keep the saved secret. The secret is never shown again.</p>
+          <p class="row"><button id="go-save" type="submit">Save</button><button id="go-clear" class="quiet" type="button">Clear</button></p>
+        </form>
+      </section>
+
+      <section>
+        <h2>Apple sign-in <span class="tag" id="ap-source"></span></h2>
+        <p class="muted">Create a Services ID and a Sign in with Apple key in your Apple Developer account. Apple requires a public HTTPS callback URL.</p>
+        <p>Callback URL: <code id="ap-callback"></code> <button id="ap-copy-callback" class="quiet" type="button">Copy</button></p>
+        <p id="ap-env" class="muted hidden">Set by environment. Change the MILABOARD_APPLE_* variables to edit these values.</p>
+        <form id="ap-form">
+          <div class="row" style="margin:8px 0">
+            <input id="ap-client-id" class="grow" placeholder="Services ID (client ID)" maxlength="200" autocomplete="off">
+            <input id="ap-team-id" placeholder="Team ID" maxlength="10" autocomplete="off">
+            <input id="ap-key-id" placeholder="Key ID" maxlength="10" autocomplete="off">
+          </div>
+          <div class="row" style="margin:8px 0">
+            <textarea id="ap-private-key" class="grow" rows="5" placeholder="Private key (paste the PEM text of the .p8 file)" maxlength="8000" autocomplete="off" spellcheck="false"></textarea>
+            <span id="ap-key-saved" class="tag hidden">Saved</span>
+          </div>
+          <div class="row" style="margin:8px 0">
+            <input id="ap-redirect" class="grow" placeholder="Callback URL override (optional)" maxlength="500" autocomplete="off">
+          </div>
+          <p class="muted">Leave the private key empty to keep the saved key. The key is never shown again.</p>
+          <p class="row"><button id="ap-save" type="submit">Save</button><button id="ap-clear" class="quiet" type="button">Clear</button></p>
+        </form>
+      </section>
+
+      <section>
+        <h2>Email delivery (SMTP) <span class="tag" id="sm-source"></span></h2>
+        <p class="muted">Used for password reset and board invitation emails. Email links need MILABOARD_PUBLIC_ORIGIN.</p>
+        <p id="sm-origin" class="muted hidden">MILABOARD_PUBLIC_ORIGIN is not set, so email delivery stays off.</p>
+        <p id="sm-env" class="muted hidden">Set by environment. Change the MILABOARD_SMTP_* variables to edit these values.</p>
+        <form id="sm-form">
+          <div class="row" style="margin:8px 0">
+            <input id="sm-host" class="grow" placeholder="Host" maxlength="255" autocomplete="off">
+            <input id="sm-port" type="number" min="1" max="65535" placeholder="Port" style="width:90px">
+            <select id="sm-tls"><option value="implicit">Implicit TLS</option><option value="starttls">STARTTLS</option></select>
+          </div>
+          <div class="row" style="margin:8px 0">
+            <input id="sm-from" class="grow" placeholder="From address, for example Milaboard &lt;noreply@example.com&gt;" maxlength="320" autocomplete="off">
+          </div>
+          <div class="row" style="margin:8px 0">
+            <input id="sm-user" class="grow" placeholder="Username (optional)" maxlength="320" autocomplete="off">
+            <input id="sm-password" class="grow" type="password" placeholder="Password" maxlength="512" autocomplete="new-password">
+            <span id="sm-password-saved" class="tag hidden">Saved</span>
+          </div>
+          <div class="row" style="margin:8px 0">
+            <textarea id="sm-tls-ca" class="grow" rows="3" placeholder="CA certificate PEM (optional, for a private CA)" maxlength="32000" autocomplete="off" spellcheck="false"></textarea>
+            <span id="sm-ca-saved" class="tag hidden">Saved</span>
+          </div>
+          <p class="muted">Leave the password and CA certificate empty to keep the saved values.</p>
+          <p class="row"><button id="sm-save" type="submit">Save</button><button id="sm-clear" class="quiet" type="button">Clear</button></p>
+        </form>
+      </section>
+    </div>
+
     <div data-pane="audit" class="hidden">
     <section>
       <h2>Audit log</h2>
@@ -325,7 +438,7 @@ label.choice input { margin-top:3px; }
     });
   }
 
-  var TABS = ['users', 'registration', 'backups', 'audit'];
+  var TABS = ['users', 'registration', 'backups', 'integrations', 'audit'];
 
   function route() {
     var parts = (location.hash || '').replace(/^#\/?/, '').split('/');
@@ -340,6 +453,7 @@ label.choice input { margin-top:3px; }
     document.querySelectorAll('[data-pane]').forEach(function (pane) { pane.classList.toggle('hidden', pane.getAttribute('data-pane') !== r.pane); });
     if (r.pane === 'user' && state) loadUser(r.userId);
     if (r.pane === 'backups' && state) loadBackups(true); else stopBackupPoll();
+    if (r.pane === 'integrations' && state) loadIntegrations();
     document.querySelectorAll('nav a').forEach(function (link) {
       var on = link.getAttribute('data-tab') === tab;
       link.classList.toggle('active', on);
@@ -600,6 +714,91 @@ label.choice input { margin-top:3px; }
     });
   }
 
+  var SOURCE_LABELS = { env: 'Set by environment', admin: 'Set in this panel', none: 'Not set' };
+  function renderGitHub(g) {
+    var envOAuth = g.sources.oauth === 'env', envHook = g.sources.webhook === 'env';
+    $('nav-github').textContent = g.oauthConfigured || g.hasWebhookSecret ? 'on' : '';
+    $('g-key-source').textContent = g.sources.secret === 'env' ? 'MILABOARD_INTEGRATION_SECRET' : 'a key that was created on this server';
+    $('g-callback').textContent = g.redirectUri || g.defaultRedirectUri;
+    $('g-webhook-url').textContent = g.webhookUrl;
+    $('g-oauth-source').textContent = SOURCE_LABELS[g.sources.oauth];
+    $('g-webhook-source').textContent = SOURCE_LABELS[g.sources.webhook];
+    $('g-oauth-env').classList.toggle('hidden', !envOAuth);
+    $('g-webhook-env').classList.toggle('hidden', !envHook);
+    $('g-client-id').value = g.clientId || '';
+    $('g-client-secret').value = '';
+    $('g-redirect').value = envOAuth ? g.redirectUri : g.redirectUri || '';
+    $('g-redirect').placeholder = 'Callback URL override (default ' + g.defaultRedirectUri + ')';
+    $('g-secret-saved').classList.toggle('hidden', !g.hasClientSecret);
+    $('g-webhook-secret').value = '';
+    $('g-webhook-saved').classList.toggle('hidden', !g.hasWebhookSecret);
+    ['g-client-id', 'g-client-secret', 'g-redirect', 'g-save', 'g-clear'].forEach(function (id) { $(id).disabled = envOAuth; });
+    ['g-webhook-secret', 'g-webhook-save', 'g-generate', 'g-webhook-clear'].forEach(function (id) { $(id).disabled = envHook; });
+  }
+  function loadGitHub() { return call('GET', '/api/integrations/github').then(renderGitHub); }
+  function saveGitHub(body, done) {
+    return call('PUT', '/api/integrations/github', body).then(function (g) { renderGitHub(g); toast(done); }).catch(function (error) { toast(error.message); });
+  }
+  function copyText(id) {
+    var value = $(id).textContent;
+    if (navigator.clipboard) navigator.clipboard.writeText(value).then(function () { toast('Copied.'); }, function () { toast('Copy failed. Select the text instead.'); });
+  }
+
+  function lockForm(ids, locked) { ids.forEach(function (id) { $(id).disabled = locked; }); }
+  function renderGoogle(g) {
+    var env = g.source === 'env';
+    $('go-source').textContent = SOURCE_LABELS[g.source];
+    $('go-env').classList.toggle('hidden', !env);
+    $('go-callback').textContent = g.redirectUri || g.defaultRedirectUri;
+    $('go-client-id').value = g.clientId || '';
+    $('go-client-secret').value = '';
+    $('go-redirect').value = g.redirectUri || '';
+    $('go-redirect').placeholder = 'Callback URL override (default ' + g.defaultRedirectUri + ')';
+    $('go-secret-saved').classList.toggle('hidden', !g.hasClientSecret);
+    lockForm(['go-client-id', 'go-client-secret', 'go-redirect', 'go-save', 'go-clear'], env);
+  }
+  function renderApple(a) {
+    var env = a.source === 'env';
+    $('ap-source').textContent = SOURCE_LABELS[a.source];
+    $('ap-env').classList.toggle('hidden', !env);
+    $('ap-callback').textContent = a.redirectUri || a.defaultRedirectUri;
+    $('ap-client-id').value = a.clientId || '';
+    $('ap-team-id').value = a.teamId || '';
+    $('ap-key-id').value = a.keyId || '';
+    $('ap-private-key').value = '';
+    $('ap-redirect').value = a.redirectUri || '';
+    $('ap-redirect').placeholder = 'Callback URL override (default ' + a.defaultRedirectUri + ')';
+    $('ap-key-saved').classList.toggle('hidden', !a.hasPrivateKey);
+    lockForm(['ap-client-id', 'ap-team-id', 'ap-key-id', 'ap-private-key', 'ap-redirect', 'ap-save', 'ap-clear'], env);
+  }
+  function renderSmtp(m) {
+    var env = m.source === 'env';
+    $('sm-source').textContent = SOURCE_LABELS[m.source];
+    $('sm-env').classList.toggle('hidden', !env);
+    $('sm-origin').classList.toggle('hidden', m.publicOriginConfigured);
+    $('sm-host').value = m.host || '';
+    $('sm-port').value = String(m.port || 465);
+    $('sm-tls').value = m.tls || 'implicit';
+    $('sm-from').value = m.from || '';
+    $('sm-user').value = m.user || '';
+    $('sm-password').value = '';
+    $('sm-tls-ca').value = '';
+    $('sm-password-saved').classList.toggle('hidden', !m.hasPassword);
+    $('sm-ca-saved').classList.toggle('hidden', !m.hasTlsCa);
+    lockForm(['sm-host', 'sm-port', 'sm-tls', 'sm-from', 'sm-user', 'sm-password', 'sm-tls-ca', 'sm-save', 'sm-clear'], env);
+  }
+  var INTEGRATIONS = { google: renderGoogle, apple: renderApple, smtp: renderSmtp };
+  function loadIntegrations() {
+    var fail = function (error) { toast(error.message); };
+    loadGitHub().catch(fail);
+    Object.keys(INTEGRATIONS).forEach(function (name) {
+      call('GET', '/api/integrations/' + name).then(INTEGRATIONS[name]).catch(fail);
+    });
+  }
+  function saveIntegration(name, body, done) {
+    return call('PUT', '/api/integrations/' + name, body).then(function (data) { INTEGRATIONS[name](data); toast(done); }).catch(function (error) { toast(error.message); });
+  }
+
   function refresh() {
     return call('GET', '/api/overview').then(function (data) {
       state = data;
@@ -608,6 +807,7 @@ label.choice input { margin-top:3px; }
       renderModes(); renderCodes(); renderUsers();
       var r = route();
       if (r.pane === 'user') loadUser(r.userId);
+      if (r.pane === 'integrations') loadIntegrations();
       if (r.pane === 'backups') loadBackups(!backup);
       else if (!backup) call('GET', '/api/backups').then(function (d) { $('nav-backups').textContent = d.settings.enabled ? 'on' : 'off'; }).catch(function () {});
       return loadAudit(false);
@@ -651,6 +851,71 @@ label.choice input { margin-top:3px; }
     call('PUT', '/api/backups/settings', { settings: settings, clearSecret: true }).then(function () { toast('Saved key removed.'); return loadBackups(true); })
       .catch(function (error) { toast(error.message); });
   });
+  $('g-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var body = { clientId: $('g-client-id').value, redirectUri: $('g-redirect').value };
+    if ($('g-client-secret').value) body.clientSecret = $('g-client-secret').value;
+    saveGitHub(body, 'GitHub OAuth settings saved.');
+  });
+  $('g-clear').addEventListener('click', function () {
+    if (!confirm('Clear the GitHub OAuth settings? Users cannot connect with OAuth until you enter them again.')) return;
+    saveGitHub({ clientId: '', redirectUri: '', clearClientSecret: true }, 'GitHub OAuth settings cleared.');
+  });
+  $('g-webhook-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (!$('g-webhook-secret').value) { toast('Enter a webhook secret or select Generate.'); return; }
+    $('g-generated').classList.add('hidden');
+    saveGitHub({ webhookSecret: $('g-webhook-secret').value }, 'Webhook secret saved.');
+  });
+  $('g-generate').addEventListener('click', function () {
+    if (!confirm('Generate a new webhook secret? Existing GitHub webhooks stop working until you enter the new secret in GitHub.')) return;
+    call('POST', '/api/integrations/github/webhook-secret').then(function (data) {
+      $('g-generated-value').textContent = data.webhookSecret;
+      $('g-generated').classList.remove('hidden');
+      return loadGitHub();
+    }).catch(function (error) { toast(error.message); });
+  });
+  $('g-webhook-clear').addEventListener('click', function () {
+    if (!confirm('Clear the webhook secret? GitHub webhooks stop working.')) return;
+    $('g-generated').classList.add('hidden');
+    saveGitHub({ clearWebhookSecret: true }, 'Webhook secret cleared.');
+  });
+  $('g-copy-callback').addEventListener('click', function () { copyText('g-callback'); });
+  $('g-copy-webhook').addEventListener('click', function () { copyText('g-webhook-url'); });
+  $('go-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var body = { clientId: $('go-client-id').value, redirectUri: $('go-redirect').value };
+    if ($('go-client-secret').value) body.clientSecret = $('go-client-secret').value;
+    saveIntegration('google', body, 'Google sign-in settings saved.');
+  });
+  $('go-clear').addEventListener('click', function () {
+    if (!confirm('Clear the Google sign-in settings? Users cannot sign in with Google until you enter them again.')) return;
+    saveIntegration('google', { clientId: '', redirectUri: '', clearClientSecret: true }, 'Google sign-in settings cleared.');
+  });
+  $('ap-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var body = { clientId: $('ap-client-id').value, teamId: $('ap-team-id').value, keyId: $('ap-key-id').value, redirectUri: $('ap-redirect').value };
+    if ($('ap-private-key').value.trim()) body.privateKey = $('ap-private-key').value;
+    saveIntegration('apple', body, 'Apple sign-in settings saved.');
+  });
+  $('ap-clear').addEventListener('click', function () {
+    if (!confirm('Clear the Apple sign-in settings? Users cannot sign in with Apple until you enter them again.')) return;
+    saveIntegration('apple', { clientId: '', teamId: '', keyId: '', redirectUri: '', clearPrivateKey: true }, 'Apple sign-in settings cleared.');
+  });
+  $('sm-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var body = { host: $('sm-host').value, port: Number($('sm-port').value || 465), tls: $('sm-tls').value, from: $('sm-from').value, user: $('sm-user').value };
+    if ($('sm-password').value) body.password = $('sm-password').value;
+    if ($('sm-tls-ca').value.trim()) body.tlsCa = $('sm-tls-ca').value;
+    if (!body.user) body.clearPassword = true;
+    saveIntegration('smtp', body, 'SMTP settings saved.');
+  });
+  $('sm-clear').addEventListener('click', function () {
+    if (!confirm('Clear the SMTP settings? Password reset and invitation emails stop until you enter them again.')) return;
+    saveIntegration('smtp', { host: '', port: 465, tls: 'implicit', from: '', user: '', clearPassword: true, clearTlsCa: true }, 'SMTP settings cleared.');
+  });
+  $('go-copy-callback').addEventListener('click', function () { copyText('go-callback'); });
+  $('ap-copy-callback').addEventListener('click', function () { copyText('ap-callback'); });
   $('user-search').addEventListener('input', function () { if (state) renderUsers(); });
   window.addEventListener('hashchange', showTab);
   showTab();

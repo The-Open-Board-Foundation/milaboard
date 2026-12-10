@@ -4,7 +4,7 @@ import type { GitCardData } from '../../shared/domain/gitCard';
 import { updateGitCardItem } from '../../shared/domain/gitCardItems';
 import { MAX_BOARD_DATA_BYTES, MAX_ITEM_DATA_BYTES } from '../../shared/domain/limits';
 import { publishBoardChanges } from '../boards/realtime';
-import { config } from '../config';
+import { getEffectiveGitHubConfig } from './github-config';
 import { db } from '../database/connection';
 import { json } from '../http/responses';
 import { projectBoardSearchDocuments } from '../search/search.repository';
@@ -103,13 +103,14 @@ async function applySnapshot(snapshot: GitCardData, privateResourceUrl: string |
 
 export async function handleGitHubWebhook(request: Request) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, { Allow: 'POST' });
-  if (!config.githubWebhookSecret) return json({ error: 'GitHub webhooks are not configured.' }, 503);
+  const { webhookSecret } = getEffectiveGitHubConfig();
+  if (!webhookSecret) return json({ error: 'GitHub webhooks are not configured.' }, 503);
   const tooLarge = () => json({ error: 'Request payload is too large.' }, 413);
   if (Number(request.headers.get('content-length')) > maxBodyBytes) return tooLarge();
   const signature = request.headers.get('x-hub-signature-256')?.match(/^sha256=([a-f\d]{64})$/i);
   if (!signature) return json({ error: 'Invalid GitHub webhook signature.' }, 401);
 
-  const mac = createHmac('sha256', config.githubWebhookSecret);
+  const mac = createHmac('sha256', webhookSecret);
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {

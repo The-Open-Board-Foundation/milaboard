@@ -15,6 +15,12 @@ import { ADMIN_PAGE } from './admin-page';
 import { archivePath, backupStatus, deleteArchive, runBackup, saveBackupSettings, testRemote } from '../backup/backup.service';
 import { startRestore } from '../backup/restore.service';
 import { parseBackupSettings, defaultBackupSettings } from '../backup/backup-config';
+import { getGitHubAdminStatus, saveGitHubAdminSettings, validateGitHubRedirectUri } from '../integrations/github-config';
+import { importPKCS8 } from 'jose';
+import {
+  getAppleAdminStatus, getGoogleAdminStatus, getSmtpAdminStatus, saveAppleAdminSettings, saveGoogleAdminSettings,
+  saveSmtpAdminSettings, validateAppleRedirectUri, validateGoogleRedirectUri
+} from '../integrations/sign-in-config';
 
 const SESSION_COOKIE = 'milaboard_admin';
 const SESSION_MS = 8 * 60 * 60_000;
@@ -200,6 +206,139 @@ const handleApi = async (request: Request, url: URL, session: PanelSession) => {
       log('backup.delete', name);
       return json({ ok: true });
     }
+  }
+
+  if (pathname === '/api/integrations/github' && method === 'GET') return json(getGitHubAdminStatus());
+
+  if (pathname === '/api/integrations/github' && method === 'PUT') {
+    const { body, error } = await readBody();
+    if (error) return error;
+    const field = (value: unknown, max: number) => value === undefined ? undefined : text(value, max)?.trim() ?? null;
+    const clientId = field(body.clientId, 200);
+    const clientSecret = field(body.clientSecret, 256);
+    const redirectUri = field(body.redirectUri, 500);
+    const webhookSecret = field(body.webhookSecret, 256);
+    if ([clientId, clientSecret, redirectUri, webhookSecret].includes(null)) return fail('A value is too long or has the wrong type.');
+    if (clientId && !/^[\x21-\x7e]+$/.test(clientId)) return fail('Client ID has characters that are not allowed.');
+    if (clientSecret && !/^[\x21-\x7e]+$/.test(clientSecret)) return fail('Client secret has characters that are not allowed.');
+    if (redirectUri) { const problem = validateGitHubRedirectUri(redirectUri); if (problem) return fail(problem); }
+    if (webhookSecret && webhookSecret.length < 16) return fail('Webhook secret must have at least 16 characters.');
+    const changed = saveGitHubAdminSettings({
+      clientId: clientId ?? undefined,
+      clientSecret: clientSecret ?? undefined,
+      clearClientSecret: body.clearClientSecret === true,
+      redirectUri: redirectUri ?? undefined,
+      webhookSecret: webhookSecret ?? undefined,
+      clearWebhookSecret: body.clearWebhookSecret === true
+    });
+    if (changed.length) log('integration.github', '', changed.join(', '));
+    return json({ ok: true, ...getGitHubAdminStatus() });
+  }
+
+  const printable = /^[\x21-\x7e]+$/;
+  const optionalField = (value: unknown, max: number) => value === undefined ? undefined : text(value, max)?.trim() ?? null;
+
+  if (pathname === '/api/integrations/google' && method === 'GET') return json(getGoogleAdminStatus());
+
+  if (pathname === '/api/integrations/google' && method === 'PUT') {
+    const { body, error } = await readBody();
+    if (error) return error;
+    const clientId = optionalField(body.clientId, 200);
+    const clientSecret = optionalField(body.clientSecret, 256);
+    const redirectUri = optionalField(body.redirectUri, 500);
+    if ([clientId, clientSecret, redirectUri].includes(null)) return fail('A value is too long or has the wrong type.');
+    if (getGoogleAdminStatus().source === 'env') return fail('Google sign-in is set by the environment.', 409);
+    if (clientId && !printable.test(clientId)) return fail('Client ID has characters that are not allowed.');
+    if (clientSecret && !printable.test(clientSecret)) return fail('Client secret has characters that are not allowed.');
+    if (redirectUri) { const problem = validateGoogleRedirectUri(redirectUri); if (problem) return fail(problem); }
+    const changed = saveGoogleAdminSettings({
+      clientId: clientId ?? undefined,
+      clientSecret: clientSecret ?? undefined,
+      clearClientSecret: body.clearClientSecret === true,
+      redirectUri: redirectUri ?? undefined
+    });
+    if (changed.length) log('integration.google', '', changed.join(', '));
+    return json({ ok: true, ...getGoogleAdminStatus() });
+  }
+
+  if (pathname === '/api/integrations/apple' && method === 'GET') return json(getAppleAdminStatus());
+
+  if (pathname === '/api/integrations/apple' && method === 'PUT') {
+    const { body, error } = await readBody();
+    if (error) return error;
+    const clientId = optionalField(body.clientId, 200);
+    const teamId = optionalField(body.teamId, 20);
+    const keyId = optionalField(body.keyId, 20);
+    const privateKey = optionalField(body.privateKey, 8000);
+    const redirectUri = optionalField(body.redirectUri, 500);
+    if ([clientId, teamId, keyId, privateKey, redirectUri].includes(null)) return fail('A value is too long or has the wrong type.');
+    if (getAppleAdminStatus().source === 'env') return fail('Apple sign-in is set by the environment.', 409);
+    if (clientId && !printable.test(clientId)) return fail('Client ID has characters that are not allowed.');
+    if (teamId && !/^[A-Z0-9]{10}$/.test(teamId)) return fail('Team ID must have 10 uppercase letters or digits.');
+    if (keyId && !/^[A-Z0-9]{10}$/.test(keyId)) return fail('Key ID must have 10 uppercase letters or digits.');
+    if (privateKey) {
+      try { await importPKCS8(privateKey, 'ES256'); } catch { return fail('Private key must be the PEM text of the .p8 file from Apple.'); }
+    }
+    if (redirectUri) { const problem = validateAppleRedirectUri(redirectUri); if (problem) return fail(problem); }
+    const changed = saveAppleAdminSettings({
+      clientId: clientId ?? undefined,
+      teamId: teamId ?? undefined,
+      keyId: keyId ?? undefined,
+      privateKey: privateKey ?? undefined,
+      clearPrivateKey: body.clearPrivateKey === true,
+      redirectUri: redirectUri ?? undefined
+    });
+    if (changed.length) log('integration.apple', '', changed.join(', '));
+    return json({ ok: true, ...getAppleAdminStatus() });
+  }
+
+  if (pathname === '/api/integrations/smtp' && method === 'GET') return json(getSmtpAdminStatus());
+
+  if (pathname === '/api/integrations/smtp' && method === 'PUT') {
+    const { body, error } = await readBody();
+    if (error) return error;
+    const host = optionalField(body.host, 255);
+    const from = optionalField(body.from, 320);
+    const user = optionalField(body.user, 320);
+    const password = body.password === undefined ? undefined : text(body.password, 512);
+    const tlsCa = optionalField(body.tlsCa, 32_000);
+    if ([host, from, user, password, tlsCa].includes(null)) return fail('A value is too long or has the wrong type.');
+    if (getSmtpAdminStatus().source === 'env') return fail('SMTP is set by the environment.', 409);
+    const port = body.port === undefined ? undefined : Number(body.port);
+    if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) return fail('Port must be a number from 1 to 65535.');
+    if (body.tls !== undefined && body.tls !== 'implicit' && body.tls !== 'starttls') return fail('TLS mode must be implicit or starttls.');
+    if (host && !/^[A-Za-z0-9.-]+$|^\[[0-9A-Fa-f:.]+\]$/.test(host)) return fail('Host must be a host name or IP address.');
+    if (from && /[\r\n]/.test(from)) return fail('From address has characters that are not allowed.');
+    if (user && /[\r\n]/.test(user)) return fail('Username has characters that are not allowed.');
+    if (password && /[\r\n]/.test(password)) return fail('Password has characters that are not allowed.');
+    if (tlsCa && !/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(tlsCa)) return fail('CA certificate must be PEM text.');
+    const current = getSmtpAdminStatus();
+    const nextUser = user ?? current.user;
+    const nextHasPassword = body.clearPassword === true ? false : Boolean(password) || current.hasPassword;
+    if (nextUser && !nextHasPassword) return fail('Enter a password for the username, or clear the username.');
+    if (!nextUser && password) return fail('Enter a username for the password.');
+    const changed = saveSmtpAdminSettings({
+      host: host ?? undefined,
+      port,
+      tls: body.tls,
+      from: from ?? undefined,
+      user: user ?? undefined,
+      password: password ?? undefined,
+      clearPassword: body.clearPassword === true,
+      tlsCa: tlsCa ?? undefined,
+      clearTlsCa: body.clearTlsCa === true
+    });
+    if (changed.length) log('integration.smtp', '', changed.join(', '));
+    return json({ ok: true, ...getSmtpAdminStatus() });
+  }
+
+  if (pathname === '/api/integrations/github/webhook-secret' && method === 'POST') {
+    if (getGitHubAdminStatus().sources.webhook === 'env') return fail('The webhook secret is set by the environment.', 409);
+    const webhookSecret = randomBytes(32).toString('hex');
+    saveGitHubAdminSettings({ webhookSecret });
+    log('integration.github', '', 'webhook secret generated');
+    // The secret is returned only in this response.
+    return json({ ok: true, webhookSecret });
   }
 
   if (pathname === '/api/registration' && method === 'PUT') {

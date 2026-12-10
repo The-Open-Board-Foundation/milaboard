@@ -46,12 +46,14 @@ import {
 import {
   clearGoogleStateCookie,
   finishGoogleAuthorization,
+  googleRedirectUri,
   googleSignInEnabled,
   safeAuthReturnTo,
   startGoogleAuthorization
 } from './auth/google-oauth';
 import {
   appleLinkTicketCookie,
+  appleRedirectUri,
   appleSignInEnabled,
   clearAppleLinkTicketCookie,
   clearAppleStateCookie,
@@ -243,7 +245,7 @@ const verifyPassword = async (userId: any, password: any) => {
 // ---------------------------------------------------------------------------
 
 const googleCallbackDestination = (state: any, error = '', fallbackOrigin = 'http://localhost') => {
-  const origin = config.googleRedirectUri ? new URL(config.googleRedirectUri).origin
+  const origin = googleSignInEnabled() ? new URL(googleRedirectUri()).origin
     : config.publicOrigin || fallbackOrigin;
   const destination = new URL(state?.return_to ? safeAuthReturnTo(state.return_to) : '/login', origin);
   if (error) {
@@ -260,7 +262,7 @@ const googleCallbackDestination = (state: any, error = '', fallbackOrigin = 'htt
 };
 
 const appleCallbackDestination = (state: any, error = '', fallbackOrigin = 'http://localhost') => {
-  const origin = config.appleRedirectUri ? new URL(config.appleRedirectUri).origin
+  const origin = appleSignInEnabled() ? new URL(appleRedirectUri()).origin
     : config.publicOrigin || fallbackOrigin;
   const destination = new URL(state?.return_to ? safeAppleReturnTo(state.return_to) : '/login', origin);
   if (error) {
@@ -277,7 +279,7 @@ const appleCallbackDestination = (state: any, error = '', fallbackOrigin = 'http
 };
 
 const appleLinkCompletionDestination = (returnTo: any, result: any) => {
-  const origin = new URL(config.appleRedirectUri).origin;
+  const origin = new URL(appleRedirectUri()).origin;
   const destination = new URL(safeAppleReturnTo(returnTo), origin);
   destination.searchParams.set('appleLinkResult', result);
   return destination.href;
@@ -392,14 +394,14 @@ Bun.serve({
         selfHosted: true,
         allowRegistration: registrationMode() !== 'closed',
         registrationRequiresCode: registrationMode() === 'code',
-        googleLoginEnabled: googleSignInEnabled,
-        appleLoginEnabled: appleSignInEnabled,
+        googleLoginEnabled: googleSignInEnabled(),
+        appleLoginEnabled: appleSignInEnabled(),
         boardOperationProtocol: BOARD_OPERATION_PROTOCOL_VERSION,
-        passwordResetEnabled
+        passwordResetEnabled: passwordResetEnabled()
       });
     }
 
-    const authResponse = await handleAuthRoutes(request, url, { DEFAULT_SETTINGS, adminStore, appleCallbackDestination, appleLinkCompletionDestination, appleLinkTicketCookie, appleSignInEnabled, attachIdentity, boundedString, buildAuthPayload, clearAppleLinkTicketCookie, clearAppleStateCookie, clearGoogleStateCookie, clearRateLimit, clearSessionCookie, clientIp, config, confirmPasswordReset, consumeAppleLinkCompletion, createAppleLinkCompletion, createSession, currentUtcTimestamp, db, finishAppleAuthorization, finishGoogleAuthorization, getCurrentSessionUser, getIdentityForSubject, getSessionHash, getSessionUser, googleCallbackDestination, googleSignInEnabled, insertAccount, isIdentityUserLocked, isPasswordResetTokenValid, isRateLimited, json, jsonWithCookie, loginWithIdentity, oauthRegistrationAllowed, parseCookies, passwordResetEnabled, randomBytes, readAppleFormPost, readJson, registrationMode, requestPasswordReset, revalidateConnections, safeAppleReturnTo, safeAuthReturnTo, sendPasswordResetEmail, server, startAppleAuthorization, startGoogleAuthorization, validateEmail, validateFirstName });
+    const authResponse = await handleAuthRoutes(request, url, { DEFAULT_SETTINGS, adminStore, appleCallbackDestination, appleLinkCompletionDestination, appleLinkTicketCookie, appleRedirectUri, appleSignInEnabled, attachIdentity, boundedString, buildAuthPayload, clearAppleLinkTicketCookie, clearAppleStateCookie, clearGoogleStateCookie, clearRateLimit, clearSessionCookie, clientIp, config, confirmPasswordReset, consumeAppleLinkCompletion, createAppleLinkCompletion, createSession, currentUtcTimestamp, db, finishAppleAuthorization, finishGoogleAuthorization, getCurrentSessionUser, getIdentityForSubject, getSessionHash, getSessionUser, googleCallbackDestination, googleSignInEnabled, insertAccount, isIdentityUserLocked, isPasswordResetTokenValid, isRateLimited, json, jsonWithCookie, loginWithIdentity, oauthRegistrationAllowed, parseCookies, passwordResetEnabled, randomBytes, readAppleFormPost, readJson, registrationMode, requestPasswordReset, revalidateConnections, safeAppleReturnTo, safeAuthReturnTo, sendPasswordResetEmail, server, startAppleAuthorization, startGoogleAuthorization, validateEmail, validateFirstName });
     if (authResponse) return authResponse;
 
     if (url.pathname === '/api/link-preview') {
@@ -445,7 +447,7 @@ Bun.serve({
     if (url.pathname === '/api/account/apple/link/start' && request.method === 'POST') {
       const user = getSessionUser(request);
       if (!user || !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-      if (!appleSignInEnabled) return json({ error: 'Apple sign-in is unavailable.' }, 503);
+      if (!appleSignInEnabled()) return json({ error: 'Apple sign-in is unavailable.' }, 503);
       if (isIdentityUserLocked(user.user_id)) return json({ error: 'Unauthorized' }, 401);
       const rateLimitKey = `apple-link:${user.user_id}`;
       if (isRateLimited(rateLimitKey)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
@@ -484,7 +486,7 @@ Bun.serve({
     if (url.pathname === '/api/account/google/link/start' && request.method === 'POST') {
       const user = getSessionUser(request);
       if (!user || !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-      if (!googleSignInEnabled) return json({ error: 'Google sign-in is unavailable.' }, 503);
+      if (!googleSignInEnabled()) return json({ error: 'Google sign-in is unavailable.' }, 503);
       if (isIdentityUserLocked(user.user_id)) return json({ error: 'Unauthorized' }, 401);
       const rateLimitKey = `google-link:${user.user_id}`;
       if (isRateLimited(rateLimitKey)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
