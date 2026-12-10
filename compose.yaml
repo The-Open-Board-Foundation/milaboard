@@ -12,47 +12,9 @@ services:
       - no-new-privileges:true
     mem_limit: 512m
     pids_limit: 128
-    healthcheck:
-      test:
-        - CMD
-        - bun
-        - -e
-        - |
-          const host = new URL(Bun.env.MILABOARD_PUBLIC_ORIGIN || 'http://localhost').host;
-          const response = await fetch('http://127.0.0.1:4000/api/health', { headers: { host } });
-          process.exit(response.ok ? 0 : 1);
-      interval: 30s
-      timeout: 5s
-      start_period: 15s
-      retries: 3
-    environment:
-      NODE_ENV: production
-      MILABOARD_HOST: 0.0.0.0
-      MILABOARD_DATABASE_PATH: /data/milaboard.sqlite
-      MILABOARD_FILE_STORAGE_PATH: /data/files
-      MILABOARD_PUBLIC_ORIGIN: ${MILABOARD_PUBLIC_ORIGIN:-}
-      MILABOARD_ALLOW_REGISTRATION: ${MILABOARD_ALLOW_REGISTRATION:-false}
-      MILABOARD_ADMIN_PASSWORD: ${MILABOARD_ADMIN_PASSWORD:-}
-      MILABOARD_ADMIN_HOST: 0.0.0.0
-      MILABOARD_BACKUP_DIR: /backups
-      # The restart policy below restarts the app after a restore from the admin panel.
-      MILABOARD_SUPERVISED: "true"
-      MILABOARD_ADMIN_ALLOWED_HOSTS: ${MILABOARD_ADMIN_ALLOWED_HOSTS:-}
-      MILABOARD_SMTP_HOST: ${MILABOARD_SMTP_HOST:-}
-      MILABOARD_SMTP_PORT: ${MILABOARD_SMTP_PORT:-465}
-      MILABOARD_SMTP_TLS: ${MILABOARD_SMTP_TLS:-implicit}
-      MILABOARD_SMTP_USER: ${MILABOARD_SMTP_USER:-}
-      MILABOARD_SMTP_PASSWORD: ${MILABOARD_SMTP_PASSWORD:-}
-      MILABOARD_SMTP_FROM: ${MILABOARD_SMTP_FROM:-}
-      MILABOARD_SMTP_TLS_CA: ${MILABOARD_SMTP_TLS_CA:-}
-      MILABOARD_GOOGLE_CLIENT_ID: ${MILABOARD_GOOGLE_CLIENT_ID:-}
-      MILABOARD_GOOGLE_CLIENT_SECRET: ${MILABOARD_GOOGLE_CLIENT_SECRET:-}
-      MILABOARD_GOOGLE_REDIRECT_URI: ${MILABOARD_GOOGLE_REDIRECT_URI:-}
-      MILABOARD_APPLE_CLIENT_ID: ${MILABOARD_APPLE_CLIENT_ID:-}
-      MILABOARD_APPLE_TEAM_ID: ${MILABOARD_APPLE_TEAM_ID:-}
-      MILABOARD_APPLE_KEY_ID: ${MILABOARD_APPLE_KEY_ID:-}
-      MILABOARD_APPLE_PRIVATE_KEY_PATH: ${MILABOARD_APPLE_PRIVATE_KEY_PATH:-}
-      MILABOARD_APPLE_REDIRECT_URI: ${MILABOARD_APPLE_REDIRECT_URI:-}
+    env_file:
+      - path: .env
+        required: false
     ports:
       - "${MILABOARD_HTTP_BIND_ADDRESS:-127.0.0.1}:${MILABOARD_HTTP_PORT:-6452}:4000"
       - "${MILABOARD_ADMIN_BIND_ADDRESS:-127.0.0.1}:${MILABOARD_ADMIN_HTTP_PORT:-6453}:4001"
@@ -60,9 +22,3 @@ services:
       - ./data:/data
       - ./backups:/backups
     stop_grace_period: 30s
-networks:
-  default:
-    name: milaboard
-    driver: bridge
-    driver_opts:
-      com.docker.network.bridge.name: milaboard0

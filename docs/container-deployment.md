@@ -7,6 +7,11 @@ process serves the API and the built frontend on port 4000 inside the container.
 The database and the uploads are in `./data`. Back up both together. SQLite uses
 WAL mode, so a raw copy of a running database can miss committed data.
 
+The image runs in production mode. Both servers listen on `0.0.0.0` inside
+the container. The image stores the database at `/data/milaboard.sqlite`,
+uploads at `/data/files`, and backups at `/backups`. Compose mounts the host
+folders for these paths.
+
 ## Start
 
 Create `.env` next to `compose.yaml`:
@@ -17,8 +22,8 @@ MILABOARD_ALLOW_REGISTRATION=false
 ```
 
 `MILABOARD_PUBLIC_ORIGIN` must be an `https://` origin with no path. The server
-rejects requests whose host does not match it. `MILABOARD_ALLOW_REGISTRATION`
-sets the starting registration mode. To turn on the [admin panel](admin-panel.md),
+rejects requests whose host does not match it. Registration starts disabled
+unless you set `MILABOARD_ALLOW_REGISTRATION=true`. To turn on the [admin panel](admin-panel.md),
 set `MILABOARD_ADMIN_PASSWORD` or create an admin account with
 `scripts/container-create-admin.sh`. You can then add users and change the
 registration mode there, without a restart.
@@ -60,25 +65,28 @@ Keep this port on `127.0.0.1` and use an SSH tunnel, or see
 
 ### Other settings
 
-Compose passes these settings from `.env` to the app. All are optional.
+Compose loads the optional `.env` file into the app container. Add settings
+for the features you use.
 
 | Setting | Meaning |
 | --- | --- |
 | `MILABOARD_SMTP_HOST`, `_PORT`, `_TLS`, `_USER`, `_PASSWORD`, `_FROM`, `_TLS_CA` | Email delivery. See [password-reset.md](password-reset.md). |
 | `MILABOARD_GOOGLE_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URI` | Google sign-in. See [google-sign-in.md](google-sign-in.md). |
 | `MILABOARD_APPLE_CLIENT_ID`, `_TEAM_ID`, `_KEY_ID`, `_PRIVATE_KEY_PATH`, `_REDIRECT_URI` | Apple sign-in. See [apple-sign-in.md](apple-sign-in.md). |
-| `MAX_FILE_BYTES`, `FILE_QUOTA_BYTES` | Upload limits. Add them to the `environment` list in `compose.yaml` to change the defaults. |
+| `MILABOARD_INTEGRATION_SECRET` | Token encryption. See [github-integration.md](github-integration.md). |
+| `MAX_FILE_BYTES`, `FILE_QUOTA_BYTES` | Upload limits. |
 
 ### Container limits
 
 `compose.yaml` runs the container with a read-only root filesystem, a `/tmp`
 tmpfs, no Linux capabilities, `no-new-privileges`, 512 MB of memory and 128
-processes. The health check calls `/api/health` with the correct `Host` header.
+processes. The image health check calls `/api/health` with the host from
+`MILABOARD_PUBLIC_ORIGIN`, or `localhost` if it is unset.
 Check it with `docker compose ps`.
 
 ## Network rules
 
-Compose puts the app on a bridge network named `milaboard0`. Docker publishes
+Compose puts the app on its default bridge network. Docker publishes
 the port through the forward path, so host input rules alone may not cover it.
 For a hardened deployment, restrict container traffic at the host firewall so
 that:
@@ -112,8 +120,9 @@ scripts/container-backup.sh
 The script records the app state, stops the app, checks the container and its
 data, writes a private compressed archive to `backups/`, and then returns the
 app to its first state. If no app container existed, none exists afterward.
-Each archive has a unique name. Set `MILABOARD_BACKUP_DIR` to store archives
-elsewhere. The script refuses a path inside `./data`.
+Each archive has a unique name. To store archives elsewhere, set
+`MILABOARD_BACKUP_DIR` in the environment of the host script. The script
+refuses a path inside `./data`.
 
 The archives hold user data and uploads. Copy them to separate, protected
 storage outside `./data`.
@@ -199,8 +208,8 @@ the restore does not change them. A copy must have the same database schema as
 the running app. A copy from another schema needs the matching app version first
 (see [upgrading.md](upgrading.md)).
 
-The button needs a server that restarts by itself. The Compose file sets
-`MILABOARD_SUPERVISED` and a restart policy for this. Without them the panel
+The button needs a server that restarts by itself. The image sets
+`MILABOARD_SUPERVISED=true`, and Compose sets the restart policy. Without supervision the panel
 shows the command for the script instead. To restore a copy that is not in the
 list, copy the file into `./backups` with its original name. To restore all
 panel data too, for example on a new server, use the script below.
