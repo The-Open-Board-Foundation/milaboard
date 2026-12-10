@@ -3,7 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import { SECTION_CANVAS, SECTION_UNSORTED } from '../../../shared/domain/itemSections';
 import { canBeColumnCard } from '../../../shared/domain/itemTypes';
-import { clientToWorld, findTopItemAt } from '../canvas/interactions/geometry';
+import { clientToWorld, findTopItemAt, getColumnDropSlot } from '../canvas/interactions/geometry';
 import { isPointerOverElement } from '../canvas/interactions/dropZones';
 import { pushWorkspaceHistoryEntry } from '../../lib/workspaceHistory';
 import { getBoardPathForId, getSharedBoardPath } from '../../lib/routes';
@@ -172,7 +172,7 @@ interface ListenerOptions {
   moveToBoard: (request: MoveToBoardRequest) => Promise<unknown>;
   getItemDimensions: (item: any) => any;
   setIsDraggingOverUnsorted: Dispatch<SetStateAction<boolean>>;
-  setDropTargetColumnId: Dispatch<SetStateAction<any>>;
+  setDropTargetColumnId: (id: string | null, index?: number | null) => void;
 }
 
 type DropRequest = Omit<MoveToBoardRequest, 'sourceBoardId' | 'sourceBoardKey' | 'items'>;
@@ -194,6 +194,16 @@ export function useCrossBoardDragListeners({
   useEffect(() => {
     const session = drag;
     if (!session || session.landing) return undefined;
+
+    let moveFrame = 0;
+    let pendingMove: PointerEvent | null = null;
+    let overUnsorted: boolean | undefined;
+
+    const cancelPendingMove = () => {
+      if (moveFrame) cancelAnimationFrame(moveFrame);
+      moveFrame = 0;
+      pendingMove = null;
+    };
 
     const clearDropFeedback = () => {
       clearBoardItemDrop();
@@ -239,7 +249,11 @@ export function useCrossBoardDragListeners({
 
       if (session.items.every(canBeColumnCard)) {
         const targetColumn = findTargetColumn(current, world);
-        if (targetColumn) return { boardId: current.stableBoardId, targetColumnId: targetColumn.id };
+        if (targetColumn) return {
+          boardId: current.stableBoardId,
+          targetColumnId: targetColumn.id,
+          columnDropSlot: getColumnDropSlot(boardEl, targetColumn.id, event.clientY)
+        };
       }
 
       const grid = current.gridSize || 10;
@@ -260,6 +274,7 @@ export function useCrossBoardDragListeners({
     const onUp = (event: PointerEvent) => {
       if (dragRef.current !== session) return;
       if (!matchesPointer(event)) return;
+      cancelPendingMove();
       const current: any = stateRef.current;
       const boardDrop = dropBoardItemDrop(session, session.items, event.clientX, event.clientY);
       const droppedOnUnsorted = !boardDrop && isPointerOverElement(document.getElementById('unsorted-dropzone'), event);
@@ -272,16 +287,8 @@ export function useCrossBoardDragListeners({
       end(session, request ? moveToBoard({ ...base, ...request }) : null);
     };
 
-    const onMove = (event: PointerEvent) => {
+    const processMove = (event: PointerEvent) => {
       if (dragRef.current !== session) return;
-      if (!matchesPointer(event)) return;
-      // Failsafe: if the primary mouse button was released before pointerup reached us, drop now.
-      if (event.pointerType === 'mouse' && (event.buttons & 1) === 0) {
-        onUp(event);
-        return;
-      }
-      session.clientX = event.clientX;
-      session.clientY = event.clientY;
       if (overlayRef.current) {
         overlayRef.current.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
       }
@@ -294,18 +301,45 @@ export function useCrossBoardDragListeners({
       }
 
       const boardTargetReady = Boolean(hoverBoardItemDrop(session, session.items, event.clientX, event.clientY));
-      const overUnsorted = !boardTargetReady && isPointerOverElement(document.getElementById('unsorted-dropzone'), event);
-      setIsDraggingOverUnsorted(overUnsorted);
+      const nextOverUnsorted = !boardTargetReady && isPointerOverElement(document.getElementById('unsorted-dropzone'), event);
+      if (overUnsorted !== nextOverUnsorted) {
+        overUnsorted = nextOverUnsorted;
+        setIsDraggingOverUnsorted(overUnsorted);
+      }
 
       if (!boardTargetReady && !overUnsorted && session.items.every(canBeColumnCard) && current.boardRef?.current) {
         const world = clientToWorld(event, current.boardRef.current.getBoundingClientRect(), current.transform);
-        setDropTargetColumnId(findTargetColumn(current, world)?.id || null);
+        const column = findTargetColumn(current, world);
+        setDropTargetColumnId(column?.id || null, column
+          ? getColumnDropSlot(current.boardRef.current, column.id, event.clientY).index
+          : null);
       } else {
         setDropTargetColumnId(null);
       }
     };
 
+    const onMove = (event: PointerEvent) => {
+      if (dragRef.current !== session) return;
+      if (!matchesPointer(event)) return;
+      // Failsafe: if the primary mouse button was released before pointerup reached us, drop now.
+      if (event.pointerType === 'mouse' && (event.buttons & 1) === 0) {
+        onUp(event);
+        return;
+      }
+      session.clientX = event.clientX;
+      session.clientY = event.clientY;
+      pendingMove = event;
+      if (moveFrame) return;
+      moveFrame = requestAnimationFrame(() => {
+        moveFrame = 0;
+        const move = pendingMove;
+        pendingMove = null;
+        if (move) processMove(move);
+      });
+    };
+
     const cancel = () => {
+      cancelPendingMove();
       clearDropFeedback();
       end(session);
     };
@@ -328,6 +362,7 @@ export function useCrossBoardDragListeners({
     window.addEventListener('pointercancel', onCancel, true);
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
+      cancelPendingMove();
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onCancel, true);

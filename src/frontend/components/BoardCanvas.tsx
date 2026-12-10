@@ -58,6 +58,9 @@ export default function BoardCanvas({
   columnDisplay,
   editingItemId,
   dropTargetColumnId,
+  dropTargetColumnIndex,
+  draggedColumnCard,
+  draggedTodoTask,
   dropTargetBoardItemId = null,
   isOverBoardDropTarget = false,
   draggedIds,
@@ -380,6 +383,9 @@ export default function BoardCanvas({
       isSelected={!isPreview && selectedIdSet.has(item.id)}
       isEditing={!isPreview && editingItemId === item.id}
       editingCardId={getEditingCardId(item)}
+      draggedTodoTask={!isPreview && !focusOptions.isPresentationFocus && draggedTodoTask?.containerId === item.id ? draggedTodoTask : null}
+      draggedColumnCard={!isPreview && !focusOptions.isPresentationFocus && draggedColumnCard?.columnId === item.id ? draggedColumnCard : null}
+      columnDropIndex={!isPreview && dropTargetColumnId === item.id ? dropTargetColumnIndex : null}
       isDropTarget={!isPreview && !focusOptions.isPresentationFocus && (dropTargetColumnId === item.id || dropTargetBoardItemId === item.id)}
       dropTargetBoardItemId={!isPreview && !focusOptions.isPresentationFocus ? dropTargetBoardItemId : null}
       isBeingDragged={!isPreview && !focusOptions.isPresentationFocus && draggedIds ? draggedIds.has(item.id) : false}

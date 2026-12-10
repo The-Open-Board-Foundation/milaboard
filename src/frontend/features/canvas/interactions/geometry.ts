@@ -20,11 +20,42 @@ export const findTopItemAt = (items: any, worldX: any, worldY: any, gridSize: an
   return undefined;
 };
 
-export const getVerticalInsertionIndex = (elements: any, clientY: any) => {
-  const rows = [...(elements || [])]
-    .map(element => ({ element, rect: element.getBoundingClientRect() }))
-    .filter(({ rect }: any) => Number.isFinite(rect.top) && Number.isFinite(rect.height))
-    .sort((a, b) => a.rect.top - b.rect.top);
-  const beforeIndex = rows.findIndex(({ rect }: any) => clientY < rect.top + rect.height / 2);
-  return beforeIndex < 0 ? rows.length : beforeIndex;
-};
+function getVerticalInsertionIndex(rows: readonly Element[], clientY: number) {
+  // Both drop lists render their rows in vertical DOM order.
+  for (const [index, row] of rows.entries()) {
+    const { top, height } = row.getBoundingClientRect();
+    if (clientY < top + height / 2) return index;
+  }
+  return rows.length;
+}
+
+export function getTodoDropSlot(board: HTMLElement | null, todoId: string, clientY: number) {
+  const list = board?.querySelector(`[data-todo-drop-list="${CSS.escape(todoId)}"]`);
+  const rows = [...(list?.querySelectorAll(':scope > [data-todo-task-id]') ?? [])];
+  const slot = getVerticalInsertionIndex(rows, clientY);
+  const index = rows.slice(0, slot).filter(row => !row.hasAttribute('data-todo-task-ghost')).length;
+  return { index, beforeRow: rows[slot], afterRow: slot === rows.length ? rows.at(-1) : undefined };
+}
+
+export function getColumnDropSlot(board: HTMLElement | null, columnId: string, clientY: number, excludedIds?: ReadonlySet<string>) {
+  const list = board?.querySelector(`#column-cards-${CSS.escape(columnId)}`);
+  const rows = list
+    ? [...list.querySelectorAll(':scope > [data-column-card-id]')]
+      .filter(row => !excludedIds?.has(row.getAttribute('data-column-card-id') || ''))
+    : [];
+  const index = getVerticalInsertionIndex(rows, clientY);
+  return {
+    index,
+    beforeCardId: rows[index]?.getAttribute('data-column-card-id'),
+    afterCardId: index === rows.length ? rows.at(-1)?.getAttribute('data-column-card-id') : null
+  };
+}
+
+export type ColumnDropSlot = ReturnType<typeof getColumnDropSlot>;
+
+export function insertAtColumnDropSlot<T extends { id: string }>(cards: T[], inserted: T[], slot?: ColumnDropSlot) {
+  const beforeIndex = slot?.beforeCardId ? cards.findIndex(card => card.id === slot.beforeCardId) : -1;
+  const afterIndex = slot?.afterCardId ? cards.findIndex(card => card.id === slot.afterCardId) : -1;
+  const index = beforeIndex >= 0 ? beforeIndex : afterIndex >= 0 ? afterIndex + 1 : cards.length;
+  return [...cards.slice(0, index), ...inserted, ...cards.slice(index)];
+}

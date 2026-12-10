@@ -4,6 +4,7 @@ import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../shared/d
 import { keepRenderableArrows, keepSectionRenderableArrows, removeItems } from '../../../shared/domain/boardItems';
 import { canBeColumnCard } from '../../../shared/domain/itemTypes';
 import { sharedBoardPath } from '../../../shared/api/routes';
+import { insertAtColumnDropSlot, type ColumnDropSlot } from '../canvas/interactions/geometry';
 import { api } from '../../lib/api';
 import { canEditPayload, prependUnsorted, sourceCanSave } from './useBoardReferenceToolbarDrop';
 
@@ -28,6 +29,7 @@ export interface MoveToBoardRequest {
   canvasPositions?: Record<string, { x: number; y: number }>;
   /** Optional target column ID when dropping directly onto a column on the target board. */
   targetColumnId?: string | null;
+  columnDropSlot?: ColumnDropSlot;
 }
 
 /** Find the item on a board, either top level or inside a column. */
@@ -113,6 +115,7 @@ type SameBoardDrop = {
   section: typeof SECTION_UNSORTED | typeof SECTION_CANVAS;
   canvasPositions?: Record<string, { x: number; y: number }>;
   targetColumnId: string | null;
+  columnDropSlot?: ColumnDropSlot;
 };
 
 /** Apply a drop on the board the items already belong to. Returns the input array when nothing changes. */
@@ -132,7 +135,7 @@ function applySameBoardDrop(previous: any[], entries: MoveItemEntry[], drop: Sam
     if (!toInsert.length) return previous;
     const cards = toInsert.map(entry => toColumnCard(structuredClone(entry.item)));
     return removeMovedFromSource(previous, toInsert).map(item => item.id === targetColumn.id
-      ? { ...item, data: { ...item.data, cards: [...(item.data?.cards || []), ...cards] } }
+      ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data?.cards || [], cards, drop.columnDropSlot) } }
       : item);
   }
 
@@ -185,7 +188,8 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       boardId,
       section = SECTION_UNSORTED,
       canvasPositions,
-      targetColumnId = null
+      targetColumnId = null,
+      columnDropSlot
     } = request;
     const entries = normalizeEntries(request);
     const currentView = stateRef.current;
@@ -221,7 +225,7 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       if (!isSourceOpen || currentView.loadedBoardKey !== sourceBoardKey) return true;
       const token = operationCoordinator.beginInteraction();
       try {
-        setAllItems((previous: any[]) => applySameBoardDrop(previous, entries, { section, canvasPositions, targetColumnId }));
+        setAllItems((previous: any[]) => applySameBoardDrop(previous, entries, { section, canvasPositions, targetColumnId, columnDropSlot }));
       } finally {
         operationCoordinator.endInteraction(token);
       }
@@ -313,7 +317,7 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       if (destinationColumn && movedItems.every(canBeColumnCard)) {
         const cardsToInsert = movedItems.map(toColumnCard);
         nextTargetItems = nextTargetItems.map((item: any) => item.id === destinationColumn.id
-          ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...cardsToInsert] } }
+          ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], cardsToInsert, columnDropSlot) } }
           : item);
       } else if (section === SECTION_UNSORTED) {
         for (let index = movedItems.length - 1; index >= 0; index -= 1) {

@@ -1,4 +1,5 @@
 import type { MouseEvent, PointerEvent, RefObject, SyntheticEvent } from 'react';
+import type { TodoTask } from '../../shared/domain/todoContent';
 import type { CardTool } from './cardConfiguration';
 
 /**
@@ -6,6 +7,23 @@ import type { CardTool } from './cardConfiguration';
  * patches add or drop fields, so this stays an open record.
  */
 export type ItemData = Record<string, any>;
+
+export interface DraggedTodoTask {
+  todoId: string;
+  containerId: string;
+  task: TodoTask;
+  index: number;
+  height: number;
+  placeholderId: string;
+  depths: ReadonlyMap<string, number>;
+}
+
+export interface DraggedColumnCard {
+  columnId: string;
+  card: ToolItem;
+  index: number;
+  height: number;
+}
 
 /** A board item as a tool sees it. */
 export interface ToolItem {
@@ -156,6 +174,9 @@ export interface ToolContext {
   isUnsorted?: boolean;
   isColumnCard?: boolean;
   isDropTarget?: boolean;
+  columnDropIndex?: number | null;
+  draggedTodoTask?: DraggedTodoTask | null;
+  draggedColumnCard?: DraggedColumnCard | null;
   isToolbarDropTarget?: boolean;
   isBeingDragged?: boolean;
   isOverValidDropTarget?: boolean;

@@ -111,7 +111,12 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   const isCollapsed = hasDirectSearchMatch
     ? false
     : ctx.columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true;
-  const visibleCards = ctx.presentationHideComments ? cards.filter((card: ToolItem) => card?.type !== 'comment') : cards;
+  const drag = ctx.draggedColumnCard;
+  const slot = drag?.columnId === item.id && !cards.some(card => card.id === drag.card.id) ? drag : null;
+  const layoutCards = slot ? [...cards.slice(0, slot.index), slot.card, ...cards.slice(slot.index)] : cards;
+  const visibleCards = ctx.presentationHideComments ? layoutCards.filter(card => card.type !== 'comment') : layoutCards;
+  const slotIndex = slot ? visibleCards.indexOf(slot.card) : -1;
+  const dropCardCount = visibleCards.length - (slotIndex >= 0 ? 1 : 0);
   const activeEditingCardId = !isCollapsed && editingCardId && cards.some((card: ToolItem) => card.id === editingCardId)
     ? editingCardId
     : null;
@@ -423,7 +428,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           </h3>
         )}
         <p className="mila-column-header-count select-none" style={{ color: 'var(--mila-column-subtitle)' }}>
-          {formatContentCounts(getContentCounts(cards))}
+          {formatContentCounts(getContentCounts(layoutCards))}
         </p>
       </div>
 
@@ -433,13 +438,13 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         <div
           id={`column-cards-${item.id}`}
           data-column-comment-drop-area={item.id}
-          className={`ListContainer flex flex-col mx-[8px] mb-[8px] transition-all ${cards.length === 0 ? 'is-empty relative h-[71.5px]' : 'gap-[7px]'} ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}
-          style={{ backgroundColor: cards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent' }}
+          className={`ListContainer flex flex-col mx-[8px] mb-[8px] transition-all ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : 'gap-[7px]'} ${isDropTarget && dropCardCount === 0 ? 'ring-2 ring-white/50' : ''}`}
+          style={{ backgroundColor: layoutCards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent' }}
           data-long-press-delay="500"
           data-allow-double-click-creates="true"
           onDoubleClick={handleEmptyBodyDoubleClick}
         >
-          {cards.length === 0 && (
+          {layoutCards.length === 0 && (
             <>
               <div className="AttachedCommentsDropTarget pointer-events-none" />
               <div className="EmptyListPlaceholder absolute inset-0 pointer-events-none select-none" data-allow-double-click-creates="true">
@@ -449,7 +454,14 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
               </div>
             </>
           )}
-          {visibleCards.map((card: ToolItem) => {
+          {visibleCards.map((card, index) => {
+            if (slot && index === slotIndex) {
+              return <div key={card.id} aria-hidden="true" className="pointer-events-none shrink-0" style={{ height: slot.height, backgroundColor: 'var(--mila-column-inner-bg)' }} />;
+            }
+            const cardIndex = slotIndex >= 0 && index > slotIndex ? index - 1 : index;
+            const dropIndex = isDropTarget ? ctx.columnDropIndex : null;
+            const lineAtTop = dropIndex === cardIndex;
+            const lineAtBottom = dropIndex != null && dropIndex >= dropCardCount && cardIndex === dropCardCount - 1;
             const isSearchMatch = ctx.searchContext?.section === 'unsorted'
               && ctx.searchContext.containerId === item.id
               && ctx.searchContext.itemId === card.id;
@@ -482,6 +494,13 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
                 })}
               >
                 {renderCardContent(card)}
+                {(lineAtTop || lineAtBottom) && (
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2 ${lineAtBottom ? 'top-full' : index === 0 ? 'top-0' : '-top-[3.5px]'}`}
+                    style={{ backgroundColor: 'var(--mila-column-title)' }}
+                  />
+                )}
               </div>
             );
           })}

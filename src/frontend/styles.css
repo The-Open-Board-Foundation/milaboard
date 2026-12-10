@@ -258,21 +258,19 @@
 .todo-task-row[data-todo-drop-position]::after {
   content: '';
   position: absolute;
-  left: -22px;
-  right: -22px;
+  inset-inline: 0;
   height: 2px;
-  z-index: var(--z-panel);
+  z-index: var(--z-raised);
   pointer-events: none;
-  background: color-mix(in srgb, var(--mila-white) 95%, transparent);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--mila-white) 45%, transparent);
+  background: var(--mila-column-title);
 }
 
 .todo-task-row[data-todo-drop-position='before']::after {
-  top: -5px;
+  top: -1px;
 }
 
 .todo-task-row[data-todo-drop-position='after']::after {
-  bottom: -5px;
+  bottom: -1px;
 }
 
 /* ─── Global Theme Variables ─────────────────────────────────────────────────

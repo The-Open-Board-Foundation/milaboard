@@ -57,6 +57,10 @@ export function useColumnCardGesture({ latest, closeContextMenu, beginInteractio
       sourceCardId: draggedPart && containerItem.type === 'column' && card.type === 'todo' ? card.id : null,
       card: draggedPart || card,
       cardItem: draggedPart ? card : null,
+      columnCardRow: !isTodoTask && containerItem.type === 'column' && e.target instanceof Element
+        ? e.target.closest('[data-column-card-id]')
+        : null,
+      todoTaskRow: isTodoTask && e.target instanceof Element ? e.target.closest('[data-todo-task-id]') : null,
       rollbackDraggedItemId: isTodoTask ? createId() : card.id,
       rollbackPlaceholderTask,
       startX: e.clientX,

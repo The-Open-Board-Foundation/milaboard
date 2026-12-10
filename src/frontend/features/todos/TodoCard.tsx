@@ -120,6 +120,13 @@ export function TodoCard({ item, ctx }: CardProps) {
     if (normalized?.length) return normalized;
     return [createTodoTask({ id: emptyTaskId })];
   }, [emptyTaskId, todoData.tasks]);
+  const drag = ctx.draggedTodoTask;
+  const slot = drag?.todoId === item.id && drag.containerId === (ctx.columnId || item.id)
+    && !tasks.some(task => task.id === drag.task.id) ? drag : null;
+  const visibleTasks = slot ? tasks.filter(task => task.id !== slot.placeholderId) : tasks;
+  const layoutTasks = slot
+    ? [...visibleTasks.slice(0, slot.index), slot.task, ...visibleTasks.slice(slot.index)]
+    : visibleTasks;
   const selectedTaskId = isSelected && !isEditing && tasks.some(task => task.id === activeTaskId) ? activeTaskId : null;
   useLayoutEffect(() => {
     assignmentSelectionRef.current = { itemId: item.id, taskId: selectedTaskId };
@@ -658,18 +665,25 @@ export function TodoCard({ item, ctx }: CardProps) {
             if (nextOwner !== item.id && !nextToolbar) itemPresentationActions?.setActiveItemPresentation(null);
           }} />)}
 
-      <div className={`${todoData.showTitle ? 'px-5.75 pb-4.5 pt-0' : 'px-5.75 py-4.5'} flex flex-col`}>
-        {tasks.map(task => {
-          const editing = !readOnly && isEditing && task.id === activeTask?.id;
-          const style = { paddingInlineStart: `${(task.depth || 0) * 18}px` };
+      <div data-todo-drop-list={ctx.isPreview || ctx.isTrashPreview ? undefined : item.id}
+        className={`${todoData.showTitle ? 'px-5.75 pb-4.5 pt-0' : 'px-5.75 py-4.5'} flex flex-col`}>
+        {layoutTasks.map(task => {
+          const ghost = task === slot?.task;
+          const taskReadOnly = readOnly || ghost;
+          const editing = !taskReadOnly && isEditing && task.id === activeTask?.id;
+          const style = {
+            paddingInlineStart: `${(slot?.depths.get(task.id) ?? task.depth ?? 0) * 18}px`,
+            minHeight: ghost ? slot.height : undefined
+          };
           return (
             <div key={task.id} data-todo-task-id={task.id} data-todo-owner-id={item.id}
-              className="group/task todo-task-row relative flex min-h-7.5 items-start gap-2.5 rounded-ui-xs py-1.25 transition-all"
+              data-todo-task-ghost={ghost || undefined} inert={ghost || undefined}
+              className={`group/task todo-task-row relative flex min-h-7.5 items-start gap-2.5 rounded-ui-xs py-1.25 transition-all ${ghost ? 'pointer-events-none select-none [&>*]:opacity-40' : ''}`}
               style={style}>
-              {readOnly ? <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'transparent', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
+              {taskReadOnly ? <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'transparent', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
                 : <div className="mt-0.5"><TaskCheckbox checked={task.completed} onChange={(completed: boolean) => handleTaskCompletionChange(task, completed)} /></div>}
               <div className="min-w-0 flex-1" onPointerDown={event => { if (editing) event.stopPropagation(); }} onClick={() => {
-                if (readOnly || editing) return;
+                if (taskReadOnly || editing) return;
                 if (isSelected && activeTaskId === task.id) focusTask(task.id);
                 else { setActiveTaskId(task.id); itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey); }
               }} onDoubleClick={event => event.stopPropagation()}>
@@ -721,10 +735,10 @@ export function TodoCard({ item, ctx }: CardProps) {
                   onEmptyBackspace={() => handleEmptyBackspace(task)} onFinish={() => finishTaskEditor(task.id)} onSetTitle={toggleTaskTitle}
                   onSetDueDate={anchor => openDueDatePicker(task.id, anchor)}
                   onTodoTaskCutFailure={(taskId, message) => setTaskCutError({ taskId, message })} />
-                </Suspense> : <div role={readOnly ? undefined : 'button'} tabIndex={readOnly ? undefined : 0} className={`block min-h-5 w-full bg-transparent text-left text-sm leading-5 ${readOnly ? '' : 'cursor-text'}`}
+                </Suspense> : <div role={taskReadOnly ? undefined : 'button'} tabIndex={taskReadOnly ? undefined : 0} className={`block min-h-5 w-full bg-transparent text-left text-sm leading-5 ${taskReadOnly ? '' : 'cursor-text'}`}
                   style={{ color: task.completed || !textFor(task) ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}
                   aria-label={textFor(task) || 'Empty task'}
-                  onKeyDown={event => { if (!readOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); focusTask(task.id); } }}>
+                  onKeyDown={event => { if (!taskReadOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); focusTask(task.id); } }}>
                   {textFor(task) ? <NoteContentView data={{ content: contentFor(task) }} className="todo-task-content" /> : <span>Add a task...</span>}
                 </div>}
                 {taskCutError?.taskId === task.id && <div role="alert" className="mt-1 text-xs text-danger-text">{taskCutError.message}</div>}
@@ -740,10 +754,10 @@ export function TodoCard({ item, ctx }: CardProps) {
                       ? `Due ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', hourCycle: use24HourTime ? 'h23' : 'h12', timeZone: 'UTC' }).format(new Date(dueInstant))} UTC`
                       : 'Due date unavailable');
                   const colorName = status === 'due-past' ? 'red' : status === 'due-today' ? 'orange' : 'green';
-                  return readOnly
+                  return taskReadOnly
                     ? <span className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-ui-xs leading-4" style={{ color: task.completed || status == null ? 'var(--mila-column-subtitle)' : NOTE_TEXT_COLORS[colorName] }}>{label}{hasReminder && <Bell size={11} aria-label="Reminder set" />}</span>
                     : <button type="button" data-task-due-trigger className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2" style={{ color: task.completed || status == null ? 'var(--mila-column-subtitle)' : NOTE_TEXT_COLORS[colorName] }} aria-label={`Change due date, ${label}${hasReminder ? ', reminder set' : ''}`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>{label}{hasReminder && <Bell size={11} aria-hidden="true" />}</button>;
-                })() : readOnly
+                })() : taskReadOnly
                   ? <span className="mt-1 inline-flex rounded px-1 py-0.5 text-ui-xs leading-4" style={{ color: 'var(--mila-column-subtitle)' }}>Due date</span>
                   : <button type="button" data-task-due-trigger className="mt-1 inline-flex rounded px-1 py-0.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2" style={{ color: 'var(--mila-column-subtitle)' }} aria-label="Set due date" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>Due date</button>)}
                 {getTodoTaskShowAssignments(task) && <TaskAssignmentControl
@@ -755,7 +769,7 @@ export function TodoCard({ item, ctx }: CardProps) {
                     setActiveTaskId(task.id);
                     itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
                   }}
-                  canAssign={!taskCutPending && !isEditing && !ctx.isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true
+                  canAssign={!ghost && !taskCutPending && !isEditing && !ctx.isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true
                     && typeof ctx.commentActions?.sendTaskAssignment === 'function'}
                   pending={taskCutPending || ctx.commentActions?.hasPending === true}
                   scopeKey={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}:${task.id}`}
@@ -767,12 +781,12 @@ export function TodoCard({ item, ctx }: CardProps) {
                     ...(showAssignments !== undefined ? { showAssignments } : {})
                   })} />}
               </div>
-              {!readOnly && <div className="absolute left-full top-1.75 flex items-start gap-2 opacity-0 transition-opacity group-hover/task:opacity-100 group-focus-within/task:opacity-100" style={{ color: 'var(--mila-column-subtitle)' }}>
+              {!taskReadOnly && <div className="absolute left-full top-1.75 flex items-start gap-2 opacity-0 transition-opacity group-hover/task:opacity-100 group-focus-within/task:opacity-100" style={{ color: 'var(--mila-column-subtitle)' }}>
                 <button type="button" aria-label={task.due ? 'Change due date' : 'Add due date'} title={task.due ? 'Change due date' : 'Add due date'} className="rounded focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}><CalendarDays size={ICON_SIZE.sm} /></button>
                 {task.completed && <button type="button" aria-label="Delete task" className="hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeTask(task.id); }}><Trash2 size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
                 {!taskCutPending && tasks.length > 1 && onCardDragStart && <button type="button" aria-label="Drag to reorder task" title="Drag to reorder" className="cursor-grab active:cursor-grabbing hover:opacity-100" style={{ touchAction: 'none' }} onPointerDown={event => { if (event.button === 0) onCardDragStart(event, item, task); }}><Menu size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
               </div>}
-              <AttachedComments item={item} ctx={{ ...ctx, taskCommentId: task.id }} />
+              {!ghost && <AttachedComments item={item} ctx={{ ...ctx, taskCommentId: task.id }} />}
             </div>
           );
         })}
