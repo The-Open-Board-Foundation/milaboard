@@ -134,9 +134,9 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
               return (
     <>
                 {hasMixedColors && <span id="item-color-mixed-description" className="sr-only">Colors differ. The picker shows the first selected card.</span>}
-                <Button ref={anchorRef} variant="ghost" size="small" type="button" data-note-toolbar aria-label="Item color" aria-describedby={hasMixedColors ? 'item-color-mixed-description' : undefined} title="Color"
+                <button ref={anchorRef} type="button" data-note-toolbar aria-label="Item color" aria-describedby={hasMixedColors ? 'item-color-mixed-description' : undefined} title="Color"
                   aria-haspopup="dialog" aria-expanded={open} aria-controls="item-color-picker" aria-pressed={Boolean(hasAnyColor || open)}
-                  className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2"
+                  className="mila-link-toolbar-control flex w-full shrink-0 cursor-pointer flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus"
                   onPointerDown={event => event.preventDefault()} onKeyDown={stopColorMenuKeyPropagation}
                   onClick={event => {
                     anchorRef.current = event.currentTarget;
@@ -153,7 +153,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
                       </span>
                     </span>
                     <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Color</span>
-                </Button>
+                </button>
 
                 {open && createPortal(
                   <ContextMenuSurface ref={surfaceRef} id="item-color-picker" role="dialog" aria-label="Item color"

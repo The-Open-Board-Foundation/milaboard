@@ -212,7 +212,7 @@ export default function LinkLabelsControl({
   };
 
   return <>
-    <Button variant="ghost" size="small"
+    <button
       ref={triggerRef}
       type="button"
       data-note-toolbar
@@ -225,7 +225,7 @@ export default function LinkLabelsControl({
     >
       <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Tag size={ICON_SIZE.md} strokeWidth={2} aria-hidden="true" /></span>
       <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Add labels</span>
-    </Button>
+    </button>
     {open && position && typeof document !== 'undefined' && createPortal(
       <section
         ref={popupRef}

@@ -627,7 +627,12 @@
 }
 
 .mila-sidebar-pane {
+  padding-top: var(--mila-toolbar-list-padding);
   transition: transform var(--mila-sidebar-slide-duration) var(--mila-sidebar-slide-ease), visibility 0s linear 0s;
+}
+
+.mila-sidebar-pane > * {
+  flex-shrink: 0;
 }
 
 .mila-sidebar-pane[data-offscreen='left'] {
@@ -647,10 +652,6 @@
   .mila-sidebar-pane[data-offscreen] {
     transition: none;
   }
-}
-
-.mila-toolbar-list {
-  padding-top: var(--mila-toolbar-list-padding);
 }
 
 .mila-toolbar-tool {
@@ -673,6 +674,10 @@
   border-radius: 4px;
   background-color: color-mix(in srgb, var(--mila-black) 5%, transparent);
   color: var(--mila-ink);
+}
+
+.mila-link-toolbar-control:enabled:hover .mila-link-toolbar-control-icon {
+  background-color: var(--mila-ctx-hover);
 }
 
 .mila-link-toolbar-control[aria-pressed='true'] .mila-link-toolbar-control-icon::before {

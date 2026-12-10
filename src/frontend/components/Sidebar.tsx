@@ -220,11 +220,11 @@ function SidebarPanelSlider({ itemKey, itemPanel, toolsPanel }: any) {
     return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer); };
   }, [leavingId]);
 
-  const paneClass = 'mila-sidebar-pane absolute inset-0 flex flex-col items-center overflow-y-auto overscroll-contain';
+  const paneClass = 'mila-sidebar-pane absolute inset-0 flex flex-col items-center justify-start overflow-y-auto overscroll-contain';
   const currentOffscreen = activeKey != null && enteredKey !== activeKey;
   const leavingOffscreen = leaving?.started ? leaving.direction : 'false';
   return (
-    <div className="mila-toolbar-list relative min-h-0 w-full flex-1 overflow-hidden">
+    <div className="relative min-h-0 w-full flex-1 overflow-hidden">
       <div className={paneClass} data-pane="tools" data-offscreen={activeKey != null ? 'left' : 'false'} inert={activeKey != null} aria-hidden={activeKey != null}>
         {toolsPanel}
       </div>
@@ -551,7 +551,7 @@ export default function Sidebar({
     <div
       ref={sidebarRef}
       data-toolbar-size={toolbarSize}
-      className="mila-responsive-sidebar z-sticky select-none overflow-visible flex h-full min-h-[440px] flex-col shrink-0"
+      className="mila-responsive-sidebar z-sticky select-none overflow-visible flex h-full min-h-0 flex-col shrink-0"
       style={{ width: `${sidebarWidth}px`, backgroundColor: 'var(--mila-sidebar-bg)', boxShadow: 'inset -1px 0 0 var(--mila-sidebar-border)' }}
       onPointerDown={onPointerDown}
     >
