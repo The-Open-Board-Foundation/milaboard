@@ -1,5 +1,6 @@
 import { GIT_OWNER_PATTERN, GIT_REPO_PATTERN } from '../../shared/domain/gitCard';
 import { getCurrentSessionUser, getSessionHash, getSessionUser } from '../auth/session.service';
+import { createRateLimiter } from '../http/rateLimit';
 import { readJson } from '../http/request';
 import { json, jsonWithCookie } from '../http/responses';
 import { IntegrationError } from '../integrations/github-http';
@@ -10,6 +11,10 @@ import {
 } from '../integrations/integration.service';
 import { releaseLinkPreviewRequest, reserveLinkPreviewRequest } from '../link-previews/link-preview.service';
 import { validateBoardId } from '../validation';
+
+const githubReadLimiter = createRateLimiter(60_000, 120, 10_000);
+const githubWriteLimiter = createRateLimiter(60_000, 30, 10_000);
+const githubRateLimitResponse = () => json({ error: 'Too many GitHub requests. Try again later.' }, 429);
 
 export async function handleIntegrationsRoutes(request: Request, url: URL, isRateLimited: (key: string) => boolean) {
   const list = url.pathname === '/api/integrations';
@@ -42,9 +47,13 @@ export async function handleIntegrationsRoutes(request: Request, url: URL, isRat
     if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
     return json({ integrations: disconnectIntegration(userId, 'github') });
   }
-  if (boardRepo) return handleBoardRepo(request, url, userId);
+  if (boardRepo) {
+    const limiter = request.method === 'GET' ? githubReadLimiter : githubWriteLimiter;
+    if (limiter.isLimited(userId)) return githubRateLimitResponse();
+    return handleBoardRepo(request, url, userId);
+  }
   if (repos || items || code || createIssue || updateIssue || createComment) {
-    return handleGitHubResources(request, url, userId, { repos, items, code, createIssue, createComment }, isRateLimited);
+    return handleGitHubResources(request, url, userId, { repos, items, code, createIssue, createComment });
   }
 
   const parsed = await readJson(request, refreshBatch ? 64 * 1024 : 8 * 1024);
@@ -52,7 +61,7 @@ export async function handleIntegrationsRoutes(request: Request, url: URL, isRat
   if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
   try {
     if (refreshBatch) {
-      if (isRateLimited(`github-refresh:${userId}`)) {
+      if (githubWriteLimiter.isLimited(userId)) {
         return json({ error: 'Too many GitHub refresh requests. Try again later.' }, 429);
       }
       const result = await refreshGitBatchForUser(userId, parsed.body?.urls);
@@ -92,13 +101,10 @@ async function handleGitHubResources(
   request: Request,
   url: URL,
   userId: string,
-  { repos, items, code, createIssue, createComment }: { repos: boolean; items: boolean; code: 'branches' | 'commits' | null; createIssue: boolean; createComment: boolean },
-  isRateLimited: (key: string) => boolean
+  { repos, items, code, createIssue, createComment }: { repos: boolean; items: boolean; code: 'branches' | 'commits' | null; createIssue: boolean; createComment: boolean }
 ) {
   const reading = repos || items || code;
-  if (isRateLimited(`github-${reading ? 'read' : 'write'}:${userId}`)) {
-    return json({ error: 'Too many GitHub requests. Try again later.' }, 429);
-  }
+  if ((reading ? githubReadLimiter : githubWriteLimiter).isLimited(userId)) return githubRateLimitResponse();
 
   try {
     const query = url.searchParams.get('query')?.trim() ?? '';
