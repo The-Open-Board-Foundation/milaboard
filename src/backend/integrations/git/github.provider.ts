@@ -17,7 +17,11 @@ function parseUrl(rawUrl: string): GitResourceRef | null {
   if (section === 'tree' && id) {
     try {
       const branchName = decodeURIComponent([id, ...tail].join('/'));
-      if (branchName.length > 1024 || branchName.includes('..') || /[\s\x00-\x1f\x7f]/.test(branchName)
+      if (branchName.length > 1024 || branchName.includes('..') || /\s/.test(branchName)
+        || Array.from(branchName).some(character => {
+          const code = character.charCodeAt(0);
+          return code < 0x20 || code === 0x7f;
+        })
         || branchName.split('/').some(part => !part || part.startsWith('.'))) return null;
       return { ...base, kind: 'branch', branchName, url: `${base.url}/tree/${encodeBranch(branchName)}` };
     } catch { return null; }

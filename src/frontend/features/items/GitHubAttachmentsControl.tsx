@@ -87,11 +87,10 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
   const [url, setUrl] = useState('');
   const [issueDraft, setIssueDraft] = useState<{ title: string; body: string } | null>(null);
   const { title, body } = issueDraft ?? { title: '', body: '' };
-  const [results, setResults] = useState<GitHubLinkPreview[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [fetched, setFetched] = useState<{ key: string; items: GitHubLinkPreview[]; error: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const [error, setError] = useState('');
+  const [actionError, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -101,6 +100,13 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
   }, [copied]);
   const full = attachments.length >= 10;
   const repo = parseRepo(repository);
+  const requestKey = canEdit && tab === 'attach' && source !== 'url' && repo
+    ? `${sources[source]}?${new URLSearchParams({ ...repo, query: query.trim(), ...(source === 'items' ? { state: 'all' } : {}) })}`
+    : null;
+  const currentResult = fetched?.key === requestKey ? fetched : null;
+  const results = currentResult?.items ?? [];
+  const loading = requestKey !== null && currentResult === null;
+  const error = actionError || currentResult?.error;
 
   useEffect(() => {
     if (!canEdit) return;
@@ -115,29 +121,23 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
   }, [boardId, canEdit]);
 
   useEffect(() => {
-    setResults([]);
-    setLoading(false);
-    if (!canEdit || tab !== 'attach' || source === 'url') return;
-    const repo = parseRepo(repository);
-    if (!repo) return;
+    if (!requestKey) return;
     const controller = new AbortController();
-    setLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ ...repo, query: query.trim(), ...(source === 'items' ? { state: 'all' } : {}) });
-        const result = await api.get(`${sources[source]}?${params}`, { signal: controller.signal });
-        if (!controller.signal.aborted) setResults(result.items);
+        const result = await api.get(requestKey, { signal: controller.signal });
+        if (!controller.signal.aborted) setFetched({ key: requestKey, items: result.items, error: '' });
       } catch (cause) {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load GitHub resources.');
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) setFetched({
+          key: requestKey, items: [], error: cause instanceof Error ? cause.message : 'Could not load GitHub resources.'
+        });
       }
     }, 350);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [canEdit, query, repository, source, tab]);
+  }, [requestKey]);
 
   const run = async (action: () => void | Promise<void>) => {
     if (!canEdit || pending.current) return;

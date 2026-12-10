@@ -371,9 +371,8 @@ export default function Sidebar({
   const uploadInputRef = useRef<any>(null);
   const [imagePickerTop, setImagePickerTop] = useState<number | null>(null);
   const [githubPicker, setGitHubPicker] = useState<{ top: number; scope: string } | null>(null);
-  const githubPickerTop = githubPicker?.scope === githubBoardScope ? githubPicker?.top ?? null : null;
+  const githubPickerTop = !disabled && githubPicker?.scope === githubBoardScope ? githubPicker?.top ?? null : null;
   const closeGitHubPicker = useCallback(() => setGitHubPicker(null), []);
-  useEffect(() => { closeGitHubPicker(); }, [githubBoardScope, disabled, closeGitHubPicker]);
   const previousMoreItemsKeyRef = useRef<any>(null);
   const toolbarVisibility = Array.isArray(visibleToolbarItems) ? visibleToolbarItems : defaultToolbarVisibleItems;
   const { mainItems, moreItems } = useMemo(
@@ -805,7 +804,7 @@ export default function Sidebar({
         </div>,
         document.body
       )}
-      {githubPickerTop !== null && !disabled && typeof document !== 'undefined' && createPortal(
+      {githubPickerTop !== null && typeof document !== 'undefined' && createPortal(
         <Suspense fallback={null}>
           <GitHubPicker
             left={sidebarWidth + 8}
