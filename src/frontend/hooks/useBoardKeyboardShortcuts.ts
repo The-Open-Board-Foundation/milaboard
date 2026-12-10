@@ -308,16 +308,19 @@ export function useBoardKeyboardShortcuts({
       }
     };
 
-    const handleCommandShortcut = (event: any, key: string, isUnsortedFocus: boolean, { allItems, items }: any) => {
-      if (key === 'v' && event.altKey) {
-        if (copyOnly) return;
-        event.preventDefault();
-        if (copyCommands.canPasteStyles()) {
-          copyCommands.run(copyCommands.pasteStyles());
-          closeContextMenu();
-        }
-        return;
+    const pasteStyles = (event: any) => {
+      if (copyOnly) return;
+      event.preventDefault();
+      if (copyCommands.canPasteStyles()) {
+        copyCommands.run(copyCommands.pasteStyles());
+        closeContextMenu();
       }
+    };
+
+    const canUseHistoryShortcut = () => !copyOnly || allowHistory;
+
+    const handleCommandShortcut = (event: any, key: string, isUnsortedFocus: boolean, { allItems, items }: any) => {
+      if (key === 'v' && event.altKey) return pasteStyles(event);
 
       if (key === 'a' && !event.altKey) {
         event.preventDefault();
@@ -330,7 +333,7 @@ export function useBoardKeyboardShortcuts({
         return;
       }
       if (isHistoryKey(key)) {
-        if (copyOnly && !allowHistory) return;
+        if (!canUseHistoryShortcut()) return;
         event.preventDefault();
         if (key === 'y' || event.shiftKey) redo();
         else undo();
@@ -347,9 +350,17 @@ export function useBoardKeyboardShortcuts({
       }
     };
 
+    const isReservedDuplicateShortcut = (event: any) => (
+      (event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'd'
+    );
+
+    const isTitleEditShortcut = (event: any, hasCommandModifier: boolean) => (
+      !hasCommandModifier && !event.altKey && event.key === 'Enter'
+    );
+
     const handleKeyDown = (event: any) => {
       if (disabled || event.defaultPrevented) return;
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'd') return;
+      if (isReservedDuplicateShortcut(event)) return;
       const target = getShortcutTarget(event);
       if (target.isEditingText || stateRef.current.drawingMode) return;
 
@@ -367,7 +378,7 @@ export function useBoardKeyboardShortcuts({
 
       if (handleCanvasArrow(event, hasCommandModifier, activeElement, isUnsortedFocus, state)) return;
       if (isDeleteKey(event)) return handleSelectionDelete(event, state);
-      if (!hasCommandModifier && !event.altKey && event.key === 'Enter') handleTitleEdit(event, state);
+      if (isTitleEditShortcut(event, hasCommandModifier)) handleTitleEdit(event, state);
       if (hasCommandModifier) handleCommandShortcut(event, key, isUnsortedFocus, state);
     };
 

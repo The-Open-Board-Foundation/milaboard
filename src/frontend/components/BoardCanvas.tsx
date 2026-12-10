@@ -613,6 +613,39 @@ export default function BoardCanvas({
 
   const renderDrawingSelection = () => !isPreview && drawingMode?.tool === 'select' && <DrawingSelection mode={drawingMode} setMode={setDrawingMode} transform={activeTransform} adapt={adapt} />;
 
+  const renderPresenceSelections = () => (
+    !isPreview && Object.entries<any>(presence).flatMap(([userId, state]) => (Array.isArray(state?.selection) ? state.selection : []).map((id: any) => {
+      if (hiddenItemIds.has(id)) return null;
+      const item = itemById.get(id);
+      if (!item) return null;
+      const { width, height } = getRenderItemDimensions(item, gridSize * 5);
+      return <div key={`${userId}-${id}`} className="pointer-events-none absolute rounded border-2 border-accent/70" style={{ left: item.x - 3, top: item.y - 3, width: width + 6, height: height + 6 }} />;
+    }))
+  );
+
+  const renderPresenceCursors = () => (
+    !isPreview && <div inert={focusInert}>
+      {Object.entries<any>(presence).map(([userId, state]) => state?.cursor && (
+        <div key={userId} className="pointer-events-none absolute z-sticky" style={{ left: transform.x + state.cursor.x * transform.scale, top: transform.y + state.cursor.y * transform.scale }}>
+          <div className="h-3 w-3 rotate-[-20deg] border-l-2 border-t-2 border-accent" />
+          <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-ui-2xs text-white shadow">{state.name || userId.slice(0, 8)}</span>
+        </div>
+      ))}
+    </div>
+  );
+
+  const renderMarquee = () => !isPreview && selectionBox && (
+    <div
+      className="absolute border border-neutral-400/60 bg-neutral-400/10 pointer-events-none z-float"
+      style={{
+        left: Math.min(selectionBox.startX, selectionBox.endX),
+        top: Math.min(selectionBox.startY, selectionBox.endY),
+        width: Math.abs(selectionBox.endX - selectionBox.startX),
+        height: Math.abs(selectionBox.endY - selectionBox.startY),
+      }}
+    />
+  );
+
   const renderDrawingWashout = () => isLive && drawingMode && (
     <div inert={focusInert} className="mila-drawing-washout absolute inset-0 pointer-events-none z-overlay" />
   );
@@ -672,22 +705,9 @@ export default function BoardCanvas({
           const rendered = renderItem(item);
           return isPreview ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider> : rendered;
         })}
-      {!isPreview && Object.entries<any>(presence).flatMap(([userId, state]) => (Array.isArray(state?.selection) ? state.selection : []).map((id: any) => {
-          if (hiddenItemIds.has(id)) return null;
-          const item = itemById.get(id);
-          if (!item) return null;
-          const { width, height } = getRenderItemDimensions(item, gridSize * 5);
-          return <div key={`${userId}-${id}`} className="pointer-events-none absolute rounded border-2 border-accent/70" style={{ left: item.x - 3, top: item.y - 3, width: width + 6, height: height + 6 }} />;
-        }))}
+      {renderPresenceSelections()}
       </div>
-      {!isPreview && <div inert={focusInert}>
-        {Object.entries<any>(presence).map(([userId, state]) => state?.cursor && (
-          <div key={userId} className="pointer-events-none absolute z-sticky" style={{ left: transform.x + state.cursor.x * transform.scale, top: transform.y + state.cursor.y * transform.scale }}>
-            <div className="h-3 w-3 rotate-[-20deg] border-l-2 border-t-2 border-accent" />
-            <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-ui-2xs text-white shadow">{state.name || userId.slice(0, 8)}</span>
-          </div>
-        ))}
-      </div>}
+      {renderPresenceCursors()}
 
       {renderDragLayer()}
 
@@ -709,17 +729,7 @@ export default function BoardCanvas({
           </svg>
         )))}
         {/* Marquee Selection Box */}
-        {!isPreview && selectionBox && (
-          <div
-            className="absolute border border-neutral-400/60 bg-neutral-400/10 pointer-events-none z-float"
-            style={{
-              left: Math.min(selectionBox.startX, selectionBox.endX),
-              top: Math.min(selectionBox.startY, selectionBox.endY),
-              width: Math.abs(selectionBox.endX - selectionBox.startX),
-              height: Math.abs(selectionBox.endY - selectionBox.startY),
-            }}
-          />
-        )}
+        {renderMarquee()}
 
         {/* Live Hover Link Line */}
         <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-float">

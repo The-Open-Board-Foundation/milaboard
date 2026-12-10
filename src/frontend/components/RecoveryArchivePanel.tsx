@@ -561,6 +561,9 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
 
   const visibleLoadError = showUnavailable ? loadError : '';
   if (!visibleLoadError && !archiveError && records.length === 0) return null;
+  const matchesInspection = (record: any) => inspection.actorId === actorId && inspection.id === record.id
+    && inspection.generation === record.generation && inspection.raw === record.raw;
+
   return (
     <Banner aria-label="Recovery archives" className="mx-4 mt-2 rounded border border-accent/40 bg-ink px-4 py-3 text-sm text-white shadow-sm">
       <h2 className="font-semibold">Board recovery archives</h2>
@@ -574,21 +577,14 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
         <ul className="mt-2 space-y-2">
           {records.map((record: any, index: any) => {
             const { valid, details } = getArchiveRecordSummary(record);
-            const isInspected = inspection.actorId === actorId && inspection.id === record.id
-              && inspection.generation === record.generation && inspection.raw === record.raw;
+            const isInspected = matchesInspection(record);
             const selected: any = isInspected ? inspection.result : null;
             const hasRestorePlan = planMatchesRecord(restorePlan, record, currentRestoreContext);
             const isRestorePlanCurrent = hasRestorePlan && currentRestoreContext?.board?.revision === restorePlan.revision;
             const selectedRestorePlan: any = hasRestorePlan ? restorePlan : null;
             const restoreActionDisabled = !isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext));
-            return (
-              <li key={record.id || `${record.updatedAt || 'archive'}-${index}`} className="border-t border-white/15 pt-2">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="min-w-0 flex-1">{archiveDate(record.updatedAt)}. {details}</span>
-                  {valid && <Button variant="link" size="small" type="button" onClick={() => toggleInspection(record, isInspected)} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</Button>}
-                  {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Download copy</Button>}
-                  {valid && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</Button>}
-                </div>
+            const renderInspection = () => (
+              <>
                 {selected?.error && <p role="alert" className="mt-2 text-xs">{selected.error}</p>}
                 {selected?.boards && <div className="mt-3 space-y-3 border-t border-white/15 pt-3">
                   <p className="text-xs">This is saved local text. It may already be on the server, or access may have changed. Inspection does not restore or change content. Links are shown as text only.</p>
@@ -606,6 +602,17 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
                     {board.text ? <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-xs">{board.text}</pre> : <p className="mt-1 text-xs">No supported text content was found.</p>}
                   </section>)}
                 </div>}
+              </>
+            );
+            return (
+              <li key={record.id || `${record.updatedAt || 'archive'}-${index}`} className="border-t border-white/15 pt-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 flex-1">{archiveDate(record.updatedAt)}. {details}</span>
+                  {valid && <Button variant="link" size="small" type="button" onClick={() => toggleInspection(record, isInspected)} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</Button>}
+                  {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Download copy</Button>}
+                  {valid && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</Button>}
+                </div>
+                {renderInspection()}
               </li>
             );
           })}

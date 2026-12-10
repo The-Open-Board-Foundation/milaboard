@@ -387,17 +387,26 @@ const parseLocaleTimePattern = (trimmed: string, localeData: LocaleData, referen
   return undefined;
 };
 
+const matchLocaleTime = (trimmed: string, localeData: LocaleData) => {
+  const separators = [...new Set<string>(localeData.timeSeparators)].sort((left, right) => right.length - left.length)
+    .map(separator => regexEscape(separator));
+  const separatorPattern = [...new Set<string>([...separators, ':'])].join('|');
+  const marker = '[\\p{L}\\p{M}\\p{P}]+(?:\\s+[\\p{L}\\p{M}\\p{P}]+)*';
+  return new RegExp(`^(?:(${marker})\\s*)?(\\d{1,2})(?:${separatorPattern})(\\d{2})(?::(\\d{2}))?(?:\\s*(${marker}))?$`, 'iu').exec(trimmed);
+};
+
+const parsedTimeFormat = (meridiem: string | undefined, hasSeconds: boolean) => {
+  if (meridiem) return hasSeconds ? 'twelveHourSeconds' : 'twelveHour';
+  return hasSeconds ? 'twentyFourHourSeconds' : 'twentyFourHour';
+};
+
 const parseTime = (value: string, localeData: LocaleData | null = null, referenceTime: number | null = null) => {
   const trimmed = localeData ? normalizeLocaleDigits(stripBidi(value), localeData).trim() : value.trim();
   let match;
   if (localeData) {
     const localized = parseLocaleTimePattern(trimmed, localeData, referenceTime);
     if (localized !== undefined) return localized;
-    const separators = [...new Set<string>(localeData.timeSeparators)].sort((left, right) => right.length - left.length)
-      .map(separator => regexEscape(separator));
-    const separatorPattern = [...new Set<string>([...separators, ':'])].join('|');
-    const marker = '[\\p{L}\\p{M}\\p{P}]+(?:\\s+[\\p{L}\\p{M}\\p{P}]+)*';
-    match = new RegExp(`^(?:(${marker})\\s*)?(\\d{1,2})(?:${separatorPattern})(\\d{2})(?::(\\d{2}))?(?:\\s*(${marker}))?$`, 'iu').exec(trimmed);
+    match = matchLocaleTime(trimmed, localeData);
   } else {
     match = TIME_VALUE.exec(trimmed);
   }
@@ -424,8 +433,7 @@ const parseTime = (value: string, localeData: LocaleData | null = null, referenc
   const second = Number(secondText);
   if (hour === null || minute > 59 || second > 59) return null;
   const time = formatCanonicalTime(hour, minute, second);
-  return { time, format: meridiem ? (hasSeconds ? 'twelveHourSeconds' : 'twelveHour')
-    : (hasSeconds ? 'twentyFourHourSeconds' : 'twentyFourHour') };
+  return { time, format: parsedTimeFormat(meridiem, hasSeconds) };
 };
 
 const localizedNumericDate = (value: string, localeData: LocaleData) => {
@@ -541,24 +549,7 @@ const splitDateAndTime = (text: string, localeData: LocaleData | null, reference
   return { dateText: text, parsedTime: null };
 };
 
-export const parseTableDateInput = (input: unknown, { today, locale = 'en-US', referenceHour }: { today?: string; locale?: string; referenceHour?: number } = {}) => {
-  if (typeof input !== 'string' || utf8Length(input) > MAX_TABLE_CELL_TEXT_BYTES) return null;
-  if (/[\r\n\u2028\u2029]/.test(input)) return null;
-  const text = input.trim().replace(/\s+/g, ' ');
-  if (!text || text.startsWith('=')) return null;
-
-  const localeData = localeDateData(typeof locale === 'string' && locale.trim() ? locale : 'en-US');
-  const split = splitDateAndTime(text, localeData, referenceHour ?? null);
-  if (!split) return null;
-  let { dateText } = split;
-  const { parsedTime } = split;
-  if (dateText === null) {
-    if (!parsedTime || !parseCalendarDate(today)) return null;
-    return {
-      value: `${today}T${parsedTime.time}`,
-      format: { dateFormat: 'wordsShort', timeFormat: parsedTime.format }
-    };
-  }
+const parseDateWithOptionalTime = (dateText: string, localeData: LocaleData | null, parsedTime: ReturnType<typeof parseTime>) => {
   let weekday = false;
   const weekdayPrefix = !localeData && WEEKDAY_PREFIX.exec(dateText);
   if (weekdayPrefix) {
@@ -572,4 +563,24 @@ export const parseTableDateInput = (input: unknown, { today, locale = 'en-US', r
     value: parsedTime ? `${parsedDate.date}T${parsedTime.time}` : parsedDate.date,
     format: { dateFormat, timeFormat: parsedTime?.format || 'none' }
   };
+};
+
+export const parseTableDateInput = (input: unknown, { today, locale = 'en-US', referenceHour }: { today?: string; locale?: string; referenceHour?: number } = {}) => {
+  if (typeof input !== 'string' || utf8Length(input) > MAX_TABLE_CELL_TEXT_BYTES) return null;
+  if (/[\r\n\u2028\u2029]/.test(input)) return null;
+  const text = input.trim().replace(/\s+/g, ' ');
+  if (!text || text.startsWith('=')) return null;
+
+  const localeData = localeDateData(typeof locale === 'string' && locale.trim() ? locale : 'en-US');
+  const split = splitDateAndTime(text, localeData, referenceHour ?? null);
+  if (!split) return null;
+  const { dateText, parsedTime } = split;
+  if (dateText === null) {
+    if (!parsedTime || !parseCalendarDate(today)) return null;
+    return {
+      value: `${today}T${parsedTime.time}`,
+      format: { dateFormat: 'wordsShort', timeFormat: parsedTime.format }
+    };
+  }
+  return parseDateWithOptionalTime(dateText, localeData, parsedTime);
 };

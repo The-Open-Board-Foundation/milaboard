@@ -82,22 +82,27 @@ const splitNumber = (text: string, symbols: LocaleNumberParts) => {
   return { sign, integerRaw, fractionRaw, decimalIndex, exponent };
 };
 
+const normalizeNumberSigns = (input: string, symbols: ReturnType<typeof localeNumberParts>) => {
+  let text = replaceLocaleDigits(input, symbols);
+  if (symbols.minus !== '-') text = text.replaceAll(symbols.minus, '-');
+  if (symbols.plus !== '+') text = text.replaceAll(symbols.plus, '+');
+  return text;
+};
+
+const validNumberDigits = (integer: string, fraction: string) =>
+  Boolean(integer || fraction) && (!integer || /^\d+$/.test(integer)) && (!fraction || /^\d+$/.test(fraction));
+
 export const parseLocalizedTableNumber = (input: unknown, locale = 'en-US') => {
   if (typeof input !== 'string' || !input.trim()) return null;
   let symbols;
   try { symbols = localeNumberParts(locale); }
   catch { return null; }
-  let text = replaceLocaleDigits(input.trim(), symbols);
-  if (symbols.minus !== '-') text = text.replaceAll(symbols.minus, '-');
-  if (symbols.plus !== '+') text = text.replaceAll(symbols.plus, '+');
-
-  const parts = splitNumber(text, symbols);
+  const parts = splitNumber(normalizeNumberSigns(input.trim(), symbols), symbols);
   if (!parts) return null;
   const { sign, integerRaw, fractionRaw, decimalIndex, exponent } = parts;
   const integer = ungroupInteger(integerRaw, symbols);
   if (integer === null) return null;
-  if ((integer && !/^\d+$/.test(integer)) || (fractionRaw && !/^\d+$/.test(fractionRaw))
-      || (!integer && !fractionRaw)) return null;
+  if (!validNumberDigits(integer, fractionRaw)) return null;
   const canonical = `${sign}${integer || '0'}${decimalIndex < 0 ? '' : `.${fractionRaw}`}${exponent}`;
   if (!CANONICAL_NUMBER.test(canonical)) return null;
   const number = Number(canonical);

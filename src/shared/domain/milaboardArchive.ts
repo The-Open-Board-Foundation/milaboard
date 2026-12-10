@@ -227,6 +227,17 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
         : { type: 'bulletList', content: listItems };
     };
 
+    const appendParagraphBlocks = (el: Element, blocks: NoteNode[]) => {
+      const hasBlockChild = Array.from(el.children).some(c =>
+        ['P', 'DIV', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'HR'].includes(c.tagName.toUpperCase())
+      );
+      if (hasBlockChild) {
+        blocks.push(...convertBlocks(el));
+      } else {
+        blocks.push(makeParagraph(collectInline(el, [])));
+      }
+    };
+
     const convertBlocks = (parent: Element): NoteNode[] => {
       const blocks: NoteNode[] = [];
       let pendingInline: NoteNode[] = [];
@@ -249,20 +260,13 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
 
         if (tag === 'P' || tag === 'DIV') {
           flushInline();
-          const hasBlockChild = Array.from(el.children).some(c =>
-            ['P', 'DIV', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'HR'].includes(c.tagName.toUpperCase())
-          );
-          if (hasBlockChild) {
-            blocks.push(...convertBlocks(el));
-          } else {
-            blocks.push(makeParagraph(collectInline(el, [])));
-          }
+          appendParagraphBlocks(el, blocks);
         } else if (/^H[1-6]$/.test(tag)) {
           flushInline();
           const level = Math.min(2, Number(tag.slice(1)));
           const inline = collectInline(el, []);
           blocks.push(inline.length > 0 ? { type: 'heading', attrs: { level }, content: inline } : { type: 'heading', attrs: { level } });
-        } else if (tag === 'UL' || tag === 'OL') {
+        } else if (['UL', 'OL'].includes(tag)) {
           flushInline();
           const list = convertList(el, tag);
           if (list) blocks.push(list);
@@ -553,6 +557,25 @@ export const convertMilaboardArchive = (
     archiveBoardIdToNewBoardId.set(archive.board.id, options.rootBoardId);
   }
 
+  const resolveShortcutTarget = (explicitTarget: string | undefined, childBoardId: string | undefined, type: 'board' | 'shortcut', label: string, currentBoardContext: BoardContext) => {
+    // Resolve shortcuts pointing to an already-imported board or to the current board itself.
+    if (explicitTarget) {
+      return archiveBoardIdToNewBoardId.get(explicitTarget);
+    }
+    if (type === 'shortcut' && childBoardId && archiveBoardIdToNewBoardId.has(childBoardId)) {
+      return archiveBoardIdToNewBoardId.get(childBoardId);
+    }
+    if (
+      !childBoardId
+      && currentBoardContext.newBoardId
+      && label
+      && label.toLowerCase() === currentBoardContext.title.trim().toLowerCase()
+    ) {
+      return currentBoardContext.newBoardId;
+    }
+    return undefined;
+  };
+
   const convertBoardReference = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions, type: 'board' | 'shortcut', newId: string, pendingChildren: PendingChild[], currentBoardContext: BoardContext): ArchiveItem => {
     const color = rgbToHex(data.iconBackgroundColor) || DEFAULT_BOARD_COLOR;
     const secondaryColor = rgbToHex(data.iconColor);
@@ -566,21 +589,7 @@ export const convertMilaboardArchive = (
     const explicitTarget = typeof data.targetBoardId === 'string' ? data.targetBoardId : undefined;
     const childBoardId = typeof data.childBoardId === 'string' ? data.childBoardId : undefined;
 
-    // Resolve shortcuts pointing to an already-imported board or to the current board itself.
-    let resolvedShortcutTargetId: string | undefined;
-    if (explicitTarget) {
-      resolvedShortcutTargetId = archiveBoardIdToNewBoardId.get(explicitTarget);
-    } else if (type === 'shortcut' && childBoardId && archiveBoardIdToNewBoardId.has(childBoardId)) {
-      resolvedShortcutTargetId = archiveBoardIdToNewBoardId.get(childBoardId);
-    } else if (
-      !childBoardId
-      && currentBoardContext.newBoardId
-      && label
-      && label.toLowerCase() === currentBoardContext.title.trim().toLowerCase()
-    ) {
-      resolvedShortcutTargetId = currentBoardContext.newBoardId;
-    }
-
+    const resolvedShortcutTargetId = resolveShortcutTarget(explicitTarget, childBoardId, type, label, currentBoardContext);
     const details = {
       label,
       color,

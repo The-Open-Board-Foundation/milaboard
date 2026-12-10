@@ -140,10 +140,21 @@ const validateTextBlockAttrs = (attrs: Record<string, unknown>, type: string) =>
   return null;
 };
 
+const validateCodeBlockAttrs = (attrs: Record<string, unknown>) => {
+  if (!keysOnly(attrs, ['language'])) return 'Code-block attributes are invalid.';
+  if (own(attrs, 'language') && attrs.language !== null
+      && (typeof attrs.language !== 'string' || attrs.language.length > MAX_CODE_LANGUAGE_LENGTH
+        || hasControlChars(attrs.language))) return 'Code-block language is invalid.';
+  return null;
+};
+
+const requiredAttributeErrors = new Map([
+  ['heading', 'Heading attributes are invalid.'],
+  ['taskItem', 'Task-item attributes are invalid.']
+]);
+
 const validateAttrs = (node: Record<string, unknown>, type: string) => {
-  if (type === 'heading' && !own(node, 'attrs')) return 'Heading attributes are invalid.';
-  if (type === 'taskItem' && !own(node, 'attrs')) return 'Task-item attributes are invalid.';
-  if (!own(node, 'attrs')) return null;
+  if (!own(node, 'attrs')) return requiredAttributeErrors.get(type) ?? null;
   const attrs = node.attrs;
   if (!isObject(attrs)) return 'Note node attributes are invalid.';
   if (type === 'callout') {
@@ -155,13 +166,7 @@ const validateAttrs = (node: Record<string, unknown>, type: string) => {
     if (!keysOnly(attrs, ['checked']) || typeof attrs.checked !== 'boolean') return 'Task-item attributes are invalid.';
     return null;
   }
-  if (type === 'codeBlock') {
-    if (!keysOnly(attrs, ['language'])) return 'Code-block attributes are invalid.';
-    if (own(attrs, 'language') && attrs.language !== null
-        && (typeof attrs.language !== 'string' || attrs.language.length > MAX_CODE_LANGUAGE_LENGTH
-          || hasControlChars(attrs.language))) return 'Code-block language is invalid.';
-    return null;
-  }
+  if (type === 'codeBlock') return validateCodeBlockAttrs(attrs);
   return 'This note node does not allow attributes.';
 };
 
@@ -222,9 +227,12 @@ const validateTextNode = (node: Record<string, unknown>, state: NoteValidationSt
 
 const requiredChildTypes = new Set(['blockquote', 'callout', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem']);
 
+const hasNoteChildren = (node: Record<string, unknown>) =>
+  own(node, 'content') && Array.isArray(node.content) && node.content.length > 0;
+
 const validateChildContent = (node: Record<string, unknown>, type: string, role: string) => {
   const hasContent = own(node, 'content');
-  const hasChildren = hasContent && Array.isArray(node.content) && node.content.length > 0;
+  const hasChildren = hasNoteChildren(node);
   if (type === 'doc') {
     return role === 'root' && hasChildren
       ? null : 'A note document must contain block nodes.';
@@ -235,7 +243,7 @@ const validateChildContent = (node: Record<string, unknown>, type: string, role:
     return hasChildren
       ? null : 'This note block must contain child nodes.';
   }
-  if (type === 'paragraph' || type === 'heading' || type === 'codeBlock') {
+  if (['paragraph', 'heading', 'codeBlock'].includes(type)) {
     if (!hasContent || Array.isArray(node.content)) return null;
     return type === 'codeBlock' ? 'Code-block content is invalid.' : 'Paragraph content is invalid.';
   }
@@ -272,13 +280,21 @@ const validateNode = (node: unknown, depth: number, state: NoteValidationState, 
   if (own(node, 'text') || own(node, 'marks')) return 'This note node has invalid inline fields.';
   const attrsError = validateAttrs(node, type);
   if (attrsError) return attrsError;
+  return validateNodeContent(node, type, role, depth, state);
+};
+
+const validateNodeContent = (node: Record<string, unknown>, type: string, role: string, depth: number, state: NoteValidationState): string | null => {
   const contentError = validateChildContent(node, type, role);
   if (contentError) return contentError;
   if (!own(node, 'content') || !Array.isArray(node.content)) return null;
-  const listError = validateListChildren(node.content, type);
+  return validateChildren(node.content, type, depth, state);
+};
+
+const validateChildren = (children: { type?: string }[], type: string, depth: number, state: NoteValidationState): string | null => {
+  const listError = validateListChildren(children, type);
   if (listError) return listError;
   const childRole = childRoles.get(type) ?? 'block';
-  for (const child of node.content) {
+  for (const child of children) {
     const error: string | null = validateNode(child, depth + 1, state, childRole);
     if (error) return error;
   }

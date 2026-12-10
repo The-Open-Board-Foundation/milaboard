@@ -615,6 +615,126 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
       }}
     >
       {(requestClose) => {
+        const renderInviteResult = () => (
+          inviteLink && (
+            <div className="mt-5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-semibold" style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}>Invite link</h3>
+                {recipientInvite && recipientInvite.boardId === boardId && (
+                  <Button type="button" variant="ghost" size="small"
+
+                    disabled={sendingInviteEmail}
+                    onClick={sendInviteEmail}
+                    className="underline opacity-80 hover:opacity-100 disabled:opacity-50"
+                    style={{ fontSize: uiPx(12), color: 'var(--mila-text-heading)' }}
+                  >
+                    {sendingInviteEmail ? 'Sending email…' : 'Send email'}
+                  </Button>
+                )}
+              </div>
+              <div className="mt-2 flex min-w-0">
+                <Input
+                  readOnly
+                  value={inviteLink}
+                  aria-label="Recipient invite link"
+                  onFocus={event => event.currentTarget.select()}
+                  className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3"
+                  style={{ height: uiPx(36), fontSize: uiPx(12.5), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-muted-ink)' }}
+                />
+                <CopyLinkButton copied={inviteLinkCopied} onClick={copyInviteLink} />
+              </div>
+            </div>
+          )
+        );
+
+        const renderEditorRoster = () => (
+          showRoster && (
+            <div className="mt-6">
+              <h3 className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
+                Current editors ({currentEditorCount})
+              </h3>
+              <div className="mt-3 space-y-3">
+                {hasOwnerRow && <OwnerRow ownerUser={ownerUser} photoUrl={ownerPhoto.photoUrl} />}
+
+                {rosterLoaded && members.map((member: any) => (
+                  <MemberRow key={member.userId} member={member} busy={busy} memberMenu={memberMenu} onOpenMenu={openMemberMenu} />
+                ))}
+
+                {rosterLoaded && inheritedMembers.map((member: any) => (
+                  <InheritedMemberRow key={`inherited-${member.userId}`} member={member} />
+                ))}
+
+                {rosterLoaded && pendingInvites.map((inviteItem: any) => (
+                  <PendingInviteRow key={inviteItem.id} inviteItem={inviteItem} busy={busy} memberMenu={memberMenu} onOpenMenu={openMemberMenu} />
+                ))}
+              </div>
+            </div>
+          )
+        );
+
+        const renderPublicLinkSettings = () => (
+          <section
+            aria-labelledby="public-link-heading"
+            className="flex min-h-0 flex-col overflow-y-auto border-t min-[700px]:border-l min-[700px]:border-t-0"
+            style={{ padding: `${uiPx(36)} ${uiPx(40)} ${uiPx(28)}`, borderColor: 'var(--mila-edge)' }}
+          >
+            <h2 id="public-link-heading" style={headingStyle} className="font-semibold">Share a read-only link</h2>
+            <p style={{ ...bodyStyle, marginTop: uiPx(12) }}>
+              Perfect for sharing with clients. No signup required to view.{' '}
+              <a
+                href={`/publish-preview/${encodeURIComponent(boardId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline transition-opacity duration-fast hover:opacity-100"
+                style={{ color: 'var(--mila-text-muted-ink)' }}
+              >
+                Preview the link
+              </a>
+            </p>
+            <PublicLinkControls key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />
+
+            <div className="mt-auto flex items-center justify-between gap-3 pt-6">
+              <div className="min-w-0" aria-live="polite">
+                {visibleMessage && (
+                  <p
+                    role={isAlertMessage ? 'alert' : 'status'}
+                    className={isAlertMessage ? 'text-danger-text' : ''}
+                    style={{ fontSize: uiPx(12), color: isAlertMessage ? undefined : 'var(--mila-text-muted-ink)' }}
+                  >
+                    {visibleMessage}
+                  </p>
+                )}
+              </div>
+              <Button type="button" variant="ghost" size="small"
+                onClick={() => setTab('shared')}
+                className="shrink-0 opacity-65 transition-opacity duration-fast hover:opacity-100"
+                style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-muted-ink)' }}
+              >
+                Shared with me
+              </Button>
+            </div>
+          </section>
+        );
+
+        const renderSharedBoardsTab = () => (
+          <>
+            <header className="flex shrink-0 items-center justify-between border-b px-8" style={{ minHeight: uiPx(56), borderColor: 'var(--mila-edge)' }}>
+              <h2 id="sharing-title" className="font-semibold" style={{ fontSize: uiPx(18), color: 'var(--mila-text-heading)' }}>Shared with me</h2>
+            </header>
+            {visibleMessage && <p role={isAlertMessage ? 'alert' : 'status'} className={`mx-8 mt-4 ${isAlertMessage ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12) }}>{visibleMessage}</p>}
+            <div ref={sharedBoardsRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+              <SharedBoardList boards={sharedBoards} onOpenShared={openSharedBoard} openingSharedBoardId={openingSharedBoardId} />
+            </div>
+            {boardId && (
+              <footer className="shrink-0 border-t px-8 py-3" style={{ borderColor: 'var(--mila-edge)' }}>
+                <Button type="button" variant="ghost" size="small" onClick={() => setTab('share')} className="opacity-70 hover:opacity-100" style={{ fontSize: uiPx(12.5) }}>
+                  Back to sharing
+                </Button>
+              </footer>
+            )}
+          </>
+        );
+
         const renderActiveTab = () => (
           showShare ? (
             <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto min-[700px]:grid-cols-2 min-[700px]:overflow-hidden">
@@ -718,121 +838,17 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                   </div>
                 </div>
 
-                {inviteLink && (
-                  <div className="mt-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-semibold" style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}>Invite link</h3>
-                      {recipientInvite && recipientInvite.boardId === boardId && (
-                        <Button type="button" variant="ghost" size="small"
+                {renderInviteResult()}
 
-                          disabled={sendingInviteEmail}
-                          onClick={sendInviteEmail}
-                          className="underline opacity-80 hover:opacity-100 disabled:opacity-50"
-                          style={{ fontSize: uiPx(12), color: 'var(--mila-text-heading)' }}
-                        >
-                          {sendingInviteEmail ? 'Sending email…' : 'Send email'}
-                        </Button>
-                      )}
-                    </div>
-                    <div className="mt-2 flex min-w-0">
-                      <Input
-                        readOnly
-                        value={inviteLink}
-                        aria-label="Recipient invite link"
-                        onFocus={event => event.currentTarget.select()}
-                        className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3"
-                        style={{ height: uiPx(36), fontSize: uiPx(12.5), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-muted-ink)' }}
-                      />
-                      <CopyLinkButton copied={inviteLinkCopied} onClick={copyInviteLink} />
-                    </div>
-                  </div>
-                )}
-
-                {showRoster && (
-                  <div className="mt-6">
-                    <h3 className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
-                      Current editors ({currentEditorCount})
-                    </h3>
-                    <div className="mt-3 space-y-3">
-                      {hasOwnerRow && <OwnerRow ownerUser={ownerUser} photoUrl={ownerPhoto.photoUrl} />}
-
-                      {rosterLoaded && members.map((member: any) => (
-                        <MemberRow key={member.userId} member={member} busy={busy} memberMenu={memberMenu} onOpenMenu={openMemberMenu} />
-                      ))}
-
-                      {rosterLoaded && inheritedMembers.map((member: any) => (
-                        <InheritedMemberRow key={`inherited-${member.userId}`} member={member} />
-                      ))}
-
-                      {rosterLoaded && pendingInvites.map((inviteItem: any) => (
-                        <PendingInviteRow key={inviteItem.id} inviteItem={inviteItem} busy={busy} memberMenu={memberMenu} onOpenMenu={openMemberMenu} />
-                      ))}
-                    </div>
-                  </div>
-                )}
+                {renderEditorRoster()}
 
                 <BoardNotificationPreference key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />
               </section>
 
-              <section
-                aria-labelledby="public-link-heading"
-                className="flex min-h-0 flex-col overflow-y-auto border-t min-[700px]:border-l min-[700px]:border-t-0"
-                style={{ padding: `${uiPx(36)} ${uiPx(40)} ${uiPx(28)}`, borderColor: 'var(--mila-edge)' }}
-              >
-                <h2 id="public-link-heading" style={headingStyle} className="font-semibold">Share a read-only link</h2>
-                <p style={{ ...bodyStyle, marginTop: uiPx(12) }}>
-                  Perfect for sharing with clients. No signup required to view.{' '}
-                  <a
-                    href={`/publish-preview/${encodeURIComponent(boardId)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline transition-opacity duration-fast hover:opacity-100"
-                    style={{ color: 'var(--mila-text-muted-ink)' }}
-                  >
-                    Preview the link
-                  </a>
-                </p>
-                <PublicLinkControls key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />
-
-                <div className="mt-auto flex items-center justify-between gap-3 pt-6">
-                  <div className="min-w-0" aria-live="polite">
-                    {visibleMessage && (
-                      <p
-                        role={isAlertMessage ? 'alert' : 'status'}
-                        className={isAlertMessage ? 'text-danger-text' : ''}
-                        style={{ fontSize: uiPx(12), color: isAlertMessage ? undefined : 'var(--mila-text-muted-ink)' }}
-                      >
-                        {visibleMessage}
-                      </p>
-                    )}
-                  </div>
-                  <Button type="button" variant="ghost" size="small"
-                    onClick={() => setTab('shared')}
-                    className="shrink-0 opacity-65 transition-opacity duration-fast hover:opacity-100"
-                    style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-muted-ink)' }}
-                  >
-                    Shared with me
-                  </Button>
-                </div>
-              </section>
+              {renderPublicLinkSettings()}
             </div>
           ) : (
-            <>
-              <header className="flex shrink-0 items-center justify-between border-b px-8" style={{ minHeight: uiPx(56), borderColor: 'var(--mila-edge)' }}>
-                <h2 id="sharing-title" className="font-semibold" style={{ fontSize: uiPx(18), color: 'var(--mila-text-heading)' }}>Shared with me</h2>
-              </header>
-              {visibleMessage && <p role={isAlertMessage ? 'alert' : 'status'} className={`mx-8 mt-4 ${isAlertMessage ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12) }}>{visibleMessage}</p>}
-              <div ref={sharedBoardsRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-                <SharedBoardList boards={sharedBoards} onOpenShared={openSharedBoard} openingSharedBoardId={openingSharedBoardId} />
-              </div>
-              {boardId && (
-                <footer className="shrink-0 border-t px-8 py-3" style={{ borderColor: 'var(--mila-edge)' }}>
-                  <Button type="button" variant="ghost" size="small" onClick={() => setTab('share')} className="opacity-70 hover:opacity-100" style={{ fontSize: uiPx(12.5) }}>
-                    Back to sharing
-                  </Button>
-                </footer>
-              )}
-            </>
+            renderSharedBoardsTab()
           )
         );
         return <>

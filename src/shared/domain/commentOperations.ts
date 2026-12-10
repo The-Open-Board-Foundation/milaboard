@@ -31,6 +31,19 @@ const validateDetach = (operation: Record<string, unknown>) => {
   return null;
 };
 
+const validateCommentDestination = (operation: Record<string, unknown>) => {
+  if (Object.hasOwn(operation, 'expectedItemRevision')
+    && (typeof operation.expectedItemRevision !== 'number' || !Number.isSafeInteger(operation.expectedItemRevision) || operation.expectedItemRevision < 0)) {
+    return 'A comment operation has an invalid item revision.';
+  }
+  if (operation.type !== 'comment.thread.detach'
+      && (Object.hasOwn(operation, 'x') || Object.hasOwn(operation, 'y')
+        || Object.hasOwn(operation, 'section') || Object.hasOwn(operation, 'beforeItemId'))) {
+    return 'Only a comment thread detach operation can set a destination.';
+  }
+  return null;
+};
+
 const validateCommentTarget = (operation: Record<string, unknown>) => {
   if (!isSafeId(operation.itemId)) return 'A comment operation has an invalid item id.';
   for (const [field, label] of [['boardId', 'board'], ['cardId', 'card'], ['threadId', 'thread'], ['taskId', 'task']]) {
@@ -46,16 +59,7 @@ const validateCommentTarget = (operation: Record<string, unknown>) => {
     return 'A comment thread has an invalid attached target.';
   }
   if (operation.type !== 'comment.thread.delete' && operation.type !== 'comment.thread.detach' && !isSafeId(operation.messageId)) return 'A comment operation has an invalid message id.';
-  if (Object.hasOwn(operation, 'expectedItemRevision')
-    && (typeof operation.expectedItemRevision !== 'number' || !Number.isSafeInteger(operation.expectedItemRevision) || operation.expectedItemRevision < 0)) {
-    return 'A comment operation has an invalid item revision.';
-  }
-  if (operation.type !== 'comment.thread.detach'
-      && (Object.hasOwn(operation, 'x') || Object.hasOwn(operation, 'y')
-        || Object.hasOwn(operation, 'section') || Object.hasOwn(operation, 'beforeItemId'))) {
-    return 'Only a comment thread detach operation can set a destination.';
-  }
-  return null;
+  return validateCommentDestination(operation);
 };
 
 /** Validate the shared comment command DTO. Return an error string or null. */

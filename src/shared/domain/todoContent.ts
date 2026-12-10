@@ -103,6 +103,18 @@ const validAssignees = (value: unknown) => value === undefined || !(!Array.isArr
         || value.some((id: unknown) => typeof id !== 'string' || !TASK_ID_PATTERN.test(id))
         || new Set(value).size !== value.length);
 
+const taskMetadataError = (task: Record<string, unknown>) => {
+  if (Object.hasOwn(task, 'due') && !isValidTaskDue(task.due)) return 'has an invalid due date.';
+  if (task.showAssignments !== undefined && typeof task.showAssignments !== 'boolean') {
+    return 'has invalid assignment visibility.';
+  }
+  if (task.showDueDate !== undefined && typeof task.showDueDate !== 'boolean') {
+    return 'has invalid due-date visibility.';
+  }
+  if (!validAssignees(task.assigneeIds)) return 'has invalid assignees.';
+  return null;
+};
+
 export const validateTodoTasks = (tasks: unknown) => {
   if (!Array.isArray(tasks)) return 'To-do tasks must be an array.';
   const taskIds = new Set<string>();
@@ -120,47 +132,39 @@ export const validateTodoTasks = (tasks: unknown) => {
     }
     const contentError = validateTodoContent(task.content);
     if (contentError) return `To-do task ${task.id} has invalid content.`;
-    if (Object.hasOwn(task, 'due') && !isValidTaskDue(task.due)) return `To-do task ${task.id} has an invalid due date.`;
-    if (task.showAssignments !== undefined && typeof task.showAssignments !== 'boolean') {
-      return `To-do task ${task.id} has invalid assignment visibility.`;
-    }
-    if (task.showDueDate !== undefined && typeof task.showDueDate !== 'boolean') {
-      return `To-do task ${task.id} has invalid due-date visibility.`;
-    }
-    if (!validAssignees(task.assigneeIds)) {
-      return `To-do task ${task.id} has invalid assignees.`;
-    }
+    const metadataError = taskMetadataError(task);
+    if (metadataError) return `To-do task ${task.id} ${metadataError}`;
     previousDepth = task.depth;
   }
   return null;
 };
 
+const copyTaskDue = (due: TaskDue) => ({
+  ...(Object.hasOwn(due, 'date') ? { date: due.date } : { at: due.at }),
+  ...(Object.hasOwn(due, 'reminder') ? { reminder: { ...due.reminder! } } : {})
+});
+
+const normalizeTodoTaskContent = (task: Record<string, unknown>) => ({
+  id: task.id,
+  content: Object.hasOwn(task, 'text') ? createTodoContent(task.text as string) : task.content,
+  completed: task.completed,
+  depth: task.depth === undefined ? 0 : task.depth
+});
+
 const normalizeTodoTask = (task: unknown) => {
   if (!isObject(task) || !keysOnly(task, ['id', 'text', 'content', 'completed', 'depth', 'due', 'assigneeIds', 'showAssignments', 'showDueDate'])
       || Object.hasOwn(task, 'text') === Object.hasOwn(task, 'content')) return null;
   if (Object.hasOwn(task, 'text') && (typeof task.text !== 'string' || !isPlainTextNoteWithinLimits(task.text))) return null;
-  if (Object.hasOwn(task, 'due') && !isValidTaskDue(task.due)) return null;
-  if (task.showAssignments !== undefined && typeof task.showAssignments !== 'boolean') return null;
-  if (task.showDueDate !== undefined && typeof task.showDueDate !== 'boolean') return null;
-  if (!validAssignees(task.assigneeIds)) return null;
+  if (taskMetadataError(task)) return null;
   const due = task.due as TaskDue | undefined;
   const assigneeIds = task.assigneeIds as string[] | undefined;
-  const normalizedTask = {
-    id: task.id,
-    content: Object.hasOwn(task, 'text') ? createTodoContent(task.text as string) : task.content,
-    completed: task.completed,
-    depth: task.depth === undefined ? 0 : task.depth,
-    ...(Object.hasOwn(task, 'due') ? {
-      due: {
-        ...(Object.hasOwn(due!, 'date') ? { date: due!.date } : { at: due!.at }),
-        ...(Object.hasOwn(due!, 'reminder') ? { reminder: { ...due!.reminder! } } : {})
-      }
-    } : {}),
+  return {
+    ...normalizeTodoTaskContent(task),
+    ...(Object.hasOwn(task, 'due') ? { due: copyTaskDue(due!) } : {}),
     ...(Object.hasOwn(task, 'assigneeIds') && assigneeIds?.length ? { assigneeIds: [...assigneeIds] } : {}),
     ...(Object.hasOwn(task, 'showAssignments') ? { showAssignments: task.showAssignments } : {}),
     ...(Object.hasOwn(task, 'showDueDate') ? { showDueDate: task.showDueDate } : {})
   };
-  return normalizedTask;
 };
 
 /** Convert authoring input into the one persisted task representation. */

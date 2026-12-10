@@ -206,101 +206,107 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
 
   const optionsDisabled = !link || loading || busy;
 
-  const renderLinkSettings = () => (
-    <div className="mt-5 space-y-3">
-      <div className="flex items-center justify-between gap-3" style={{ opacity: !link || loading ? 0.5 : undefined }}>
-        <span id={feedbackLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
-          Allow comments, reactions &amp; drawing
-        </span>
-        <ShareToggleSwitch
-          size="sm"
-          checked={link ? publishedFeedbackEnabled : effectivePublishedFeedbackEnabled}
-          disabled={optionsDisabled}
-          onChange={next => { void setPublishedFeedback(next); }}
-          ariaLabel="Allow comments, reactions & drawing"
-          ariaLabelledBy={feedbackLabelId}
-        />
-      </div>
-
-      <div
-        className="flex items-center justify-between gap-3"
-        style={{ opacity: !link || loading ? 0.5 : undefined }}
-      >
-        <span id={downloadLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
-          Show download links on files
-        </span>
-        <ShareToggleSwitch
-          size="sm"
-          checked={showDownloadLinks}
-          disabled={optionsDisabled}
-          onChange={next => { void setDownloadLinks(next); }}
-          ariaLabel="Show download links on files"
-          ariaLabelledBy={downloadLabelId}
-        />
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between gap-3" style={{ opacity: !link || loading ? 0.5 : undefined }}>
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span id={passwordLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
-              Require a password
-            </span>
-            {passwordProtected && !editingPassword && (
-              <button
-                type="button"
-                disabled={optionsDisabled}
-                className="shrink-0 underline opacity-75 hover:opacity-100 disabled:opacity-50"
-                style={{ fontSize: uiPx(12), color: 'var(--mila-text-muted-ink)' }}
-                onClick={() => { setMessage(''); setEditingPassword(true); }}
-              >
-                Change
-              </button>
-            )}
-          </div>
+  const renderLinkSettings = () => {
+    const settingsOpacity = !link || loading ? 0.5 : undefined;
+    const passwordInputDisabled = busy || !editingPassword;
+    const passwordTabIndex = editingPassword ? 0 : -1;
+    const passwordLabel = passwordProtected ? 'New password' : 'Password';
+    return (
+      <div className="mt-5 space-y-3">
+        <div className="flex items-center justify-between gap-3" style={{ opacity: settingsOpacity }}>
+          <span id={feedbackLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+            Allow comments, reactions &amp; drawing
+          </span>
           <ShareToggleSwitch
             size="sm"
-            checked={passwordProtected || editingPassword}
+            checked={link ? publishedFeedbackEnabled : effectivePublishedFeedbackEnabled}
             disabled={optionsDisabled}
-            ariaLabel="Require a password"
-            ariaLabelledBy={passwordLabelId}
-            onChange={next => {
-              setMessage('');
-              if (next) setEditingPassword(true);
-              else if (editingPassword && !passwordProtected) {
-                setEditingPassword(false);
-                if (passwordInputRef.current) passwordInputRef.current.value = '';
-              } else removePassword();
-            }}
+            onChange={next => { void setPublishedFeedback(next); }}
+            ariaLabel="Allow comments, reactions & drawing"
+            ariaLabelledBy={feedbackLabelId}
           />
         </div>
-        <CollapsibleToggleContent open={editingPassword}>
-          <div className="mt-2.5 flex min-w-0 items-center gap-1.5">
-            <label className="sr-only" htmlFor={`public-link-password-${boardId}`}>{passwordProtected ? 'New password' : 'Password'}</label>
-            <Input
-              ref={passwordInputRef}
-              id={`public-link-password-${boardId}`}
-              type="password"
-              autoComplete="new-password"
-              maxLength={128}
-              required={editingPassword}
-              disabled={busy || !editingPassword}
-              tabIndex={editingPassword ? 0 : -1}
-              aria-label={passwordProtected ? 'New password' : 'Password'}
-              placeholder={passwordProtected ? 'New password' : 'Enter a password'}
-              className="min-w-0 flex-1 rounded-ui-sm px-2.5"
-              style={{ height: uiPx(34), fontSize: uiPx(12) }}
-              onKeyDown={event => {
-                if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
-                if (event.key === 'Enter') { event.preventDefault(); savePassword(); }
+
+        <div
+          className="flex items-center justify-between gap-3"
+          style={{ opacity: settingsOpacity }}
+        >
+          <span id={downloadLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+            Show download links on files
+          </span>
+          <ShareToggleSwitch
+            size="sm"
+            checked={showDownloadLinks}
+            disabled={optionsDisabled}
+            onChange={next => { void setDownloadLinks(next); }}
+            ariaLabel="Show download links on files"
+            ariaLabelledBy={downloadLabelId}
+          />
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between gap-3" style={{ opacity: settingsOpacity }}>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span id={passwordLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+                Require a password
+              </span>
+              {passwordProtected && !editingPassword && (
+                <button
+                  type="button"
+                  disabled={optionsDisabled}
+                  className="shrink-0 underline opacity-75 hover:opacity-100 disabled:opacity-50"
+                  style={{ fontSize: uiPx(12), color: 'var(--mila-text-muted-ink)' }}
+                  onClick={() => { setMessage(''); setEditingPassword(true); }}
+                >
+                  Change
+                </button>
+              )}
+            </div>
+            <ShareToggleSwitch
+              size="sm"
+              checked={passwordProtected || editingPassword}
+              disabled={optionsDisabled}
+              ariaLabel="Require a password"
+              ariaLabelledBy={passwordLabelId}
+              onChange={next => {
+                setMessage('');
+                if (next) setEditingPassword(true);
+                else if (editingPassword && !passwordProtected) {
+                  setEditingPassword(false);
+                  if (passwordInputRef.current) passwordInputRef.current.value = '';
+                } else removePassword();
               }}
             />
-            <Button variant="primary" size="small" disabled={busy || !editingPassword} tabIndex={editingPassword ? 0 : -1} style={{ height: uiPx(34), fontSize: uiPx(12) }} onClick={savePassword}>Save</Button>
-            <Button variant="secondary" size="small" disabled={busy || !editingPassword} tabIndex={editingPassword ? 0 : -1} style={{ height: uiPx(34), fontSize: uiPx(12) }} onClick={() => { setEditingPassword(false); if (passwordInputRef.current) passwordInputRef.current.value = ''; }}>Cancel</Button>
           </div>
-        </CollapsibleToggleContent>
+          <CollapsibleToggleContent open={editingPassword}>
+            <div className="mt-2.5 flex min-w-0 items-center gap-1.5">
+              <label className="sr-only" htmlFor={`public-link-password-${boardId}`}>{passwordLabel}</label>
+              <Input
+                ref={passwordInputRef}
+                id={`public-link-password-${boardId}`}
+                type="password"
+                autoComplete="new-password"
+                maxLength={128}
+                required={editingPassword}
+                disabled={passwordInputDisabled}
+                tabIndex={passwordTabIndex}
+                aria-label={passwordLabel}
+                placeholder={passwordProtected ? 'New password' : 'Enter a password'}
+                className="min-w-0 flex-1 rounded-ui-sm px-2.5"
+                style={{ height: uiPx(34), fontSize: uiPx(12) }}
+                onKeyDown={event => {
+                  if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+                  if (event.key === 'Enter') { event.preventDefault(); savePassword(); }
+                }}
+              />
+              <Button variant="primary" size="small" disabled={passwordInputDisabled} tabIndex={passwordTabIndex} style={{ height: uiPx(34), fontSize: uiPx(12) }} onClick={savePassword}>Save</Button>
+              <Button variant="secondary" size="small" disabled={passwordInputDisabled} tabIndex={passwordTabIndex} style={{ height: uiPx(34), fontSize: uiPx(12) }} onClick={() => { setEditingPassword(false); if (passwordInputRef.current) passwordInputRef.current.value = ''; }}>Cancel</Button>
+            </div>
+          </CollapsibleToggleContent>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
 
   return <section className="mt-6" aria-label="Read-only link controls">

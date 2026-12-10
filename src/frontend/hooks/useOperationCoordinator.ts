@@ -856,6 +856,26 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     return board?.remotePayload && board.remotePayload.revision > board.revision;
   });
 
+  const buildCloneRequestBody = (sent: any, addedOperations: any[]) => {
+    const baseOperations = sent.body.operations.map(clone);
+    const reorderOperations = baseOperations.filter((operation: any) => operation.type === 'item.reorder');
+    const orderedBaseOperations = baseOperations.filter((operation: any) => operation.type !== 'item.reorder');
+    const completedOperations = [...orderedBaseOperations, ...addedOperations, ...reorderOperations];
+    if (completedOperations.length > MAX_OPERATIONS) {
+      throw Object.assign(new Error(`This edit exceeds the ${MAX_OPERATIONS} operation limit. Your changes are kept for recovery.`), { status: 413 });
+    }
+    const completedBody = { ...sent.body, operations: completedOperations };
+    let requestBytes;
+    try { requestBytes = new TextEncoder().encode(JSON.stringify(completedBody)).byteLength; }
+    catch { throw Object.assign(new Error('These changes cannot be encoded for saving. Your changes are kept for recovery.'), { status: 400 }); }
+    if (requestBytes > MAX_BOARD_REQUEST_BYTES) {
+      throw Object.assign(new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your changes are kept for recovery.`), { status: 413 });
+    }
+    return completedBody;
+  };
+
+  const getCloneDestinationOwner = (destination: ReturnType<typeof boards.get>) => destination?.payload?.ownerUserId;
+
   const completeCloneManifest = async (sent: any) => {
     if (!sent.cloneManifestPending) return true;
     function checkCloneFlight(conflictMessage = 'A board changed while preparing this copy. Your pending changes are kept for recovery.') {
@@ -876,7 +896,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
 
     if (!checkCloneFlight()) return false;
     const destination = boards.get(sent.root);
-    const ownerUserId = destination?.payload?.ownerUserId;
+    const ownerUserId = getCloneDestinationOwner(destination);
     const hasCloneSources = (entries: unknown) => Array.isArray(entries) && entries.length > 0;
     const hasBoardSources = hasCloneSources(sent.cloneSources);
     const hasCommentSources = hasCloneSources(sent.commentCloneSources);
@@ -888,7 +908,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       hasBoardSources, hasCommentSources, hasLabelSources, hasMentionSources,
       hasTaskAssignmentSources, hasTodoSharedCloneSources
     ].some(Boolean);
-    if (!destination || typeof ownerUserId !== 'string' || !hasSources) {
+    const hasKnownSourceOwner = () => hasSources && typeof ownerUserId === 'string';
+    if (!destination || !hasKnownSourceOwner()) {
       throw Object.assign(new Error('The copied board source information is incomplete. Your changes are kept for recovery.'), { status: 409 });
     }
     const addedOperations: any[] = [];
@@ -1119,21 +1140,43 @@ function createCoordinator(actor: any, onUnauthorized: any) {
 
     appendMentionCloneOperations();
 
+    function appendValidatedTaskAssignmentOperations(operationsByDestination: Map<any, any>, cutOperationsByDestination: Map<any, any>) {
+      for (const operation of operationsByDestination.values()) {
+        const cloneOperation = { type: 'tasks.cloneAssignments', ...operation };
+        if (validateTaskAssignmentCloneOperation(cloneOperation)) {
+          throw Object.assign(new Error('The copied task assignment operation is invalid. Your changes are kept for recovery.'), { status: 409 });
+        }
+        addedOperations.push(cloneOperation);
+      }
+      for (const operation of cutOperationsByDestination.values()) {
+        const cutPasteOperation = { type: 'tasks.pasteCutAssignments', ...operation };
+        if (validateTaskCutPasteOperation(cutPasteOperation)) {
+          throw Object.assign(new Error('The copied cut task reference is invalid. Your changes are kept for recovery.'), { status: 409 });
+        }
+        addedOperations.push(cutPasteOperation);
+      }
+    }
+
+    function getTaskAssignmentDestination(entry: any) {
+      const destinationBoard = boards.get(entry.boardKey);
+      if (!destinationBoard || entry.source.ownerUserId !== ownerUserId
+          || !isValidTaskAssignmentCloneSource(entry.source, ownerUserId)) {
+        throw Object.assign(new Error('The copied task assignment source is unavailable or belongs to another account.'), { status: 403 });
+      }
+      const destinationTasks = collectTodoTaskIds(sent.captured?.[entry.boardKey]).get(entry.itemId);
+      const baselineTasks = collectTodoTaskIds(destinationBoard.baseline).get(entry.itemId);
+      if (!destinationTasks || baselineTasks || entry.source.tasks.some((task: any) => !destinationTasks.has(task.targetTaskId))) {
+        throw Object.assign(new Error('A copied task changed before its assignments could be saved.'), { status: 409 });
+      }
+      return destinationBoard;
+    }
+
     function appendTaskAssignmentOperations() {
       if (hasTaskAssignmentSources) {
         const operationsByDestination = new Map<any, any>();
         const cutOperationsByDestination = new Map<any, any>();
         for (const entry of sent.taskAssignmentCloneSources) {
-          const destinationBoard = boards.get(entry.boardKey);
-          if (!destinationBoard || entry.source.ownerUserId !== ownerUserId
-              || !isValidTaskAssignmentCloneSource(entry.source, ownerUserId)) {
-            throw Object.assign(new Error('The copied task assignment source is unavailable or belongs to another account.'), { status: 403 });
-          }
-          const destinationTasks = collectTodoTaskIds(sent.captured?.[entry.boardKey]).get(entry.itemId);
-          const baselineTasks = collectTodoTaskIds(destinationBoard.baseline).get(entry.itemId);
-          if (!destinationTasks || baselineTasks || entry.source.tasks.some((task: any) => !destinationTasks.has(task.targetTaskId))) {
-            throw Object.assign(new Error('A copied task changed before its assignments could be saved.'), { status: 409 });
-          }
+          const destinationBoard = getTaskAssignmentDestination(entry);
           const destinationId = destinationBoard.stableId;
           const isCutPaste = entry.source.tasks.some((task: any) => Object.hasOwn(task, 'cutMutationId'));
           let operation = (isCutPaste ? cutOperationsByDestination : operationsByDestination).get(destinationId);
@@ -1174,20 +1217,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
             });
           }
         }
-        for (const operation of operationsByDestination.values()) {
-          const cloneOperation = { type: 'tasks.cloneAssignments', ...operation };
-          if (validateTaskAssignmentCloneOperation(cloneOperation)) {
-            throw Object.assign(new Error('The copied task assignment operation is invalid. Your changes are kept for recovery.'), { status: 409 });
-          }
-          addedOperations.push(cloneOperation);
-        }
-        for (const operation of cutOperationsByDestination.values()) {
-          const cutPasteOperation = { type: 'tasks.pasteCutAssignments', ...operation };
-          if (validateTaskCutPasteOperation(cutPasteOperation)) {
-            throw Object.assign(new Error('The copied cut task reference is invalid. Your changes are kept for recovery.'), { status: 409 });
-          }
-          addedOperations.push(cutPasteOperation);
-        }
+        appendValidatedTaskAssignmentOperations(operationsByDestination, cutOperationsByDestination);
       }
     }
 
@@ -1264,20 +1294,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     }
 
     if (!checkCloneFlight()) return false;
-    const baseOperations = sent.body.operations.map(clone);
-    const reorderOperations = baseOperations.filter((operation: any) => operation.type === 'item.reorder');
-    const orderedBaseOperations = baseOperations.filter((operation: any) => operation.type !== 'item.reorder');
-    const completedOperations = [...orderedBaseOperations, ...addedOperations, ...reorderOperations];
-    if (completedOperations.length > MAX_OPERATIONS) {
-      throw Object.assign(new Error(`This edit exceeds the ${MAX_OPERATIONS} operation limit. Your changes are kept for recovery.`), { status: 413 });
-    }
-    const completedBody = { ...sent.body, operations: completedOperations };
-    let requestBytes;
-    try { requestBytes = new TextEncoder().encode(JSON.stringify(completedBody)).byteLength; }
-    catch { throw Object.assign(new Error('These changes cannot be encoded for saving. Your changes are kept for recovery.'), { status: 400 }); }
-    if (requestBytes > MAX_BOARD_REQUEST_BYTES) {
-      throw Object.assign(new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your changes are kept for recovery.`), { status: 413 });
-    }
+    const completedBody = buildCloneRequestBody(sent, addedOperations);
     sent.body = completedBody;
     sent.cloneManifestPending = false;
     delete sent.cloneSources;
@@ -1701,6 +1718,19 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     } else past.push(history);
   };
 
+  const recordPositionFollowupBase = (result: any, sent: any, history: any) => {
+    const rootBoard = boards.get(sent.root);
+    const rootResult = (result.boards || []).find((board: any) => board.boardId === rootBoard?.stableId);
+    const hasQuickNoteEffect = result.quickNoteTransfer
+      || result.inverseOperations?.some((operation: any) => Array.isArray(operation.quickNoteEffects)
+        && operation.quickNoteEffects.length > 0);
+    if (sent.kind === 'edit' && rootResult && !hasQuickNoteEffect
+        && (!Number.isSafeInteger(rootBoard?.payload?.historyFloor)
+          || rootResult.revision >= rootBoard.payload.historyFloor)) {
+      history.positionFollowupRevision = rootResult.revision;
+    }
+  };
+
   const recordAcceptedHistory = (result: any, sent: any, scopeProof: any) => {
     // Keep newer socket snapshots deferred. Reapplying them here would merge
     // same-field edits without server conflict checks.
@@ -1715,16 +1745,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       recordPositionFollowup(result, sent, history);
       future.length = 0;
     } else {
-      const rootBoard = boards.get(sent.root);
-      const rootResult = (result.boards || []).find((board: any) => board.boardId === rootBoard?.stableId);
-      const hasQuickNoteEffect = result.quickNoteTransfer
-        || result.inverseOperations?.some((operation: any) => Array.isArray(operation.quickNoteEffects)
-          && operation.quickNoteEffects.length > 0);
-      if (sent.kind === 'edit' && rootResult && !hasQuickNoteEffect
-          && (!Number.isSafeInteger(rootBoard?.payload?.historyFloor)
-            || rootResult.revision >= rootBoard.payload.historyFloor)) {
-        history.positionFollowupRevision = rootResult.revision;
-      }
+      recordPositionFollowupBase(result, sent, history);
       past.push(history);
       future.length = 0;
     }

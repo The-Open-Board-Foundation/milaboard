@@ -151,6 +151,11 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   }
 
   const textSearchQuery = getTextSearchQuery();
+  function getInterfaceScale() {
+    const scale = ctx.interfaceScale;
+    return scale !== undefined && Number.isFinite(scale) && scale > 0 ? scale : 1;
+  }
+
   function getLinkLayout() {
     const isAudio = item.data.linkType === 'audio';
     const isVideo = item.data.linkType === 'video';
@@ -159,7 +164,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     const LinkTypeIcon = isAudio ? Music : isVideo ? Video : Link2;
     const accentColor = getItemAccentColor(item.data.color);
     const colorBar = accentColor ? <div aria-hidden="true" className="link-color-bar" style={{ backgroundColor: accentColor }} /> : null;
-    const interfaceScale = ctx.interfaceScale !== undefined && Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
+    const interfaceScale = getInterfaceScale();
     const interfaceSize = interfaceScale <= 0.84 ? 'small' : interfaceScale >= 0.96 ? 'large' : 'medium';
     const layout = {
       small: { header: [20, 18, 9], iconHeight: 13, titleBottom: 10, noCaptionBottom: 20, columnNoCaptionBottom: 22, caption: [2, 18, 16] },
@@ -181,7 +186,8 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const { isAudio, isVideo, isMediaLink, mediaLinkPrompt, LinkTypeIcon, colorBar, interfaceScale, interfaceSize, layout, physicalCssPx, editorBottomPadding, dimensions, displayDimensions, linkWidthGU } = getLinkLayout();
   const [editingTarget, setEditingTarget] = useState<ScopedState | null>(null);
   const [storedDraft, setStoredDraft] = useState<DraftState | null>(null);
-  const scopeKey = ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
+  const getScopeKey = () => ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
+  const scopeKey = getScopeKey();
   const requestKey = JSON.stringify([scopeKey, item.id]);
   function matchesScope<T extends ScopedState>(state: T | null): state is T {
     return state?.itemId === item.id && state.scopeKey === scopeKey;
@@ -417,8 +423,12 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   }, [editingCaptionSessionId, editingField, finishCaptionEdit, item.data.showCaption]);
 
   const captionContent = getVisibleLinkCaptionContent(item.data);
-  const showCaption = item.data.showCaption === true
-    || (item.data.showCaption !== false && Boolean(getLinkCaptionText(item.data)));
+  function shouldShowCaption() {
+    return item.data.showCaption === true
+      || (item.data.showCaption !== false && Boolean(getLinkCaptionText(item.data)));
+  }
+
+  const showCaption = shouldShowCaption();
   function renderCaption() {
     if (!showCaption) return null;
     const content = captionContent || EMPTY_CAPTION;
@@ -469,8 +479,31 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     event.stopPropagation();
   };
 
+  const queueCaptionTyping = (key: string, isPendingBackspace: boolean, hasPendingInput: boolean, currentPending: typeof keyboardInputRef.current) => {
+    let pending = currentPending;
+    if (!pending || !hasPendingInput) {
+      pending = {
+        sessionId: ++keyboardInputSessionRef.current,
+        itemId: item.id,
+        scopeKey,
+        chunks: []
+      };
+      keyboardInputSequenceRef.current = 0;
+    }
+    const sequence = ++keyboardInputSequenceRef.current;
+    const chunk = isPendingBackspace ? { sequence, backspace: true } : { sequence, text: key };
+    pending = { ...pending, chunks: [...pending.chunks, chunk] };
+    keyboardInputRef.current = pending;
+    setKeyboardInput(pending);
+    if (editingField !== 'caption' && pending.chunks.length === 1) beginCaptionEdit();
+  };
+
+  const isCaptionKeyEvent = (event: ReactKeyboardEvent<HTMLElement>) => (
+    event.target === event.currentTarget && !event.nativeEvent.isComposing && event.keyCode !== 229
+  );
+
   const handleLinkContainerKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
-    if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (!isCaptionKeyEvent(event)) return;
     const live = latestRef.current;
     const currentPending = keyboardInputRef.current;
     const hasPendingInput = currentPending?.itemId === item.id && currentPending.scopeKey === scopeKey;
@@ -490,22 +523,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
 
     event.preventDefault();
     event.stopPropagation();
-    let pending = currentPending;
-    if (!pending || !hasPendingInput) {
-      pending = {
-        sessionId: ++keyboardInputSessionRef.current,
-        itemId: item.id,
-        scopeKey,
-        chunks: []
-      };
-      keyboardInputSequenceRef.current = 0;
-    }
-    const sequence = ++keyboardInputSequenceRef.current;
-    const chunk = isPendingBackspace ? { sequence, backspace: true } : { sequence, text: event.key };
-    pending = { ...pending, chunks: [...pending.chunks, chunk] };
-    keyboardInputRef.current = pending;
-    setKeyboardInput(pending);
-    if (editingField !== 'caption' && pending.chunks.length === 1) beginCaptionEdit();
+    queueCaptionTyping(event.key, isPendingBackspace, hasPendingInput, currentPending);
   };
 
   const handleLinkContainerClick = (event: ReactMouseEvent<HTMLElement>) => {
@@ -701,7 +719,11 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     );
   }
 
-  if (canEdit && (isEditing || !item.data.url)) {
+  function shouldRenderUrlEditor() {
+    return canEdit && (isEditing || !item.data.url);
+  }
+
+  if (shouldRenderUrlEditor()) {
     return renderUrlEditor();
   }
 
@@ -829,9 +851,13 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     }
     return null;
   };
-  const titleBottom = showCaption
-    ? layout.titleBottom + (isColumnCard && interfaceSize === 'large' ? 1 : 0)
-    : (isColumnCard ? layout.columnNoCaptionBottom : layout.noCaptionBottom);
+  function getTitleBottom() {
+    return showCaption
+      ? layout.titleBottom + (isColumnCard && interfaceSize === 'large' ? 1 : 0)
+      : (isColumnCard ? layout.columnNoCaptionBottom : layout.noCaptionBottom);
+  }
+
+  const titleBottom = getTitleBottom();
   const displayUrl = safeUrl.replace(/\/$/, '');
   const handleOpenLink = (event: ReactMouseEvent) => {
     event.stopPropagation();
@@ -917,7 +943,11 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     />;
   }
 
-  if (!git && isRichLinkMediaVisible(item.data, Boolean(imageUrl))) {
+  function shouldRenderRichMedia() {
+    return !git && isRichLinkMediaVisible(item.data, Boolean(imageUrl));
+  }
+
+  if (shouldRenderRichMedia()) {
     return renderRichMediaLink();
   }
 
@@ -930,6 +960,17 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
       return { ...currentData, title: fresh.title, description: fresh.description, git: fresh };
     });
   };
+
+  function renderPreviewControls() {
+    return (
+      <>
+        {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
+        {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
+        {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
+        {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
+      </>
+    );
+  }
 
   function renderTextLink() {
     if (!item.data.url) {
@@ -988,10 +1029,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
         </div>}
         {labelChips}
         {itemReactionControl}
-        {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
-        {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
-        {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
-        {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
+        {renderPreviewControls()}
         <AttachedComments item={item} ctx={ctx} />
         {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => onResizeStart(event, item)} />}
       </div>
@@ -1000,6 +1038,25 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
 
   if (!hasPreviewMedia) {
     return renderTextLink();
+  }
+
+  function renderImageLinkDetails() {
+    return (
+      !imageMediaOnly && <>
+        <div className="link-video-header" style={{ padding: `${physicalCssPx(layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
+          {showFavicon
+            ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} onError={() => setFailedIconUrl(iconUrl)} />
+            : <Link2 size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
+          <a className="min-w-0 truncate" href={safeUrl || undefined} target="_blank" rel="noreferrer" aria-label="Open link" onClick={handleOpenLink} style={{ color: 'var(--mila-c-500)', fontSize: 12, lineHeight: '12px' }}>{displayUrl}</a>
+        </div>
+        {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
+          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' })
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold underline underline-offset-2" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleTitleLinkClick} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
+        {showCaption && <div className="link-video-caption-region" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>
+          <div className="link-caption-region" style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>
+        </div>}
+      </>
+    );
   }
 
   function renderImageLink() {
@@ -1015,26 +1072,10 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
               onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />
           </div>
         </a>
-        {!imageMediaOnly && <>
-          <div className="link-video-header" style={{ padding: `${physicalCssPx(layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
-            {showFavicon
-              ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} onError={() => setFailedIconUrl(iconUrl)} />
-              : <Link2 size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
-            <a className="min-w-0 truncate" href={safeUrl || undefined} target="_blank" rel="noreferrer" aria-label="Open link" onClick={handleOpenLink} style={{ color: 'var(--mila-c-500)', fontSize: 12, lineHeight: '12px' }}>{displayUrl}</a>
-          </div>
-          {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
-            ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' })
-            : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold underline underline-offset-2" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleTitleLinkClick} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
-          {showCaption && <div className="link-video-caption-region" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>
-            <div className="link-caption-region" style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>
-          </div>}
-        </>}
+        {renderImageLinkDetails()}
         {labelChips}
         {itemReactionControl}
-        {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
-        {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
-        {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
-        {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
+        {renderPreviewControls()}
         {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={handleImageResizeStart} onDoubleClick={handleImageFrameReset} />}
         <AttachedComments item={item} ctx={ctx} />
       </div>

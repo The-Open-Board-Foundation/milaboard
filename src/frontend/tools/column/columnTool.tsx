@@ -216,7 +216,8 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     return () => itemActions.unregisterItemPresentation(key, presentationEntry);
   }, [ctx.itemPresentationKey, itemActions, presentationEntry, readOnly]);
   const cards = Array.isArray(item.data.cards) ? item.data.cards : EMPTY_CARDS;
-  const searchContext = ctx.isPreview || ctx.isTrashPreview ? null : providerSearchContext;
+  const getColumnSearchContext = () => ctx.isPreview || ctx.isTrashPreview ? null : providerSearchContext;
+  const searchContext = getColumnSearchContext();
   const searchLabelId = searchContext?.labelId;
   const searchQuery = searchContext?.query;
   const matchesColumnSearch = useMemo(() => createColumnSearchMatcher({
@@ -560,44 +561,50 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   );
 
 
-  if (ctx.presentationFocusCardId) {
+  const renderFocusedCard = () => {
     const focusCard = cards.find((card: ToolItem) => card.id === ctx.presentationFocusCardId);
     if (!focusCard || (ctx.presentationHideComments && focusCard.type === 'comment')) return null;
     return <div className="relative">{renderCardContent(focusCard)}</div>;
+  };
+
+  if (ctx.presentationFocusCardId) return renderFocusedCard();
+
+  function renderColumn() {
+    const accentColor = getItemAccentColor(item.data.color);
+    const columnStyle = getColumnStyle(dimensions.width, item.data.backgroundColor);
+    return (
+      <div
+        ref={columnRootRef}
+        data-column-render-id={item.id}
+        data-column-selected={isSelected ? 'true' : undefined}
+        data-column-collapsed={isCollapsed ? 'true' : undefined}
+        className={`relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
+        style={columnStyle}
+      >
+        {accentColor && (
+          <div
+            aria-hidden="true"
+            className="h-[3px] w-full shrink-0"
+            style={{ backgroundColor: accentColor }}
+          />
+        )}
+        {renderCollapseControl()}
+        {/* Column Title */}
+        {renderColumnHeader()}
+
+        {/* Stacked cards. Empty state uses an 8px inset and 71.5px well. */}
+        <AttachedComments item={item} ctx={ctx} />
+        {!isCollapsed && renderCardList()}
+
+        {renderLinkControl()}
+
+        {/* Width Resize Grabber (height is content-driven) */}
+        {renderResizeControl()}
+      </div>
+    );
   }
 
-  const accentColor = getItemAccentColor(item.data.color);
-  const columnStyle = getColumnStyle(dimensions.width, item.data.backgroundColor);
-  return (
-    <div
-      ref={columnRootRef}
-      data-column-render-id={item.id}
-      data-column-selected={isSelected ? 'true' : undefined}
-      data-column-collapsed={isCollapsed ? 'true' : undefined}
-      className={`relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
-      style={columnStyle}
-    >
-      {accentColor && (
-        <div
-          aria-hidden="true"
-          className="h-[3px] w-full shrink-0"
-          style={{ backgroundColor: accentColor }}
-        />
-      )}
-      {renderCollapseControl()}
-      {/* Column Title */}
-      {renderColumnHeader()}
-
-      {/* Stacked cards. Empty state uses an 8px inset and 71.5px well. */}
-      <AttachedComments item={item} ctx={ctx} />
-      {!isCollapsed && renderCardList()}
-
-      {renderLinkControl()}
-
-      {/* Width Resize Grabber (height is content-driven) */}
-      {renderResizeControl()}
-    </div>
-  );
+  return renderColumn();
 };
 
 // Concrete Implementation: A Column (stacks cards vertically)

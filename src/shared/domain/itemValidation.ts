@@ -78,24 +78,29 @@ const validateCommonData = (item: ItemRecord, data: ItemRecord): string | null =
   return null;
 };
 
+const validateArrowAppearance = (id: unknown, data: ItemRecord): string | null => {
+  if (!validOptionalBoolean(data, 'endArrow')) return `Arrow ${id} has an invalid end arrow setting.`;
+  if (!validOptionalBoolean(data, 'startArrow') || !validOptionalBoolean(data, 'lineLabelEnabled')) return `Arrow ${id} has an invalid line setting.`;
+  if (data.lineStyle !== undefined && !(data.lineStyle === 'solid' || data.lineStyle === 'dashed')) return `Arrow ${id} has an invalid line style.`;
+  if (data.lineWeight !== undefined && !(typeof data.lineWeight === 'number' && LINE_WEIGHTS.includes(data.lineWeight))) return `Arrow ${id} has an invalid line weight.`;
+  if (!validAccentColor(data.color)) return `Arrow ${id} has an invalid color.`;
+  if (data.lineLabel !== undefined && (typeof data.lineLabel !== 'string' || data.lineLabel.length > MAX_LINE_LABEL_LENGTH)) return `Arrow ${id} has an invalid label.`;
+  return null;
+};
+
 const validateArrowData = (item: ItemRecord, data: ItemRecord): string | null => {
+  const id = item.id || '';
   if (!validateArrowEndpoint(data, 'startId', 'startPoint') || !validateArrowEndpoint(data, 'endId', 'endPoint')) {
-    return `Arrow ${item.id || ''} must have valid start and end points.`;
+    return `Arrow ${id} must have valid start and end points.`;
   }
-  for (const field of ['startAnchor', 'endAnchor']) {
-    if (data[field] !== undefined && (!data[field === 'startAnchor' ? 'startId' : 'endId'] || !isValidLineAnchor(data[field]))) return `Arrow ${item.id || ''} has an invalid ${field}.`;
+  for (const [anchor, endpoint] of [['startAnchor', 'startId'], ['endAnchor', 'endId']]) {
+    if (data[anchor] !== undefined && (!data[endpoint] || !isValidLineAnchor(data[anchor]))) return `Arrow ${id} has an invalid ${anchor}.`;
   }
   if (data.cpOffset !== undefined && !isFinitePoint(data.cpOffset)) {
-    return `Arrow ${item.id || ''} has an invalid curve offset.`;
+    return `Arrow ${id} has an invalid curve offset.`;
   }
-  if (data.lineCurve !== undefined && !isValidLineCurve(data.lineCurve)) return `Arrow ${item.id || ''} has invalid curve data.`;
-  if (!validOptionalBoolean(data, 'endArrow')) return `Arrow ${item.id || ''} has an invalid end arrow setting.`;
-  if (!validOptionalBoolean(data, 'startArrow') || !validOptionalBoolean(data, 'lineLabelEnabled')) return `Arrow ${item.id || ''} has an invalid line setting.`;
-  if (data.lineStyle !== undefined && !(data.lineStyle === 'solid' || data.lineStyle === 'dashed')) return `Arrow ${item.id || ''} has an invalid line style.`;
-  if (data.lineWeight !== undefined && !(typeof data.lineWeight === 'number' && LINE_WEIGHTS.includes(data.lineWeight))) return `Arrow ${item.id || ''} has an invalid line weight.`;
-  if (!validAccentColor(data.color)) return `Arrow ${item.id || ''} has an invalid color.`;
-  if (data.lineLabel !== undefined && (typeof data.lineLabel !== 'string' || data.lineLabel.length > MAX_LINE_LABEL_LENGTH)) return `Arrow ${item.id || ''} has an invalid label.`;
-  return null;
+  if (data.lineCurve !== undefined && !isValidLineCurve(data.lineCurve)) return `Arrow ${id} has invalid curve data.`;
+  return validateArrowAppearance(id, data);
 };
 
 const validateItemFields = (item: ItemRecord, data: ItemRecord): string | null => {
@@ -142,44 +147,56 @@ const validateDocumentData = (item: ItemRecord, data: ItemRecord): string | null
   return validateTextCardStyle(item, data, 'Document');
 };
 
+const validateLinkProvider = (id: unknown, data: ItemRecord): string | null => {
+  if (data.media !== undefined && data.media !== null && !isValidLinkMedia(data.media)) return `Link ${id} has invalid provider media.`;
+  if (data.mediaType === 'RICH' && !isValidLinkMedia(data.media)) return `Link ${id} is missing valid provider media.`;
+  if (data.media !== undefined && data.media !== null && data.mediaType !== 'RICH') return `Link ${id} has provider media without RICH media type.`;
+  return null;
+};
+
+const validMediaOnlyDisplay = (value: unknown) =>
+  value === undefined || value === 'showAll' || value === 'mediaOnly-tooSmall' || value === 'mediaOnly-preference';
+
 const validateLinkMediaData = (item: ItemRecord, data: ItemRecord): string | null => {
-  if (data.imageSize !== undefined && data.imageSize !== null && !isValidLinkImageSize(data.imageSize)) return `Link ${item.id || ''} has invalid image dimensions.`;
+  const id = item.id || '';
+  if (data.imageSize !== undefined && data.imageSize !== null && !isValidLinkImageSize(data.imageSize)) return `Link ${id} has invalid image dimensions.`;
   if (data.imageFrameSize !== undefined && data.imageFrameSize !== null
     && (data.mediaType === 'RICH' || !isValidLinkImageSize(data.imageFrameSize))) {
-    return `Link ${item.id || ''} has invalid image frame dimensions.`;
+    return `Link ${id} has invalid image frame dimensions.`;
   }
-  if (data.linkType !== undefined && !isMediaLinkType(data.linkType)) return `Link ${item.id || ''} has an invalid link type.`;
-  if (data.mediaType !== undefined && !(typeof data.mediaType === 'string' && ['RICH', 'NO_MEDIA', 'IMAGE'].includes(data.mediaType))) return `Link ${item.id || ''} has an invalid media type.`;
-  if (data.mediaOnlyDisplay !== undefined
-    && !(typeof data.mediaOnlyDisplay === 'string' && ['showAll', 'mediaOnly-tooSmall', 'mediaOnly-preference'].includes(data.mediaOnlyDisplay))) {
-    return `Link ${item.id || ''} has an invalid media display setting.`;
+  if (data.linkType !== undefined && !isMediaLinkType(data.linkType)) return `Link ${id} has an invalid link type.`;
+  if (data.mediaType !== undefined && !(typeof data.mediaType === 'string' && ['RICH', 'NO_MEDIA', 'IMAGE'].includes(data.mediaType))) return `Link ${id} has an invalid media type.`;
+  if (!validMediaOnlyDisplay(data.mediaOnlyDisplay)) {
+    return `Link ${id} has an invalid media display setting.`;
   }
-  if (data.media !== undefined && data.media !== null && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} has invalid provider media.`;
-  if (data.mediaType === 'RICH' && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} is missing valid provider media.`;
-  if (data.media !== undefined && data.media !== null && data.mediaType !== 'RICH') return `Link ${item.id || ''} has provider media without RICH media type.`;
+  return validateLinkProvider(id, data);
+};
+
+const validateLinkAddress = (id: unknown, data: ItemRecord): string | null => {
+  if (!(data.url === undefined || typeof data.url === 'string' || (isMediaLinkType(data.linkType) && data.url === null))) {
+    return `Link ${id} has invalid url.`;
+  }
+  if (isMediaLinkType(data.linkType)
+    && (!isPositiveDimension(data.widthGU) || !isPositiveDimension(data.minHeight))) {
+    return `Media link ${id} has invalid dimensions.`;
+  }
+  for (const field of ['title', 'description', 'image', 'icon', 'siteName']) {
+    if (!validOptionalString(data, field)) return `Link ${id} has invalid ${field}.`;
+  }
   return null;
 };
 
 const validateLinkDisplay = (item: ItemRecord, data: ItemRecord): string | null => {
-  if (!validDimension(data, 'widthGU')) return `Link ${item.id || ''} has invalid widthGU.`;
-  if (!validDimension(data, 'minHeight')) return `Link ${item.id || ''} has invalid minHeight.`;
+  const id = item.id || '';
+  if (!validDimension(data, 'widthGU')) return `Link ${id} has invalid widthGU.`;
+  if (!validDimension(data, 'minHeight')) return `Link ${id} has invalid minHeight.`;
   if (data.caption !== undefined
     && !(typeof data.caption === 'string'
       ? isPlainTextNoteWithinLimits(data.caption)
-      : !validateNoteContent(data.caption))) return `Link ${item.id || ''} has invalid caption.`;
-  if (!validOptionalBoolean(data, 'showCaption')) return `Link ${item.id || ''} has invalid caption visibility.`;
-  if (!validOptionalBoolean(data, 'showMedia')) return `Link ${item.id || ''} has invalid media visibility.`;
-  if (!(data.url === undefined || typeof data.url === 'string' || (isMediaLinkType(data.linkType) && data.url === null))) {
-    return `Link ${item.id || ''} has invalid url.`;
-  }
-  if (isMediaLinkType(data.linkType)
-    && (!isPositiveDimension(data.widthGU) || !isPositiveDimension(data.minHeight))) {
-    return `Media link ${item.id || ''} has invalid dimensions.`;
-  }
-  for (const field of ['title', 'description', 'image', 'icon', 'siteName']) {
-    if (!validOptionalString(data, field)) return `Link ${item.id || ''} has invalid ${field}.`;
-  }
-  return null;
+      : !validateNoteContent(data.caption))) return `Link ${id} has invalid caption.`;
+  if (!validOptionalBoolean(data, 'showCaption')) return `Link ${id} has invalid caption visibility.`;
+  if (!validOptionalBoolean(data, 'showMedia')) return `Link ${id} has invalid media visibility.`;
+  return validateLinkAddress(id, data);
 };
 
 const validateLinkData = (item: ItemRecord, data: ItemRecord): string | null => {
@@ -188,18 +205,25 @@ const validateLinkData = (item: ItemRecord, data: ItemRecord): string | null => 
   return validateLinkMediaData(item, data) ?? validateLinkDisplay(item, data);
 };
 
+const validAttachedThreadShape = (thread: ItemRecord): thread is ItemRecord & { id: string } =>
+  typeof thread.id === 'string' && ID_PATTERN.test(thread.id)
+  && thread.type === ITEM_TYPES.COMMENT && isObject(thread.data) && !Object.hasOwn(thread, 'section')
+  && ((thread.x === undefined && thread.y === undefined)
+    || (Number.isFinite(thread.x) && Number.isFinite(thread.y)));
+
+const validAttachedThreadTask = (thread: ItemRecord, item: ItemRecord, data: ItemRecord) =>
+  thread.taskId === undefined || (item.type === ITEM_TYPES.TODO && typeof thread.taskId === 'string'
+    && Array.isArray(data.tasks) && data.tasks.some((task: unknown) => isObject(task) && task.id === thread.taskId));
+
 const validateAttachedComments = (item: ItemRecord, data: ItemRecord, registerId: RegisterId, allowRedactedShortcut: boolean): string | null => {
   if (data.attachedComments !== undefined && !Array.isArray(data.attachedComments)) {
     return `${item.type} ${item.id || ''} attached comments must be an array.`;
   }
-  if ((data.attachedComments?.length || 0) > MAX_BOARD_ITEMS) return `${item.type} ${item.id || ''} has too many attached comments.`;
-  for (const thread of data.attachedComments || []) {
-    if (!isObject(thread) || typeof thread.id !== 'string' || !ID_PATTERN.test(thread.id)
-      || thread.type !== ITEM_TYPES.COMMENT || !isObject(thread.data) || Object.hasOwn(thread, 'section')
-      || (thread.taskId !== undefined && (item.type !== ITEM_TYPES.TODO || typeof thread.taskId !== 'string'
-        || !Array.isArray(data.tasks) || !data.tasks.some((task: unknown) => isObject(task) && task.id === thread.taskId)))
-      || ((thread.x !== undefined || thread.y !== undefined)
-        && (!Number.isFinite(thread.x) || !Number.isFinite(thread.y)))) {
+  const threads = data.attachedComments ?? [];
+  if (threads.length > MAX_BOARD_ITEMS) return `${item.type} ${item.id || ''} has too many attached comments.`;
+  for (const thread of threads) {
+    if (!isObject(thread) || !validAttachedThreadShape(thread)
+      || !validAttachedThreadTask(thread, item, data)) {
       return `${item.type} ${item.id || ''} has an invalid attached comment.`;
     }
     const idError = registerId(thread.id);
@@ -210,45 +234,55 @@ const validateAttachedComments = (item: ItemRecord, data: ItemRecord, registerId
   return null;
 };
 
-const validateFileData = (item: ItemRecord, data: ItemRecord): string | null => {
-  if (data.attachmentId !== null
-    && (typeof data.attachmentId !== 'string' || !ATTACHMENT_ID_PATTERN.test(data.attachmentId))) {
-    return `File ${item.id || ''} must have a valid attachment id or be an empty placeholder.`;
-  }
-  if (data.title !== undefined && (typeof data.title !== 'string' || data.title.length > MAX_FILE_CARD_TITLE_LENGTH)) {
-    return `File ${item.id || ''} has an invalid title.`;
-  }
+const validateFileAspectRatio = (id: unknown, data: ItemRecord): string | null => {
   if (!validDimension(data, 'imageAspectRatio')
     || (data.imageAspectRatio !== undefined
       && (typeof data.imageAspectRatio !== 'number' || (data.width !== undefined && data.width !== null && typeof data.width !== 'number')
         || !Number.isFinite((data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio)
         || (data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio <= 0))) {
-    return `File ${item.id || ''} has an invalid image aspect ratio.`;
-  }
-  if (data.caption !== undefined && validateNoteContent(data.caption)) return `File ${item.id || ''} has an invalid caption.`;
-  if (!validOptionalBoolean(data, 'showCaption')) return `File ${item.id || ''} has invalid caption visibility.`;
-  for (const field of ['name', 'filename', 'size', 'mimeType', 'mediaType', 'bytes', 'blob', 'dataUrl', 'base64']) {
-    if (Object.hasOwn(data, field)) return `File ${item.id || ''} cannot store attachment metadata or bytes in board data.`;
+    return `File ${id} has an invalid image aspect ratio.`;
   }
   return null;
 };
 
+const validateFileData = (item: ItemRecord, data: ItemRecord): string | null => {
+  const id = item.id || '';
+  if (data.attachmentId !== null
+    && (typeof data.attachmentId !== 'string' || !ATTACHMENT_ID_PATTERN.test(data.attachmentId))) {
+    return `File ${id} must have a valid attachment id or be an empty placeholder.`;
+  }
+  if (data.title !== undefined && (typeof data.title !== 'string' || data.title.length > MAX_FILE_CARD_TITLE_LENGTH)) {
+    return `File ${id} has an invalid title.`;
+  }
+  const aspectError = validateFileAspectRatio(id, data);
+  if (aspectError) return aspectError;
+  if (data.caption !== undefined && validateNoteContent(data.caption)) return `File ${id} has an invalid caption.`;
+  if (!validOptionalBoolean(data, 'showCaption')) return `File ${id} has invalid caption visibility.`;
+  for (const field of ['name', 'filename', 'size', 'mimeType', 'mediaType', 'bytes', 'blob', 'dataUrl', 'base64']) {
+    if (Object.hasOwn(data, field)) return `File ${id} cannot store attachment metadata or bytes in board data.`;
+  }
+  return null;
+};
+
+const validOptionalAttachmentId = (id: unknown) =>
+  id == null || (typeof id === 'string' && ATTACHMENT_ID_PATTERN.test(id));
+
 const validateBoardReferenceData = (item: ItemRecord, data: ItemRecord, allowRedactedShortcut: boolean): string | null => {
+  const id = item.id || '';
   const kind = item.type === ITEM_TYPES.BOARD ? 'Board' : 'Shortcut';
   if (item.type === ITEM_TYPES.SHORTCUT
     && !(data.targetBoardId === undefined && allowRedactedShortcut)
     && (typeof data.targetBoardId !== 'string' || !data.targetBoardId)) {
-    return `Shortcut ${item.id || ''} must have a target board id.`;
+    return `Shortcut ${id} must have a target board id.`;
   }
   for (const field of ['label', 'color', 'icon']) {
-    if (!validOptionalString(data, field)) return `${kind} ${item.id || ''} has invalid ${field}.`;
+    if (!validOptionalString(data, field)) return `${kind} ${id} has invalid ${field}.`;
   }
-  if (data.coverAttachmentId !== undefined && data.coverAttachmentId !== null
-    && (typeof data.coverAttachmentId !== 'string' || !ATTACHMENT_ID_PATTERN.test(data.coverAttachmentId))) {
-    return `${kind} ${item.id || ''} has an invalid cover attachment id.`;
+  if (!validOptionalAttachmentId(data.coverAttachmentId)) {
+    return `${kind} ${id} has an invalid cover attachment id.`;
   }
   if (data.coverImage !== undefined && data.coverImage !== null && !isValidBoardCoverImageUrl(data.coverImage)) {
-    return `${kind} ${item.id || ''} has an invalid cover image URL.`;
+    return `${kind} ${id} has an invalid cover image URL.`;
   }
   return null;
 };
@@ -302,20 +336,27 @@ const validateColumnData = (item: ItemRecord, data: ItemRecord, registerId: Regi
   return null;
 };
 
-const validateDrawingStroke = (item: ItemRecord, stroke: unknown): string | null => {
-  if (!isObject(stroke) || !Array.isArray(stroke.points) || stroke.points.length === 0) return `Drawing ${item.id || ''} has an invalid stroke.`;
-  if (stroke.id !== undefined && (typeof stroke.id !== 'string' || !ID_PATTERN.test(stroke.id))) return `Drawing ${item.id || ''} has an invalid stroke id.`;
-  if (stroke.color !== undefined && typeof stroke.color !== 'string') return `Drawing ${item.id || ''} has an invalid stroke color.`;
-  if (!validDimension(stroke, 'size')) return `Drawing ${item.id || ''} has an invalid stroke size.`;
-  if (stroke.hasPressure !== undefined && typeof stroke.hasPressure !== 'boolean') return `Drawing ${item.id || ''} has invalid pressure settings.`;
+const validateDrawingSmoothing = (id: unknown, stroke: ItemRecord): string | null => {
   for (const field of ['thinning', 'smoothing', 'streamline']) {
     if (stroke[field] !== undefined && (typeof stroke[field] !== 'number' || !Number.isFinite(stroke[field]) || stroke[field] < 0 || stroke[field] > 1)) {
-      return `Drawing ${item.id || ''} has invalid ${field} settings.`;
+      return `Drawing ${id} has invalid ${field} settings.`;
     }
   }
+  return null;
+};
+
+const validateDrawingStroke = (item: ItemRecord, stroke: unknown): string | null => {
+  const id = item.id || '';
+  if (!isObject(stroke) || !Array.isArray(stroke.points) || stroke.points.length === 0) return `Drawing ${id} has an invalid stroke.`;
+  if (stroke.id !== undefined && (typeof stroke.id !== 'string' || !ID_PATTERN.test(stroke.id))) return `Drawing ${id} has an invalid stroke id.`;
+  if (stroke.color !== undefined && typeof stroke.color !== 'string') return `Drawing ${id} has an invalid stroke color.`;
+  if (!validDimension(stroke, 'size')) return `Drawing ${id} has an invalid stroke size.`;
+  if (stroke.hasPressure !== undefined && typeof stroke.hasPressure !== 'boolean') return `Drawing ${id} has invalid pressure settings.`;
+  const smoothingError = validateDrawingSmoothing(id, stroke);
+  if (smoothingError) return smoothingError;
   if (!stroke.points.every((point: unknown) => isFinitePoint(point)
     && (point.pressure === undefined || (typeof point.pressure === 'number' && Number.isFinite(point.pressure) && point.pressure >= 0 && point.pressure <= 1)))) {
-    return `Drawing ${item.id || ''} has invalid stroke points.`;
+    return `Drawing ${id} has invalid stroke points.`;
   }
   return null;
 };

@@ -565,6 +565,57 @@ export default function UnsortedPanel({
     );
   }
 
+  const renderDropIndicators = () => (
+    <>
+      {itemDropPreview && !itemDropPreview.empty && (
+        <div
+          aria-hidden="true"
+          data-unsorted-item-drop-preview="line"
+          className="pointer-events-none absolute h-0"
+          style={{
+            top: itemDropPreview.lineTop,
+            left: itemDropPreview.lineLeft,
+            width: itemDropPreview.lineWidth,
+            borderTop: '2px solid var(--mila-unsorted-drop-color)',
+            transform: Math.abs(interfaceScale - 0.9) < 0.01 ? 'translateY(-0.5px)' : undefined
+          }}
+        />
+      )}
+      {showToolbarDropPreview && !showToolbarDropPreview.empty && (
+        <div
+          aria-hidden="true"
+          data-unsorted-drop-preview="line"
+          className="pointer-events-none absolute h-0"
+          style={{
+            top: showToolbarDropPreview.lineTop,
+            left: showToolbarDropPreview.lineLeft,
+            width: showToolbarDropPreview.lineWidth,
+            borderTop: '2px solid var(--mila-unsorted-drop-color)',
+            transform: Math.abs(interfaceScale - 0.9) < 0.01 ? 'translateY(-0.5px)' : undefined
+          }}
+        />
+      )}
+    </>
+  );
+
+  const renderEmptyList = () => (
+    <div data-unsorted-list className="relative flex flex-1 items-center justify-center" style={{ padding: `${uiPx(20)} ${uiPx(20)} ${uiPx(7.5)}` }}>
+      {(showToolbarDropPreview?.empty || itemDropPreview?.empty) && (
+        <div
+          aria-hidden="true"
+          data-unsorted-drop-preview={itemDropPreview?.empty ? 'existing-item-empty' : 'empty'}
+          className="pointer-events-none absolute left-3 right-3"
+          style={{
+            height: uiPx(72),
+            backgroundColor: 'var(--mila-unsorted-placeholder-bg)',
+            boxShadow: '0 0 0 2px var(--mila-unsorted-drop-color)'
+          }}
+        />
+      )}
+      <EmptyState title="A place to put things while you decide where they should go" className="relative text-center select-none" />
+    </div>
+  );
+
   const selectedIdSet = new Set<any>(selectedItemIds);
 
   return (
@@ -605,23 +656,7 @@ export default function UnsortedPanel({
       </div>
 
       {/* Item list / empty state */}
-      {visibleItems.length === 0 ? (
-        <div data-unsorted-list className="relative flex flex-1 items-center justify-center" style={{ padding: `${uiPx(20)} ${uiPx(20)} ${uiPx(7.5)}` }}>
-          {(showToolbarDropPreview?.empty || itemDropPreview?.empty) && (
-            <div
-              aria-hidden="true"
-              data-unsorted-drop-preview={itemDropPreview?.empty ? 'existing-item-empty' : 'empty'}
-              className="pointer-events-none absolute left-3 right-3"
-              style={{
-                height: uiPx(72),
-                backgroundColor: 'var(--mila-unsorted-placeholder-bg)',
-                boxShadow: '0 0 0 2px var(--mila-unsorted-drop-color)'
-              }}
-            />
-          )}
-          <EmptyState title="A place to put things while you decide where they should go" className="relative text-center select-none" />
-        </div>
-      ) : (
+      {visibleItems.length === 0 ? renderEmptyList() : (
         <div
           ref={unsortedListRef}
           data-unsorted-list
@@ -674,34 +709,7 @@ export default function UnsortedPanel({
             </ScaledUnsortedItem>
             );
           })}
-          {itemDropPreview && !itemDropPreview.empty && (
-            <div
-              aria-hidden="true"
-              data-unsorted-item-drop-preview="line"
-              className="pointer-events-none absolute h-0"
-              style={{
-                top: itemDropPreview.lineTop,
-                left: itemDropPreview.lineLeft,
-                width: itemDropPreview.lineWidth,
-                borderTop: '2px solid var(--mila-unsorted-drop-color)',
-                transform: Math.abs(interfaceScale - 0.9) < 0.01 ? 'translateY(-0.5px)' : undefined
-              }}
-            />
-          )}
-          {showToolbarDropPreview && !showToolbarDropPreview.empty && (
-            <div
-              aria-hidden="true"
-              data-unsorted-drop-preview="line"
-              className="pointer-events-none absolute h-0"
-              style={{
-                top: showToolbarDropPreview.lineTop,
-                left: showToolbarDropPreview.lineLeft,
-                width: showToolbarDropPreview.lineWidth,
-                borderTop: '2px solid var(--mila-unsorted-drop-color)',
-                transform: Math.abs(interfaceScale - 0.9) < 0.01 ? 'translateY(-0.5px)' : undefined
-              }}
-            />
-          )}
+          {renderDropIndicators()}
         </div>
       )}
     </div>

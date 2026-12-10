@@ -134,6 +134,15 @@ export const parseTableTsv = (text: unknown) => {
     if (matrix.length > MAX_TABLE_ROWS) throw new RangeError('Clipboard table dimensions exceed the supported limits.');
   };
 
+  const finish = () => {
+    if (inQuotes) throw new TypeError('A quoted clipboard cell is not closed.');
+    if (!endedRow || row.length || field || afterQuote || matrix.length === 0) {
+      appendField();
+      matrix.push(row);
+    }
+    return padTsvMatrix(matrix);
+  };
+
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index];
     if (inQuotes) {
@@ -160,12 +169,7 @@ export const parseTableTsv = (text: unknown) => {
       endedRow = false;
     }
   }
-  if (inQuotes) throw new TypeError('A quoted clipboard cell is not closed.');
-  if (!endedRow || row.length || field || afterQuote || matrix.length === 0) {
-    appendField();
-    matrix.push(row);
-  }
-  return padTsvMatrix(matrix);
+  return finish();
 };
 
 const replaceFormulaContent = (cell: TableCell, rowDelta: number, columnDelta: number) => {

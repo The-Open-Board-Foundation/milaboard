@@ -107,9 +107,13 @@ const defaultDimensions = (type: string | undefined, data: GeometryData, fallbac
   };
 };
 
+const getItemGeometryData = (item: string | { type?: string; data?: GeometryData } | GeometryData) => ({
+  type: typeof item === 'string' ? item : item?.type,
+  data: typeof item === 'object' && item !== null ? (('data' in item && item.data) || item) as GeometryData : {}
+});
+
 export const getItemDimensions = (item: string | { type?: string; data?: GeometryData } | GeometryData, fallbackSize = 120, interfaceScale = 1) => {
-  const type = typeof item === 'string' ? item : item?.type;
-  const data: GeometryData = typeof item === 'object' && item !== null ? (('data' in item && item.data) || item) as GeometryData : {};
+  const { type, data } = getItemGeometryData(item);
   const safeFallbackSize = getSafeItemDimension(fallbackSize, 120);
   const fallback = DEFAULT_ITEM_DIMENSIONS[type || ''] || { width: safeFallbackSize, height: safeFallbackSize };
   // Table bounds follow canonical row and column sizes; outer width/height
@@ -148,6 +152,10 @@ export const getItemDimensions = (item: string | { type?: string; data?: Geometr
     const dimensions = noteDimensions(data, fallback, interfaceScale);
     if (dimensions) return dimensions;
   }
+  return getFreeformItemDimensions(type, data, fallback);
+};
+
+const getFreeformItemDimensions = (type: string | undefined, data: GeometryData, fallback: { width: number; height: number }) => {
   if (type === 'file' && positiveDimension(data.imageAspectRatio)) {
     const width = getSafeItemDimension(data.width, fallback.width);
     const height = width / data.imageAspectRatio;

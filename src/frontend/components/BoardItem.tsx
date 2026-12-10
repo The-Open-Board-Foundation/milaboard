@@ -200,7 +200,7 @@ const BoardItem = React.memo(
         ? (_item: any, event: any) => { event?.stopPropagation?.(); onFocusPresentationItem?.(item, presentationContainerId, event); }
         : onOpenFilePreview
     });
-    const renderedTool = (
+    const renderTool = () => (
       <ItemRenderBoundary resetType={item.type} resetKey={item.data}>
         <ItemToolRender tool={tool} item={item} renderProps={{
           isSelected: isPreview ? false : isSelected,
@@ -262,6 +262,7 @@ const BoardItem = React.memo(
       </ItemRenderBoundary>
     );
 
+    const renderedTool = renderTool();
     const getPositionedItemStyle = (): React.CSSProperties => isPresentationFocus
       ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
       : { transform: `translate3d(${item.x}px, ${item.y}px, 0)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined };

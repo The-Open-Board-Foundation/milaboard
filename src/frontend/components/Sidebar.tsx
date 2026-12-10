@@ -816,17 +816,23 @@ export default function Sidebar({
     );
   };
 
+  const getToolbarItemState = (item: any) => {
+    const available = item.available !== false && isAvailableToolbarItem(item.id === 'sketch' ? item.id : item.type);
+    const canDrag = item.draggable && available;
+    const isDraggable = canDrag && !disabled;
+    const preserveActiveDragSource = canDrag && disabled && item.type === preserveToolbarDragType;
+    const isButtonRole = Boolean(item.action) || !isDraggable || item.type === 'document' || item.type === 'heading';
+    const isInactive = !available || disabled;
+    return { available, isDraggable, preserveActiveDragSource, isButtonRole, isInactive };
+  };
+
   const renderToolbarItem = (item: any) => {
     if (item.id === 'divider') {
       return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
     }
     if (item.id === 'more') return renderMoreToolbarTool(item);
 
-    const available = item.available !== false && isAvailableToolbarItem(item.id === 'sketch' ? item.id : item.type);
-    const isDraggable = item.draggable && !disabled && available;
-    const preserveActiveDragSource = disabled && item.type === preserveToolbarDragType && item.draggable && available;
-    const isButtonRole = Boolean(item.action) || !isDraggable || item.type === 'document' || item.type === 'heading';
-    const isInactive = !available || disabled;
+    const { available, isDraggable, preserveActiveDragSource, isButtonRole, isInactive } = getToolbarItemState(item);
 
     return (
       <div

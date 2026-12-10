@@ -68,16 +68,19 @@ const linkDocumentLabel = (data: Record<string, unknown>) =>
 const fileDocumentLabel = (data: Record<string, unknown>, attachments: Attachments | undefined) =>
   boundedLabel(data.title) || boundedLabel(attachments instanceof Map ? attachments.get(data.attachmentId as string)?.name : typeof data.attachmentId === 'string' ? attachments?.[data.attachmentId]?.name : undefined) || 'Untitled file';
 
+const titledDocumentLabel = (title: unknown, text: () => string, fallback: string) =>
+  boundedLabel(title) || boundedLabel(text()) || fallback;
+
 const documentLabel = (item: Record<string, unknown>, attachments: Attachments | undefined) => {
   const data = itemData(item);
   if (item.type === 'column') return boundedLabel(getColumnTitle(data.title));
-  if (item.type === 'board' || item.type === 'shortcut') return boundedLabel(getBoardTitle(data.label));
-  if (item.type === 'todo') return boundedLabel(data.title) || boundedLabel(getItemDisplayText(item)) || 'To-do list';
+  if (['board', 'shortcut'].includes(item.type as string)) return boundedLabel(getBoardTitle(data.label));
+  if (item.type === 'todo') return titledDocumentLabel(data.title, () => getItemDisplayText(item), 'To-do list');
   if (item.type === 'link') return linkDocumentLabel(data);
   if (item.type === 'file') return fileDocumentLabel(data, attachments);
   if (item.type === 'note') return boundedLabel(getNoteText(data)) || 'Empty note';
   if (item.type === 'comment') return boundedLabel(getCommentText(data)) || 'Comment';
-  if (item.type === 'table') return boundedLabel(data.title) || boundedLabel(getTableText(data)) || 'Table';
+  if (item.type === 'table') return titledDocumentLabel(data.title, () => getTableText(data), 'Table');
   if (item.type === 'draw') return 'Drawing';
   if (item.type === 'arrow') return boundedLabel(getItemDisplayText(item)) || 'Line';
   return boundedLabel(getItemDisplayText(item)) || 'Untitled item';

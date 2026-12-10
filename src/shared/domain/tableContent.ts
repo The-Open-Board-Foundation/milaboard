@@ -149,6 +149,16 @@ export const validateTableContent = (data: unknown) => {
   });
   if (rowError) return rowError;
 
+const validateTableMetadata = (data: Record<string, unknown>) => {
+  if (hasOwn(data, 'title') && (typeof data.title !== 'string' || utf8Length(data.title) > MAX_TABLE_METADATA_TEXT_BYTES)) return 'Table title is invalid.';
+  if (hasOwn(data, 'caption') && (validateNoteContent(data.caption)
+      || utf8Length(getNoteText({ content: data.caption })) > MAX_TABLE_METADATA_TEXT_BYTES)) return 'Table caption is invalid.';
+  for (const field of ['showTitle', 'showCaption']) {
+    if (hasOwn(data, field) && typeof data[field] !== 'boolean') return `Table ${field} is invalid.`;
+  }
+  return null;
+};
+
   const columnError = validateIdList(data.columns, MAX_TABLE_COLUMNS, 'columns', (column: Record<string, unknown>) => {
     if (Object.keys(column).some(key => !['id', 'width'].includes(key))) return 'A table column has an unsupported field.';
     if (typeof column.width !== 'number' || !Number.isFinite(column.width) || column.width < TABLE_MIN_COLUMN_WIDTH || column.width > TABLE_MAX_COLUMN_WIDTH) return 'Table column width is invalid.';
@@ -162,13 +172,7 @@ export const validateTableContent = (data: unknown) => {
   const cellsError = validateSparseCells(data.rows, data.columns, data.cells);
   if (cellsError) return cellsError;
 
-  if (hasOwn(data, 'title') && (typeof data.title !== 'string' || utf8Length(data.title) > MAX_TABLE_METADATA_TEXT_BYTES)) return 'Table title is invalid.';
-  if (hasOwn(data, 'caption') && (validateNoteContent(data.caption)
-      || utf8Length(getNoteText({ content: data.caption })) > MAX_TABLE_METADATA_TEXT_BYTES)) return 'Table caption is invalid.';
-  for (const field of ['showTitle', 'showCaption']) {
-    if (hasOwn(data, field) && typeof data[field] !== 'boolean') return `Table ${field} is invalid.`;
-  }
-  return null;
+  return validateTableMetadata(data);
 };
 
 /** Create a small blank table. IDs are local to this table. */
@@ -317,6 +321,15 @@ const validateCellPatchBatch = (data: TableData, patches: unknown[]) => {
   }
 };
 
+const writeSparseCell = (cells: NonNullable<TableData['cells']>, rowId: string, columnId: string, cell: TableCell) => {
+  if (Object.keys(cell).length > 0) {
+    cells[rowId][columnId] = cell;
+    return;
+  }
+  delete cells[rowId][columnId];
+  if (Object.keys(cells[rowId]).length === 0) delete cells[rowId];
+};
+
 export const patchTableCells = (data: TableData, patches: unknown) => {
   if (!Array.isArray(patches) || patches.length > MAX_TABLE_CELLS) throw new RangeError('Table cell patch batch is invalid.');
   if (patches.length === 0) return data;
@@ -342,12 +355,7 @@ export const patchTableCells = (data: TableData, patches: unknown) => {
       nextCells[entry.rowId] = { ...currentRow };
       copiedRows.add(entry.rowId);
     }
-    if (Object.keys(nextCell).length === 0) {
-      delete nextCells[entry.rowId][entry.columnId];
-      if (Object.keys(nextCells[entry.rowId]).length === 0) delete nextCells[entry.rowId];
-    } else {
-      nextCells[entry.rowId][entry.columnId] = nextCell;
-    }
+    writeSparseCell(nextCells, entry.rowId, entry.columnId, nextCell);
     changed = true;
   }
   if (!changed) return data;
