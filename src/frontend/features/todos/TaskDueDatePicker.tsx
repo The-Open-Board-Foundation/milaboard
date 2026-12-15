@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button, Select } from '@the-open-board-foundation/milaboard-design/react';
@@ -174,10 +174,12 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
     onSave(nextDue);
   };
 
+  const reminderLabelId = useId();
+  const reminderRecipientId = useId();
   const renderReminders = () => (
     <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
-      {due && <label htmlFor="task-due-reminder" className="mb-1 block text-xs" style={{ color: 'var(--mila-ctx-text)' }}>In-app reminder</label>}
-      <Select id="task-due-reminder" aria-label={due ? 'In-app reminder' : 'Reminder'} value={reminderType} onChange={event => saveReminder(event.target.value)} disabled={!due}
+      {due && <label htmlFor={reminderLabelId} className="mb-1 block text-xs" style={{ color: 'var(--mila-ctx-text)' }}>In-app reminder</label>}
+      <Select id={reminderLabelId} aria-describedby={due ? reminderRecipientId : undefined} aria-label={due ? 'In-app reminder' : 'Reminder'} value={reminderType} onChange={event => saveReminder(event.target.value)} disabled={!due}
         className="h-8 w-full rounded border px-2 disabled:opacity-70"
         style={{ color: 'var(--mila-ctx-text)', backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}>
         {reminderTypes.includes('none') && <option value="none">No reminder</option>}
@@ -187,7 +189,7 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
         {reminderTypes.includes('9am') && <option value="9am">9 AM the day it's due</option>}
         {reminderTypes.includes('9am_-1_day') && <option value="9am_-1_day">9 AM the day before</option>}
       </Select>
-      {due && <p className="mt-1 text-ui-xs" style={{ color: 'var(--mila-text-muted)' }}>In-app reminders appear in your inbox.</p>}
+      {due && <p id={reminderRecipientId} className="mt-1 text-ui-xs" style={{ color: 'var(--mila-text-muted)' }}>The board owner receives reminders in their inbox.</p>}
     </div>
   );
 

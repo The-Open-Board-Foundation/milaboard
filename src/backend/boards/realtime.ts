@@ -33,6 +33,7 @@ const connectionsByUser = new Map<any, any>();
 const selectableIdsByBoard = new Map<any, any>();
 const referencesByBoard = new Map<any, any>();
 const drawingEntries = new Set<any>();
+const PRESENCE_INTERVAL_MS = 100;
 const MAX_CONNECTIONS = 1000;
 const MAX_ACCOUNT_CONNECTIONS = 20;
 
@@ -389,7 +390,7 @@ function refreshEntryAccess(entry: any) {
     });
     if (!connections.has(entry.socket)) return null;
     if (roleChanged) {
-      for (const peer of peers(entry)) send(peer, { type: 'presence.update', ...person(entry, peer) });
+      publishPresence(entry, 'presence.update');
     }
   }
   if (!canPublishDrawing(access) && (entry.drawingDraft || entry.pendingDrawingSnapshot)) clearDrawingDraft(entry);
@@ -414,11 +415,18 @@ function selectionFor(entry: any, ids: any) {
   return ids.filter((id: any) => valid.has(id));
 }
 
-function person(entry: any, recipient: any) {
+function person(entry: any, selection = selectionFor(entry, entry.presence.selection)) {
   return {
     connectionId: entry.connectionId, userId: entry.userId, name: entry.name, role: entry.role,
-    payload: { cursor: entry.presence.cursor, selection: selectionFor(recipient, entry.presence.selection) }
+    payload: { cursor: entry.presence.cursor, selection }
   };
+}
+
+function publishPresence(entry: any, type: 'presence.join' | 'presence.update', selection?: string[]) {
+  const recipients = peers(entry);
+  if (!recipients.length) return;
+  const message = { type, ...person(entry, selection) };
+  for (const peer of recipients) send(peer, message);
 }
 
 function peers(entry: any) {
@@ -446,6 +454,7 @@ function add(entry: any) {
 function remove(socket: any) {
   const entry = connections.get(socket);
   if (!entry) return;
+  clearTimeout(entry.presenceTimer);
   clearDrawingDraft(entry);
   connections.delete(socket);
   logger.debug('WebSocket disconnected', { activeConnections: connections.size });
@@ -617,7 +626,7 @@ export function handleRealtimeOpen(socket: any) {
   const entry = {
     socket, ...data, connectionId: randomUUID(), role: null, trashed: false, readOnly: false, containerMode: 'board',
     name: db.query('SELECT first_name FROM users WHERE id = ?').get(data.userId)?.first_name || 'Member',
-    presence: { cursor: null, selection: [] }, presenceAt: 0, recoveryAt: 0, drawingMessageAt: 0,
+    presence: { cursor: null, selection: [] }, presenceAt: 0, presenceTimer: null, pendingPresence: null, recoveryAt: 0, drawingMessageAt: 0,
     drawingWindowAt: Date.now(), drawingWindowBytes: 0,
     pendingDrawingSnapshot: null, drawingDraft: null
   };
@@ -638,7 +647,7 @@ export function handleRealtimeOpen(socket: any) {
   for (const peer of boardPeers) {
     if (!refreshEntryAccess(peer)) continue;
     if (!connections.has(peer.socket)) continue;
-    users.push(person(peer, entry));
+    users.push(person(peer));
   }
   send(entry, {
     type: 'presence.roster', selfConnectionId: entry.connectionId,
@@ -648,30 +657,42 @@ export function handleRealtimeOpen(socket: any) {
   for (const peer of boardPeers) {
     if (connections.has(peer.socket) && peer.drawingDraft) sendDrawingSnapshot(peer, entry);
   }
-  for (const peer of boardPeers) {
-    if (connections.has(peer.socket)) send(peer, { type: 'presence.join', ...person(entry, peer) });
-  }
+  publishPresence(entry, 'presence.join');
+}
+
+function flushPresence(entry: any) {
+  entry.presenceTimer = null;
+  if (!connections.has(entry.socket)) return;
+  if (!accessFor(entry)) { close(entry); return; }
+  const pending = entry.pendingPresence;
+  entry.pendingPresence = null;
+  entry.presenceAt = Date.now();
+  if ('cursor' in pending) entry.presence.cursor = pending.cursor;
+  entry.presence.selection = selectionFor(entry, pending.selection ?? entry.presence.selection);
+  publishPresence(entry, 'presence.update', entry.presence.selection);
 }
 
 function updatePresence(entry: any, value: any) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
-  const now = Date.now();
-  if (now - entry.presenceAt < 100) return;
-  entry.presenceAt = now;
+  const next: { cursor?: { x: number; y: number } | null; selection?: string[] } = {};
   if ('cursor' in value) {
     const cursor = value.cursor;
-    if (cursor === null) entry.presence.cursor = null;
+    if (cursor === null) next.cursor = null;
     else if (Number.isFinite(cursor?.x) && Number.isFinite(cursor?.y)
         && Math.abs(cursor.x) <= 1e7 && Math.abs(cursor.y) <= 1e7) {
-      entry.presence.cursor = { x: cursor.x, y: cursor.y };
+      next.cursor = { x: cursor.x, y: cursor.y };
     }
   }
   if (Array.isArray(value.selection) && value.selection.length <= 100
-      && value.selection.every((id: any) => typeof id === 'string' && id.length <= 128)) {
-    const valid = selectableIds(entry.boardId);
-    entry.presence.selection = value.selection.filter((id: any) => valid.has(id));
+      && value.selection.every((id: unknown) => typeof id === 'string' && id.length <= 128)) {
+    next.selection = value.selection;
   }
-  for (const peer of peers(entry)) send(peer, { type: 'presence.update', ...person(entry, peer) });
+  if (!('cursor' in next) && !('selection' in next)) return;
+  entry.pendingPresence = { ...entry.pendingPresence, ...next };
+  if (entry.presenceTimer !== null) return;
+  const wait = PRESENCE_INTERVAL_MS - (Date.now() - entry.presenceAt);
+  if (wait <= 0) flushPresence(entry);
+  else entry.presenceTimer = setTimeout(() => flushPresence(entry), wait);
 }
 
 export function handleRealtimeMessage(socket: any, message: any) {

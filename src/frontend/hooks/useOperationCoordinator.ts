@@ -1,11 +1,11 @@
-import { readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
+import { createCoordinatorRecoveryWriter, readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
 import { createCoordinatorUndoHistory } from '../features/boards/coordinatorUndoHistory';
 import { cloneSourceKey, findClonePlacement, findTodoPlacement } from '../features/boards/coordinatorCloneSources';
 import { collectSyncedNoteChanges, deepEqual, diffBoard, notePlacements, rebaseItems } from '../features/boards/coordinatorState';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { api } from '../lib/api';
 import { compactHistory, RECOVERY_VERSION } from '../features/boards/recovery';
-import { deleteRecoveryArchive, listRecoveryArchives, writeRecoveryArchive } from '../features/boards/recoveryArchive';
+import { listRecoveryArchives } from '../features/boards/recoveryArchive';
 import { createOperationTransport } from '../features/boards/operationTransport';
 import { BOARD_OPERATION_PROTOCOL_MISMATCH, BOARD_OPERATION_PROTOCOL_VERSION } from '../../shared/config/boardProtocol';
 import {
@@ -324,16 +324,6 @@ const initialCoordinatorStatus = (parsedSaved: any, saved: any, protocolBlocked:
 
 function createCoordinator(actor: any, onUnauthorized: any) {
   const { storageKey, recoveryRuntimeId, legacyRecoveryRecords, legacyStorageReadError, parsedSaved, saved, invalidRecoveryRaw, recoveryInvalid, storageReadable } = readCoordinatorRecovery(actor);
-  let storageWriteWarning = '';
-  let recoveryArchiveError = '';
-  let recoveryArchiveRevision = 0;
-  let recoveryArchiveGeneration = 0;
-  let recoveryArchiveMayExist = false;
-  let recoveryArchiveRecord: any = null;
-  
-  let recoveryArchiveQueue: Promise<unknown> = Promise.resolve();
-  
-  let recoveryArchiveWrite: Promise<unknown> = Promise.resolve();
   const savedState = restoredCoordinatorState(saved);
   let protocolBlocked = savedState.protocolBlocked;
   const operationTransport = createOperationTransport();
@@ -415,70 +405,6 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   const dirty = () => dirtyBoardIds.size > 0;
   const hasUnresolvedRecovery = () => dirty() || Boolean(flight) || status !== 'saved' || Boolean(error)
     || protocolBlocked;
-  const queueRecoveryArchiveWork = <T,>(work: () => T | Promise<T>): Promise<T> => {
-    const next = recoveryArchiveQueue.catch(() => {}).then(work);
-    recoveryArchiveQueue = next.catch(() => {});
-    recoveryArchiveWrite = next;
-    return next;
-  };
-  const saveRecoveryArchive = (record: any, sessionSaved: any) => {
-    recoveryArchiveMayExist = true;
-    recoveryArchiveRecord = record;
-    const pending = queueRecoveryArchiveWork(() => writeRecoveryArchive(record));
-    pending.then(() => {
-      if (record.generation === recoveryArchiveGeneration) {
-        recoveryArchiveError = '';
-        if (!sessionSaved) {
-          storageWriteWarning = 'Session storage could not keep the latest recovery state. A browser recovery copy is available, but it may include a save that already reached the server.';
-        }
-      }
-      recoveryArchiveRevision += 1;
-      emit();
-    }, cause => {
-      if (record.generation === recoveryArchiveGeneration) {
-        recoveryArchiveError = cause?.message || 'The browser recovery archive could not be saved.';
-        if (!sessionSaved) {
-          storageWriteWarning = 'Session storage could not keep the latest recovery state, and the browser archive could not be saved. Download a manual recovery copy before you leave.';
-        }
-      }
-      recoveryArchiveRevision += 1;
-      emit();
-    });
-    return pending;
-  };
-  const removeRecoveryArchiveAfterCleanState: any = () => {
-    if (!recoveryArchiveMayExist || !recoveryArchiveRecord) return;
-    const record: any = recoveryArchiveRecord;
-    const pending = queueRecoveryArchiveWork(() => deleteRecoveryArchive(record));
-    pending.then((deleted: any) => {
-      if (deleted === true && recoveryArchiveRecord === record) {
-        recoveryArchiveMayExist = false;
-        recoveryArchiveRecord = null;
-        recoveryArchiveError = '';
-      }
-      recoveryArchiveRevision += 1;
-      emit();
-    }, cause => {
-      if (recoveryArchiveRecord === record) recoveryArchiveError = cause?.message || 'The old recovery archive could not be removed.';
-      recoveryArchiveRevision += 1;
-      emit();
-    });
-  };
-  const waitForRecoveryArchive = async () => {
-    const deadline = Date.now() + 500;
-    while (storageWriteWarning) {
-      const pending = recoveryArchiveWrite;
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) return;
-      let timeout;
-      await Promise.race([
-        pending.catch(() => {}),
-        new Promise(resolve => { timeout = setTimeout(resolve, remaining); })
-      ]);
-      clearTimeout(timeout);
-      if (pending === recoveryArchiveWrite) return;
-    }
-  };
   const persist: any = (force = false) => {
     if (!actor || discardingForReload) return;
     if (recoveryInvalid || !storageReadable) return;
@@ -496,31 +422,14 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     clearTimeout(checkpointTimer);
     checkpointTimer = null;
     lastCheckpointAt = Date.now();
-    const generation = ++recoveryArchiveGeneration;
-    const raw = JSON.stringify({
-      version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
-      boards: [...boards], flight, status, error, past, future
-    });
-    let sessionSaved = false;
-    try {
-      sessionStorage.setItem(storageKey, raw);
-      sessionSaved = true;
-      storageWriteWarning = '';
-    } catch {
-      storageWriteWarning = 'Session storage could not keep the latest recovery state. Pending edits may be lost if you close or reload this tab. Download is manual, and the file may include a save already sent to the server.';
-    }
-    if (!sessionSaved || hasUnresolvedRecovery()) {
-      const record = {
-        actorId: actor,
-        runtimeId: recoveryRuntimeId,
-        generation,
-        updatedAt: new Date().toISOString(),
-        raw
-      };
-      saveRecoveryArchive(record, sessionSaved);
-    } else removeRecoveryArchiveAfterCleanState();
+    recoveryWriter.write(JSON.stringify(recoveryEnvelope()), hasUnresolvedRecovery());
   };
   const emit = () => { reconcileTaskCutSettlements(); version += 1; for (const listener of listeners) listener(); };
+  const recoveryWriter = createCoordinatorRecoveryWriter({ actor, storageKey, runtimeId: recoveryRuntimeId, emit });
+  const recoveryEnvelope = () => ({
+    version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
+    boards: [...boards], flight, status, error, past, future
+  });
   const update = () => { persist(); emit(); };
   const { pruneHistoryAtFloor, pruneHistoryForBoardSet } = createCoordinatorUndoHistory(past, future, boards);
   let startupHistoryPruned = false;
@@ -583,11 +492,15 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const previousRole = boardRole(board);
     const previousMode = board.payload?.containerMode || 'board';
     const containerMode = metadata.containerMode ?? previousMode;
-    board.accessRole = role || null;
+    const accessRole = role || null;
     const previousTrashed = Boolean(board.payload?.trashed);
     const previousReadOnly = Boolean(board.payload?.readOnly || previousTrashed);
     const trashed = metadata.trashed === undefined ? previousTrashed : Boolean(metadata.trashed);
     const readOnly = (metadata.readOnly === undefined ? previousReadOnly : Boolean(metadata.readOnly)) || trashed;
+    if (board.accessRole === accessRole && board.payload?.accessRole === accessRole
+        && board.payload?.containerMode === containerMode && board.payload?.trashed === trashed
+        && board.payload?.readOnly === readOnly) return false;
+    board.accessRole = accessRole;
     const representationChanged = containerMode !== previousMode
       && ['owner', 'editor'].includes(role) && role === previousRole
       && !trashed && !previousTrashed && readOnly === (containerMode === 'column')
@@ -600,8 +513,9 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       readOnly,
       containerMode,
       trashed,
-      accessRole: board.accessRole
+      accessRole
     };
+    return true;
   };
   const cloneSourceRecords = (entries: any, sourceOf: (entry: any) => any) => {
     if (Array.isArray(entries)) return entries.map(entry => [entry?.itemId, sourceOf(entry)]);
@@ -650,20 +564,19 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     && Object.hasOwn(flight.body.boardRevisions || {}, board.stableId) && historyAllowed(board);
   const lostAccessHasPendingEdits = (key: any, board: any) => dirtyBoardIds.has(key)
     || Boolean(flight?.captured?.[key] && !isHistoryFlightParticipant(board));
-  const markAccess = (id: any, role: any, metadata: Record<string, any> = {}) => {
+  const markAccess = (id: any, role: any, metadata: Record<string, any> = {}, persistRelatedChanges = false) => {
     const key = boardKey(id);
     const board = boards.get(key);
     if (!board) return;
     const wasAllowed = boardAllowed(board);
-    setAccess(board, role === undefined ? boardRole(board) : role, metadata);
+    const accessChanged = setAccess(board, role === undefined ? boardRole(board) : role, metadata);
     if (wasAllowed && !boardAllowed(board)) rollbackLostBoardAccess(key, board);
-    if (role === null) pruneHistoryForBoardSet([board.stableId]);
-    if (!historyAllowed(board)) pruneHistoryForBoardSet([board.stableId]);
+    const historyChanged = (role === null || !historyAllowed(board)) && pruneHistoryForBoardSet([board.stableId]);
     if (wasAllowed && !boardAllowed(board) && lostAccessHasPendingEdits(key, board)) {
       status = 'conflict';
       error = 'Board access changed. Your pending edits are kept for recovery.';
     }
-    update();
+    if (accessChanged || historyChanged || persistRelatedChanges) update();
   };
   const projectSharedPayload = (board: any, source: any, { refreshEqual = false }: any = {}) => {
     if (!board?.shared || !source || !Number.isSafeInteger(source.revision)) {
@@ -2165,7 +2078,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   }
 
   const commandEditingBlocked = (checkStorageWarning = false) => !actor || !active || recoveryInvalid || !storageReadable
-    || (checkStorageWarning && Boolean(storageWriteWarning)) || recovering || protocolBlocked
+    || (checkStorageWarning && Boolean(recoveryWriter.storageWriteWarning)) || recovering || protocolBlocked
     || interactionTokens.size > 0 || historyBusy;
   const snapshotCommandBoard = (key: any) => {
     const board = boards.get(key);
@@ -2179,7 +2092,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     || board.shared !== snapshot.shared || (board.accessGeneration || 0) !== snapshot.accessGeneration;
   const commandSessionChanged = (snapshot: any, currentView: any, checkStorageWarning = false) => !active
     || actor !== snapshot.actor || !currentView() || recoveryInvalid || !storageReadable
-    || (checkStorageWarning && Boolean(storageWriteWarning)) || recovering || protocolBlocked || interactionTokens.size > 0;
+    || (checkStorageWarning && Boolean(recoveryWriter.storageWriteWarning)) || recovering || protocolBlocked || interactionTokens.size > 0;
   const assertCommandSettled = (message: string) => {
     if (flight || dirty() || status !== 'saved') throw new Error(error || message);
   };
@@ -2530,7 +2443,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       || sent.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERT_TYPE_OPERATION].includes(operation.type))
     : Boolean(running));
   const positionEditingSuspended = () => recoveryInvalid || !storageReadable
-    || storageWriteWarning || recovering || protocolBlocked || status === 'conflict' || status === 'error'
+    || recoveryWriter.storageWriteWarning || recovering || protocolBlocked || status === 'conflict' || status === 'error'
     || historyBusy || historyActionBusy || preparingConversion || interactionTokens.size > 0;
   const positionChangesBlocked = (board: any, sent: any) => !actor || !active || !board || !boardAllowed(board)
     || board.payload?.containerMode === 'column' || positionEditingSuspended()
@@ -2694,9 +2607,9 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   const quickNoteTransferFlightIsCurrent = (sent: any, requestBoard: any) => requestBoard === boards.get(sent.root)
     && quickNoteTransferBodyIsValid(sent, requestBoard);
   const flightSendGuard = (sent: any, access: any, requiresDurableRequest: boolean) => async () => {
-    await waitForRecoveryArchive();
+    await recoveryWriter.waitForRecoveryArchive();
     if (!active || flight !== sent || status !== 'saving' || interactionTokens.size > 0) return false;
-    if (requiresDurableRequest && storageWriteWarning) {
+    if (requiresDurableRequest && recoveryWriter.storageWriteWarning) {
       throw Object.assign(new Error('Browser storage is full. Free space, then retry this change.'), {
         status: 409,
         code: 'ITEM_COMMAND_RECOVERY_STORAGE_BLOCKED'
@@ -2731,6 +2644,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     );
     if (!result) return 'reschedule';
     accept(result, sent);
+    if (!flight && !dirty() && status !== 'conflict') status = 'saved';
     update();
     return 'sent';
   }
@@ -2784,7 +2698,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const wasActive = active;
     clearTimeout(timer);
     if (!recoveryInvalid) persist(true);
-    if (!recoveryInvalid && storageWriteWarning) {
+    if (!recoveryInvalid && recoveryWriter.storageWriteWarning) {
       recovering = false;
       failDiscard('Local recovery is not durable. Keep this tab open; it cannot be cleared or reloaded safely.');
       return;
@@ -2871,14 +2785,14 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     get legacyRecoveryRemaining() { return Math.max(0, legacyRecoveryRecords.length - 1); },
     get legacyRecoveryCheckFailed() { return Boolean(legacyStorageReadError); },
     get recoveryUnavailable() { return !storageReadable; },
-    get storageWriteWarning() { return storageWriteWarning; },
-    get recoveryArchiveError() { return recoveryArchiveError; },
-    get recoveryArchiveRevision() { return recoveryArchiveRevision; },
+    get storageWriteWarning() { return recoveryWriter.storageWriteWarning; },
+    get recoveryArchiveError() { return recoveryWriter.recoveryArchiveError; },
+    get recoveryArchiveRevision() { return recoveryWriter.recoveryArchiveRevision; },
     get recoveryRuntimeId() { return recoveryRuntimeId; },
     listRecoveryArchives() { return listRecoveryArchives(actor); },
     get protocolBlocked() { return protocolBlocked; },
     get canReloadApp() {
-      return storageReadable && !storageWriteWarning && !running && !historyBusy
+      return storageReadable && !recoveryWriter.storageWriteWarning && !running && !historyBusy
         && interactionTokens.size === 0 && !recovering;
     },
     get contentLocked() { return conversionPending() || historyActionBusy || flight?.kind === 'undo' || flight?.kind === 'redo'; },
@@ -2888,14 +2802,14 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     get labelCatalogVersion() { return labelCatalogVersion; },
     get canApplyPositionChanges() {
       return Boolean(active && actor && status !== 'conflict' && status !== 'error' && !flight && !running && !historyBusy
-        && !recovering && !recoveryInvalid && storageReadable && !storageWriteWarning && !protocolBlocked
+        && !recovering && !recoveryInvalid && storageReadable && !recoveryWriter.storageWriteWarning && !protocolBlocked
         && interactionTokens.size === 0);
     },
     get canApplyOptimisticPositionChanges() {
       return Boolean(active && actor && status !== 'conflict' && status !== 'error'
         && (!flight ? !running : flight.kind === 'edit' && flight.cloneManifestPending !== true
           && !flight.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERT_TYPE_OPERATION].includes(operation.type)))
-        && !recovering && !recoveryInvalid && storageReadable && !storageWriteWarning && !protocolBlocked
+        && !recovering && !recoveryInvalid && storageReadable && !recoveryWriter.storageWriteWarning && !protocolBlocked
         && !historyBusy && !historyActionBusy && !preparingConversion && interactionTokens.size === 0);
     },
     get canRetryPending() {
@@ -3461,7 +3375,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       payload = applyRemoteProjection(board, payload);
       const historyPruned = pruneHistoryAtFloor(payload);
       mergeRemoteReferenceMetadata(board, payload);
-      if (payloadHasAccessMetadata(payload)) markAccess(id, payload.accessRole, payload);
+      if (payloadHasAccessMetadata(payload)) markAccess(id, payload.accessRole, payload, true);
       if (board.shared && payload.revision === board.revision) {
         store.applyReferenceAccessProjection(key, payload);
         return;
@@ -3584,7 +3498,11 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         while (active && !recovering && interactionTokens.size === 0 && status !== 'conflict') {
           flight ||= makeFlight();
           if (!flight) {
-            status = 'saved'; update(); break;
+            if (status !== 'saved' || recoveryWriter.storageWriteWarning || checkpointTimer !== null) {
+              status = 'saved';
+              update();
+            }
+            break;
           }
           status = 'saving'; update();
           let outcome;
@@ -3641,10 +3559,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         ? legacyRecord.raw
         : recoveryInvalid
         ? invalidRecoveryRaw || ''
-        : JSON.stringify({
-          version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
-          boards: [...boards], flight, status, error, past, future
-        }, null, 2);
+        : JSON.stringify(recoveryEnvelope(), null, 2);
       const blob = new Blob([recovery], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');

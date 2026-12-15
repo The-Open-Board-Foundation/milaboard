@@ -68,7 +68,7 @@ import { isItemTranslateOperation, translateItemPosition } from '../../shared/do
 import { applyColumnConversion } from './column-conversion';
 import { containerMode, isContainerPlacement } from './container-mode';
 import { recordBoardChangeNotifications, recordMentionNotifications, recordTaskAssignmentNotifications, retargetAttachedCommentMentionNotifications, retargetMentionNotifications, retargetTaskAssignmentNotifications } from './board-notifications';
-import { reconcileTaskReminderNotifications, retargetDeliveredTaskReminderNotifications } from './task-reminder-notifications';
+import { reconcileChangedTaskReminders, retargetDeliveredTaskReminderNotifications } from './task-reminder-notifications';
 import { validateNoteContent } from '../../shared/domain/noteContent';
 import { getNoteWidthFromGridUnits, NOTE_DEFAULT_WIDTH_GU } from '../../shared/domain/itemGeometry';
 import { isValidCommentCreatorId } from '../../shared/domain/commentContent';
@@ -1139,7 +1139,8 @@ function applyFinalItemPlacements(ctx: any, beforeIndex: any, nextIndex: any) {
       }
     }
     if (entry.item.type === 'board' && !ctx.boards.has(id)) {
-      ctx.boards.set(id, { id, kind: 'board', title: storedContainerTitle(entry.item.data.label), parentBoardId: null, revision: 0 });
+      ctx.boards.set(id, { id, owner_user_id: ctx.owner, kind: 'board', container_mode: 'board',
+        title: storedContainerTitle(entry.item.data.label), parentBoardId: null, revision: 0 });
       ctx.items.set(id, []);
     } else if (ctx.boards.has(id) && !isContainerPlacement(entry.item, ctx.boards.get(id))) {
       fail('An item cannot change its container type through this operation.');
@@ -1883,7 +1884,20 @@ function apply(actor: any, requested: any, body: any, shared = false, publicatio
   retargetAttachedCommentMentionNotifications(attachedCommentMessageChangesList);
   retargetDeliveredTaskReminderNotifications(movedTaskReminderLinks);
   retargetTaskAssignmentNotifications(movedTaskAssignmentLinks);
-  for (const changedBoardId of changedBoards) reconcileTaskReminderNotifications(changedBoardId);
+  const reminderBoards = new Set<string>([...changedBoards, ...publication.referenceAccessChangedBoardIds]);
+  // Trash inherited through a parent can change without a child revision.
+  if (ctx.trashFlagChangedBoards.size) {
+    for (const [boardId, board] of ctx.boards) {
+      const visited = new Set<string>();
+      for (let current = board; current && !visited.has(current.id); current = ctx.boards.get(current.parentBoardId)) {
+        if (ctx.trashFlagChangedBoards.has(current.id)) { reminderBoards.add(boardId); break; }
+        visited.add(current.id);
+      }
+    }
+  }
+  for (const boardId of reminderBoards) {
+    reconcileChangedTaskReminders(boardId, ctx.beforeBoards, ctx.boards, ctx.before.get(boardId), ctx.items.get(boardId));
+  }
   recordBoardChangeNotifications(actor, semanticChanges.filter(boardId => changedBoards.has(boardId)));
   publication.changedBoardIds = [...changedBoards];
   publication.boardEvents = [...changedBoards].flatMap(boardId => {

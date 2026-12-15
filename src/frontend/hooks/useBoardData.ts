@@ -130,6 +130,9 @@ const removeDraftPath = (current: Record<string, any>, connectionId: any, body: 
   } };
 };
 
+type PresenceUpdate = { cursor?: { x: number; y: number } | null; selection?: string[] };
+const PRESENCE_INTERVAL_MS = 110;
+
 // Owns the current board's server-backed state. Saves are serialized across
 // boards, so a slow, older snapshot can never overwrite a newer one.
 export function useBoardData({ boardId = 'home', enabled = true, authState, onUnauthorized, onBoardWillLoad, readOnly = false, shared = false, operationCoordinator }: any) {
@@ -166,11 +169,10 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const loadAbortRef = useRef<any>(null);
   const realtimeRef = useRef<any>(null);
   const realtimeRevisionRef = useRef(0);
-  const presenceQueueRef = useRef<any>(null);
-  const presenceTimerRef = useRef<any>(null);
+  const localPresenceRef = useRef<PresenceUpdate>({});
+  const queuePresenceRef = useRef<((payload: PresenceUpdate) => void) | null>(null);
   const selfConnectionIdRef = useRef(null);
   const reconnectTimerRef = useRef<any>(null);
-  const presenceSentAtRef = useRef(0);
   const liveDrawingSnapshotsRef = useRef(new Map<any, any>());
   const liveDrawingErrorAtRef = useRef(0);
   const localChangeVersionRef = useRef(0);
@@ -217,6 +219,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       advanceLoadGeneration();
       loadAbortRef.current?.abort();
       loadAbortRef.current = null;
+      localPresenceRef.current = {};
       activeLoadScopeRef.current = activeLoadScope;
     }
   }, [activeLoadScope, advanceLoadGeneration, currentBoardId, enabled]);
@@ -284,10 +287,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     setLiveDrawings({});
     liveDrawingSnapshotsRef.current.clear();
     selfConnectionIdRef.current = null;
-    presenceQueueRef.current = null;
-    clearTimeout(presenceTimerRef.current);
-    presenceTimerRef.current = null;
-  }, [currentBoardId, enabled, shared]);
+  }, [activeLoadScope]);
 
   const canEdit = [enabled, isLoaded, loadedIdentity === coordinatorKey(shared, currentBoardId),
     !readOnly, !serverReadOnly, isEditorRole(accessRole)].every(Boolean);
@@ -346,12 +346,37 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     realtimeRevisionRef.current = 0;
     const generation = loadGenerationRef.current;
     let closed = false;
+    let pendingPresence: PresenceUpdate | null = null;
+    let presenceTimer: ReturnType<typeof setTimeout> | null = null;
+    let presenceSentAt = 0;
     const isCurrent = () => enabledRef.current && !closed && coordinatorRef.current === coordinator
       && generation === loadGenerationRef.current && loadedIdentityRef.current === boardKey;
     const invalidateWorkspaceSearch = () => window.dispatchEvent(new CustomEvent('milaboard:search-access-changed', { detail: { actorKey } }));
+    const clearPresenceQueue = () => {
+      if (presenceTimer !== null) clearTimeout(presenceTimer);
+      presenceTimer = null;
+      pendingPresence = null;
+    };
+    const queuePresence = (payload: PresenceUpdate) => {
+      if (!isCurrent() || realtimeRef.current !== socket || socket.readyState !== WebSocket.OPEN) return;
+      pendingPresence = { ...pendingPresence, ...payload };
+      if (presenceTimer !== null) return;
+      presenceTimer = setTimeout(() => {
+        presenceTimer = null;
+        const next = pendingPresence;
+        pendingPresence = null;
+        if (!next || !isCurrent() || realtimeRef.current !== socket || socket.readyState !== WebSocket.OPEN) return;
+        try {
+          socket.send(JSON.stringify({ type: 'presence', payload: next }));
+          presenceSentAt = Date.now();
+        } catch { socket.close(); }
+      }, Math.max(0, PRESENCE_INTERVAL_MS - (Date.now() - presenceSentAt)));
+    };
+    queuePresenceRef.current = queuePresence;
     socket.onopen = () => {
       if (!isCurrent()) return;
       setLiveDrawingReady(true);
+      queuePresence(localPresenceRef.current);
       invalidateWorkspaceSearch();
     };
     const setRole = (role: any, metadata: Record<string, any> = {}) => {
@@ -490,9 +515,10 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       if (message.type?.startsWith('drawing.') && message.payload) handleDrawingMessage(message);
     };
     socket.onclose = async (event) => {
+      clearPresenceQueue();
       if (realtimeRef.current === socket) realtimeRef.current = null;
-      setLiveDrawingReady(false);
       if (!isCurrent()) return;
+      setLiveDrawingReady(false);
       invalidateWorkspaceSearch();
       setPresence({});
       setLiveDrawings({});
@@ -519,30 +545,20 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     return () => {
       closed = true;
       setLiveDrawingReady(false);
-      clearTimeout(presenceTimerRef.current);
+      clearPresenceQueue();
+      if (queuePresenceRef.current === queuePresence) queuePresenceRef.current = null;
       clearTimeout(reconnectTimerRef.current);
-      presenceTimerRef.current = null;
       reconnectTimerRef.current = null;
-      presenceQueueRef.current = null;
       if (realtimeRef.current === socket) realtimeRef.current = null;
       socket.close();
     };
   }, [actorKey, authState, currentBoardId, enabled, isLoaded, loadedIdentity, operationCoordinator, onUnauthorized, readOnly, realtimeAttempt, reportLoadError, shared, updateAccess]);
 
-  const sendPresence = useCallback((payload: any) => {
-    if (!enabledRef.current || realtimeRef.current?.readyState !== WebSocket.OPEN) return;
-    presenceQueueRef.current = { ...presenceQueueRef.current, ...payload };
-    if (presenceTimerRef.current !== null) return;
-    presenceTimerRef.current = setTimeout(() => {
-      presenceTimerRef.current = null;
-      const next = presenceQueueRef.current;
-      presenceQueueRef.current = null;
-      if (enabledRef.current && next && realtimeRef.current?.readyState === WebSocket.OPEN) {
-        presenceSentAtRef.current = Date.now();
-        realtimeRef.current.send(JSON.stringify({ type: 'presence', payload: next }));
-      }
-    }, Math.max(0, 110 - (Date.now() - presenceSentAtRef.current)));
-  }, []);
+  const sendPresence = useCallback((payload: PresenceUpdate) => {
+    if (!activeLoadScope || activeLoadScopeRef.current !== activeLoadScope || !enabledRef.current) return;
+    localPresenceRef.current = { ...localPresenceRef.current, ...payload };
+    queuePresenceRef.current?.(payload);
+  }, [activeLoadScope]);
   const sendLiveDrawing = useCallback((type: any, payload: any) => {
     const socket: any = realtimeRef.current;
     if (!enabledRef.current || socket?.readyState !== WebSocket.OPEN || typeof type !== 'string'

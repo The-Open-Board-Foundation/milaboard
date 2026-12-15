@@ -276,7 +276,10 @@ user IDs. The server changes assignments only through `task.assign` and checks
 that every assignee has active access to the board. Clones clear assignments;
 cross-board moves remove assignees without destination access. Public board
 payloads omit the field. This uses existing task JSON and does not need a
-database migration. Reminders still go to the board owner. Reminders to task assignees are not supported.
+database migration. The board owner receives reminders in the inbox.
+The server updates pending reminders when a save changes reminder content
+or when a board becomes inactive or active again. This includes tasks in
+columns, cards moved between boards, and boards restored from trash.
 
 `content` is a single-paragraph rich-text document with supported marks and
 hard breaks. The server converts plain `text` authoring input to `content` once

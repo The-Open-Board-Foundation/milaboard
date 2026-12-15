@@ -1,5 +1,6 @@
 import { createLogger, formatError } from '../utils/logger';
 import { randomUUID } from 'node:crypto';
+import { MAX_CLONE_SUBTREE_DEPTH } from '../../shared/domain/limits';
 import { getBoardTitle } from '../../shared/domain/containerContent';
 import { getTodoTaskText } from '../../shared/domain/todoContent';
 import { isValidTaskDue } from '../../shared/domain/taskDueDate';
@@ -44,7 +45,6 @@ function activeBoard(boardId: any) {
 
 function reminderRows(board: any, items: any) {
   const result: any[] = [];
-  const boardTitle = getBoardTitle(board.title);
   visitItems(items, (item: any) => {
     if (item.type !== 'todo' || !Array.isArray(item.data?.tasks)) return;
     const listTitle = textLimit(item.data.title, 200);
@@ -62,8 +62,7 @@ function reminderRows(board: any, items: any) {
         reminderAt: reminder.at,
         reminderType: reminder.type,
         taskText: textLimit(getTodoTaskText(task), 1000),
-        listTitle,
-        boardTitle
+        listTitle
       });
     }
   });
@@ -71,7 +70,7 @@ function reminderRows(board: any, items: any) {
 }
 
 /** Keep scheduled rows in sync with the current board snapshot. Caller owns the transaction. */
-export function reconcileTaskReminderNotifications(boardId: any) {
+export function reconcileTaskReminderNotifications(boardId: string, snapshotItems?: unknown) {
   const board = activeBoard(boardId);
   db.query(`DELETE FROM task_reminder_notifications WHERE board_id = ? AND state = 'pending'`).run(boardId);
   if (!board) return;
@@ -80,10 +79,63 @@ export function reconcileTaskReminderNotifications(boardId: any) {
     id, recipient_user_id, board_id, item_id, task_id, reminder_at, reminder_type,
     task_text, list_title, state, delivered_at, read_at
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL)`);
-  const items = boardItems(boardId);
+  const items = snapshotItems ?? boardItems(boardId);
   for (const reminder of reminderRows(board, items)) {
     insert.run(randomUUID(), reminder.recipientId, reminder.boardId, reminder.itemId, reminder.taskId,
       reminder.reminderAt, reminder.reminderType, reminder.taskText, reminder.listTitle);
+  }
+}
+
+type BoardSnapshot = {
+  id: string;
+  owner_user_id: string;
+  kind: string;
+  container_mode: string;
+  trashed_at?: string | null;
+  parentBoardId?: string | null;
+};
+
+function reminderOwner(boardId: string, boards: ReadonlyMap<string, BoardSnapshot>) {
+  const board = boards.get(boardId);
+  if (!board || !['board', 'home'].includes(board.kind) || board.container_mode !== 'board') return null;
+  const visited = new Set<string>();
+  for (let ancestor = board; ; ) {
+    if (ancestor.trashed_at) return null;
+    if (!ancestor.parentBoardId) return board.owner_user_id;
+    visited.add(ancestor.id);
+    const parent = boards.get(ancestor.parentBoardId);
+    if (!parent || parent.owner_user_id !== board.owner_user_id || visited.has(parent.id)
+      || visited.size > MAX_CLONE_SUBTREE_DEPTH) return undefined;
+    ancestor = parent;
+  }
+}
+
+/** Compare the rows the scheduler would write, independent of card or task order. */
+export function reconcileChangedTaskReminders(
+  boardId: string,
+  beforeBoards: ReadonlyMap<string, BoardSnapshot>,
+  afterBoards: ReadonlyMap<string, BoardSnapshot>,
+  beforeItems: unknown,
+  afterItems: unknown
+) {
+  const beforeOwner = reminderOwner(boardId, beforeBoards);
+  const afterOwner = reminderOwner(boardId, afterBoards);
+  const fallback = beforeOwner === undefined || afterOwner === undefined
+    || (beforeOwner && !Array.isArray(beforeItems)) || (afterOwner && !Array.isArray(afterItems));
+  if (fallback) {
+    reconcileTaskReminderNotifications(boardId);
+    return;
+  }
+  if (!beforeOwner && !afterOwner) return;
+  if (beforeOwner === afterOwner && beforeItems === afterItems) return;
+
+  const signatures = (owner: string | null, items: unknown) => owner
+    ? reminderRows({ id: boardId, owner_user_id: owner }, items).map(row => JSON.stringify(row)).sort()
+    : [];
+  const before = signatures(beforeOwner, beforeItems);
+  const after = signatures(afterOwner, afterItems);
+  if (before.length !== after.length || before.some((row, index) => row !== after[index])) {
+    reconcileTaskReminderNotifications(boardId, afterItems);
   }
 }
 
