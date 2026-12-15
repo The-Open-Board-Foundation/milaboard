@@ -1,13 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ImagePicker from './ImagePicker';
 import { createPortal } from 'react-dom';
 import { MessageSquare, Trash2 } from 'lucide-react';
-import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, isAvailableToolbarItem } from '../tools/registry';
+import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, type ResponsiveToolbarEntry } from '../tools/registry';
 import { useNoteEditing } from '../features/notes/useNoteEditing';
 import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar';
 import ItemColorControl from '../features/items/ItemColorControl';
 import { useAnchoredPopupPosition } from '../hooks/useAnchoredPopupPosition';
 import { useInterfaceScale } from '../hooks/useInterfaceSize';
+import { compactTrashHeight } from '../tools/responsiveToolbar';
 import { useResponsiveToolbarSize } from '../hooks/useResponsiveToolbarSize';
 import { useColorSwatchPreview } from '../features/colors/ColorSwatchPreviewContext';
 import LinkLabelsControl from '../features/labels/LinkLabelsControl';
@@ -24,10 +25,9 @@ const GitHubPicker = lazy(() => import('./GitHubPicker'));
 
 const SIDEBAR_SLIDE_FALLBACK_MS = 400;
 
-const mediumHeightToolbarIds = new Set<any>(['note', 'link', 'todo', 'arrow', 'sketch', 'table', 'heading', 'draw']);
-const getToolbarIconShapeClass = (id: any) => {
-  if (id === 'document') return 'mila-toolbar-symbol-document';
-  if (mediumHeightToolbarIds.has(id)) return 'mila-toolbar-icon-medium-height';
+const getToolbarIconShapeClass = (shape?: ResponsiveToolbarEntry['iconShape']) => {
+  if (shape === 'document') return 'mila-toolbar-symbol-document';
+  if (shape === 'medium') return 'mila-toolbar-icon-medium-height';
   return '';
 };
 
@@ -278,8 +278,8 @@ const getToolbarPickerTriggerProps = (action: any, githubPickerTop: any) => {
 function ToolbarToolIcon({ item, isMoreOpen }: any) {
   const Icon = item.icon;
   return (
-    <div className={`mila-toolbar-icon ${getToolbarIconShapeClass(item.id)} flex items-center justify-center rounded-ui-sm transition-colors ${isMoreOpen ? 'bg-n-600 text-white' : getToolIconTileClass(item)}`} style={isMoreOpen ? {} : getToolIconTileStyle(item)}>
-      <Icon className={`${item.bareIcon ? '' : getToolbarIconShapeClass(item.id)}`} size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
+    <div className={`mila-toolbar-icon ${getToolbarIconShapeClass(item.iconShape)} flex items-center justify-center rounded-ui-sm transition-colors ${isMoreOpen ? 'bg-n-600 text-white' : getToolIconTileClass(item)}`} style={isMoreOpen ? {} : getToolIconTileStyle(item)}>
+      <Icon className={`${item.bareIcon ? '' : getToolbarIconShapeClass(item.iconShape)}`} size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
     </div>
   );
 }
@@ -387,12 +387,12 @@ export default function Sidebar({
 }: any) {
   const interfaceScale = useInterfaceScale();
   const sidebarRef = useRef(null);
-  const { toolbarSize, visibleHeight } = useResponsiveToolbarSize(sidebarRef, interfaceScale);
-  const sidebarWidth = toolbarSize === 'large' ? 72 : 63;
+  const { preferredSize, visibleHeight } = useResponsiveToolbarSize(sidebarRef, interfaceScale);
   const { activeEditor, activeEditorMode, activeEditorActions }: any = useNoteEditing();
   const moreTriggerRef = useRef<any>(null);
   const moreFlyoutRef = useRef<any>(null);
   const moreDragActiveRef = useRef(false);
+  const moreFocusedTileRef = useRef<HTMLElement | null>(null);
   const headingNudgeTimerRef = useRef<any>(null);
   const headingTooltipDelayTimerRef = useRef<any>(null);
   const headingAnchorRef = useRef<any>(null);
@@ -405,12 +405,12 @@ export default function Sidebar({
   const [githubPicker, setGitHubPicker] = useState<{ top: number; scope: string } | null>(null);
   const githubPickerTop = !disabled && githubPicker?.scope === githubBoardScope ? githubPicker?.top ?? null : null;
   const closeGitHubPicker = useCallback(() => setGitHubPicker(null), []);
-  const previousMoreItemsKeyRef = useRef<any>(null);
   const toolbarVisibility = Array.isArray(visibleToolbarItems) ? visibleToolbarItems : defaultToolbarVisibleItems;
-  const { mainItems, moreItems } = useMemo(
-    () => getResponsiveToolbarLayout(toolbarSize, visibleHeight, toolbarVisibility),
-    [toolbarSize, visibleHeight, toolbarVisibility]
+  const { mainItems, moreItems, toolbarSize } = useMemo(
+    () => getResponsiveToolbarLayout(preferredSize, visibleHeight, toolbarVisibility, interfaceScale),
+    [preferredSize, visibleHeight, toolbarVisibility, interfaceScale]
   );
+  const sidebarWidth = toolbarSize === 'large' ? 72 : 63;
   const closeMoreToolbar = (restoreFocus = false) => {
     if (!isMoreToolbarOpen) return;
     onCloseMoreToolbar?.();
@@ -446,7 +446,7 @@ export default function Sidebar({
     setIsHeadingTooltipOpen(false);
   }, []);
   const handleItemClick = (item: any, event: any) => {
-    if (item.type === 'heading' || item.type === 'color' || item.type === 'audio' || item.type === 'video') {
+    if (item.dragHint) {
       nudgeHeading(event);
       return;
     }
@@ -472,15 +472,16 @@ export default function Sidebar({
   useEffect(() => {
     if (isMoreToolbarOpen && (!mainItems.some(item => item.id === 'more') || moreItems.length === 0)) onCloseMoreToolbar?.();
   }, [isMoreToolbarOpen, mainItems, moreItems, onCloseMoreToolbar]);
-  const moreItemsKey = moreItems.map(item => item.id).join('|');
-  useEffect(() => {
-    const previousKey = previousMoreItemsKeyRef.current;
-    previousMoreItemsKeyRef.current = moreItemsKey;
-    if (previousKey !== null && previousKey !== moreItemsKey && isMoreToolbarOpen) onCloseMoreToolbar?.();
-  }, [isMoreToolbarOpen, moreItemsKey, onCloseMoreToolbar]);
+  useLayoutEffect(() => {
+    const tile = moreFocusedTileRef.current;
+    if (isMoreToolbarOpen && tile && !tile.isConnected && document.activeElement === document.body) {
+      moreTriggerRef.current?.focus({ preventScroll: true });
+    }
+  }, [isMoreToolbarOpen, moreItems]);
   useEffect(() => {
     if (isMoreToolbarOpen) return;
     moreDragActiveRef.current = false;
+    moreFocusedTileRef.current = null;
     onMoreToolbarDragStateChange?.(false);
   }, [isMoreToolbarOpen, onMoreToolbarDragStateChange]);
   useEffect(() => () => onMoreToolbarDragStateChange?.(false), [onMoreToolbarDragStateChange]);
@@ -504,7 +505,7 @@ export default function Sidebar({
   const closeMoreToolbarOnBlur = (event: any) => {
     if (moreDragActiveRef.current) return;
     const nextTarget = event.relatedTarget;
-    if (moreTriggerRef.current?.contains(nextTarget) || moreFlyoutRef.current?.contains(nextTarget)) return;
+    if (!nextTarget || moreTriggerRef.current?.contains(nextTarget) || moreFlyoutRef.current?.contains(nextTarget)) return;
     closeMoreToolbar();
   };
   const renderColorControls = () => {
@@ -644,7 +645,7 @@ export default function Sidebar({
       data-toolbar-size={toolbarSize}
       role="group"
       aria-label="More tools"
-      className="mila-toolbar-more fixed z-bar max-h-[calc(100vh-16px)] w-auto overflow-y-auto rounded-ui-md p-0"
+      className="mila-toolbar-more fixed z-bar max-h-[calc(100dvh-16px)] w-auto overflow-y-auto rounded-ui-md p-0"
       style={{ left: sidebarWidth + 8, top: 8, backgroundColor: 'var(--mila-more-bg)', boxShadow: '0 14px 32px var(--mila-more-shadow)' }}
       onBlur={closeMoreToolbarOnBlur}
       onKeyDown={(event) => {
@@ -661,21 +662,21 @@ export default function Sidebar({
         columnGap: 'calc(16px * var(--mila-ui-scale))',
         rowGap: 'calc(8px * var(--mila-ui-scale))'
       }}>
-        {moreItems.map((moreItem: any) => {
-          const MoreIcon = moreItem.icon;
-          const moreAvailable = moreItem.available !== false;
-          const moreDraggable = Boolean(moreItem.draggable) && moreAvailable && !disabled;
+        {moreItems.map(moreItem => {
+          const MoreIcon = moreItem.icon!;
+          const moreDraggable = Boolean(moreItem.draggable) && !disabled;
+          const preserveDrag = moreItem.draggable && moreItem.type === preserveToolbarDragType;
           return (
             <button
               key={moreItem.id}
               type="button"
-              draggable={moreDraggable}
-              disabled={!moreAvailable || disabled}
-              aria-disabled={!moreAvailable || disabled}
-              data-github-picker-trigger={moreItem.action === 'github' ? '' : undefined}
-              aria-haspopup={moreItem.action === 'github' ? 'dialog' : undefined}
-              className={`mila-toolbar-more-item flex min-w-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${moreDraggable ? 'mila-toolbar-draggable' : ''} ${!moreAvailable || disabled ? 'cursor-not-allowed opacity-50' : moreDraggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
-              onPointerDown={() => { if (moreItem.id === 'heading' || moreItem.id === 'color' || moreItem.id === 'audio' || moreItem.id === 'video') hideHeadingTooltip(); }}
+              draggable={moreDraggable || preserveDrag}
+              disabled={disabled && !preserveDrag}
+              aria-disabled={disabled}
+              {...getToolbarPickerTriggerProps(moreItem.action, githubPickerTop)}
+              className={`mila-toolbar-more-item flex min-w-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${moreDraggable ? 'mila-toolbar-draggable' : ''} ${disabled ? 'cursor-not-allowed opacity-50' : moreDraggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
+              onFocus={event => { moreFocusedTileRef.current = event.currentTarget; }}
+              onPointerDown={() => { if (moreItem.dragHint) hideHeadingTooltip(); }}
               onDragStart={event => {
                 if (!moreDraggable) return;
                 moreDragActiveRef.current = true;
@@ -690,33 +691,16 @@ export default function Sidebar({
               }}
               onClick={(event) => {
                 event.stopPropagation();
-                if (moreItem.id === 'heading' && moreAvailable && !disabled) {
-                  nudgeHeading(event);
-                  return;
-                }
-                if (moreItem.id === 'color' && moreAvailable && !disabled) {
-                  nudgeHeading(event);
-                  return;
-                }
-                if (moreItem.id === 'audio' && moreAvailable && !disabled) {
-                  nudgeHeading(event);
-                  return;
-                }
-                if (moreItem.id === 'video' && moreAvailable && !disabled) {
-                  nudgeHeading(event);
-                  return;
-                }
-                if (moreAvailable && !disabled && moreItem.action === 'github') handleItemClick(moreItem, event);
-                if (moreAvailable && !disabled && moreItem.action === 'draw') onStartDrawing();
-                if (moreAvailable && !disabled && moreItem.type === 'document') onCreateDocument?.();
-                closeMoreToolbar();
+                if (disabled) return;
+                handleItemClick(moreItem, event);
+                if (!moreItem.dragHint) closeMoreToolbar();
               }}
             >
-              <span className={`mila-toolbar-icon ${getToolbarIconShapeClass(moreItem.id)} flex items-center justify-center rounded-ui-xs ${moreItem.tileClass || ''}`} style={moreItem.tileClass ? {} : { backgroundColor: 'var(--mila-more-tile-bg)' }}>
-                <MoreIcon size={32} strokeWidth={moreItem.id === 'heading' ? 2.6 : 2} className={`${moreItem.iconClass || ''} ${getToolbarIconShapeClass(moreItem.id)}`} />
+              <span className={`mila-toolbar-icon ${getToolbarIconShapeClass(moreItem.iconShape)} flex items-center justify-center rounded-ui-xs ${moreItem.tileClass || ''}`} style={moreItem.tileClass ? {} : { backgroundColor: 'var(--mila-more-tile-bg)' }}>
+                <MoreIcon size={32} strokeWidth={moreItem.id === 'heading' ? 2.6 : 2} className={`${moreItem.iconClass || ''} ${getToolbarIconShapeClass(moreItem.iconShape)}`} />
               </span>
               <span className="mila-toolbar-label" style={{ color: 'var(--mila-more-tile-label)' }}>
-                {moreItem.label}{!moreAvailable && <span className="block text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
+                {moreItem.label}
               </span>
             </button>
           );
@@ -817,13 +801,12 @@ export default function Sidebar({
   };
 
   const getToolbarItemState = (item: any) => {
-    const available = item.available !== false && isAvailableToolbarItem(item.id === 'sketch' ? item.id : item.type);
-    const canDrag = item.draggable && available;
+    const canDrag = item.draggable;
     const isDraggable = canDrag && !disabled;
     const preserveActiveDragSource = canDrag && disabled && item.type === preserveToolbarDragType;
     const isButtonRole = Boolean(item.action) || !isDraggable || item.type === 'document' || item.type === 'heading';
-    const isInactive = !available || disabled;
-    return { available, isDraggable, preserveActiveDragSource, isButtonRole, isInactive };
+    const isInactive = disabled;
+    return { isDraggable, preserveActiveDragSource, isButtonRole, isInactive };
   };
 
   const renderToolbarItem = (item: any) => {
@@ -832,7 +815,7 @@ export default function Sidebar({
     }
     if (item.id === 'more') return renderMoreToolbarTool(item);
 
-    const { available, isDraggable, preserveActiveDragSource, isButtonRole, isInactive } = getToolbarItemState(item);
+    const { isDraggable, preserveActiveDragSource, isButtonRole, isInactive } = getToolbarItemState(item);
 
     return (
       <div
@@ -852,7 +835,7 @@ export default function Sidebar({
         <ToolbarToolIcon item={item} isMoreOpen={item.type === 'more' && isMoreToolbarOpen} />
         {item.label && (
             <span className="mila-toolbar-label block truncate" style={{ color: 'var(--mila-sidebar-label)' }}>
-            {item.label}{!available && <span className="block text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
+            {item.label}
           </span>
         )}
       </div>
@@ -863,11 +846,12 @@ export default function Sidebar({
     const trashActive = selectedCount > 0 || isTrashOpen;
     const trashStyle = isDraggingOverTrash || trashActive ? {} : { color: 'var(--mila-sidebar-trash)' };
     return (
-      <div className="mila-toolbar-trash-container flex w-full shrink-0 flex-col items-center">
+      <div className="mila-toolbar-trash-container flex w-full shrink-0 flex-col items-center" style={visibleHeight < compactTrashHeight ? { padding: 0 } : undefined}>
         <button
           type="button"
           id="sidebar-trash"
           className={`mila-toolbar-trash group/tool flex w-full shrink-0 flex-col items-center ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+          style={visibleHeight < compactTrashHeight ? { paddingTop: 0 } : undefined}
           onClick={onTrashClick}
           disabled={disabled}
           aria-pressed={isTrashOpen}

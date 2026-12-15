@@ -1,3 +1,5 @@
+import { useWorkspacePresence } from './features/boards/useWorkspacePresence';
+import ToolbarDragPreviews from './tools/ToolbarDragPreviews';
 import type { DraggedColumnCard, DraggedTodoTask } from './tools/toolContext';
 import { updateGitCardItem } from '../shared/domain/gitCardItems';
 import { MAX_ITEM_DATA_BYTES } from '../shared/domain/limits';
@@ -119,7 +121,7 @@ import {
   getSettingsTabFromPath,
   settingsTabToPath
 } from './lib/routes';
-import { cardMenus, tools, toolRegistry, resolveDropSpec, isSupportedUnsortedToolbarDrop, defaultToolbarVisibleItems } from './tools/registry';
+import { cardMenus, toolRegistry, resolveDropSpec, isSupportedUnsortedToolbarDrop, defaultToolbarVisibleItems } from './tools/registry';
 import { createId } from '../shared/id';
 import { createCommentContent } from '../shared/domain/commentContent';
 import { useCanvasViewport } from './features/canvas/useCanvasViewport';
@@ -4066,24 +4068,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return true;
   }, [allItems, crossBoardDrag, draggedIds, isReadOnly]);
 
-  const handleLivePointerMove = useCallback((event: any) => {
-    handlePointerMove(event);
-    if (!boardRef.current || !sendPresence) return;
-    const rect = boardRef.current.getBoundingClientRect();
-    sendPresence({ cursor: {
-      x: (event.clientX - rect.left - transform.x) / transform.scale,
-      y: (event.clientY - rect.top - transform.y) / transform.scale
-    } });
-  }, [handlePointerMove, boardRef, sendPresence, transform]);
-  const handleLivePointerLeave = useCallback((event: any) => {
-    handlePointerLeave(event);
-    sendPresence?.({ cursor: null });
-  }, [handlePointerLeave, sendPresence]);
-
-  useEffect(() => {
-    if (!sendPresence) return;
-    sendPresence({ selection: selectedItemIds.slice(0, 50) });
-  }, [selectedItemIds, sendPresence]);
+  const { handleLivePointerMove, handleLivePointerLeave } = useWorkspacePresence({
+    boardRef, transform, selectedItemIds, sendPresence, handlePointerMove, handlePointerLeave
+  });
 
   // Selecting just-clicked items before opening the item context menu
   const showItemContextMenu = useCallback((e: any, item: any, isSelected: any) => {
@@ -4585,13 +4572,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       setItems((prev: any) => prev.map((item: any) => item.id === targetColumn.id
         ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], [newCard], slot) } }
         : item));
-      if (tool.selectOnCreate && ['heading', 'audio', 'video'].includes(dragType) && !columnDisplay.getCollapsed(targetColumn)) {
+      if (tool.selectOnCreate && dragType !== type && !columnDisplay.getCollapsed(targetColumn)) {
         setSelectedItemIds([]);
         setNestedSelection({ columnId: targetColumn.id, cardId: newCard.id });
         setEditingItemId(newCard.id);
       } else if (tool.selectOnCreate) {
         setSelectedItemIds([targetColumn.id]);
-        if (['heading', 'audio', 'video'].includes(dragType)) setEditingItemId(null);
+        if (dragType !== type) setEditingItemId(null);
       } else {
         setSelectedItemIds([]);
         setNestedSelection(null);
@@ -5817,32 +5804,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             </div>
     );
   }
-  function renderDragPreviews() {
-    return (
-      <div className="mila-world-content absolute top-[-9999px] left-[-9999px] pointer-events-none" aria-hidden="true" inert={true}>
-        {tools.map((tool: any) => {
-          const mockItem = { id: `ghost-${tool.type}`, type: tool.type, x: 0, y: 0, data: tool.getInitialData() };
-          return <div id={`ghost-${tool.type}`} key={tool.type} className="opacity-70 scale-100">{tool.render(mockItem, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}</div>;
-        })}
-        {toolRegistry.note && (() => {
-          const headingData = { ...toolRegistry.note.getInitialData(), ...resolveDropSpec('heading').dataOverrides };
-          const headingItem = { id: 'ghost-heading', type: 'note', x: 0, y: 0, data: headingData };
-          return <div id="ghost-heading" key="ghost-heading" className="opacity-70 scale-100">{toolRegistry.note.render(headingItem, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}</div>;
-        })()}
-        <div id="ghost-arrow" className="opacity-70">
-          <svg width="160" height="32" viewBox="0 0 160 32">
-            <defs>
-              <marker id="ghost-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                <polygon points="0 0, 10 3.5, 0 7" fill="var(--mila-c-400)" />
-              </marker>
-            </defs>
-            <path d="M 16 16 L 144 16" fill="none" stroke="var(--mila-c-400)" strokeWidth="2" markerEnd="url(#ghost-arrowhead)" />
-          </svg>
-        </div>
-      </div>
-    );
-  }
-
   function renderWorkspaceNavigationOverlays() {
     return (
       <>
@@ -5949,7 +5910,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         {drawingMode && !isReadOnly && <DrawingWorkspaceShield boardRef={boardRef} />}
         {renderDrawingToolbar()}
 
-        {renderDragPreviews()}
+        <ToolbarDragPreviews />
         {renderTopBar()}
 
         {renderQuickNotes()}

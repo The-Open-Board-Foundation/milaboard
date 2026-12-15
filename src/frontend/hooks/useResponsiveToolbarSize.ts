@@ -1,54 +1,42 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState, type RefObject } from 'react';
+import type { ToolbarSize } from '../tools/responsiveToolbar';
 
-const TOOLBAR_SMALL_HEIGHT_BREAKPOINT = 680;
-
-const getGridName = (interfaceScale: any) => {
-  if (interfaceScale < 0.85) return 'small';
-  if (interfaceScale < 0.95) return 'medium';
-  return 'large';
-};
-
-const getResponsiveSize = (interfaceScale: any, visibleHeight: any) => (
-  visibleHeight < TOOLBAR_SMALL_HEIGHT_BREAKPOINT ? 'small' : getGridName(interfaceScale)
-);
-
-export function useResponsiveToolbarSize(rootRef: any, interfaceScale: any) {
-  const [toolbarSize, setToolbarSize] = useState(() => getGridName(interfaceScale));
-  const [visibleHeight, setVisibleHeight] = useState(0);
+export function useResponsiveToolbarSize(rootRef: RefObject<HTMLElement | null>, interfaceScale: number) {
+  const preferredSize: ToolbarSize = interfaceScale < 0.85 ? 'small' : interfaceScale < 0.95 ? 'medium' : 'large';
+  const [visibleHeight, setVisibleHeight] = useState(Infinity);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!root) return undefined;
+    if (!root) return;
 
+    const viewport = window.visualViewport;
     let frame = 0;
     const measure = () => {
+      const rect = root.getBoundingClientRect();
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+      setVisibleHeight(Math.max(0, Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop)));
+    };
+    const scheduleMeasure = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const rect = root.getBoundingClientRect();
-        const visualViewport = window.visualViewport;
-        const viewportHeight = visualViewport?.height ?? window.innerHeight;
-        const nextVisibleHeight = Math.max(0, Math.min(rect.height, viewportHeight - rect.top));
-        const nextSize = getResponsiveSize(interfaceScale, nextVisibleHeight);
-        setVisibleHeight(current => current === nextVisibleHeight ? current : nextVisibleHeight);
-        setToolbarSize(current => current === nextSize ? current : nextSize);
-      });
+      frame = requestAnimationFrame(measure);
     };
 
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleMeasure);
     observer?.observe(root);
-    window.addEventListener('resize', measure);
-    window.visualViewport?.addEventListener('resize', measure);
-    window.visualViewport?.addEventListener('scroll', measure);
+    window.addEventListener('resize', scheduleMeasure);
+    viewport?.addEventListener('resize', scheduleMeasure);
+    viewport?.addEventListener('scroll', scheduleMeasure);
     measure();
 
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
-      window.removeEventListener('resize', measure);
-      window.visualViewport?.removeEventListener('resize', measure);
-      window.visualViewport?.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', scheduleMeasure);
+      viewport?.removeEventListener('resize', scheduleMeasure);
+      viewport?.removeEventListener('scroll', scheduleMeasure);
     };
-  }, [rootRef, interfaceScale]);
+  }, [rootRef]);
 
-  return { toolbarSize, visibleHeight };
+  return { preferredSize, visibleHeight };
 }

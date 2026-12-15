@@ -1,3 +1,4 @@
+import type { BoardItemType } from '../../shared/domain/itemTypes';
 import type { ComponentType, ElementType, MouseEvent, ReactNode } from 'react';
 
 /** Presentation state for the selected item. Fields depend on the card type. */
@@ -75,7 +76,7 @@ export interface ToolbarDefinition {
 
 // What one card type provides. The registry builds every lookup from this.
 export interface CardDefinition {
-  type: string;
+  type: BoardItemType;
   sidebar: CardSidebarDefinition;
   menu?: CardMenuDefinition;
   /** Draws the card. The tool's render() only creates this component. */

@@ -1,13 +1,14 @@
 import { normalizeTableLocale } from './tableLocale';
 import { normalizeTableCurrency } from './tableCurrency';
 
-export const DEFAULT_TOOLBAR_VISIBLE_ITEMS = Object.freeze([
-  'note', 'link', 'todo', 'arrow', 'board', 'column',
-  'comment', 'table', 'image', 'upload', 'draw', 'github'
-]);
+import { RETIRED_TOOLBAR_ITEM_IDS, TOOLBAR_PLACEMENTS } from './toolbar';
+
+export const DEFAULT_TOOLBAR_VISIBLE_ITEMS = Object.freeze(
+  TOOLBAR_PLACEMENTS.filter(item => item.section !== 'more').map(item => item.id)
+);
 export const TOOLBAR_ITEM_IDS = Object.freeze([
-  ...DEFAULT_TOOLBAR_VISIBLE_ITEMS,
-  'sketch', 'color', 'document', 'audio', 'map', 'video', 'heading'
+  ...TOOLBAR_PLACEMENTS.map(item => item.id),
+  ...RETIRED_TOOLBAR_ITEM_IDS
 ]);
 
 export const INTERFACE_SIZES = Object.freeze(['small', 'medium', 'large']);

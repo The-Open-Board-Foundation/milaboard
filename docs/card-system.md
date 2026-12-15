@@ -3,8 +3,8 @@
 Every card type is described by one `CardDefinition`. The definition lives in
 the tool file of the card, for example `src/frontend/tools/note/noteTool.tsx`.
 `src/frontend/tools/registry.tsx` lists all definitions once. It builds the
-toolbar, the sidebar panels, the context menus and the tool lookup from that
-list.
+tool lookup and sidebar panels from that list. Shared toolbar placements
+set the order, defaults, and drop targets for bundled tools.
 
 ## Where things are
 
@@ -13,8 +13,13 @@ list.
  `ToolbarDefinition`.
 - `tools/toolContext.ts` has `ToolItem` and `ToolContext`. `ToolContext` names
  every field the canvas gives to a card.
-- `tools/cardCapabilities.ts` holds the capability entries used by card
- definitions and other code. It can be used without loading the registry.
+- `src/shared/domain/itemTypes.ts` declares board item types and capabilities.
+ It controls which types support comments, reactions, GitHub attachments,
+ and drops into Unsorted. The frontend capability helpers can run without
+ loading the registry.
+- `src/shared/domain/toolbar.ts` defines stable toolbar IDs and placement.
+ Each entry sets its section and can specify a drop target and initial data.
+ Settings and sidebar layout use the same entries.
 - The card components and their helpers stay in `src/frontend/features`.
 
 ## Fields of a definition
@@ -27,9 +32,9 @@ list.
 | `createTool` | Makes the tool object with the initial data and double click rule. |
 | `sidebar` | The sidebar panel for a selected or edited card. |
 | `menu` | Options for the context menu. |
-| `toolbar` | The tile in the sidebar tool list. |
-| `moreToolbars` | Tiles in the More panel. |
-| `hidden` | The card has no tile and no "New" menu entry. |
+| `toolbar` | The primary tile. It can create a card or run an action. |
+| `moreToolbars` | Additional tiles. Their placement sets where they appear by default. |
+| `hidden` | The card is omitted from the standard card drag previews. It can still declare a toolbar tile. |
 | `capabilities` | Facts such as `boardReference`, `readOnlyOpen`, `readOnlyMenu`, `line`. |
 
 ## Which fields each type fills
@@ -52,14 +57,24 @@ list.
 
 ## How to add a card type
 
-1. Add the type name to `ITEM_TYPES` in `src/shared/domain/itemTypes.ts`.
+1. Add the type name to `ITEM_TYPES` and its capabilities to `ITEM_CAPABILITIES` in `src/shared/domain/itemTypes.ts`.
 2. Write the component and give it `CardProps`.
 3. In a new tool file, export a `CardDefinition` and add it to
  `cardDefinitions` in `registry.tsx`.
-4. Run `bun run check`. The script `check:cards` fails when a type has no
- definition, or when a definition lacks `sidebar`, `component` or
- `createTool`, or when a visible card has no toolbar tile. The compiler fails
- when a definition lacks `component`. The build runs both checks as well.
+4. Give each tile an entry in `TOOLBAR_PLACEMENTS`. Keep its ID stable
+ because user settings store it. Set `drop` when dragging the tile creates
+ a different item type. For example, Heading creates a Note with initial
+ heading content.
+5. Run `bun run check`. The card check verifies that each item type has one
+ registered definition and that each tile has one placement.
+
+## Toolbar layout
+
+The toolbar fits the available sidebar height. It uses compact controls when
+they can keep more tiles in the sidebar. Tiles that no longer fit move into
+More. This includes selected actions such as Upload. Card tiles that the user
+deselects in settings remain in More. The sidebar omits deselected actions and
+retired tiles.
 
 ## Type checks that stay outside the definitions
 
