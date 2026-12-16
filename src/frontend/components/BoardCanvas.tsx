@@ -44,7 +44,7 @@ const CONTAINED_BLOCK_STYLE: React.CSSProperties = {
   overflow: 'visible', contain: 'layout style'
 };
 const COMPOSITED_BLOCK_STYLE: React.CSSProperties = {
-  ...CONTAINED_BLOCK_STYLE, willChange: 'transform'
+  ...CONTAINED_BLOCK_STYLE, willChange: 'opacity'
 };
 const FLAT_BLOCK_STYLE: React.CSSProperties = { display: 'contents' };
 
@@ -58,6 +58,22 @@ function createRasterPreviewReader(resolveDimensions: (item: any, fallbackSize?:
       cache.set(item, preview);
     }
     return preview;
+  };
+}
+
+function createRasterColorReader(theme: string) {
+  let colors: OverviewColors | undefined;
+  return (element: HTMLCanvasElement) => {
+    if (colors) return colors;
+    const style = getComputedStyle(element);
+    const dark = theme === 'dark';
+    colors = {
+      background: style.getPropertyValue('--mila-card-bg').trim() || (dark ? 'black' : 'white'),
+      foreground: style.getPropertyValue('--mila-card-text').trim() || (dark ? 'white' : 'black'),
+      border: style.getPropertyValue('--mila-card-border').trim() || 'transparent',
+      selection: style.getPropertyValue('--mila-selection-ring').trim() || 'blue',
+    };
+    return colors;
   };
 }
 
@@ -105,6 +121,7 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
   renderItem: Parameters<typeof CanvasLayerItem>[0]['renderItem'];
   raster: {
     viewport: OverviewViewport | null;
+    theme: string;
     getPreview: (item: any) => OverviewPreview;
     selected: ReadonlySet<string>;
     controls: OverviewPreviewControls;
@@ -122,6 +139,28 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
     return { requests: visible.concat(padded), progressive: visible.length >= MAX_CANVAS_ITEMS };
   }, [entries, overviewMode, viewportCards]);
   const blockIds = useCanvasLayoutBlocks(scope, groupCards, renderedItems);
+  const getRestoreRequests = useCallback(() => {
+    const blocks = new Map<number | undefined, { requests: CanvasCardRequest[]; visible: boolean }>();
+    for (const { item, overviewEligible, immediate } of entries) {
+      if (!overviewEligible) continue;
+      const blockId = blockIds.get(item.id);
+      let block = blocks.get(blockId);
+      if (!block) {
+        block = { requests: [], visible: false };
+        blocks.set(blockId, block);
+      }
+      block.requests.push({ id: item.id, mode: immediate ? 'full' : overviewMode, immediate });
+      block.visible ||= viewportCards.has(item.id);
+    }
+    const visible: CanvasCardRequest[] = [];
+    const padded: CanvasCardRequest[] = [];
+    // Restore in stack order within blocks to avoid fragmenting the raster.
+    for (const block of blocks.values()) {
+      const target = block.visible ? visible : padded;
+      for (const request of block.requests) target.push(request);
+    }
+    return visible.concat(padded);
+  }, [blockIds, entries, overviewMode, viewportCards]);
   const tooManyRuns = useCallback((modes: ReadonlyMap<string, CanvasCardRequest['mode']>) => {
     let count = 0;
     let inRun = false;
@@ -143,8 +182,10 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
     return false;
   }, [blockIds, entries]);
   const { modes: cardModes, rasterPreviews } = useProgressiveCanvasCards(scope, requests, progressive,
-    overviewScale, overviewPanCell, tooManyRuns);
+    overviewScale, overviewPanCell, overviewMode, getRestoreRequests, tooManyRuns);
 
+  const getColors = useMemo(() => rasterPreviews ? createRasterColorReader(raster.theme) : null,
+    [rasterPreviews, raster.theme]);
   const showOverview = overviewMode !== 'full';
   const flatItems: React.ReactElement[] = [];
   type PreviewRun = { key: string; items: any[] };
@@ -194,26 +235,32 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
   if (!groupCards) return flatItems;
   const blockStyle = !containBlocks ? FLAT_BLOCK_STYLE
     : showOverview && progressive ? COMPOSITED_BLOCK_STYLE : CONTAINED_BLOCK_STYLE;
-  if (!canRaster) {
+  if (!canRaster || !getColors) {
     return Array.from(blocks, ([id, children]) => <div key={id} style={blockStyle}>{children as React.ReactElement[]}</div>);
   }
 
   // Empty blocks can share a canvas. A mounted card ends the run so it
   // keeps the same stack position relative to every preview.
-  const groups: { id: number; children: (React.ReactElement | PreviewRun)[] }[] = [];
+  const groups: { id: number; rasterTail?: number; children: (React.ReactElement | PreviewRun)[] }[] = [];
   const runs: PreviewRun[] = [];
-  let previousEmpty: PreviewRun | undefined;
+  let previousEmpty: { run: PreviewRun; group: typeof groups[number] } | undefined;
   for (const [id, children] of blocks) {
     if (children.length === 1 && 'items' in children[0]) {
       const child = children[0];
       if (previousEmpty) {
-        for (const item of child.items) previousEmpty.items.push(item);
+        for (const item of child.items) previousEmpty.run.items.push(item);
+        // Keep the canvas as cards mount at the front of the run.
+        previousEmpty.group.rasterTail = id;
         continue;
       }
-      previousEmpty = child;
-    } else {
-      previousEmpty = undefined;
+      child.key = 'previews';
+      const group = { id, rasterTail: id, children };
+      previousEmpty = { run: child, group };
+      runs.push(child);
+      groups.push(group);
+      continue;
     }
+    previousEmpty = undefined;
     for (const child of children) {
       if ('items' in child) runs.push(child);
     }
@@ -223,30 +270,25 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
   // Keep the largest runs on canvas. Short runs between mounted cards use
   // compact DOM if the layer limit is reached.
   const canvasRuns = new Set(runs.sort((a, b) => b.items.length - a.items.length).slice(0, MAX_OVERVIEW_CANVASES));
-  let colors: OverviewColors | undefined;
-  const getColors = (element: HTMLCanvasElement) => {
-    if (colors) return colors;
-    const style = getComputedStyle(element);
-    colors = {
-      background: style.getPropertyValue('--mila-card-bg').trim() || 'white',
-      foreground: style.getPropertyValue('--mila-card-text').trim() || 'black',
-      border: style.getPropertyValue('--mila-card-border').trim() || 'transparent',
-      selection: style.getPropertyValue('--mila-selection-ring').trim() || 'blue',
-    };
-    return colors;
-  };
-  const pixelBudget = canRaster.w * canRaster.h * 3 / Math.max(1, canvasRuns.size);
-  return groups.map(({ id, children }) => (
-    <div key={id} style={blockStyle}>
-      {children.flatMap(child => {
-        if (!('items' in child)) return child;
-        if (!canvasRuns.has(child)) return child.items.map(item => renderCard(item, 'compact', true, false, false));
-        return <CanvasOverviewPreviews key={child.key} previews={child.items.map(raster.getPreview)}
-          viewport={canRaster} pixelBudget={pixelBudget} getColors={getColors}
-          selected={raster.selected} controls={raster.controls} interactive={raster.interactive} />;
-      })}
-    </div>
-  ));
+  // Quantize the share so adding or removing a run does not usually resize
+  // every other canvas backing buffer.
+  const budgetSlots = 2 ** Math.ceil(Math.log2(Math.max(1, canvasRuns.size)));
+  const pixelBudget = canRaster.w * canRaster.h * 3 / budgetSlots;
+  return groups.map(({ id, rasterTail, children }) => {
+    const first = children[0];
+    const key = rasterTail !== undefined && 'items' in first && canvasRuns.has(first) ? `raster-${rasterTail}` : id;
+    return (
+      <div key={key} style={blockStyle}>
+        {children.flatMap(child => {
+          if (!('items' in child)) return child;
+          if (!canvasRuns.has(child)) return child.items.map(item => renderCard(item, 'compact', true, false, false));
+          return <CanvasOverviewPreviews key={child.key} previews={child.items.map(raster.getPreview)}
+            viewport={canRaster} pixelBudget={pixelBudget} getColors={getColors}
+            selected={raster.selected} controls={raster.controls} interactive={raster.interactive} />;
+        })}
+      </div>
+    );
+  });
 });
 
 const arrowIntersectsRect = (arrow: any, itemById: any, rect: any, gridSize: any, getItemDimensions: any) => {
@@ -1054,6 +1096,7 @@ export default function BoardCanvas({
 
   const raster = useMemo(() => ({
     viewport,
+    theme,
     getPreview: getRasterPreview,
     selected: selectedIdSet,
     interactive: !drawingMode && !ownerPreviewDrawing,
@@ -1084,7 +1127,7 @@ export default function BoardCanvas({
       },
       canFocus: item => Boolean(onSelectOverviewItem || (!readOnly && item.type === 'note')),
     } satisfies OverviewPreviewControls,
-  }), [viewport, getRasterPreview, selectedIdSet, drawingMode, ownerPreviewDrawing,
+  }), [viewport, theme, getRasterPreview, selectedIdSet, drawingMode, ownerPreviewDrawing,
     readOnly, itemPresentationScope, matchesRasterClick, onItemPointerDown, setEditingItem, onShowContextMenu, onSelectOverviewItem]);
 
   return (
