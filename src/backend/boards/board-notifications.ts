@@ -361,12 +361,14 @@ export function revalidateBoardNotifications(userId: any, requestedItems: any) {
     const current = currentNotificationRows(userId);
     const byIdentity = new Map<any, any>(current.map(item => [notificationIdentity(item), item]));
     const loadedKeys = new Set<any>(requestedItems.map((item: any) => `${item.type}:${item.id}`));
+    const firstPage = current.slice(0, NOTIFICATION_PAGE_SIZE);
+    const newFirstPageItems = firstPage.filter(item => !loadedKeys.has(notificationIdentity(item)));
     return {
       items: requestedItems.map((item: any) => byIdentity.get(`${item.type}:${item.id}`)).filter(Boolean),
       unreadCount: current.reduce((count, item) => count + (item.unread ? 1 : 0), 0),
-      firstPageKeys: current.slice(0, NOTIFICATION_PAGE_SIZE).map(notificationIdentity),
-      newCount: current.slice(0, NOTIFICATION_PAGE_SIZE)
-        .filter(item => !loadedKeys.has(notificationIdentity(item))).length
+      firstPageKeys: firstPage.map(notificationIdentity),
+      newFirstPageItems,
+      newCount: newFirstPageItems.length
     };
   })();
 }

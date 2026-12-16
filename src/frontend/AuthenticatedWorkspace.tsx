@@ -155,7 +155,7 @@ import { usePrepareBoardNavigation } from './features/navigation/usePrepareBoard
 import { useBoardTemplates } from './features/templates/useBoardTemplates';
 import { useBoardPresentation } from './features/presentation/useBoardPresentation';
 import { useNotifications } from './features/notifications/useNotifications';
-import { useTaskReminderDesktopNotifications } from './features/notifications/useTaskReminderDesktopNotifications';
+import { useDesktopNotifications } from './features/notifications/useDesktopNotifications';
 import QuickNotesPanel from './features/quick-notes/QuickNotesPanel';
 import { useQuickNotes } from './features/quick-notes/useQuickNotes';
 import { isPresentationFocusableItem } from './features/presentation/presentationVisibility';
@@ -818,7 +818,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const [isQuickNotesOpen, setIsQuickNotesOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchLaunch, setSearchLaunch] = useState<any>(null);
-  const searchLabelFilterClearedRef = useRef(false);
   const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
   const closeKeyboardShortcuts = useCallback(() => setIsKeyboardShortcutsOpen(false), []);
   const searchTriggerRef = useRef<any>(null);
@@ -1209,6 +1208,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const visibleBoardTitle = currentBoardLoaded ? getBoardTitle(breadcrumbs.at(-1)?.title)
     : loadError ? 'Board unavailable' : 'Loading board…';
   const canShareBoard = (() => currentBoardLoaded && !serverReadOnly && !sharedBoardMode && accessRole === 'owner' && !isHomeBoard)();
+  const canSetSharedBoardNotificationPreference = sharedBoardMode && currentBoardLoaded && !loadError
+    && coordinatorBoard?.payload?.kind === 'board' && !isHomeBoard && !isColumnContainer && !boardTrashed
+    && (accessRole === 'editor' || accessRole === 'viewer');
   const boardIdentity = (() => `${sharedBoardMode ? 'shared:' : ''}${stableBoardId}`)();
   const taskAssignmentCopySource = {
     boardId: stableBoardId,
@@ -3398,21 +3400,19 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, [markNotificationAsRead, notificationActorKey]);
 
 
-  function getDesktopNotificationOptions(): Parameters<typeof useTaskReminderDesktopNotifications>[0] {
+  function getDesktopNotificationOptions(): Parameters<typeof useDesktopNotifications>[0] {
     return {
       actorKey: notificationActorKey,
-      items: notifications.items,
+      items: notifications.desktopItems,
       status: notifications.status,
-      firstPageRevision: notifications.firstPageRevision,
       settingsLoaded: Boolean(authState?.settings),
-      reminderEnabled: userSettings?.notifications?.reminderDesktop === true,
-      mentionEnabled: userSettings?.notifications?.mentionDesktop === true,
+      preferences: userSettings.notifications,
       onNavigate: openNotificationBoard,
       onMarkRead: markNotificationRead
     };
   }
 
-  useTaskReminderDesktopNotifications(getDesktopNotificationOptions());
+  useDesktopNotifications(getDesktopNotificationOptions());
 
   useEffect(() => {
     const closeNotifications = isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isKeyboardShortcutsOpen
@@ -3465,7 +3465,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     dismissFilePreviewForNavigation();
     pushWorkspaceHistoryEntry(nextUrl);
     recordCommittedLocation();
-    searchLabelFilterClearedRef.current = false;
     setSearchLaunch(null);
     setRefreshMessage('');
     if (currentIdentity !== targetIdentity) {
@@ -3505,7 +3504,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     revealColumn: columnDisplay.revealColumn,
     navigateToBoard: navigateToSearchBoard,
     prepareNavigation: prepareEditorNavigationTicket,
-    isNavigationCurrent: isEditorNavigationCurrent
+    isNavigationCurrent: isEditorNavigationCurrent,
+    onHistoryCommit: recordCommittedLocation
   });
   const chooseSearchResult = searchNavigation.chooseSearchResult;
   const findOriginalBoard = useCallback(async (shortcut: any) => {
@@ -3653,26 +3653,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const { workspaceSearchActorKey, activeSearchLaunch, routeSearchParams, initialSearchLabelId } = getSearchLaunch();
 
-  const clearSearchContext = searchNavigation.clearSearchContext;
-  const clearSearchUrl = useCallback(() => {
-    clearSearchContext();
-    const url = new URL(window.location.href);
-    for (const key of ['filter_query', 'filter_id', 'filter_container', 'filter_section', 'filter_label']) url.searchParams.delete(key);
-    replaceWorkspaceHistoryEntry(`${url.pathname}${url.search}${url.hash}`);
-    recordCommittedLocation();
-  }, [clearSearchContext, recordCommittedLocation]);
-
   const closeSearchPalette = useCallback(() => {
-    if (searchLabelFilterClearedRef.current) {
-      searchLabelFilterClearedRef.current = false;
-      const url = new URL(window.location.href);
-      url.searchParams.delete('filter_label');
-      replaceWorkspaceHistoryEntry(`${url.pathname}${url.search}${url.hash}`);
-      recordCommittedLocation();
-    }
     setSearchLaunch(null);
     setIsSearchOpen(false);
-  }, [recordCommittedLocation]);
+  }, []);
 
   useEffect(() => {
     if (!isSearchOpen) return undefined;
@@ -5289,12 +5273,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       isSearchOpen && (
         <SearchPalette
           actorKey={workspaceSearchActorKey}
+          sessionKey={`${coordinatorBoardKey}:${getWorkspaceHistoryMarker()?.index ?? 0}:${activeSearchLaunch?.labelId || ''}`}
           optimisticBoard={optimisticSearchBoard}
           triggerRef={searchTriggerRef}
           initialQuery={activeSearchLaunch?.labelName ?? routeSearchParams.get('filter_query') ?? ''}
           initialLabelId={initialSearchLabelId}
           onClose={closeSearchPalette}
-          onLabelFilterCleared={() => { searchLabelFilterClearedRef.current = true; }}
+          onLiveQueryChange={searchNavigation.applyLiveSearchQuery}
           onChoose={searchNavigation.chooseSearchResult}
         />
       )
@@ -5516,6 +5501,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           activeTab={settingsTab}
           onChangeActiveTab={changeSettingsTab}
           userSettings={userSettings}
+          notificationAccountKey={notificationActorKey}
           accountName={accountName}
           accountEmail={authState?.email}
           onUpdateAccount={updateAccount}
@@ -5706,7 +5692,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                   const currentLabel: any = linkLabelCatalog.labels.find((item: any) => item.id === label?.id && item.readOnly !== true);
                   if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !authState?.userId
                       || !isValidLabelId(currentLabel?.id)) return;
-                  searchLabelFilterClearedRef.current = false;
                   setSearchLaunch({
                     labelId: currentLabel.id,
                     labelName: currentLabel.name,
@@ -6019,7 +6004,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           />
         )}
         {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={closeKeyboardShortcuts} />}
-        {searchNavigation.searchContext?.query && <div role="status" className="fixed bottom-4 left-1/2 z-overlay flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl"><span className="truncate">Showing results for “{searchNavigation.searchContext.query}”</span><button type="button" className="shrink-0 underline" onClick={clearSearchUrl}>Clear</button></div>}
+        {searchNavigation.searchContext?.query && (
+          <div className="fixed bottom-10 left-1/2 z-overlay flex h-8 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center rounded-ui-md bg-surface pl-3 text-ui-sm text-heading shadow-[var(--mila-ctx-shadow)]">
+            <span role="status" className="min-w-0 truncate">Showing results for “{searchNavigation.searchContext.query}”</span>
+            <button type="button" className="h-full w-8 shrink-0 rounded-ui-md hover:bg-hover-soft" aria-label="Clear search filter"
+              onClick={searchNavigation.clearSearchContext}>×</button>
+          </div>
+        )}
         {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-overlay -translate-x-1/2 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
 
       </>
@@ -6214,6 +6205,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onNavigate={openNotificationBoard}
           onMarkRead={markNotificationRead}
           onClose={closeNotifications}
+          boardPreference={canSetSharedBoardNotificationPreference
+            ? { id: stableBoardId, title: visibleBoardTitle, scope: `${itemPresentationActorIdentity}:${boardIdentity}` } : undefined}
+          onUnauthorized={handleUnauthorized}
           triggerRef={notificationTriggerRef}
         />}
 
@@ -6247,6 +6241,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             onOpenSettings={openSettings}
             onLogout={() => { closeAccountMenu({ restoreFocus: true }); void requestLogout(); }}
             onClose={closeAccountMenu}
+            triggerRef={accountTriggerRef}
           />
         )}
 

@@ -7,6 +7,9 @@ import { createId } from '../../../shared/id';
 import { createCommentContent } from '../../../shared/domain/commentContent';
 import { createTodoTask, type TaskDue, type TodoTask, getTodoTaskContent, getTodoTaskShowAssignments, getTodoTaskShowDueDate, getTodoTaskText, normalizeTodoDepths, normalizeTodoTasks } from '../../../shared/domain/todoContent';
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry';
+import { useLinkLabelContext } from '../labels/LabelContext';
+import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
+import SearchHighlightText from '../search/SearchHighlightText';
 import NoteContentView from '../notes/NoteContentView';
 import AttachedComments from '../comments/AttachedComments';
 import ItemReactionControl from '../items/ItemReactionControl';
@@ -129,6 +132,8 @@ function getTodoCardClass(dragging: unknown, overDropTarget: unknown, selected: 
 
 export function TodoCard({ item, ctx }: CardProps) {
   const todoData: TodoData = item.data;
+  const { searchContext } = useLinkLabelContext();
+  const searchQuery = getCardTextSearchQuery(ctx, searchContext);
   const {
     isSelected, isEditing, isBeingDragged, isOverValidDropTarget,
     onLinkStart, onCardDragStart, readOnly
@@ -632,8 +637,8 @@ export function TodoCard({ item, ctx }: CardProps) {
   };
   const renderTitle = () => (
     todoData.showTitle && (readOnly
-      ? <div className="min-h-[46px] w-full whitespace-pre-wrap break-words px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5" style={{ color: 'var(--mila-card-text)' }}>{todoData.title || ''}<span aria-hidden="true" className="inline-block w-0" /></div>
-      : <TaskListTitleEditor ref={titleInputRef} value={todoData.title} ownerId={item.id}
+      ? <div className="min-h-[46px] w-full whitespace-pre-wrap break-words px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5" style={{ color: 'var(--mila-card-text)' }}><SearchHighlightText value={todoData.title} query={searchQuery} mode="word" /><span aria-hidden="true" className="inline-block w-0" /></div>
+      : <TaskListTitleEditor ref={titleInputRef} value={todoData.title} searchQuery={searchQuery} ownerId={item.id}
         onChange={updateTitle}
         onEnter={() => focusTask(tasks[0]?.id)}
         onFocus={() => {
@@ -755,7 +760,7 @@ export function TodoCard({ item, ctx }: CardProps) {
 
   const renderTaskContent = (task: TodoTask, editing: boolean, taskReadOnly: boolean) => (
     editing ? <Suspense fallback={<div className="min-h-5" />}>
-      <NoteRichEditor mode="todo" itemPresentationKey={ctx.itemPresentationKey} recoveryTaskId={task.id} recoverySourceData={item.data} titleVisible={todoData.showTitle === true}
+      <NoteRichEditor mode="todo" searchQuery={searchQuery} searchMode="word" itemPresentationKey={ctx.itemPresentationKey} recoveryTaskId={task.id} recoverySourceData={item.data} titleVisible={todoData.showTitle === true}
         todoTaskClipboard={{ id: task.id, completed: task.completed === true, due: task.due,
           showDueDate: getTodoTaskShowDueDate(task), showAssignments: getTodoTaskShowAssignments(task),
           assignmentCopySource: getAssignmentCopySource(task),
@@ -800,7 +805,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       style={{ color: task.completed || !textFor(task) ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}
       aria-label={textFor(task) || 'Empty task'}
       onKeyDown={event => { if (!taskReadOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); focusTask(task.id); } }}>
-      {textFor(task) ? <NoteContentView data={{ content: contentFor(task) }} className="todo-task-content" /> : <span>Add a task...</span>}
+      {textFor(task) ? <NoteContentView data={{ content: contentFor(task) }} searchQuery={searchQuery} className="todo-task-content" /> : <span>Add a task...</span>}
     </div>
   );
 

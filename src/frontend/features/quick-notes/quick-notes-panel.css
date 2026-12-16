@@ -1,5 +1,6 @@
 .quick-notes-panel {
-  right: 8px;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--mila-ctx-border);
   border-radius: var(--mila-radius-xl);
@@ -7,15 +8,12 @@
   box-shadow: var(--mila-ctx-shadow);
 }
 
-@media (min-width: 700px) {
-  .quick-notes-panel { right: 171px; }
-}
-
 .dark .quick-notes-panel { background: var(--mila-n-800); }
 
 .quick-notes-panel-header {
   display: flex;
   height: calc(50px * var(--mila-ui-scale));
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--mila-ctx-border);
@@ -34,7 +32,8 @@
 }
 
 .quick-notes-panel-content {
-  max-height: calc(437.4px * var(--mila-ui-scale) - calc(50px * var(--mila-ui-scale)));
+  min-height: 0;
+  flex: 1;
   overflow-y: auto;
   padding: calc(10px * var(--mila-ui-scale)) calc(12.5px * var(--mila-ui-scale));
 }

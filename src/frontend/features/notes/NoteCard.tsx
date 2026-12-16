@@ -1,3 +1,4 @@
+import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
 import { useNoteEditorFocusIntent } from './useNoteEditorFocusIntent';
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
@@ -33,11 +34,6 @@ interface CalloutNode {
 const hasCallout = (node: CalloutNode | undefined): boolean => node?.type === 'callout' || (node?.content || []).some(hasCallout);
 
 const PLACEHOLDER_STYLE = { color: 'var(--mila-card-placeholder)' };
-
-function getNoteSearchQuery(ctx: CardProps['ctx'], searchContext: any) {
-  if (ctx.isPreview || ctx.isTrashPreview || searchContext?.labelId) return null;
-  return typeof searchContext?.query === 'string' && searchContext.query.trim() ? searchContext.query : null;
-}
 
 function isEmptyHeadingContent(content: any) {
   return content.content?.length === 1
@@ -244,7 +240,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
   const setEditing = getSetEditing(ctx);
   const updateItemData = getUpdateItemData(ctx);
   const { searchContext } = useLinkLabelContext();
-  const searchQuery = getNoteSearchQuery(ctx, searchContext);
+  const searchQuery = getCardTextSearchQuery(ctx, searchContext);
   const isCanvasNote = !isColumnCard && !isUnsorted;
   const content = useMemo(() => getNoteContent(noteData) || createNoteContent(), [noteData]);
   const isEmptyHeading = isEmptyHeadingContent(content);

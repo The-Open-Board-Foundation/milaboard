@@ -1,6 +1,6 @@
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Button, Input, Select } from '@the-open-board-foundation/milaboard-design/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, FileText, MessageSquare, Search, SquareStack, Users, X } from 'lucide-react';
 import { getBoardIcon } from '../lib/boardOptions';
@@ -19,36 +19,50 @@ const getSearchRowIdentity: any = (row: any) => row?.match
 const SEARCH_PANEL_GAP_BELOW = 3;
 const SEARCH_PANEL_INSET_RIGHT = 6;
 
-function useSearchPosition(open: any, triggerRef: any, panelRef: any) {
-  useEffect(() => {
-    if (!open || !panelRef.current) return undefined;
+function useSearchPosition(triggerRef: RefObject<HTMLElement | null> | undefined, panelRef: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const viewport = window.visualViewport;
     const update = () => {
-      const panel = panelRef.current;
-      if (!panel) return;
-      const scale = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mila-ui-scale')) || 1;
-      const width = Math.min(400 * scale, Math.max(0, window.innerWidth - 16));
+      const scale = Number.parseFloat(getComputedStyle(panel).getPropertyValue('--mila-ui-scale')) || 1;
+      const margin = 8;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportWidth = viewport?.width ?? window.innerWidth;
+      const viewportHeight = viewport?.height ?? window.innerHeight;
+      const width = Math.min(400 * scale, Math.max(0, viewportWidth - margin * 2));
+      const minLeft = viewportLeft + margin;
+      const maxLeft = Math.max(minLeft, viewportLeft + viewportWidth - margin - width);
       const trigger = triggerRef?.current?.getBoundingClientRect();
-      const left = trigger
-        ? Math.max(8, Math.min(trigger.right - SEARCH_PANEL_INSET_RIGHT - width, window.innerWidth - width - 8))
-        : Math.max(8, window.innerWidth - width - 8);
-      const panelHeight = panel.getBoundingClientRect().height;
-      const proposedTop = trigger ? trigger.bottom + SEARCH_PANEL_GAP_BELOW : 47;
-      const top = Math.min(proposedTop, window.innerHeight - panelHeight - 8);
+      const left = trigger ? Math.max(minLeft, Math.min(trigger.right - SEARCH_PANEL_INSET_RIGHT * scale - width, maxLeft)) : maxLeft;
+      const top = Math.max(viewportTop + margin, trigger ? trigger.bottom + SEARCH_PANEL_GAP_BELOW * scale : viewportTop + 47 * scale);
+      const availableHeight = Math.max(0, viewportTop + viewportHeight - top - margin);
+
       panel.style.width = `${width}px`;
       panel.style.left = `${left}px`;
-      panel.style.top = `${Math.max(8, top)}px`;
+      panel.style.top = `${top}px`;
+      panel.style.setProperty('--mila-search-available-height', `${availableHeight}px`);
+    };
+    const onScroll = (event: Event) => {
+      if (!(event.target instanceof Node) || !panel.contains(event.target)) update();
     };
     update();
     const observer = new ResizeObserver(update);
-    observer.observe(panelRef.current);
+    observer.observe(document.documentElement);
+    if (triggerRef?.current) observer.observe(triggerRef.current);
     window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
+    window.addEventListener('scroll', onScroll, true);
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('scroll', onScroll, true);
+      viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
     };
-  }, [open, panelRef, triggerRef]);
+  }, [panelRef, triggerRef]);
 }
 
 const formatGroupSummary = (group: any) => {
@@ -70,7 +84,7 @@ function SearchPaletteSession({
   triggerRef,
   initialQuery = '',
   initialLabelId = null,
-  onLabelFilterCleared,
+  onLiveQueryChange,
   optimisticBoard
 }: any) {
   const [query, setQuery] = useState(initialQuery);
@@ -81,9 +95,9 @@ function SearchPaletteSession({
   const [sharedWith, setSharedWith] = useState<any>(null);
   const [isPeopleOpen, setIsPeopleOpen] = useState(false);
   const [peopleQuery, setPeopleQuery] = useState('');
-  const inputRef = useRef<any>(null);
-  const panelRef = useRef<any>(null);
-  const resultsRef = useRef<any>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const peopleInputRef = useRef<any>(null);
   const peopleTriggerRef = useRef<any>(null);
   const { people, loading: peopleLoading, error: peopleError, hasMore: morePeopleAvailable } = useWorkspacePeople({ actorKey, query: peopleQuery, enabled: isPeopleOpen });
@@ -114,11 +128,40 @@ function SearchPaletteSession({
   const selectedIndex = activeRowIsPresent ? activeRowIndex : 0;
   const keyboardFocusedRow = hasKeyboardFocus && activeRowIsPresent;
 
-  useSearchPosition(true, triggerRef, panelRef);
+  useSearchPosition(triggerRef, panelRef);
 
-  const closeSearch = useCallback(() => onClose?.(), [onClose]);
+  const pendingQuery = useRef<{ input: string; url: string; timer: number } | null>(null);
+  const cancelLiveQuery = useCallback(() => {
+    if (pendingQuery.current) window.clearTimeout(pendingQuery.current.timer);
+    pendingQuery.current = null;
+  }, []);
+  const flushLiveQuery = useCallback(() => {
+    const pending = pendingQuery.current;
+    cancelLiveQuery();
+    if (pending) onLiveQueryChange?.(pending.input, pending.url);
+  }, [cancelLiveQuery, onLiveQueryChange]);
+  const queueLiveQuery = (input: string) => {
+    cancelLiveQuery();
+    const url = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (!input.trim()) onLiveQueryChange?.(input, url);
+    else pendingQuery.current = { input, url, timer: window.setTimeout(flushLiveQuery, 160) };
+  };
+  useEffect(() => {
+    window.addEventListener('popstate', cancelLiveQuery);
+    window.addEventListener('milaboard:navigation-committed', cancelLiveQuery);
+    return () => {
+      window.removeEventListener('popstate', cancelLiveQuery);
+      window.removeEventListener('milaboard:navigation-committed', cancelLiveQuery);
+      cancelLiveQuery();
+    };
+  }, [cancelLiveQuery]);
+
+  const closeSearch = useCallback(() => {
+    flushLiveQuery();
+    onClose?.();
+  }, [flushLiveQuery, onClose]);
   const focusSearchInput = useCallback(() => {
-    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    inputRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -126,9 +169,14 @@ function SearchPaletteSession({
   }, [isPeopleOpen]);
 
   useEffect(() => {
-    const activeRow = resultsRef.current?.querySelector(`[id="search-result-${selectedIndex}"]`);
-    activeRow?.scrollIntoView({ block: 'nearest' });
-  }, [selectedIndex, selectableRows.length]);
+    const results = resultsRef.current;
+    const activeRow = results?.querySelector(`[id="search-result-${selectedIndex}"]`);
+    if (!results || !activeRow || !keyboardFocusedRow) return;
+    const bounds = results.getBoundingClientRect();
+    const row = activeRow.getBoundingClientRect();
+    if (row.top < bounds.top) results.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom) results.scrollTop += row.bottom - bounds.bottom;
+  }, [keyboardFocusedRow, selectedIndex, selectableRows.length]);
 
   useEffect(() => {
     const onPointerDown = (event: any) => {
@@ -153,8 +201,9 @@ function SearchPaletteSession({
   });
 
   const choose = useCallback((group: any, match: any) => {
+    cancelLiveQuery();
     onChoose?.(group, match, query.trim(), labelId);
-  }, [labelId, onChoose, query]);
+  }, [cancelLiveQuery, labelId, onChoose, query]);
 
   const updateActiveIndex = (direction: any) => {
     if (!selectableRows.length) return;
@@ -293,7 +342,7 @@ function SearchPaletteSession({
   };
 
   const renderSearchResults = () => (
-    <div ref={resultsRef} id="search-results" role="listbox" aria-label={query.trim() ? 'Search results' : 'Recently viewed boards'} className="min-h-0 flex-1 overflow-y-auto" style={{ padding: `${uiPx(16)} ${uiPx(24)}` }}>
+    <div ref={resultsRef} id="search-results" role="listbox" aria-label={query.trim() ? 'Search results' : 'Recently viewed boards'} className="mila-workspace-search-results flex-1 overflow-y-auto overscroll-contain" style={{ padding: `${uiPx(16)} ${uiPx(24)}` }}>
       {isLoading && <p className="px-3 py-6 text-center text-sm" style={{ color: 'var(--mila-text-muted)' }}>Searching…</p>}
       {!isLoading && searchError && <p className="px-3 py-6 text-center text-sm text-danger-text" role="alert">{searchError}</p>}
       {!isLoading && !searchError && groups.length === 0 && <p className="px-3 py-6 text-center text-sm" style={{ color: 'var(--mila-text-muted)' }}>{query.trim() ? `No results for “${query.trim()}”` : 'No recently viewed boards'}</p>}
@@ -312,8 +361,8 @@ function SearchPaletteSession({
         data-workspace-search-dialog
         tabIndex={-1}
         aria-label="Search all boards"
-        className="mila-popover-enter fixed flex max-h-[min(calc(600px*var(--mila-ui-scale)),calc(100vh-16px))] flex-col overflow-hidden rounded-ui-xl"
-        style={{ top: 47, right: 8, backgroundColor: 'var(--mila-ctx-bg)', color: 'var(--mila-ctx-text)', boxShadow: 'var(--mila-ctx-shadow)' }}
+        className="mila-workspace-search fixed flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-ui-xl"
+        style={{ top: 47, left: 8, backgroundColor: 'var(--mila-ctx-bg)', color: 'var(--mila-ctx-text)', boxShadow: 'var(--mila-ctx-shadow)' }}
         onFocusCapture={dialogFocus.onFocusCapture}
         onKeyDown={event => {
           dialogFocus.onKeyDown(event);
@@ -336,7 +385,7 @@ function SearchPaletteSession({
             value={query}
             onChange={event => {
               setQuery(event.target.value);
-              if (labelId) onLabelFilterCleared?.();
+              queueLiveQuery(event.target.value);
               setLabelId(null);
               setActiveRowIdentity(null);
               setHasKeyboardFocus(false);
@@ -378,5 +427,5 @@ function SearchPaletteSession({
 }
 
 export default function SearchPalette(props: any) {
-  return <SearchPaletteSession key={`${props.actorKey || ''}\u0000${props.initialQuery || ''}\u0000${props.initialLabelId || ''}`} {...props} />;
+  return <SearchPaletteSession key={`${props.actorKey || ''}\u0000${props.sessionKey || ''}`} {...props} />;
 }

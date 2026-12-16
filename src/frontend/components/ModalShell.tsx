@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useContext, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { ModalLayer } from '@the-open-board-foundation/milaboard-design/react';
 import { DialogFocusDepth, useDialogFocus } from '../hooks/useDialogFocus';
@@ -41,42 +41,35 @@ export default function ModalShell({
   const depth = useContext(DialogFocusDepth);
   const panelRef = useRef<HTMLDivElement>(null);
   const companionRef = useRef<HTMLDivElement>(null);
-  const [closing, setClosing] = useState(false);
-  const closeRef = useRef(onClose);
-  useLayoutEffect(() => { closeRef.current = onClose; }, [onClose]);
-  useLayoutEffect(() => {
-    if (!closing) return;
-    const timer = window.setTimeout(() => {
-      setClosing(false);
-      if (!closeDisabled) closeRef.current();
-    }, 220);
-    return () => window.clearTimeout(timer);
-  }, [closeDisabled, closing]);
-
+  const backdropPressed = useRef(false);
   const requestClose = () => {
-    if (closing || closeDisabled) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) onClose();
-    else setClosing(true);
+    if (!closeDisabled) onClose();
   };
   const dialogFocus = useDialogFocus(panelRef, {
     trapFocus, initialFocusRef, returnFocusRef, companionRef,
     onEscape: () => {
-      if (!closing && !closeDisabled && closeOnEscape && !onEscape?.()) requestClose();
+      if (!closeDisabled && closeOnEscape && !onEscape?.()) requestClose();
     }
   });
 
   const node = (
-    <div className={`mila-modal-backdrop ${dimBackdrop ? 'mila-modal-backdrop-dim' : ''} ${backdropClassName}`.trim()}
-      data-closing={closing || undefined} style={{ zIndex: LAYER[layer], ...backdropStyle, ...(closing && { pointerEvents: 'auto' }) }}
+    <div className={`mila-modal-shell mila-modal-backdrop ${dimBackdrop ? 'mila-modal-backdrop-dim' : ''} ${backdropClassName}`.trim()}
+      style={{ zIndex: LAYER[layer], ...backdropStyle }}
       onPointerDown={event => {
         event.stopPropagation();
-        if (event.target !== event.currentTarget) return;
-        event.preventDefault();
-        if (closeOnBackdrop) requestClose();
+        backdropPressed.current = event.target === event.currentTarget && event.button === 0;
+        if (backdropPressed.current) event.preventDefault();
+      }}
+      onPointerCancel={() => { backdropPressed.current = false; }}
+      onClick={event => {
+        event.stopPropagation();
+        const pressed = backdropPressed.current;
+        backdropPressed.current = false;
+        if (pressed && event.detail > 0 && closeOnBackdrop && event.target === event.currentTarget) requestClose();
       }}
       {...dialogFocus}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}
-        tabIndex={-1} data-closing={closing || undefined} className={`mila-modal mila-modal-md ${className}`.trim()} style={style}>
+        tabIndex={-1} className={`mila-modal mila-modal-md ${className}`.trim()} style={style}>
         {typeof children === 'function' ? children(requestClose) : children}
       </div>
       {companion && <div ref={companionRef} className="contents">{companion}</div>}

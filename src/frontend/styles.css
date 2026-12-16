@@ -461,6 +461,12 @@
   --mila-comment-text: var(--mila-ink);
   --mila-comment-input-bg: var(--mila-white);
   --mila-table-axis-text: #8d929a;
+  --mila-table-axis-bg: #fdfdfd;
+  --mila-table-frame: #ebedee;
+  --mila-table-shadow-ink: #1b2536;
+  --mila-table-shadow: color-mix(in srgb, var(--mila-table-shadow-ink) 10%, transparent);
+  --mila-table-rule: color-mix(in srgb, var(--mila-black) 10%, transparent);
+  --mila-table-selection: var(--mila-ink);
   --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 3.92%, transparent);
   --mila-unsorted-drop-color: var(--mila-ink);
   --mila-grid-dot-color: color-mix(in srgb, var(--mila-black) 7%, transparent);
@@ -1015,6 +1021,11 @@
   --mila-comment-text: #f2f2f2;
   --mila-comment-input-bg: #1b2536;
   --mila-table-axis-text: #a3a3a3;
+  --mila-table-axis-bg: var(--mila-card-bg);
+  --mila-table-frame: var(--mila-card-border);
+  --mila-table-shadow: color-mix(in srgb, var(--mila-black) 25%, transparent);
+  --mila-table-rule: color-mix(in srgb, var(--mila-white) 22%, transparent);
+  --mila-table-selection: var(--mila-selection-ring);
   --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 12.16%, transparent);
   --mila-unsorted-drop-color: var(--mila-n-100);
   --mila-grid-dot-color: color-mix(in srgb, var(--mila-white) 2.5%, transparent);
@@ -1735,6 +1746,10 @@ body {
   gap: calc(6px * var(--mila-ui-scale));
 }
 
+.mila-settings-tabs > * {
+  transition: none;
+}
+
 .mila-settings-main {
   padding: calc(33px * var(--mila-ui-scale)) calc(24px * var(--mila-ui-scale)) calc(42px * var(--mila-ui-scale)) calc(28px * var(--mila-ui-scale));
   scrollbar-color: var(--mila-scrollbar-thumb) var(--mila-scrollbar-track);
@@ -1962,14 +1977,28 @@ body {
   animation: mila-board-drop-dwell var(--mila-duration-slow) linear forwards;
 }
 
+.mila-modal-shell,
+.mila-modal-shell > .mila-modal {
+  animation: none;
+  transition: none;
+}
+
+.mila-workspace-search {
+  max-height: var(--mila-search-available-height, calc(100dvh - 55px));
+}
+
+.mila-workspace-search-results {
+  min-height: min(4rem, var(--mila-search-available-height, 4rem));
+  max-height: calc(636px * var(--mila-ui-scale));
+}
+
+.mila-board-save-feedback {
+  transition: opacity 400ms linear, color 200ms linear;
+}
+
 @keyframes mila-backdrop-in {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-@keyframes mila-backdrop-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
 }
 
 @keyframes mila-modal-in {
@@ -1980,17 +2009,6 @@ body {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes mila-modal-out {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(10px) scale(0.97);
   }
 }
 
@@ -2005,41 +2023,16 @@ body {
   }
 }
 
-@keyframes mila-tab-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .mila-backdrop-enter {
   animation: mila-backdrop-in var(--mila-duration-normal) ease-out both;
-}
-
-.mila-backdrop-exit {
-  animation: mila-backdrop-out var(--mila-duration-normal) ease-out both;
-  pointer-events: none;
 }
 
 .mila-modal-enter {
   animation: mila-modal-in var(--mila-duration-normal) cubic-bezier(0.25, 0.8, 0.25, 1) both;
 }
 
-.mila-modal-exit {
-  animation: mila-modal-out var(--mila-duration-normal) cubic-bezier(0.25, 0.8, 0.25, 1) both;
-  pointer-events: none;
-}
-
 .mila-popover-enter {
   animation: mila-popover-in var(--mila-duration-fast) cubic-bezier(0.25, 0.8, 0.25, 1) both;
-}
-
-.mila-tab-enter {
-  animation: mila-tab-in var(--mila-duration-fast) ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2050,16 +2043,14 @@ body {
   }
   .mila-sidebar-pane,
   .mila-sidebar-pane[data-offscreen],
-  .mila-drag-visual-inner {
+  .mila-drag-visual-inner,
+  .mila-board-save-feedback {
     transition: none;
   }
   .mila-board-node-icon-dwell,
   .mila-backdrop-enter,
-  .mila-backdrop-exit,
   .mila-modal-enter,
-  .mila-modal-exit,
   .mila-popover-enter,
-  .mila-tab-enter,
   .mila-context-menu,
   .profile-photo-menu {
     animation: none;

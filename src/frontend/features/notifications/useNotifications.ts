@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { notificationsPath, notificationsReadPath, notificationsRevalidatePath } from '../../../shared/api/routes';
+import type { DesktopFeedItem } from './desktopNotificationTypes';
 
 const MAX_REVALIDATED_ITEMS = 1000;
 const notificationKey = (item: any) => `${item.type || 'board-change'}:${item.id}`;
@@ -61,6 +62,7 @@ const nextPagePath = (current: any) => current.paginationMode === 'offset'
 const emptySnapshot = (actorKey: any, status = 'idle') => ({
   actorKey,
   items: [] as any,
+  desktopItems: [] as DesktopFeedItem[],
   unreadCount: 0,
   nextCursor: null as any,
   nextOffset: null as any,
@@ -71,7 +73,6 @@ const emptySnapshot = (actorKey: any, status = 'idle') => ({
   latestAvailable: false,
   notice: '',
   hasMore: false,
-  firstPageRevision: 0,
   status,
   error: ''
 });
@@ -115,6 +116,7 @@ export function useNotifications(actorKey: any) {
         return {
           ...base,
           items,
+          desktopItems: items,
           unreadCount: Number.isFinite(response?.unreadCount) ? Math.max(0, response.unreadCount) : 0,
           nextCursor: typeof response?.nextCursor === 'string' ? response.nextCursor : null,
           nextOffset: Number.isFinite(response?.nextOffset) ? response.nextOffset : null,
@@ -125,7 +127,6 @@ export function useNotifications(actorKey: any) {
           latestAvailable: false,
           notice,
           hasMore: response?.hasMore === true,
-          firstPageRevision: base.firstPageRevision + 1,
           status: 'ready',
           error: ''
         };
@@ -135,7 +136,7 @@ export function useNotifications(actorKey: any) {
       setSnapshot(previous => {
         if (requestSerialRef.current !== serial || actorRef.current !== actorKey) return previous;
         const base = previous.actorKey === actorKey ? previous : emptySnapshot(actorKey);
-        return { ...base, items: [], nextCursor: null, nextOffset: null, hasMore: false, newCount: 0, newActivityKeys: [], latestAvailable: false, status: 'error', error: error?.message || 'Notifications could not be loaded.' };
+        return { ...base, items: [], desktopItems: [], nextCursor: null, nextOffset: null, hasMore: false, newCount: 0, newActivityKeys: [], latestAvailable: false, status: 'error', error: error?.message || 'Notifications could not be loaded.' };
       });
     } finally {
       if (requestSerialRef.current === serial) requestRef.current = null;
@@ -160,16 +161,22 @@ export function useNotifications(actorKey: any) {
       const latestKeys = new Set<any>(arrayOrEmpty(response?.firstPageKeys));
       const loadedKeys = new Set<any>(current.items.map(notificationKey));
       const updatedActivityKeys = findUpdatedActivityKeys(current.items, byId, latestKeys);
+      const freshById = new Map<string, any>(arrayOrEmpty(response?.newFirstPageItems)
+        .map((item: any) => [notificationKey(item), item]));
+      const desktopItems = [...latestKeys].flatMap(key => {
+        const item = byId.get(key) ?? freshById.get(key);
+        return item ? [item] : [];
+      });
       setSnapshot(previous => {
         if (previous.actorKey !== actorKey || requestSerialRef.current !== serial || actorRef.current !== actorKey) return previous;
         const { pendingNewKeys, newCount } = revalidatedNewActivity(previous, response, byId, latestKeys, loadedKeys, updatedActivityKeys);
         return {
           ...previous,
           items: current.items.map((item: any) => byId.get(notificationKey(item))).filter(Boolean),
+          desktopItems,
           unreadCount: unreadCountFrom(response, previous.unreadCount),
           newActivityKeys: [...pendingNewKeys],
           newCount,
-          firstPageRevision: previous.firstPageRevision + 1,
           status: 'ready',
           error: ''
         };
@@ -179,7 +186,7 @@ export function useNotifications(actorKey: any) {
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return false;
       setSnapshot(previous => previous.actorKey === actorKey
         && requestSerialRef.current === serial && actorRef.current === actorKey
-        ? { ...previous, items: [], nextCursor: null, nextOffset: null, hasMore: false, newCount: 0, newActivityKeys: [], status: 'error', error: error?.message || 'Notifications could not be revalidated.' }
+        ? { ...previous, items: [], desktopItems: [], nextCursor: null, nextOffset: null, hasMore: false, newCount: 0, newActivityKeys: [], status: 'error', error: error?.message || 'Notifications could not be revalidated.' }
         : previous);
       return false;
     } finally {
@@ -212,7 +219,7 @@ export function useNotifications(actorKey: any) {
       }
       setSnapshot(previous => previous.actorKey === actorKey
         && requestSerialRef.current === serial && actorRef.current === actorKey
-        ? { ...previous, items: [], nextCursor: null, nextOffset: null, hasMore: false, status: 'error', error: error?.message || 'More notifications could not be loaded.' }
+        ? { ...previous, items: [], desktopItems: [], nextCursor: null, nextOffset: null, hasMore: false, status: 'error', error: error?.message || 'More notifications could not be loaded.' }
         : previous);
     } finally {
       if (requestSerialRef.current === serial) requestRef.current = null;

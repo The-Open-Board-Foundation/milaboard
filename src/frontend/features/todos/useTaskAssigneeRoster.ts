@@ -1,11 +1,15 @@
 import { useContext } from 'react';
-import { TaskAssigneeRosterContext } from './taskAssigneeRosterContext';
+import { TaskAssigneeRosterContext, type TaskAssigneeRoster } from './taskAssigneeRosterContext';
+
+const unavailableRoster: TaskAssigneeRoster = {
+  scope: '',
+  people: [],
+  ready: false,
+  loading: false,
+  error: null,
+  loadRoster: async () => []
+};
 
 export function useTaskAssigneeRoster() {
-  return useContext(TaskAssigneeRosterContext) || {
-    people: [],
-    loading: false,
-    error: null,
-    loadRoster: async (): Promise<any> => []
-  };
+  return useContext(TaskAssigneeRosterContext) ?? unavailableRoster;
 }

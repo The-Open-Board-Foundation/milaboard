@@ -17,13 +17,15 @@ interface PopupPositionOptions {
   positionKey?: string;
   arrow?: boolean;
   scaleGap?: boolean;
+  stayBelowAnchor?: boolean;
+  viewportEndOffset?: number | ((layoutWidth: number) => number);
 }
 
 /** Position a fixed popup within the visible part of the layout viewport. */
 export function usePopupPosition({
   open = true, popupRef, anchorRef, anchorElement, x = 8, y = 8,
   placement = 'right-start', gap = 8, topOffset = 0, positionKey, arrow = false,
-  narrowPlacement, margin = 8, scaleGap = false
+  narrowPlacement, margin = 8, scaleGap = false, stayBelowAnchor = false, viewportEndOffset
 }: PopupPositionOptions) {
   useLayoutEffect(() => {
     if (!open) return undefined;
@@ -37,8 +39,12 @@ export function usePopupPosition({
       const minTop = (viewport?.offsetTop ?? 0) + margin;
       const right = minLeft + viewportWidth - margin * 2;
       const bottom = minTop + (viewport?.height ?? window.innerHeight) - margin * 2;
+      const side = narrowPlacement && viewportWidth < 640 ? narrowPlacement : placement;
+      const distance = scaleGap ? gap * (Number.parseFloat(getComputedStyle(popup).getPropertyValue('--mila-ui-scale')) || 1) : gap;
+      const belowTop = anchor ? Math.max(minTop, anchor.bottom + distance) : null;
+      const fixedBelowTop = stayBelowAnchor && side.startsWith('bottom-') ? belowTop : null;
       popup.style.setProperty('--mila-popup-max-width', `${Math.max(1, right - minLeft)}px`);
-      popup.style.setProperty('--mila-popup-max-height', `${Math.max(1, bottom - minTop)}px`);
+      popup.style.setProperty('--mila-popup-max-height', `${Math.max(fixedBelowTop === null ? 1 : 0, bottom - (fixedBelowTop ?? minTop))}px`);
       // Opening animations can scale the popup before it reaches its layout size.
       const width = popup.offsetWidth;
       const height = popup.offsetHeight;
@@ -46,16 +52,14 @@ export function usePopupPosition({
       let top = y;
       let above = false;
       let leftSide = false;
-      const side = narrowPlacement && viewportWidth < 640 ? narrowPlacement : placement;
-      const distance = scaleGap ? gap * (Number.parseFloat(getComputedStyle(popup).getPropertyValue('--mila-ui-scale')) || 1) : gap;
       if (anchor) {
         if (side.startsWith('bottom-')) {
           left = anchor.left;
           if (side === 'bottom-end') left = anchor.right - width;
           if (side === 'bottom-center') left += (anchor.width - width) / 2;
-          const belowTop = anchor.bottom + distance;
-          above = belowTop + height > bottom && anchor.top - minTop > bottom - anchor.bottom;
-          top = above ? anchor.top - distance - height : belowTop;
+          const proposedTop = anchor.bottom + distance;
+          above = fixedBelowTop === null && proposedTop + height > bottom && anchor.top - minTop > bottom - anchor.bottom;
+          top = above ? anchor.top - distance - height : proposedTop;
         } else {
           left = anchor.right + distance;
           top = anchor.top + topOffset;
@@ -64,9 +68,13 @@ export function usePopupPosition({
           if (leftSide) left = anchor.left - distance - width;
         }
       }
+      if (viewportEndOffset !== undefined) {
+        const endOffset = typeof viewportEndOffset === 'function' ? viewportEndOffset(window.innerWidth) : viewportEndOffset;
+        left = right - width - Math.max(0, endOffset - margin);
+      }
       left = Math.max(minLeft, Math.min(left, right - width));
       popup.style.left = `${left}px`;
-      top = Math.max(minTop, Math.min(top, bottom - height));
+      top = fixedBelowTop ?? Math.max(minTop, Math.min(top, bottom - height));
       popup.style.top = `${top}px`;
       if (anchor && arrow) {
         if (side === 'right-center') {
@@ -88,6 +96,8 @@ export function usePopupPosition({
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
     const anchorNode = anchorElement ?? anchorRef?.current;
     if (anchorNode) observer?.observe(anchorNode);
+    const header = stayBelowAnchor ? anchorNode?.closest('[data-presentation-topbar], header') : null;
+    if (header && header !== anchorNode) observer?.observe(header);
     if (popupRef.current) observer?.observe(popupRef.current);
     const board = anchorNode?.closest('[data-board-surface]');
     const movementObserver = board && typeof MutationObserver === 'function' ? new MutationObserver(update) : null;
@@ -106,5 +116,5 @@ export function usePopupPosition({
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
     };
-  }, [anchorElement, anchorRef, arrow, gap, margin, narrowPlacement, open, placement, popupRef, positionKey, scaleGap, topOffset, x, y]);
+  }, [anchorElement, anchorRef, arrow, gap, margin, narrowPlacement, open, placement, popupRef, positionKey, scaleGap, stayBelowAnchor, topOffset, viewportEndOffset, x, y]);
 }

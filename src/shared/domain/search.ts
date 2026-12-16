@@ -21,6 +21,12 @@ export function normalizeSearchText(value: unknown) {
   return (typeof value === 'string' ? value : '').normalize('NFKC').toLowerCase();
 }
 
+/** Match the same board title that the board header and picker display. */
+export function matchesBoardTitle(value: unknown, terms: readonly string[]) {
+  const title = normalizeSearchText(getBoardTitle(value));
+  return terms.every(term => title.includes(term));
+}
+
 export function normalizeSearchQuery(value: unknown) {
   const normalized = normalizeSearchText(value).trim();
   const terms = normalized.split(/\s+/).filter(Boolean);

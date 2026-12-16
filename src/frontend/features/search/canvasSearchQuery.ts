@@ -49,3 +49,11 @@ export const findCanvasSearchRanges = (value: any, regex: any) => {
   }
   return ranges;
 };
+
+export function getCardTextSearchQuery(
+  context: { isPreview?: boolean; isTrashPreview?: boolean },
+  search: { labelId?: unknown; query?: unknown } | null | undefined
+) {
+  if (context.isPreview || context.isTrashPreview || search?.labelId) return null;
+  return typeof search?.query === 'string' && search.query.trim() ? search.query : null;
+}

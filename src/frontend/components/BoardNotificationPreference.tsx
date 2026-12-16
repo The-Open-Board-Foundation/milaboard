@@ -5,7 +5,7 @@ import { Button, Switch } from '@the-open-board-foundation/milaboard-design/reac
 
 const initialState = (boardId: any) => ({ boardId, enabled: null as any, loading: true, saving: false, error: '' });
 
-export default function BoardNotificationPreference({ boardId, onUnauthorized }: any) {
+export default function BoardNotificationPreference({ boardId, onUnauthorized, compact = false }: { boardId: string; onUnauthorized?: () => void; compact?: boolean }) {
   const labelId = useId();
   const [reloadVersion, setReloadVersion] = useState(0);
   const [state, setState] = useState(() => initialState(boardId));
@@ -66,7 +66,7 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized }:
   };
 
   const busy = currentState.loading || currentState.saving || typeof currentState.enabled !== 'boolean';
-  return <div className="mt-auto flex w-max max-w-full shrink-0 flex-col items-start gap-1 pt-6">
+  return <div className={`mt-auto flex w-max max-w-full shrink-0 flex-col items-start gap-1 ${compact ? 'pt-1' : 'pt-6'}`}>
     <Switch
       checked={currentState.enabled === true}
       ariaLabelledBy={labelId}

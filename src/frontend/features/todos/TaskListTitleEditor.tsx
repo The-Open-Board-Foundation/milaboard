@@ -1,9 +1,13 @@
 import { forwardRef, useCallback, useLayoutEffect, useRef, type FocusEvent } from 'react';
 
-type TaskListTitleEditorProps = {value?: string, ownerId?: string, onChange?: (value: string) => void, onEnter?: () => void, onFocus?: () => void, onBlur?: (event: FocusEvent<HTMLTextAreaElement>) => void, readOnly?: boolean};
+import SearchHighlightText from '../search/SearchHighlightText';
+
+const titleLayout = 'w-full px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5';
+
+type TaskListTitleEditorProps = {value?: string, searchQuery?: string | null, ownerId?: string, onChange?: (value: string) => void, onEnter?: () => void, onFocus?: () => void, onBlur?: (event: FocusEvent<HTMLTextAreaElement>) => void, readOnly?: boolean};
 
 const TaskListTitleEditor: import('react').ForwardRefExoticComponent<TaskListTitleEditorProps & import('react').RefAttributes<HTMLTextAreaElement>> = forwardRef(function TaskListTitleEditor(props, forwardedRef) {
-  const { value, ownerId, onChange, onEnter, onFocus, onBlur, readOnly = false } = props;
+  const { value, searchQuery, ownerId, onChange, onEnter, onFocus, onBlur, readOnly = false } = props;
   const localRef = useRef<HTMLTextAreaElement | null>(null);
   const setRef = useCallback((node: HTMLTextAreaElement | null) => {
     localRef.current = node;
@@ -33,21 +37,26 @@ const TaskListTitleEditor: import('react').ForwardRefExoticComponent<TaskListTit
     return () => observer.disconnect();
   }, []);
 
+  const showHighlights = Boolean(searchQuery && value?.trim());
   return (
-    <textarea ref={setRef} data-note-toolbar data-todo-owner-id={ownerId} aria-label="Task list title" rows={1} readOnly={readOnly}
-      className="block min-h-[46px] w-full resize-none overflow-hidden bg-transparent px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5 outline-none select-text"
-      style={{ color: 'var(--mila-card-text)' }} value={value || ''} placeholder="List title"
-      onChange={event => { if (!readOnly) onChange?.(event.target.value); }}
-      onFocus={onFocus} onBlur={onBlur}
-      onPointerDown={event => event.stopPropagation()}
-      onKeyDown={event => {
-        event.stopPropagation();
-        const composing = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
-        if (event.key === 'Enter' && !event.shiftKey && !readOnly && !composing) {
-          event.preventDefault();
-          onEnter?.();
-        }
-      }} />
+    <div className="relative text-[color:var(--mila-card-text)]">
+      <textarea ref={setRef} data-note-toolbar data-todo-owner-id={ownerId} aria-label="Task list title" rows={1} readOnly={readOnly}
+        className={`peer block min-h-[46px] resize-none overflow-hidden bg-transparent outline-none select-text ${titleLayout} ${showHighlights ? 'text-transparent focus:text-inherit' : 'text-inherit'}`} value={value || ''} placeholder="List title"
+        onChange={event => { if (!readOnly) onChange?.(event.target.value); }}
+        onFocus={onFocus} onBlur={onBlur}
+        onPointerDown={event => event.stopPropagation()}
+        onKeyDown={event => {
+          event.stopPropagation();
+          const composing = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+          if (event.key === 'Enter' && !event.shiftKey && !readOnly && !composing) {
+            event.preventDefault();
+            onEnter?.();
+          }
+        }} />
+      {showHighlights && <div aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words peer-focus:invisible ${titleLayout}`}>
+        <SearchHighlightText value={value} query={searchQuery} mode="word" />
+      </div>}
+    </div>
   );
 });
 

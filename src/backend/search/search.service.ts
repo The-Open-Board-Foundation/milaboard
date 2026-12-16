@@ -4,7 +4,7 @@ import { BOARD_COLOR_VALUES, BOARD_ICON_OPTIONS, DEFAULT_BOARD_ICON, getBoardTit
 import { getBoardAccess } from '../boards/access.service';
 import { db } from '../database/connection';
 import { queryCandidateBoards } from '../boards/candidate-boards';
-import { getSearchSnippet, normalizeSearchQuery, normalizeSearchText } from '../../shared/domain/search';
+import { getSearchSnippet, matchesBoardTitle, normalizeSearchQuery, normalizeSearchText } from '../../shared/domain/search';
 import { countBoardContents } from '../boards/content-counts.repository';
 import { isValidLabelId, LABELABLE_ITEM_TYPES } from '../../shared/domain/itemLabels';
 import { MAX_CLONE_SUBTREE_DEPTH } from '../../shared/domain/limits';
@@ -188,7 +188,7 @@ function boardTitleSearchEligible(board: any, userId: any) {
 
 function boardTitleFallback(board: any, userId: any, terms: any) {
   return terms.length > 0 && boardTitleSearchEligible(board, userId)
-    && terms.every((term: any) => normalizeSearchText(board.title).includes(term));
+    && matchesBoardTitle(board.title, terms);
 }
 
 function parseObject(value: any) {
@@ -305,8 +305,8 @@ function afterCursor(board: any, after: any, sort: any) {
 function buildBoardResult(board: any, docs: any, terms: any, userId: any, summary: any, normalizedQuery: any, sharedWith: any, counts: any, labelId: any = null) {
   const metadata = metadataForBoard(board, userId, counts);
   const sorted = summary.titleFallback
-    ? [{ itemId: null, containerId: null, section: null, type: 'board', label: board.title,
-      text: board.title, rank: null }, ...docs]
+    ? [{ itemId: null, containerId: null, section: null, type: 'board', label: getBoardTitle(board.title),
+      text: getBoardTitle(board.title), rank: null }, ...docs]
     : docs;
   const matches = sorted.slice(0, PAGE_MATCHES).map((doc: any) => ({
     itemId: doc.itemId,
@@ -442,7 +442,7 @@ const searchBoardLinkCandidatesTransaction = db.transaction((userId, input: Reco
   }
 
   let candidates = resolveSearchBoards(userId)
-    .filter(board => !query.terms.length || query.terms.every(term => normalizeSearchText(board.title).includes(term)))
+    .filter(board => !query.terms.length || matchesBoardTitle(board.title, query.terms))
     .map(board => ({
       board,
       boardId: board.id,
@@ -496,7 +496,7 @@ const searchBoardMatchesTransaction = db.transaction((userId, input: Record<stri
     labelId
   }).get(boardId) || [];
   const pageDocs = includeTitleFallback
-    ? [{ itemId: null, containerId: null, section: null, type: 'board', label: board.title, text: board.title, rank: null }, ...docs]
+    ? [{ itemId: null, containerId: null, section: null, type: 'board', label: getBoardTitle(board.title), text: getBoardTitle(board.title), rank: null }, ...docs]
     : docs;
   const page = pageDocs.slice(0, limit).map((doc: any) => ({
     itemId: doc.itemId,

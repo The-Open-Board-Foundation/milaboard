@@ -1,3 +1,4 @@
+import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Copy, FileText } from 'lucide-react';
@@ -96,11 +97,6 @@ function getCardTitle(title: unknown) {
   return typeof title === 'string' && title.trim() ? title : DEFAULT_TITLE;
 }
 
-function getDocumentSearchQuery(ctx: CardProps['ctx'], search: any) {
-  return !ctx.isPreview && !ctx.isTrashPreview && !search?.labelId
-    && typeof search?.query === 'string' && search.query.trim() ? search.query : null;
-}
-
 function matchesTitleSearch(item: ToolItem, search: any, matchesPersistedItem: (item: ToolItem) => boolean) {
   return matchesPersistedItem(item) || (typeof search.itemId === 'string' && search.itemId === item.id);
 }
@@ -154,7 +150,7 @@ export default function DocumentCard({ item, ctx }: CardProps) {
   const accentActionContextRef = useRef<string | null>(null);
   const title = getCardTitle(documentData.title);
   const matchesPersistedItem = useMemo(() => createCanvasItemSearchMatcher(searchContext, { labels }), [labels, searchContext]);
-  const captionSearchQuery = getDocumentSearchQuery(ctx, searchContext);
+  const captionSearchQuery = getCardTextSearchQuery(ctx, searchContext);
   const titleSearchQuery = captionSearchQuery && matchesTitleSearch(item, searchContext, matchesPersistedItem) ? captionSearchQuery : null;
   const captionVisible = documentData.showCaption === true;
   const accentColor = getItemAccentColor(documentData.color);
@@ -372,7 +368,7 @@ export default function DocumentCard({ item, ctx }: CardProps) {
     detailView ? (
         <div className="mila-document-detail-preview">
           {hasPreviewText
-            ? <NoteContentView data={{ content: previewContent }} className="mila-document-detail-preview-content" />
+            ? <NoteContentView data={{ content: previewContent }} searchQuery={captionSearchQuery} className="mila-document-detail-preview-content" />
             : <div className="mila-document-detail-empty">Double click to start writing</div>}
         </div>
       ) : <div className={`mila-document-icon${accentColor ? ` mila-document-icon-colored ${accentIsLight ? 'mila-document-icon-background-light' : 'mila-document-icon-background-dark'}` : ''}`} aria-hidden="true">

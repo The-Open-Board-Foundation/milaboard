@@ -1,3 +1,4 @@
+import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
 import LinkLabelChips from '../labels/LinkLabelChips';
 import CardReactionControl from '../items/CardReactionControl';
 import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
@@ -91,11 +92,6 @@ function isPreviewActivation(event: KeyboardEvent<HTMLElement>, ctx: CardProps['
     && (event.key === 'Enter' || event.key === ' ');
 }
 
-function getCaptionSearchQuery(ctx: CardProps['ctx'], searchContext: any) {
-  return !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
-    && typeof searchContext?.query === 'string' && searchContext.query.trim() ? searchContext.query : null;
-}
-
 function canResizeImage(ctx: CardProps['ctx'], canEdit: boolean) {
   return canEdit && ctx.isSelected && !ctx.isColumnCard && ctx.onResizeStart;
 }
@@ -114,7 +110,7 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
   const captionVisible = fileData.showCaption === true;
   const captionAvailable = dimensions.width >= IMAGE_CAPTION_MIN_WIDTH;
   const captionContent = fileData.caption || EMPTY_DOCUMENT_CAPTION;
-  const captionSearchQuery = getCaptionSearchQuery(ctx, searchContext);
+  const captionSearchQuery = getCardTextSearchQuery(ctx, searchContext);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [keyboardInput, setKeyboardInput] = useState<KeyboardInput | null>(null);
   const keyboardInputRef = useRef<KeyboardInput | null>(null);

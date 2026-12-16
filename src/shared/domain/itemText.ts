@@ -48,7 +48,8 @@ const searchTextParts = (type: unknown, data: Record<string, unknown>, attachmen
   const linkCaption = type === 'link' ? getLinkCaptionText(data) : null;
   const lineLabel = type === 'arrow' && getLineStyle(data).labelVisible ? data.lineLabel : null;
   const fileCaption = type === 'file' ? getNoteText({ content: data.caption }) : null;
-  const parts = [data.label, type === 'table' ? null : data.title, type === 'file' ? attachment?.name : null, noteText, commentText, tableText, ...colorParts, linkCaption, fileCaption, lineLabel, data.url, data.description, data.siteName]
+  const label = type === 'board' || type === 'shortcut' ? getBoardTitle(data.label) : data.label;
+  const parts = [label, type === 'table' ? null : data.title, type === 'file' ? attachment?.name : null, noteText, commentText, tableText, ...colorParts, linkCaption, fileCaption, lineLabel, data.url, data.description, data.siteName]
     .map(text).filter(Boolean).filter((part, index, all) => all.indexOf(part) === index);
   return parts;
 };

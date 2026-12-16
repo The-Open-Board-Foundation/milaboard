@@ -57,6 +57,16 @@ export const nextInterfaceSize = (value: unknown, direction: number) => {
   return sizes[Math.max(0, Math.min(sizes.length - 1, index + step))];
 };
 
+export const DEFAULT_DESKTOP_NOTIFICATIONS = Object.freeze({
+  mentionDesktop: false,
+  reminderDesktop: false,
+  assignmentDesktop: false,
+  boardChangeDesktop: false
+});
+
+export type DesktopNotificationPreference = keyof typeof DEFAULT_DESKTOP_NOTIFICATIONS;
+export type DesktopNotificationSettings = Record<DesktopNotificationPreference, boolean>;
+
 export const DEFAULT_SETTINGS = Object.freeze({
   user: Object.freeze({
     avatarEmoji: '✨',
@@ -76,6 +86,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     stylizedHeadings: true,
     interfaceSize: DEFAULT_INTERFACE_SIZE,
     preferredColorDisplay: 'HEX',
+    notifications: DEFAULT_DESKTOP_NOTIFICATIONS,
     localization: DEFAULT_LOCALIZATION
   }),
   canvas: Object.freeze({
@@ -99,6 +110,17 @@ const stringSetting = (value: unknown, options: string[], fallback: string) => (
   typeof value === 'string' && options.includes(value) ? value : fallback
 );
 
+export function normalizeDesktopNotificationSettings(value: unknown): DesktopNotificationSettings {
+  const source = isObject(value) ? value : {};
+  return {
+    ...source,
+    mentionDesktop: source.mentionDesktop === true,
+    reminderDesktop: source.reminderDesktop === true,
+    assignmentDesktop: source.assignmentDesktop === true,
+    boardChangeDesktop: source.boardChangeDesktop === true
+  };
+}
+
 export const normalizeSettings = (value: unknown = {}) => {
   const source = isObject(value) ? value : {};
   const sourceCanvas = isObject(source.canvas) ? source.canvas : {};
@@ -114,7 +136,7 @@ export const normalizeSettings = (value: unknown = {}) => {
     ...source,
     user: {
       ...DEFAULT_SETTINGS.user,
-      ...sourceUser as Record<string, unknown> & { gridSize?: number; notifications?: { reminderDesktop?: boolean; mentionDesktop?: boolean }; name?: string; email?: string },
+      ...sourceUser as Record<string, unknown> & { gridSize?: number; name?: string; email?: string },
       toolbarVisibleItems,
       templateSuggestions: booleanSetting(sourceUser.templateSuggestions, DEFAULT_SETTINGS.user.templateSuggestions),
       syncDuplicateNotes: booleanSetting(sourceUser.syncDuplicateNotes, DEFAULT_SETTINGS.user.syncDuplicateNotes),
@@ -129,6 +151,7 @@ export const normalizeSettings = (value: unknown = {}) => {
       stylizedHeadings: booleanSetting(sourceUser.stylizedHeadings, DEFAULT_SETTINGS.user.stylizedHeadings),
       interfaceSize: normalizeInterfaceSize(sourceUser.interfaceSize),
       preferredColorDisplay: stringSetting(sourceUser.preferredColorDisplay, ['HEX', 'RGB', 'HSL', 'Off'], DEFAULT_SETTINGS.user.preferredColorDisplay),
+      notifications: normalizeDesktopNotificationSettings(sourceUser.notifications),
       localization: normalizeLocalization(sourceUser.localization)
     },
     canvas: {

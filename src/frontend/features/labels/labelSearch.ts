@@ -1,3 +1,4 @@
+import { getBoardTitle } from '../../../shared/domain/containerContent';
 import { getNoteContent, getNoteText } from '../../../shared/domain/noteContent';
 import { getCommentMessageText } from '../../../shared/domain/commentContent';
 import { getLinkCaptionContent } from '../../../shared/domain/linkContent';
@@ -140,7 +141,7 @@ const visibleItemFields = (item: any, options: Record<string, any> = {}) => {
 
   const titleField = Object.hasOwn(CONTAINER_TITLE_FIELDS, item?.type) ? CONTAINER_TITLE_FIELDS[item.type] : null;
   if (titleField) {
-    sink.add(data[titleField]);
+    sink.add(item.type === 'board' || item.type === 'shortcut' ? getBoardTitle(data[titleField]) : data[titleField]);
     return fields;
   }
   // Unknown local item types have no verified visible text projection.

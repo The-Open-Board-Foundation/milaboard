@@ -6,14 +6,7 @@ import { useMentionPickerContext } from '../mentions/MentionPickerContext';
 import { MAX_TODO_ASSIGNEES } from '../../../shared/domain/todoContent';
 import { useTaskAssigneeRoster } from './useTaskAssigneeRoster';
 import { ICON_SIZE } from '../../lib/uiScale';
-
-/** A board member who can be assigned to a task. */
-export interface RosterPerson {
-  userId: string;
-  firstName?: string;
-  lastName?: string;
-  role?: string;
-}
+import type { RosterPerson } from './taskAssigneeRosterContext';
 
 interface MentionPickerContextValue {
   boardLoaded?: boolean;
@@ -74,7 +67,14 @@ export default function TaskAssignmentControl({
   mode = 'inline'
 }: TaskAssignmentControlProps) {
   const context: MentionPickerContextValue | null = useMentionPickerContext();
-  const { people, loading, error: loadError, loadRoster } = useTaskAssigneeRoster();
+  const roster = useTaskAssigneeRoster();
+  const { rosterScope, currentScope } = getAssignmentScope(context, scopeKey);
+  const rosterMatches = Boolean(rosterScope && roster.scope === rosterScope);
+  const rosterReady = rosterMatches && roster.ready;
+  const loading = rosterMatches && roster.loading;
+  const loadError = rosterMatches ? roster.error : null;
+  const people = rosterReady ? roster.people : [];
+  const { loadRoster } = roster;
   const currentScopeRef = useRef('');
   const mountedRef = useRef(false);
   const openerRef = useRef<HTMLButtonElement | null>(null);
@@ -97,12 +97,11 @@ export default function TaskAssignmentControl({
   const changed = draftIds.length !== baselineIds.length || baselineIds.some(id => !draftSet.has(id));
   const rosterById = new Map<string, RosterPerson>(people.map((person: RosterPerson) => [person.userId, person]));
   const selectedPeople = selectedIds.map(id => rosterById.get(id)
-    || { userId: id, firstName: 'Former', lastName: 'member' });
+    ?? (rosterReady ? { userId: id, firstName: 'Former', lastName: 'member' } : { userId: id }));
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const former = selectedPeople.filter(person => !rosterById.has(person.userId));
+  const former = rosterReady ? selectedPeople.filter(person => !rosterById.has(person.userId)) : [];
   const filteredPeople = [...people, ...former]
     .filter((person: RosterPerson) => personLabel(person).toLocaleLowerCase().includes(normalizedQuery));
-  const { rosterScope, currentScope } = getAssignmentScope(context, scopeKey);
 
   useLayoutEffect(() => {
     currentScopeRef.current = currentScope;
@@ -120,10 +119,8 @@ export default function TaskAssignmentControl({
   }, [canAssign, currentScope, open]);
 
   useEffect(() => {
-    if (!assigneeIds.length || !rosterScope) return undefined;
-    const frame = requestAnimationFrame(() => { void loadRoster(); });
-    return () => cancelAnimationFrame(frame);
-  }, [assigneeIds.length, loadRoster, rosterScope]);
+    if (assigneeIds.length && rosterMatches) void loadRoster();
+  }, [assigneeIds.length, loadRoster, rosterMatches]);
 
   const updatePosition = useCallback(() => setPosition(getMenuPosition(anchor)), [anchor]);
   useEffect(() => {
@@ -182,7 +179,8 @@ export default function TaskAssignmentControl({
   const isCurrentScope = (scope: string) => mountedRef.current && currentScopeRef.current === scope;
 
   const saveAssignees = async () => {
-    if (assignmentDisabled || savingRef.current || !changed || typeof onSetAssignees !== 'function') return;
+    if (assignmentDisabled || savingRef.current || !changed || (draftIds.length > 0 && !rosterReady)
+        || typeof onSetAssignees !== 'function') return;
     if (selectedIds.length !== baselineIds.length || baselineIds.some(id => !selectedIds.includes(id))) {
       setSaveError('The assignment changed. Reopen the picker to see the current assignees.');
       return;
@@ -260,7 +258,7 @@ export default function TaskAssignmentControl({
     setDraftIds(selectedIds);
     setQuery('');
     setSaveError(null);
-    void loadRoster({ force: true });
+    void loadRoster();
   };
 
   const toggleAssignee = (userId: string) => {
@@ -296,7 +294,7 @@ export default function TaskAssignmentControl({
         {loadError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">
           {loadError} <button type="button" className="underline" onClick={() => { void loadRoster({ force: true }); }}>Retry</button>
         </p>}
-        {!loading && !loadError && filteredPeople.map((person: RosterPerson) => {
+        {rosterReady && filteredPeople.map((person: RosterPerson) => {
           const selected = draftSet.has(person.userId);
           const isFormer = !rosterById.has(person.userId);
           return <label key={person.userId} className="flex items-center gap-2 px-3 py-2 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-accent">
@@ -306,12 +304,12 @@ export default function TaskAssignmentControl({
             {person.role && <span className="text-ui-2xs opacity-60">{person.role}</span>}
           </label>;
         })}
-        {!loading && !loadError && filteredPeople.length === 0 && <EmptyState title="No people found." className="px-3 py-2 text-xs opacity-70" />}
+        {rosterReady && filteredPeople.length === 0 && <EmptyState title="No people found." className="px-3 py-2 text-xs opacity-70" />}
       </fieldset>
       <div className="flex flex-wrap justify-end gap-3 border-t px-3 py-2 text-xs" style={{ borderColor: 'var(--mila-sidebar-border)' }}>
         {draftIds.length > 0 && <button type="button" disabled={assignmentDisabled} className="mr-auto underline" onClick={() => { setSaveError(null); setDraftIds([]); }}>Clear</button>}
         <button type="button" disabled={saving} className="underline" onClick={closeWithoutSaving}>Cancel</button>
-        <button type="button" disabled={assignmentDisabled || !changed || Boolean(draftIds.length && (loading || loadError))}
+        <button type="button" disabled={assignmentDisabled || !changed || Boolean(draftIds.length && !rosterReady)}
           className="font-semibold underline disabled:opacity-50" onClick={() => { void saveAssignees(); }}>
           {saving ? 'Saving…' : 'Save'}
         </button>
@@ -333,7 +331,7 @@ export default function TaskAssignmentControl({
         <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Users size={ICON_SIZE.lg} aria-hidden="true" /></span>
         <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Assign</span>
       </Button> : selectedPeople.length ? selectedPeople.map(person => (
-        <Button key={person.userId} type="button" variant="secondary" size="small" aria-label={`Assign to ${personLabel(person)}`}
+        <Button key={person.userId} type="button" variant="secondary" size="small" aria-label={rosterReady ? `Assign to ${personLabel(person)}` : 'Change task assignment'}
           data-task-assignment-trigger
           aria-haspopup="dialog" aria-expanded={open} disabled={assignmentDisabled}
           className="inline-flex h-4.5 box-border items-center rounded-ui-sm px-1.5 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"

@@ -1,3 +1,4 @@
+import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, FileText, Loader2, Smartphone } from 'lucide-react';
 import { clientToWorld } from '../canvas/interactions/geometry';
@@ -5,6 +6,8 @@ import { getNoteText } from '../../../shared/domain/noteContent';
 import './quick-notes-panel.css';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
+
+const quickNotesEndOffset = (layoutWidth: number) => layoutWidth >= 700 ? 171 : 8;
 
 const noteText = (item: any) => getNoteText({ content: item?.content }).trim() || 'Empty note';
 
@@ -28,6 +31,10 @@ export default function QuickNotesPanel({
 }: any) {
   const panelRef = useRef<any>(null);
   const dragRef = useRef<any>(null);
+  usePopupPosition({
+    open: isOpen, anchorRef: triggerRef, popupRef: panelRef, placement: 'bottom-end', gap: 14.75, scaleGap: true,
+    stayBelowAnchor: true, viewportEndOffset: quickNotesEndOffset, y: 58.75
+  });
   const [dragMessage, setDragMessage] = useState('');
   const [busyId, setBusyId] = useState(null);
   const busyRef = useRef(false);
@@ -125,7 +132,11 @@ export default function QuickNotesPanel({
   if (!isOpen) return null;
   return <>
     <section ref={panelRef} role="dialog" aria-label="Quick Notes" aria-modal="false" tabIndex={-1}
-      className="quick-notes-panel fixed z-panel-top" style={{ top: 'calc(58.75px * var(--mila-ui-scale))', width: 'min(calc(385.5px * var(--mila-ui-scale)), calc(100vw - 16px))', height: 'min(calc(437.4px * var(--mila-ui-scale)), calc(100vh - 60px))', color: 'var(--mila-text-primary)' }}>
+      className="quick-notes-panel fixed z-panel-top" style={{
+        width: 'min(calc(385.5px * var(--mila-ui-scale)), var(--mila-popup-max-width, calc(100vw - 16px)))',
+        height: 'min(calc(437.4px * var(--mila-ui-scale)), var(--mila-popup-max-height, calc(100dvh - 60px)))',
+        color: 'var(--mila-text-primary)'
+      }}>
       <header className="quick-notes-panel-header">
         <span className="flex min-w-0 items-center gap-2"><Smartphone size={ICON_SIZE.md} aria-hidden="true" /><span>From your phone</span></span>
         <Button type="button" onClick={onOpenCapture} className="quick-notes-capture-link">Open</Button>

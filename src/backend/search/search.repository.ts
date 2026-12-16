@@ -4,7 +4,7 @@ import { collectSearchDocuments, normalizeSearchText } from '../../shared/domain
 import { collectFileItemIds } from '../../shared/domain/attachmentReferences';
 import { getBoardAttachmentMetadata } from '../files/attachment.service';
 
-export const SEARCH_PROJECTION_VERSION = 16;
+export const SEARCH_PROJECTION_VERSION = 17;
 const parseItem = (row: any) => ({
   id: row.id,
   type: row.type,
@@ -41,8 +41,8 @@ export function projectBoardSearchDocuments(db: any, boardId: any, items: any) {
   for (const document of collectSearchDocuments(items, { attachments })) {
     const label = typeof document.label === 'string' ? document.label : '';
     const text = typeof document.text === 'string' ? document.text : '';
-    // Keep labels as display metadata. Only user-authored searchable text is
-    // indexed, so generated fallback labels cannot create false matches.
+    // Index projected search text. Labels for display-only card types stay
+    // separate, while board reference titles are also searchable.
     const searchText = normalizeSearchText(text);
     if (!searchText.trim() && !(document.labelIds?.length > 0)) continue;
     const key = `${document.itemId}\0${document.containerId || ''}`;

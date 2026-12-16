@@ -83,13 +83,17 @@ const focusColumnCard = (itemId: any, boardRef: any, setTransform: any) => {
   }
 };
 
+const SEARCH_FILTER_PARAMS = ['filter_query', 'filter_id', 'filter_ids', 'filter_container',
+  'filter_section', 'filter_label', 'filter_context'];
+
 const removeSearchParams = (url: URL, keys: string[]) => {
   for (const key of keys) url.searchParams.delete(key);
 };
 
-const commitUrl = (url: URL) => {
+const commitUrl = (url: URL, onHistoryCommit?: () => void) => {
   replaceWorkspaceHistoryEntry(`${url.pathname}${url.search}${url.hash}`);
-  window.dispatchEvent(new Event('milaboard:navigation-committed'));
+  if (onHistoryCommit) onHistoryCommit();
+  else window.dispatchEvent(new Event('milaboard:navigation-committed'));
 };
 
 const consumeInitialSearchResult = (consumedRef: any, allItems: any, initialSearchResultLocation: any) => {
@@ -190,6 +194,7 @@ export function useSearchNavigation({
   prepareNavigation,
   isNavigationCurrent,
   setIsSearchOpen,
+  onHistoryCommit,
   loadError
 }: any) {
   const currentRef = useRef<any>(null);
@@ -547,13 +552,36 @@ export function useSearchNavigation({
   const clearSearchContext = useCallback(() => {
     pendingRef.current = null;
     requestIdRef.current += 1;
+    const url = new URL(window.location.href);
+    removeSearchParams(url, SEARCH_FILTER_PARAMS);
+    if (url.href !== window.location.href) commitUrl(url, onHistoryCommit);
     setSearchContext(null);
-  }, []);
+  }, [onHistoryCommit]);
+
+  const applyLiveSearchQuery = useCallback((input: string, expectedUrl: string) => {
+    const current = currentRef.current;
+    if (!current?.actorKey || !current.isCurrentBoardLoaded || current.loadError
+        || pendingRef.current || currentLocationWithHash() !== expectedUrl) return;
+    const query = input.trim();
+    if (query && normalizeSearchQuery(query).error) return;
+
+    const url = new URL(window.location.href);
+    removeSearchParams(url, SEARCH_FILTER_PARAMS);
+    if (query) url.searchParams.set('filter_query', query);
+    if (url.href === window.location.href) return;
+
+    // Live filtering changes only the URL and highlight context.
+    requestIdRef.current += 1;
+    restoredLocationRef.current = query ? `${current.identity}\u0000${url.pathname}\u0000${url.search}` : '';
+    setSearchContext(query ? buildQueryContext(current, query, null) : null);
+    setNavigationMessage('');
+    commitUrl(url, onHistoryCommit);
+  }, [onHistoryCommit]);
 
   const visibleSearchContext = searchContext
     && searchContext.actorKey === actorKey
     && identity(namespace, stableBoardId || boardId) === identity(searchContext.namespace, searchContext.boardId)
     ? searchContext
     : null;
-  return { chooseSearchResult, searchContext: visibleSearchContext, navigationMessage, clearSearchContext };
+  return { chooseSearchResult, searchContext: visibleSearchContext, navigationMessage, clearSearchContext, applyLiveSearchQuery };
 }

@@ -1,3 +1,6 @@
+import { usePopupPosition } from '../../hooks/usePopupPosition';
+import { useInterfaceScale } from '../../hooks/useInterfaceSize';
+import BoardNotificationPreference from '../../components/BoardNotificationPreference';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEffect, useRef } from 'react';
 import './notifications.css';
@@ -135,10 +138,17 @@ export default function NotificationInbox({
   onNavigate,
   onMarkRead,
   onClose,
+  boardPreference,
+  onUnauthorized,
   triggerRef
 }: any) {
   const panelRef = useRef<any>(null);
   const selectionRef = useRef(false);
+  const interfaceScale = useInterfaceScale();
+  usePopupPosition({
+    open: isOpen, anchorRef: triggerRef, popupRef: panelRef, placement: 'bottom-end', gap: 3, scaleGap: true,
+    stayBelowAnchor: true, viewportEndOffset: 48 * interfaceScale, arrow: true, y: 47
+  });
 
   const dialogFocus = useDialogFocus(panelRef, {
     enabled: isOpen,
@@ -161,9 +171,31 @@ export default function NotificationInbox({
 
   if (!isOpen) return null;
 
-  const width = `min(${scalePx(416)}, calc(100vw - ${scalePx(16)}))`;
-  const maxHeight = `min(${scalePx(296)}, calc(100vh - ${scalePx(60)}))`;
-  const right = `max(${scalePx(8)}, min(${scalePx(48)}, calc(100vw - ${width} - ${scalePx(8)})))`;
+  const width = `min(${scalePx(416)}, var(--mila-popup-max-width, calc(100vw - 16px)))`;
+  const maxHeight = `min(${scalePx(296)}, var(--mila-popup-max-height, calc(100dvh - 60px)))`;
+
+  const preference = boardPreference && (
+    <section aria-label={`Board notifications for ${boardPreference.title}`}
+      className="border-b border-menu-border px-4 py-3">
+      <h3 className="m-0 truncate text-ui-sm font-semibold" title={boardPreference.title}>{boardPreference.title}</h3>
+      <BoardNotificationPreference key={boardPreference.scope} boardId={boardPreference.id} onUnauthorized={onUnauthorized} compact />
+    </section>
+  );
+
+  const emptyState = () => (
+    <NotificationEmptyState
+      status={status}
+      error={error}
+      newCount={newCount}
+      latestAvailable={latestAvailable}
+      notice={notice}
+      hasMore={hasMore}
+      maxHeight={preference ? scalePx(152) : maxHeight}
+      onRetry={onRetry}
+      onShowNew={onShowNew}
+      onLoadMore={onLoadMore}
+    />
+  );
 
   const choose = async (item: any) => {
     if (selectionRef.current) return;
@@ -190,57 +222,44 @@ export default function NotificationInbox({
         tabIndex={-1}
         className="notification-inbox-panel fixed z-panel-top"
         style={{
-          top: scalePx(47),
-          right,
           width,
           height: maxHeight,
           maxHeight,
-          ...(items.length > 0 ? { display: 'flex', flexDirection: 'column' } : {}),
+          display: 'flex',
+          flexDirection: 'column',
           backgroundColor: 'var(--mila-surface)',
           color: 'var(--mila-text-primary)',
           borderRadius: scalePx(8),
           boxShadow: 'var(--mila-ctx-shadow)'
         }}
       >
-        {items.length === 0 ? (
-          <NotificationEmptyState
+        {items.length > 0 && (
+          <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--mila-ctx-border)' }}>
+            <h2 className="m-0 font-semibold" style={{ fontSize: scalePx(15) }}>Notifications</h2>
+            {unreadCount > 0 && <span className="rounded-full px-2 py-0.5" style={{ backgroundColor: 'var(--mila-surface-raised)', fontSize: scalePx(11) }}>{unreadCount}</span>}
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {preference}
+          {items.length === 0 ? emptyState() : items.map((item: any) => (
+            <NotificationRow key={`${item.type || 'board-change'}:${item.id}`} item={item} onChoose={choose} />
+          ))}
+        </div>
+        {items.length > 0 && <>
+          <NotificationFooter
             status={status}
             error={error}
+            paginationWarning={paginationWarning}
             newCount={newCount}
             latestAvailable={latestAvailable}
             notice={notice}
             hasMore={hasMore}
-            maxHeight={maxHeight}
             onRetry={onRetry}
             onShowNew={onShowNew}
             onLoadMore={onLoadMore}
           />
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--mila-ctx-border)' }}>
-              <h2 className="m-0 font-semibold" style={{ fontSize: scalePx(15) }}>Notifications</h2>
-              {unreadCount > 0 && <span className="rounded-full px-2 py-0.5" style={{ backgroundColor: 'var(--mila-surface-raised)', fontSize: scalePx(11) }}>{unreadCount}</span>}
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {items.map((item: any) => (
-                <NotificationRow key={`${item.type || 'board-change'}:${item.id}`} item={item} onChoose={choose} />
-              ))}
-            </div>
-            <NotificationFooter
-              status={status}
-              error={error}
-              paginationWarning={paginationWarning}
-              newCount={newCount}
-              latestAvailable={latestAvailable}
-              notice={notice}
-              hasMore={hasMore}
-              onRetry={onRetry}
-              onShowNew={onShowNew}
-              onLoadMore={onLoadMore}
-            />
-            {status === 'refreshing' && <span className="sr-only" role="status">Updating notifications</span>}
-          </div>
-        )}
+          {status === 'refreshing' && <span className="sr-only" role="status">Updating notifications</span>}
+        </>}
       </section>
     </>
   );

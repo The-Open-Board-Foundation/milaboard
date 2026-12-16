@@ -16,10 +16,7 @@ import { getZoomSliderPosition, getZoomSliderScale } from '../features/canvas/au
 import { uiPx } from '../lib/uiScale';
 import { ICON_SIZE } from '../lib/uiScale';
 
-const getSaveIndicatorOpacity = ({ visible, settled }: { visible: boolean; settled: boolean }) => {
-  if (!visible) return 0;
-  return settled ? 0.85 : 1;
-};
+type SaveFeedbackPhase = 'idle' | 'saving' | 'saved' | 'fading';
 
 export default function BoardHeader({
   title,
@@ -54,61 +51,45 @@ export default function BoardHeader({
   const menuRef = useRef<any>(null);
 
   const [isViewOpen, setIsViewOpen] = useState(false);
-  const [saveIndicator, setSaveIndicator] = useState<{ label: string; visible: boolean; settled: boolean }>({
-    label: '',
-    visible: false,
-    settled: false
-  });
-  const wasSavingRef = useRef(false);
-  const savingStartedAtRef = useRef(0);
-  const saveTimersRef = useRef<number[]>([]);
+  const [saveFeedback, setSaveFeedback] = useState<{ status: string | null; phase: SaveFeedbackPhase }>(() => ({
+    status: saveStatus,
+    phase: saveStatus === 'saving' ? 'saving' : 'idle'
+  }));
+  const savingStartedAtRef = useRef<number | null>(null);
+  if (saveFeedback.status !== saveStatus) {
+    const isSaving = saveStatus === 'saving' || (saveStatus === 'saved' && saveFeedback.status === 'saving');
+    setSaveFeedback({ status: saveStatus, phase: isSaving ? 'saving' : 'idle' });
+  }
+  const savePhase = saveFeedback.phase;
+  const saveSettled = savePhase === 'saved' || savePhase === 'fading';
+  const saveVisible = savePhase === 'saving' || savePhase === 'saved';
+  const saveLabel = saveSettled ? 'Saved' : savePhase === 'saving' ? 'Saving…' : '';
+
   usePopupPosition({ open: isViewOpen, popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
   const zoomPercent = `${Math.round(scale * 100)}%`;
   const isFitView = viewMode === 'fit';
 
-  useEffect(() => {
-    const clearPendingTimers = () => {
-      for (const id of saveTimersRef.current) window.clearTimeout(id);
-      saveTimersRef.current = [];
-    };
-
+  useLayoutEffect(() => {
     if (saveStatus === 'saving') {
-      clearPendingTimers();
-      if (!wasSavingRef.current) {
-        wasSavingRef.current = true;
-        savingStartedAtRef.current = Date.now();
-      }
-      const frame = requestAnimationFrame(() => {
-        setSaveIndicator({ label: 'Saving…', visible: true, settled: false });
-      });
-      return () => cancelAnimationFrame(frame);
+      savingStartedAtRef.current = performance.now();
+      return;
     }
-
-    if (saveStatus === 'saved' && wasSavingRef.current) {
-      wasSavingRef.current = false;
-      clearPendingTimers();
-      const elapsed = Date.now() - savingStartedAtRef.current;
-      const minSavingRemaining = Math.max(0, 900 - elapsed);
-      const ensureSavingVisible = window.setTimeout(() => {
-        setSaveIndicator((current) => current.visible ? current : { label: 'Saving…', visible: true, settled: false });
-      }, 0);
-      const toSavedTimer = window.setTimeout(() => {
-        setSaveIndicator({ label: 'Saved', visible: true, settled: true });
-      }, minSavingRemaining);
-      const fadeOutTimer = window.setTimeout(() => {
-        setSaveIndicator((current) => ({ ...current, visible: false }));
-      }, minSavingRemaining + 4000);
-      saveTimersRef.current = [ensureSavingVisible, toSavedTimer, fadeOutTimer];
-      return undefined;
+    if (saveStatus !== 'saved') {
+      savingStartedAtRef.current = null;
+      return;
     }
+    if (savingStartedAtRef.current === null) return;
 
-    return undefined;
+    const minSavingRemaining = Math.max(0, 900 - (performance.now() - savingStartedAtRef.current));
+    const setSavedPhase = (phase: SaveFeedbackPhase) => setSaveFeedback(current =>
+      current.status === 'saved' ? { ...current, phase } : current);
+    const savedTimer = window.setTimeout(() => setSavedPhase('saved'), minSavingRemaining);
+    const fadeTimer = window.setTimeout(() => setSavedPhase('fading'), minSavingRemaining + 4000);
+    return () => {
+      window.clearTimeout(savedTimer);
+      window.clearTimeout(fadeTimer);
+    };
   }, [saveStatus]);
-
-  useEffect(() => () => {
-    for (const id of saveTimersRef.current) window.clearTimeout(id);
-    saveTimersRef.current = [];
-  }, []);
 
   const zoomIn = () => {
     if (disabled || !onZoomIn) return;
@@ -285,20 +266,13 @@ export default function BoardHeader({
       className="mila-board-header relative z-sticky grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3"
       style={{ height: uiPx(46), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
     >
-      <div
-        role="status"
-        aria-live="polite"
-        className="hidden text-ui-sm min-[700px]:col-start-1 min-[700px]:row-start-1 min-[700px]:block"
-        style={{
-          alignSelf: 'center',
-          paddingLeft: uiPx(6),
-          lineHeight: uiPx(14),
-          color: saveIndicator.settled ? 'var(--mila-text-muted-ink)' : 'var(--mila-text-heading)',
-          opacity: getSaveIndicatorOpacity(saveIndicator),
-          transition: 'opacity var(--mila-duration-normal) ease-out, color var(--mila-duration-normal) ease-out'
-        }}
-      >
-        {saveIndicator.label}
+      <div className="hidden text-ui-sm min-[700px]:col-start-1 min-[700px]:row-start-1 min-[700px]:block"
+        style={{ alignSelf: 'center', paddingLeft: uiPx(6), lineHeight: uiPx(14) }}>
+        <span role="status" className="sr-only">{saveVisible ? saveLabel : ''}</span>
+        <span aria-hidden="true" className="mila-board-save-feedback" style={{
+          color: saveSettled ? 'var(--mila-text-muted-ink)' : 'var(--mila-text-heading)',
+          opacity: saveVisible ? (saveSettled ? 0.85 : 1) : 0
+        }}>{saveLabel}</span>
       </div>
       <div className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-header-title font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center">
         <BoardHeaderTitle title={title} renameTriggerRef={renameTitleTriggerRef} onEditingChange={onTitleEditingChange} onRename={onRenameTitle} />

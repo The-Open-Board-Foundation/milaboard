@@ -1,3 +1,5 @@
+import { useLinkLabelContext } from '../labels/LabelContext';
+import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type SyntheticEvent } from 'react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getAvailableWidth, getInterfaceScale, getUpdateItemData } from '../../tools/toolContext';
@@ -102,6 +104,8 @@ type SwatchCaptionProps = {
 };
 
 function SwatchCaption({ ctx, caption, renderCaption, editing, readOnly, padding, onChange }: SwatchCaptionProps) {
+  const { searchContext } = useLinkLabelContext();
+  const searchQuery = getCardTextSearchQuery(ctx, searchContext);
   return (
     <div
       className="color-swatch-card__caption"
@@ -113,16 +117,17 @@ function SwatchCaption({ ctx, caption, renderCaption, editing, readOnly, padding
       style={{ padding, boxSizing: 'border-box', fontSize: 12, lineHeight: '20px', color: 'var(--mila-text-primary)' }}
     >
       {editing ? (
-        <Suspense fallback={<NoteContentView data={{ content: caption }} />}>
+        <Suspense fallback={<NoteContentView data={{ content: caption }} searchQuery={searchQuery} />}>
           <NoteRichEditor
             itemPresentationKey={ctx.itemPresentationKey}
             data={{ content: caption }}
+            searchQuery={searchQuery} searchMode="word"
             onChange={onChange}
             onFinish={() => { ctx.setEditing?.(false); }}
           />
         </Suspense>
       ) : (
-        <NoteContentView data={{ content: renderCaption }} className="color-swatch-card__caption-content" />
+        <NoteContentView data={{ content: renderCaption }} searchQuery={searchQuery} className="color-swatch-card__caption-content" />
       )}
     </div>
   );

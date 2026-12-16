@@ -1,3 +1,4 @@
+import { getBoardTitle } from '../../../shared/domain/containerContent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { getSearchSnippet, normalizeSearchQuery, normalizeSearchText } from '../../../shared/domain/search';
@@ -59,7 +60,7 @@ function makeOptimisticGroup(optimisticBoard: any, actorKey: any, query: any, ti
     return parsedQuery.terms.length > 0
       && parsedQuery.terms.every(term => normalizeSearchText(document.text).includes(term));
   });
-  const title = typeof optimisticBoard.title === 'string' ? optimisticBoard.title : '';
+  const title = getBoardTitle(optimisticBoard.title);
   const titleMatches = !labelId && titleEligible && parsedQuery.terms.length > 0
     && parsedQuery.terms.every(term => normalizeSearchText(title).includes(term));
   const titleMatch = titleMatches ? [{

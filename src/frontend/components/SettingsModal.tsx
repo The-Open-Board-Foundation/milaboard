@@ -24,11 +24,6 @@ const LocalizationTab = lazy(() => import('../features/settings/LocalizationTab'
 // Every tab reads straight from `userSettings` merged over these defaults and
 // writes back through onSaveUserSettings, with no local mirror state to drift.
 
-const DEFAULT_NOTIFICATIONS = {
-  mentionDesktop: false,
-  reminderDesktop: false
-};
-
 const DEFAULT_PREFERENCES = {
   preventOverlap: DEFAULT_SETTINGS.user.preventOverlap,
   dragEffects3d: DEFAULT_SETTINGS.user.dragEffects3d,
@@ -136,6 +131,7 @@ export default function SettingsModal({
   onClose,
   returnFocusRef,
   userSettings,
+  notificationAccountKey,
   accountName,
   accountEmail,
   onUpdateAccount,
@@ -198,11 +194,6 @@ export default function SettingsModal({
   const { importError, importStatus, importBusy, fileInputRef, handleImportJSON } = useBoardArchiveImport({
     boardId, isReadOnly, isOpen, accountEmail, accountName, setItems
   });
-  const [desktopReminderStatus, setDesktopReminderStatus] = useState('');
-  const [desktopMentionStatus, setDesktopMentionStatus] = useState('');
-  const [desktopReminderPermission, setDesktopReminderPermission] = useState(() => (
-    typeof window !== 'undefined' && window.isSecureContext && 'Notification' in window ? window.Notification.permission : 'unsupported'
-  ));
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
@@ -264,7 +255,6 @@ export default function SettingsModal({
   if (!isOpen) return null;
 
   // ── Derived settings: userSettings is the single source of truth ─────────
-  const notifications = withDefaults(DEFAULT_NOTIFICATIONS, userSettings?.notifications);
   const localization = withDefaults(DEFAULT_LOCALIZATION, userSettings?.localization);
   const preferences = withDefaults(DEFAULT_PREFERENCES, userSettings);
   const appearance = withDefaults(DEFAULT_APPEARANCE, userSettings);
@@ -280,73 +270,6 @@ export default function SettingsModal({
       if (key === 'name') updated.initials = getInitials(nextValue);
       return updated;
     });
-  };
-
-  const updateNotification = (key: any, value: any) => {
-    onSaveUserSettings((current: Record<string, any> = {}) => ({
-      ...current,
-      notifications: { ...DEFAULT_NOTIFICATIONS, ...current.notifications, [key]: value }
-    }));
-  };
-
-  const updateReminderDesktop = async (enabled: any) => {
-    if (!enabled) {
-      updateNotification('reminderDesktop', false);
-      setDesktopReminderStatus('Task desktop reminders are off.');
-      return;
-    }
-    if (typeof window === 'undefined' || !window.isSecureContext || !('Notification' in window)) {
-      setDesktopReminderPermission('unsupported');
-      setDesktopReminderStatus('Desktop notifications are not supported in this browser or connection.');
-      return;
-    }
-    let permission = window.Notification.permission;
-    try {
-      if (permission === 'default') permission = await window.Notification.requestPermission();
-    } catch {
-      setDesktopReminderStatus('The browser could not request notification permission.');
-      return;
-    }
-    setDesktopReminderPermission(permission);
-    if (permission === 'granted') {
-      updateNotification('reminderDesktop', true);
-      setDesktopReminderStatus('Task desktop reminders are on while Milaboard is open.');
-    } else {
-      updateNotification('reminderDesktop', false);
-      setDesktopReminderStatus(permission === 'denied'
-        ? 'Notifications are blocked in your browser settings.'
-        : 'Permission was not granted.');
-    }
-  };
-
-  const updateMentionDesktop = async (enabled: any) => {
-    if (!enabled) {
-      updateNotification('mentionDesktop', false);
-      setDesktopMentionStatus('Desktop mention alerts are off.');
-      return;
-    }
-    if (typeof window === 'undefined' || !window.isSecureContext || !('Notification' in window)) {
-      setDesktopReminderPermission('unsupported');
-      setDesktopMentionStatus('Desktop notifications are not supported in this browser or connection.');
-      return;
-    }
-    let permission = window.Notification.permission;
-    try {
-      if (permission === 'default') permission = await window.Notification.requestPermission();
-    } catch {
-      setDesktopMentionStatus('The browser could not request notification permission.');
-      return;
-    }
-    setDesktopReminderPermission(permission);
-    if (permission === 'granted') {
-      updateNotification('mentionDesktop', true);
-      setDesktopMentionStatus('Desktop mention alerts are on while Milaboard is open.');
-    } else {
-      updateNotification('mentionDesktop', false);
-      setDesktopMentionStatus(permission === 'denied'
-        ? 'Notifications are blocked in your browser settings.'
-        : 'Permission was not granted.');
-    }
   };
 
   const updateLocalization = (key: any, value: any) => {
@@ -646,7 +569,7 @@ export default function SettingsModal({
                 {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}
                 {activeTab === 'delete' && <DeleteAccountTab deleteEmail={deleteEmail} displayEmail={displayEmail} setDeleteEmail={setDeleteEmail} setDeleteError={setDeleteError} deleteAccount={deleteAccount} cancelDeleteAccount={cancelDeleteAccount} deletePassword={deletePassword} setDeletePassword={setDeletePassword} deleteError={deleteError} isDeletingAccount={isDeletingAccount} />}
                 {activeTab === 'integrations' && <Suspense fallback={null}><IntegrationsTab callbackResult={githubResult} /></Suspense>}
-                {activeTab === 'emails' && <Suspense fallback={null}><EmailsTab notifications={notifications} updateMentionDesktop={updateMentionDesktop} updateReminderDesktop={updateReminderDesktop} desktopMentionStatus={desktopMentionStatus} desktopReminderStatus={desktopReminderStatus} desktopReminderPermission={desktopReminderPermission} /></Suspense>}
+                {activeTab === 'emails' && <Suspense fallback={null}><EmailsTab key={notificationAccountKey} notifications={userSettings?.notifications} onSaveUserSettings={onSaveUserSettings} /></Suspense>}
                 {activeTab === 'appearance' && <Suspense fallback={null}><AppearanceTab themeMode={themeMode} appearance={appearance} updateUserSetting={updateUserSetting} onChangeThemeMode={onChangeThemeMode} /></Suspense>}
                 {activeTab === 'preferences' && <Suspense fallback={null}><PreferencesTab preferences={preferences} canvasSettings={canvasSettings} updateUserSetting={updateUserSetting} updateCanvasSetting={updateCanvasSetting} /></Suspense>}
                 {activeTab === 'localization' && <Suspense fallback={null}><LocalizationTab localization={localization} updateLocalization={updateLocalization} /></Suspense>}

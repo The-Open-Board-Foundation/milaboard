@@ -2,7 +2,8 @@
 .notification-inbox-panel::after {
   content: '';
   position: absolute;
-  right: calc(11px * var(--mila-ui-scale, 1));
+  left: var(--mila-popup-arrow-left, calc(100% - 23px));
+  pointer-events: none;
   width: 0;
   height: 0;
   border-left: calc(6px * var(--mila-ui-scale, 1)) solid transparent;

@@ -1,3 +1,4 @@
+import SearchHighlightText from '../search/SearchHighlightText';
 import { lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_TABLE_METADATA_TEXT_BYTES, setTableCaption, setTableTitle } from '../../../shared/domain/tableContent';
 import { getNoteText, validateNoteContent } from '../../../shared/domain/noteContent';
@@ -14,6 +15,7 @@ type MetadataValue = string | Record<string, unknown>;
 
 interface TableMetadataProps {
   field: MetadataField;
+  searchQuery?: string | null;
   item: ToolItem;
   data: TableData;
   itemPresentationKey: string | undefined;
@@ -97,6 +99,7 @@ function MetadataTrigger({ field, className, label, isSelected, readOnly, beginE
 /** Title and caption editors for a table. Data remains in the table item. */
 export default function TableMetadata({
   field,
+  searchQuery,
   item,
   data,
   itemPresentationKey,
@@ -243,7 +246,7 @@ export default function TableMetadata({
             value={draft ?? title} placeholder="New Table" editable onChange={changeDraft} onFinish={finishEdit} />
         </Suspense>
         : <MetadataTrigger field="title" className="table-metadata-title-text" label="Edit table title" {...triggerProps}>
-          {title || <span className="table-metadata-placeholder">New Table</span>}
+          {title ? <SearchHighlightText value={title} query={searchQuery} mode="word" /> : <span className="table-metadata-placeholder">New Table</span>}
         </MetadataTrigger>}
     </div>}
     {visible && field === 'caption' && <div className="table-metadata-caption" data-table-caption>
@@ -253,7 +256,7 @@ export default function TableMetadata({
             content={draft || caption} placeholder="Add a description" editable onChange={changeDraft} onFinish={finishEdit} />
         </Suspense>
         : <MetadataTrigger field="caption" className="table-metadata-caption-view" label="Edit table caption" {...triggerProps}>
-          <NoteContentView data={{ content: caption }} />
+          <NoteContentView data={{ content: caption }} searchQuery={searchQuery} />
         </MetadataTrigger>}
     </div>}
     {error && <div className="table-formula-error" role="alert">{error}</div>}

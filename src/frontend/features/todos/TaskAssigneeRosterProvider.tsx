@@ -1,19 +1,43 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
-import { TaskAssigneeRosterContext } from './taskAssigneeRosterContext';
+import { TaskAssigneeRosterContext, type RosterPerson } from './taskAssigneeRosterContext';
 import { boardAssigneesPath } from '../../../shared/api/routes';
 
 const CACHE_TTL_MS = 30_000;
 
-export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardLoaded = false, children }: any) {
+type RosterState = {
+  scope: string;
+  people: RosterPerson[];
+  loading: boolean;
+  error: string | null;
+  loadedAt: number | null;
+};
+
+const emptyRoster: RosterState = { scope: '', people: [], loading: false, error: null, loadedAt: null };
+
+function isRosterPerson(value: unknown): value is RosterPerson {
+  if (!value || typeof value !== 'object') return false;
+  const person = value as Partial<RosterPerson>;
+  return typeof person.userId === 'string' && person.userId.length > 0
+    && (person.firstName === undefined || typeof person.firstName === 'string')
+    && (person.lastName === undefined || typeof person.lastName === 'string')
+    && (person.role === undefined || typeof person.role === 'string');
+}
+
+export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardLoaded = false, children }: {
+  boardId?: string;
+  boardKey?: string;
+  actorKey?: string | null;
+  boardLoaded?: boolean;
+  children: ReactNode;
+}) {
   const scope = boardLoaded && boardId && boardKey
     ? `${actorKey || ''}\u0000${boardKey}\u0000${boardId}` : '';
   const scopeRef = useRef(scope);
-  const requestRef = useRef<any>(null);
+  const requestRef = useRef<{ scope: string; controller: AbortController; promise: Promise<RosterPerson[]> } | null>(null);
   const mountedRef = useRef(false);
-  const [state, setState] = useState<any>({ scope: '', people: [], loading: false, error: null, loadedAt: 0 });
-  const cacheRef = useRef(state);
-  useEffect(() => { cacheRef.current = state; }, [state]);
+  const [state, setState] = useState(emptyRoster);
+  const cacheRef = useRef(emptyRoster);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -32,60 +56,48 @@ export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardL
     }
   }, [scope]);
 
-  const loadRoster = useCallback(({ force = false }: any = {}) => {
-    if (!scope) return Promise.resolve([]);
+  const loadRoster = useCallback(({ force = false } = {}) => {
+    if (!scope || scopeRef.current !== scope) return Promise.resolve([]);
+    if (requestRef.current?.scope === scope) return requestRef.current.promise;
     const cached = cacheRef.current;
-    if (!force && cached.scope === scope && cached.loadedAt && Date.now() - cached.loadedAt < CACHE_TTL_MS) {
+    if (!force && cached.scope === scope && cached.loadedAt !== null && Date.now() - cached.loadedAt < CACHE_TTL_MS) {
       return Promise.resolve(cached.people);
     }
-    if (requestRef.current?.scope === scope) return requestRef.current.promise;
-    requestRef.current?.controller.abort();
+
     const controller = new AbortController();
-    const requestedScope = scope;
-    const request = { scope: requestedScope, controller, promise: null as any };
-    setState((previous: any) => ({
-      scope: requestedScope,
-      people: previous.scope === requestedScope ? previous.people : [],
-      loading: true,
-      error: null,
-      loadedAt: previous.scope === requestedScope ? previous.loadedAt : 0
-    }));
-    request.promise = api.get(boardAssigneesPath(boardId), {
+    const updateRoster = (next: RosterState) => {
+      cacheRef.current = next;
+      setState(next);
+    };
+    const isCurrent = () => mountedRef.current && scopeRef.current === scope && !controller.signal.aborted;
+    updateRoster({ ...emptyRoster, scope, loading: true });
+    const promise = api.get(boardAssigneesPath(boardId), {
       signal: controller.signal,
       cache: 'no-store'
     }).then(data => {
-      const people = Array.isArray(data?.assignees) ? data.assignees.filter((person: any) => (
-        person && typeof person.userId === 'string'
-        && (typeof person.firstName === 'string' || typeof person.lastName === 'string')
-      )) : [];
-      if (mountedRef.current && scopeRef.current === requestedScope && !controller.signal.aborted) {
-        setState({ scope: requestedScope, people, loading: false, error: null, loadedAt: Date.now() });
-      }
+      const people: unknown = data?.assignees;
+      if (!Array.isArray(people) || !people.every(isRosterPerson)) throw new Error('Invalid board roster.');
+      if (isCurrent()) updateRoster({ ...emptyRoster, scope, people, loadedAt: Date.now() });
       return people;
-    }).catch((): any => {
-      if (mountedRef.current && scopeRef.current === requestedScope && !controller.signal.aborted) {
-        setState({
-          scope: requestedScope,
-          people: [],
-          loading: false,
-          error: 'Assignees are unavailable. Try again.',
-          loadedAt: 0
-        });
-      }
+    }).catch(() => {
+      if (isCurrent()) updateRoster({ ...emptyRoster, scope, error: 'Assignees are unavailable. Try again.' });
       return [];
     }).finally(() => {
-      if (requestRef.current === request) requestRef.current = null;
+      if (requestRef.current?.controller === controller) requestRef.current = null;
     });
-    requestRef.current = request;
-    return request.promise;
+    requestRef.current = { scope, controller, promise };
+    return promise;
   }, [boardId, scope]);
 
+  const activeState = scope && state.scope === scope ? state : emptyRoster;
   const value = useMemo(() => ({
-    people: scope && state.scope === scope ? state.people : [],
-    loading: Boolean(scope && state.scope === scope && state.loading),
-    error: scope && state.scope === scope ? state.error : null,
+    scope,
+    people: activeState.people,
+    ready: activeState.loadedAt !== null,
+    loading: activeState.loading,
+    error: activeState.error,
     loadRoster
-  }), [loadRoster, scope, state.error, state.loading, state.people, state.scope]);
+  }), [activeState, loadRoster, scope]);
 
   return <TaskAssigneeRosterContext.Provider value={value}>{children}</TaskAssigneeRosterContext.Provider>;
 }

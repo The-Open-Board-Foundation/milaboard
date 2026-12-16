@@ -1,3 +1,6 @@
+import SearchHighlightText from '../search/SearchHighlightText';
+import { useLinkLabelContext } from '../labels/LabelContext';
+import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
 import LinkLabelChips from '../labels/LinkLabelChips';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
@@ -79,6 +82,8 @@ function resolvePreviewGrid(preview: { rows: TableRow[]; columns: TableColumn[] 
 }
 
 export function TableCard({ item, ctx }: CardProps) {
+  const { searchContext } = useLinkLabelContext();
+  const searchQuery = getCardTextSearchQuery(ctx, searchContext);
   const {
     isSelected, isEditing, readOnly,
     itemPresentationKey, getItemDimensions: resolveDimensions
@@ -650,8 +655,8 @@ export function TableCard({ item, ctx }: CardProps) {
         ) : (
           <div className={`table-cell-value ${value.error ? 'table-cell-error' : ''}`} aria-label={value.error ? `${label}: ${value.error}` : undefined}>
             {isFormula && formulas.pending ? '…' : hasScalarValue
-              ? <span style={textStyleCss}>{formatTableCellValue(cell, value, tableLocale)}</span>
-              : <NoteContentView data={cell} />}
+              ? <span style={textStyleCss}><SearchHighlightText value={formatTableCellValue(cell, value, tableLocale)} query={searchQuery} mode="word" /></span>
+              : <NoteContentView data={cell} searchQuery={searchQuery} />}
           </div>
         );
       return dateEditor ? <input ref={tableDateInputRef} type="text" aria-label={`${label}: Date and time value`}
@@ -881,13 +886,13 @@ export function TableCard({ item, ctx }: CardProps) {
       data-item-presentation-owner-id={item.id} onFocusCapture={() => {
       if (!readOnly) itemPresentationActions?.setActiveItemPresentation(itemPresentationKey);
     }} className={`table-card ${isSelected ? 'table-card-selected' : ''} ${isSelected && !selectedBounds ? 'mila-card-selected' : ''}`} data-table-owner-id={item.id} style={{ width: displayWidth, minHeight: layoutDimensions.height }}>
-      <TableMetadata key={`${item.id}:title`} field="title" item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
+      <TableMetadata key={`${item.id}:title`} field="title" searchQuery={searchQuery} item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
         setItemEditing={setItemEditing} updateItemData={updateItemData} onEditingChange={setEditingMetadata}
         onBeginEditReady={onMetadataBeginEditReady} />
       {renderReaction()}
       {renderGrid()}
       {renderColumnLabels()}
-      <TableMetadata key={`${item.id}:caption`} field="caption" item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
+      <TableMetadata key={`${item.id}:caption`} field="caption" searchQuery={searchQuery} item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
         setItemEditing={setItemEditing} updateItemData={updateItemData} onEditingChange={setEditingMetadata}
         onBeginEditReady={onMetadataBeginEditReady} />
       <LinkLabelChips item={item} className="px-3 py-2" searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />
