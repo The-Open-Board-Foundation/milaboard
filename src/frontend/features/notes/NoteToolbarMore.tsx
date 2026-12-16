@@ -12,6 +12,7 @@ type MorePanelProps = {
   actions?: ReactNode;
   children?: ReactNode;
   id: string;
+  label: string;
   zIndex?: number;
   compact?: boolean;
   focusOnOpen: boolean;
@@ -20,9 +21,9 @@ type MorePanelProps = {
   close: (restoreFocus?: boolean) => void;
 };
 
-function MorePanel({ actions, children, id, zIndex, compact, focusOnOpen, trigger, anchor, close }: MorePanelProps) {
+function MorePanel({ actions, children, id, label, zIndex, compact, focusOnOpen, trigger, anchor, close }: MorePanelProps) {
   const panel = useRef<HTMLDivElement>(null);
-  const insideEvent = useRef<Event | null>(null);
+  const insideEvents = useRef(new WeakSet<Event>());
   const hasChildPopup = useHasNoteToolbarPopup();
   usePopupPosition({ popupRef: panel, anchorRef: anchor, placement: 'right-center', gap: 8 });
 
@@ -31,15 +32,16 @@ function MorePanel({ actions, children, id, zIndex, compact, focusOnOpen, trigge
   }, [focusOnOpen]);
 
   useEffect(() => {
-    let mounted = true;
+    const pending = new Set<number>();
     const onOutsidePointer = (event: PointerEvent) => {
       if (!(event.target instanceof Node) || panel.current?.contains(event.target) || trigger.current?.contains(event.target)) return;
       // Child controls can render in their own portals. Their pointer event still
       // passes through the React capture handler on this panel.
-      queueMicrotask(() => {
-        if (mounted && insideEvent.current !== event) close();
-        if (insideEvent.current === event) insideEvent.current = null;
-      });
+      const timer = window.setTimeout(() => {
+        pending.delete(timer);
+        if (!insideEvents.current.has(event)) close();
+      }, 0);
+      pending.add(timer);
     };
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 || hasChildPopup?.()) return;
@@ -50,18 +52,18 @@ function MorePanel({ actions, children, id, zIndex, compact, focusOnOpen, trigge
     document.addEventListener('pointerdown', onOutsidePointer, true);
     document.addEventListener('keydown', onEscape, true);
     return () => {
-      mounted = false;
+      pending.forEach(timer => window.clearTimeout(timer));
       document.removeEventListener('pointerdown', onOutsidePointer, true);
       document.removeEventListener('keydown', onEscape, true);
     };
   }, [close, hasChildPopup, trigger]);
 
   return createPortal(
-    <ContextMenuSurface ref={panel} id={id} role="group" aria-label="More note actions"
+    <ContextMenuSurface ref={panel} id={id} role="group" aria-label={label}
       data-note-toolbar data-note-toolbar-menu data-compact={compact || undefined}
       className="mila-note-more-panel fixed" style={{ zIndex }}
       onPointerDownCapture={event => {
-        insideEvent.current = event.nativeEvent;
+        insideEvents.current.add(event.nativeEvent);
         if (event.target instanceof Element && event.currentTarget.contains(event.target) && event.target.closest('button')) {
           event.preventDefault();
         }
@@ -91,10 +93,11 @@ function MorePanel({ actions, children, id, zIndex, compact, focusOnOpen, trigge
     </ContextMenuSurface>, document.body);
 }
 
-export default function NoteToolbarMore({ actions, children, portalZIndex, compact }: {
+export default function NoteToolbarMore({ actions, children, portalZIndex, compact, label = 'More note actions' }: {
   actions?: ReactNode;
   children?: ReactNode;
   portalZIndex?: number;
+  label?: string;
   compact?: boolean;
 }) {
   const [opening, setOpening] = useState<'pointer' | 'keyboard' | null>(null);
@@ -112,15 +115,15 @@ export default function NoteToolbarMore({ actions, children, portalZIndex, compa
 
   return <div ref={anchor} data-note-toolbar className="mila-note-more-trigger-row">
     <button ref={trigger} type="button" className="mila-toolbar-tool mila-note-more-trigger flex items-center justify-center" data-note-more-trigger
-      aria-label="More note actions" aria-expanded={expanded} aria-controls={expanded ? id : undefined}
-      title="More note actions" onClick={event => {
+      aria-label={label} aria-expanded={expanded} aria-controls={expanded ? id : undefined}
+      title={label} onClick={event => {
         if (expanded) close(true);
         else if (claimPopup(close)) setOpening(event.detail === 0 ? 'keyboard' : 'pointer');
       }} onPointerDown={event => event.preventDefault()}>
       <SidebarMoreIcon />
     </button>
     {expanded && <NoteToolbarPopupScope>
-      <MorePanel actions={actions} id={id} trigger={trigger} anchor={anchor} close={close} zIndex={portalZIndex} compact={compact} focusOnOpen={opening === 'keyboard'}>{children}</MorePanel>
+      <MorePanel actions={actions} id={id} label={label} trigger={trigger} anchor={anchor} close={close} zIndex={portalZIndex} compact={compact} focusOnOpen={opening === 'keyboard'}>{children}</MorePanel>
     </NoteToolbarPopupScope>}
   </div>;
 }

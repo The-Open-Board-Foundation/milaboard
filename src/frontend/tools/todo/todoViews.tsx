@@ -1,16 +1,28 @@
-import { CalendarDays, Users } from 'lucide-react';
-import { ICON_SIZE } from '../../lib/uiScale';
+import SidebarMoreIcon from '../../components/SidebarMoreIcon';
+import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
+import { useDismissNoteToolbarPopup } from '../../features/notes/noteToolbarPopups';
 import TaskListTitleButton from '../../features/todos/TaskListTitleButton';
-import type { SidebarControlProps, CardSidebarSlots } from '../cardConfiguration';
+import type { CardSidebarSlots } from '../cardConfiguration';
 
-function TodoSidebarControls({ presentation, disabled, pending, canWrite }: SidebarControlProps) {
-  return <>
-    <TaskListTitleButton visible={presentation.titleVisible} onClick={presentation.toggleTitle} />
-    {presentation.selectedTaskId && presentation.toggleTaskDueDate && <button type="button" data-note-toolbar aria-label="Due date" title="Due date" aria-pressed={presentation.selectedTaskShowDueDate} disabled={disabled || pending || !canWrite} className="flex h-10 w-13.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs hover:bg-white/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={event => event.preventDefault()} onClick={() => presentation.toggleTaskDueDate?.(!presentation.selectedTaskShowDueDate)}><CalendarDays size={ICON_SIZE.md} strokeWidth={1.8} /><span>Due date</span></button>}
-    {presentation.selectedTaskId && <button type="button" data-note-toolbar aria-label="Assign" title="Assign" aria-haspopup="dialog" disabled={disabled || pending || !canWrite || typeof presentation.openAssignments !== 'function'} className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={event => event.preventDefault()} onClick={() => presentation.openAssignments?.()}><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Users size={ICON_SIZE.lg} aria-hidden="true" /></span><span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Assign</span></button>}
-  </>;
+function TodoSelectedControls({ slots }: { slots: CardSidebarSlots }) {
+  const { presentation, disabled } = slots;
+  const dismissPopup = useDismissNoteToolbarPopup();
+  return <div className="mila-todo-rail">
+    {slots.color}
+    <TaskListTitleButton visible={presentation.titleVisible} onClick={presentation.toggleTitle} disabled={disabled} />
+    {slots.noteActions?.comment}
+    <button type="button" data-note-toolbar className="mila-sidebar-more-button" aria-label="More To-do actions"
+      title="More To-do actions" aria-haspopup="menu" disabled={disabled}
+      onClick={event => { if (dismissPopup?.() !== false) slots.onMore(event, true); }}>
+      <SidebarMoreIcon />
+    </button>
+  </div>;
 }
 
 export function TodoSelectedSidebar(slots: CardSidebarSlots) {
-  return <>{slots.color}{slots.shared}<TodoSidebarControls presentation={slots.presentation} disabled={slots.disabled} pending={slots.pending} canWrite={slots.canWrite} /></>;
+  return <NoteToolbarPopupScope><TodoSelectedControls slots={slots} /></NoteToolbarPopupScope>;
+}
+
+export function TodoEditingSidebar(slots: CardSidebarSlots) {
+  return <NoteToolbarPopupScope>{slots.formatting}</NoteToolbarPopupScope>;
 }

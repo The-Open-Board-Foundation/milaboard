@@ -145,6 +145,7 @@ import { SyncedNoteLocationsProvider } from './features/notes/SyncedNoteLocation
 import { MentionPickerProvider } from './features/mentions/MentionPickerProvider';
 import { TaskAssigneeRosterProvider } from './features/todos/TaskAssigneeRosterProvider';
 import { useNoteEditing } from './features/notes/useNoteEditing';
+import { getMountedEditorView } from './features/notes/getMountedEditorView';
 import { isPrintableEditorKey } from './features/notes/useNoteEditorFocusIntent';
 import { useItemPresentationActions } from './features/items/ItemPresentationActionsContext';
 import { ItemPresentationActionsProvider } from './features/items/ItemPresentationActionsProvider';
@@ -246,7 +247,7 @@ const getLabelTargetData = (items: any, target: any) => !target ? null : target.
   ? items.find((item: any) => item.id === target.columnId && item.type === 'column')?.data?.cards?.find((card: any) => card?.id === target.itemId && isLabelableItemType(card))?.data
   : items.find((item: any) => item.id === target.itemId && isLabelableItemType(item))?.data;
 const isSelectedCommentHost = (item: any) => supportsAttachedComments(item)
-  && (item.type === 'link' || item.type === 'note' || item.type === 'file' || item.type === 'table' || item.type === 'color' || item.type === 'draw'
+  && (item.type === 'link' || item.type === 'note' || item.type === 'file' || item.type === 'table' || item.type === 'color' || item.type === 'draw' || item.type === 'todo'
     || (item.type === 'document' && isDocumentDetailView(item.data)));
 const getSelectedCommentTargets = (items: any, selectedIds: any, nestedSelection: any) => {
   if (nestedSelection) {
@@ -1038,21 +1039,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   useEffect(() => {
     if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !viewportStorageKey) return;
     if (restoredViewportBoardKeyRef.current === viewportStorageKey) return;
-    restoredViewportBoardKeyRef.current = viewportStorageKey;
     const saved = loadSavedBoardViewport(viewportStorageKey);
     if (saved) {
+      restoredViewportBoardKeyRef.current = viewportStorageKey;
       setTransform(saved, 'default');
       return;
     }
-    if (items.length > 0) {
-      const rect = boardRef.current?.getBoundingClientRect();
-      const size = rect && rect.width > 0 && rect.height > 0
-        ? { width: rect.width, height: rect.height }
-        : (viewportSize.width > 0 && viewportSize.height > 0
-            ? viewportSize
-            : { width: window.innerWidth, height: window.innerHeight });
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (items.length > 0 && (!rect || rect.width <= 0 || rect.height <= 0)) return;
+    restoredViewportBoardKeyRef.current = viewportStorageKey;
+    if (items.length > 0 && rect) {
       const bounds = getCanvasContentBounds(items, userSettings.gridSize || 10, resolveCurrentDimensions);
-      setTransform(computeInitialBoardViewport(bounds, size, interfaceScale), 'default');
+      setTransform(computeInitialBoardViewport(bounds, rect, interfaceScale), 'default');
     }
   }, [boardLoaded, boardRef, boardViewportLoadSeq, coordinatorBoardKey, interfaceScale, items, loadedBoardKey, resolveCurrentDimensions, setTransform, userSettings.gridSize, viewportSize, viewportStorageKey]);
 
@@ -1944,6 +1942,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       });
     });
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, selectedLinkCaptionSelectionKey, selectedLinkColorTarget, setAllItems, stateRef]);
+  const prepareLabelChange = useCallback(() => {
+    const [target] = selectedItemLabelTargets;
+    if (activeEditorMode === 'todo' && selectedItemLabelTargets.length === 1 && target) {
+      const key = 'columnId' in target ? nestedItemPresentationKey(boardIdentity, target.columnId, target.itemId)
+        : itemPresentationKey(boardIdentity, target.itemId);
+      if (key === activeEditorActions.itemPresentationKey) {
+        const view = getMountedEditorView(activeEditor);
+        return Boolean(view?.dom.isConnected && !view.composing);
+      }
+    }
+    return finishActiveEditor(boardIdentity);
+  }, [activeEditor, activeEditorActions.itemPresentationKey, activeEditorMode, boardIdentity, finishActiveEditor, selectedItemLabelTargets]);
   const commitSelectedLinkLabel = useCallback(async (label: any, { addOnly = false }: any = {}) => {
     if (!selectedItemLabelsAvailable || !label?.id || label.readOnly === true) return false;
     const expectedBoardKey = coordinatorBoardKey;
@@ -1961,7 +1971,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       .map((target: any) => getLabelTargetData(initial.allItems, target)).filter(Boolean);
     if (!initialData.length) return false;
     const removeFromAll = !addOnly && initialData.every((data: any) => Array.isArray(data.labels) && data.labels.includes(label.id));
-    if (await finishActiveEditor(boardIdentity) === false) return false;
+    if (await prepareLabelChange() === false) return false;
     const live = stateRef.current;
     if (!isCurrent(live)) return false;
     const targets = getCurrentSelectedLabelTargets(live);
@@ -2001,7 +2011,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       });
     });
     return true;
-  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, selectedItemLabelSelectionKey, selectedItemLabelsAvailable, setAllItems, stableBoardId, stateRef]);
+  }, [coordinatorBoardKey, prepareLabelChange, itemPresentationActorIdentity, selectedItemLabelSelectionKey, selectedItemLabelsAvailable, setAllItems, stableBoardId, stateRef]);
   const handleToggleLinkLabel = useCallback((label: any) => commitSelectedLinkLabel(label), [commitSelectedLinkLabel]);
   const handleSubmitLinkLabel = useCallback(async (matchOrDraft: any, rawValue: any) => {
     if (!selectedItemLabelsAvailable) return false;
@@ -2020,7 +2030,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       && ['owner', 'editor'].includes(current.accessRole)
       && colorTargetsKey(getCurrentSelectedLabelTargets(current)) === expectedSelectionKey);
     if (!isCurrent(initial)) return false;
-    if (await finishActiveEditor(boardIdentity) === false) return false;
+    if (await prepareLabelChange() === false) return false;
     if (!isCurrent(stateRef.current)) return false;
     void rawValue;
     const targets = getCurrentSelectedLabelTargets(stateRef.current)
@@ -2028,7 +2038,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return operationCoordinator.createAndAssignLinkLabel(coordinatorBoardKey, matchOrDraft, targets, {
       isCurrent: () => isCurrent(stateRef.current)
     });
-  }, [boardIdentity, commitSelectedLinkLabel, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, operationCoordinator, selectedItemLabelSelectionKey, selectedItemLabelsAvailable, stableBoardId, stateRef]);
+  }, [commitSelectedLinkLabel, coordinatorBoardKey, prepareLabelChange, itemPresentationActorIdentity, operationCoordinator, selectedItemLabelSelectionKey, selectedItemLabelsAvailable, stableBoardId, stateRef]);
   const runLabelRecordAction = useCallback(async (label: any, action: any) => {
     if (!label || label.readOnly === true || !selectedItemLabelsAvailable) return;
     const expectedBoardKey = coordinatorBoardKey;
@@ -2040,9 +2050,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
       && ['owner', 'editor'].includes(current.accessRole)
       && colorTargetsKey(getCurrentSelectedLabelTargets(current)) === expectedSelectionKey);
-    if (!isCurrent(stateRef.current) || await finishActiveEditor(boardIdentity) === false || !isCurrent(stateRef.current)) return false;
+    if (!isCurrent(stateRef.current) || await prepareLabelChange() === false || !isCurrent(stateRef.current)) return false;
     return action();
-  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, selectedItemLabelSelectionKey, selectedItemLabelsAvailable, stableBoardId, stateRef]);
+  }, [coordinatorBoardKey, prepareLabelChange, itemPresentationActorIdentity, selectedItemLabelSelectionKey, selectedItemLabelsAvailable, stableBoardId, stateRef]);
   const handleRenameLinkLabel = useCallback((label: any, name: any) => runLabelRecordAction(label, () => linkLabelCatalog.rename(label.id, name)), [linkLabelCatalog, runLabelRecordAction]);
   const handleRecolorLinkLabel = useCallback((label: any, color: any) => runLabelRecordAction(label, () => linkLabelCatalog.recolor(label.id, color)), [linkLabelCatalog, runLabelRecordAction]);
   const handleDeleteLinkLabel = useCallback((label: any) => runLabelRecordAction(label, () => linkLabelCatalog.remove(label.id)), [linkLabelCatalog, runLabelRecordAction]);
@@ -2193,8 +2203,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       if (!eligible(live)) return;
       const liveData = getCommentTargetData(live.allItems, target);
       if (!liveData) return;
+      const isCardThread = (entry: any) => entry?.type === 'comment' && !entry.taskId;
       const firstThread = Array.isArray(liveData.attachedComments)
-        ? liveData.attachedComments.find((thread: any) => thread?.type === 'comment' && typeof thread.id === 'string')
+        ? liveData.attachedComments.find((thread: any) => isCardThread(thread) && typeof thread.id === 'string')
         : null;
       const thread = firstThread || {
         id: createId(),
@@ -2209,7 +2220,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           const next = previous.map((item: any) => {
             if (target.type === 'top-level' && isSelectedCommentHost(item) && item.id === target.itemId) {
               const attachedComments = Array.isArray(item.data?.attachedComments) ? item.data.attachedComments : [];
-              if (attachedComments.some((entry: any) => entry?.type === 'comment')) return item;
+              if (attachedComments.some(isCardThread)) return item;
               updated = true;
               return { ...item, data: { ...item.data, attachedComments: [...attachedComments, thread] } };
             }
@@ -2218,7 +2229,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
               if (card?.id !== target.itemId || !isSelectedCommentHost(card)) return card;
               const attachedComments = Array.isArray(card.data?.attachedComments) ? card.data.attachedComments : [];
-              if (attachedComments.some((entry: any) => entry?.type === 'comment')) return card;
+              if (attachedComments.some(isCardThread)) return card;
               changed = true;
               updated = true;
               return { ...card, data: { ...card.data, attachedComments: [...attachedComments, thread] } };
@@ -5528,8 +5539,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 gridSize={gridSize}
                 boardImages={boardImages}
                 contextContainer={contextMenu.columnId && allItems.find((item: any) => item.id === contextMenu.columnId)}
-                sidebarNoteGitHub={contextMenu.sidebarCardAnchor && contextItem?.type === 'note' && contextItem.id === selectedItemPresentation?.itemId
+                sidebarCardGitHub={contextMenu.sidebarCardAnchor && (contextItem?.type === 'note' || contextItem?.type === 'todo') && contextItem.id === selectedItemPresentation?.itemId
                   ? getSidebarGitHubProps() : undefined}
+                sidebarTodoTaskActions={contextMenu.sidebarCardAnchor && contextItem?.type === 'todo'
+                  && contextItem.id === selectedItemPresentation?.itemId && selectedItemPresentation.selectedTaskId
+                  ? { dueVisible: selectedItemPresentation.selectedTaskShowDueDate,
+                      onToggleDueDate: selectedItemPresentation.toggleTaskDueDate,
+                      onAssign: selectedItemPresentation.openAssignments,
+                      disabled: !commentActions.canWriteItems || commentActions.hasPending }
+                  : undefined}
                 allowTrashShortcut={!drawingMode && !boardTemplates.open && !getBoardKeyboardShortcutsDisabled(true)}
                 onClose={closeContextMenu}
                 onUndo={() => { handleUndo(); closeContextMenu(); }}
@@ -5696,13 +5714,19 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }
 
   function canCommentFromSidebar() {
-    return selectedCommentAvailable || Boolean(selectedItemPresentation?.type === 'todo'
-      && selectedItemPresentation.selectedTaskId && !activeEditor && commentActions.canWrite);
+    return selectedCommentAvailable || Boolean(selectedItemPresentation?.type === 'todo' && canEditLoadedBoard
+      && commentActions.canWrite && (activeEditorMode === 'todo'
+        ? selectedItemPresentation.commentOnEditingTask : selectedItemPresentation.selectedTaskId));
   }
 
   function getSidebarCommentAction() {
-    return selectedItemPresentation?.type === 'todo' && selectedItemPresentation.selectedTaskId
-      ? selectedItemPresentation.commentOnTask : handleCommentSelectedItem;
+    if (selectedItemPresentation?.type === 'todo') {
+      if (activeEditorMode === 'todo' && selectedItemPresentation.commentOnEditingTask) {
+        return selectedItemPresentation.commentOnEditingTask;
+      }
+      if (selectedItemPresentation.selectedTaskId) return selectedItemPresentation.commentOnTask;
+    }
+    return handleCommentSelectedItem;
   }
 
   function getSidebarLabelScopeKey() {
@@ -5782,8 +5806,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onMoreSelectedItem={(event: React.MouseEvent<HTMLElement>, fromSelectedCard = false) => {
                   if (!selectedItemPresentation || isReadOnly) return;
                   const { itemId, containerId, type } = selectedItemPresentation;
-                  if (type !== 'note' && type !== 'column' && type !== 'table') return;
-                  if (containerId && (type !== 'table' || nestedSelection?.columnId !== containerId || nestedSelection?.cardId !== itemId)) return;
+                  if (type !== 'note' && type !== 'column' && type !== 'table' && type !== 'todo') return;
+                  if (containerId && ((type !== 'table' && type !== 'todo') || nestedSelection?.columnId !== containerId || nestedSelection?.cardId !== itemId)) return;
                   if (fromSelectedCard && !containerId && (selectedItemIds.length !== 1 || selectedItemIds[0] !== itemId)) return;
                   const rect = event.currentTarget.getBoundingClientRect();
                   setContextMenu({

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignCenter, Bold, CalendarDays, Code2, Italic, Link2, List, ListOrdered, Minus, Plus, Strikethrough, Type, Underline } from 'lucide-react';
+import { AlignCenter, Bold, CalendarDays, Code2, IndentDecrease, IndentIncrease, Italic, Link2, List, ListOrdered, Minus, Plus, Strikethrough, Type, Underline, Users } from 'lucide-react';
 import { isSafeNoteLink } from '../../../shared/domain/noteContent';
 import { useEditorRevision } from './useNoteEditing';
+import SidebarActionControl from '../../components/SidebarActionControl';
 import ContextMenuSurface from '../../components/ContextMenuSurface';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
@@ -145,11 +146,25 @@ const OVERFLOW_ORDER = ['Inline code', 'Underline', 'Strikethrough', 'Align cent
 const TODO_ACTION_LABELS = ['Bold', 'Italic', 'Strikethrough', 'Underline', 'Inline code', 'Link'];
 const SHORT_HEIGHT = 600;
 
-type RailLayout = { compact: boolean; short: boolean; rows: number };
+type RailLayout = { compact: boolean; short: boolean; rows: number; available: number };
 
-function primaryActions({ compact, short, rows }: RailLayout, todo: boolean, hasComment: boolean) {
+const TODO_LABEL_ORDER = ['Color', 'Title', 'Reactions', 'Due date', 'Assign', 'Labels', 'Insert'] as const;
+type TodoLabel = typeof TODO_LABEL_ORDER[number];
+type TodoRailControls = Partial<Record<TodoLabel, ReactNode>>;
+
+function todoRailActions(layout: RailLayout, labels: readonly TodoLabel[], icons: readonly string[]) {
+  const size = layout.compact ? { label: 55, icon: 40, more: 24 } : { label: 64, icon: 49, more: 33 };
+  const entries = [...labels, ...icons];
+  let remaining = layout.available - size.more;
+  return entries.filter((label, index) => {
+    remaining -= index < labels.length ? size.label - (label === 'Color' ? 3 : 0) : size.icon;
+    return remaining >= -1;
+  });
+}
+
+function primaryActions({ compact, short, rows }: RailLayout, hasComment: boolean) {
   const available = RAIL_PRIORITY.filter(label => (
-    (label !== 'Comment' || hasComment) && (!todo || TODO_ACTION_LABELS.includes(label))
+    (label !== 'Comment' || hasComment)
       && (label !== 'Strikethrough' || !compact)
   ));
   const visible = new Set(available.slice(0, short ? Math.min(rows, 4) : rows));
@@ -160,9 +175,11 @@ function useFormattingRailLayout(
   rail: RefObject<HTMLDivElement | null>,
   heading: RefObject<HTMLDivElement | null>,
   todo: boolean,
-  hasComment: boolean
+  hasComment: boolean,
+  todoLabels: readonly TodoLabel[],
+  todoIcons: readonly string[]
 ) {
-  const [layout, setLayout] = useState<RailLayout>({ compact: false, short: false, rows: PRIMARY_ORDER.length });
+  const [layout, setLayout] = useState<RailLayout>({ compact: false, short: false, rows: PRIMARY_ORDER.length, available: Infinity });
   useLayoutEffect(() => {
     const element = rail.current;
     const header = heading.current;
@@ -175,7 +192,7 @@ function useFormattingRailLayout(
       const compact = sidebar?.dataset.toolbarSize === 'small';
       const short = compact && height <= SHORT_HEIGHT;
       const scale = Number.parseFloat(getComputedStyle(element).getPropertyValue('--mila-ui-scale')) || 1;
-      const next = { compact, short, rows: PRIMARY_ORDER.length };
+      const next = { compact, short, rows: PRIMARY_ORDER.length, available: 0 };
       const viewportBottom = height + (viewport?.offsetTop ?? 0);
       const paneBox = pane?.getBoundingClientRect();
       // Include controls before the rail, even when the pane is scrolled.
@@ -183,6 +200,7 @@ function useFormattingRailLayout(
       const padding = pane ? getComputedStyle(pane) : null;
       const paddingBottom = Number.parseFloat(padding?.paddingBottom || '0') || 0;
       const available = Math.min(paneBox?.bottom ?? viewportBottom, viewportBottom) - railTop - paddingBottom;
+      next.available = Math.floor(available / scale);
       // Use the measured header, adjusting its two possible labeled rows if the density changes.
       const wasCompact = element.hasAttribute('data-compact');
       const labeledRows = header.querySelectorAll('.mila-editor-tool-labeled').length;
@@ -191,10 +209,11 @@ function useFormattingRailLayout(
       next.rows = Math.max(0, Math.floor((available - used) / ((compact ? 40 : 49) * scale)));
       const active = document.activeElement?.closest('[data-note-rail-action]');
       const action = active?.getAttribute('data-note-rail-action');
-      if (active && action && element.contains(active) && !primaryActions(next, todo, hasComment).includes(action)) {
+      const visibleActions = todo ? todoRailActions(next, todoLabels, todoIcons) : primaryActions(next, hasComment);
+      if (active && action && element.contains(active) && !visibleActions.includes(action)) {
         element.querySelector<HTMLElement>('[data-note-more-trigger]')?.focus({ preventScroll: true });
       }
-      setLayout(previous => previous.compact === compact && previous.short === short && previous.rows === next.rows ? previous : next);
+      setLayout(previous => previous.compact === compact && previous.short === short && previous.rows === next.rows && (!todo || previous.available === next.available) ? previous : next);
     };
     update();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
@@ -210,7 +229,7 @@ function useFormattingRailLayout(
       window.removeEventListener('resize', update);
       viewport?.removeEventListener('resize', update);
     };
-  }, [rail, heading, todo, hasComment]);
+  }, [rail, heading, todo, hasComment, todoLabels, todoIcons]);
   return layout;
 }
 
@@ -226,13 +245,6 @@ function StyleTriggerButton({ isTodo, currentStyle, expanded, menuId, onOpen }: 
     onClick={event => onOpen('style', event)}
     title="Text style"
   ><Type size={ICON_SIZE.lg} strokeWidth={1.8} /><span>Text style</span></button>;
-}
-
-function TodoToolbarButtons({ titleVisible, onSetTitle, onSetDueDate }: any) {
-  return <>
-    <TaskListTitleButton visible={titleVisible} onClick={onSetTitle} />
-    <button type="button" aria-label="Set task due date" title="Due date" className="flex h-10 w-13.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs hover:bg-black/5 focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.preventDefault()} onClick={event => onSetDueDate?.(event.currentTarget)}><CalendarDays size={ICON_SIZE.md} strokeWidth={1.8} /><span>Due date</span></button>
-  </>;
 }
 
 export default function NoteFormattingToolbar(props: FormattingToolbarProps) {
@@ -253,9 +265,18 @@ type FormattingToolbarProps = {
   showInsert?: boolean;
   moreActions?: ReactNode;
   commentAction?: ReactNode;
+  todoControls?: TodoRailControls;
+  taskActions?: {
+    dueVisible?: boolean;
+    onAssign?: (() => void) | null;
+    onIndent?: (() => void) | null;
+    onOutdent?: (() => void) | null;
+    disabled?: boolean;
+    assignmentPending?: boolean;
+  };
 };
 
-function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = false, onSetDueDate, portalZIndex = 100, shortcutPriority = false, showInsert = false, moreActions, commentAction }: FormattingToolbarProps) {
+function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = false, onSetDueDate, portalZIndex = 100, shortcutPriority = false, showInsert = false, moreActions, commentAction, todoControls, taskActions }: FormattingToolbarProps) {
   useEditorRevision(editor);
   const menuId = useId();
   const [openMenu, setOpenMenu] = useState<'style' | 'link' | null>(null);
@@ -270,8 +291,21 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
   const toolbarRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLDivElement>(null);
   const isTodo = mode === 'todo';
-  const layout = useFormattingRailLayout(toolbarRef, headingRef, isTodo, Boolean(commentAction));
-  const primary = primaryActions(layout, isTodo, Boolean(commentAction));
+  const hasTodoColor = Boolean(todoControls?.Color);
+  const hasTodoReactions = Boolean(todoControls?.Reactions);
+  const hasTodoLabels = Boolean(todoControls?.Labels);
+  const hasComment = Boolean(commentAction);
+  const todoLabels = useMemo(() => isTodo ? TODO_LABEL_ORDER.filter(label =>
+    label === 'Title' || label === 'Due date' || label === 'Assign' || label === 'Insert'
+    || (label === 'Color' && hasTodoColor)
+    || (label === 'Reactions' && hasTodoReactions)
+    || (label === 'Labels' && hasTodoLabels)) : [],
+  [isTodo, hasTodoColor, hasTodoReactions, hasTodoLabels]);
+  const todoIcons = useMemo(() => isTodo ? ['Indent', 'Outdent', ...(hasComment ? ['Comment'] : [])] : [],
+    [isTodo, hasComment]);
+  const layout = useFormattingRailLayout(toolbarRef, headingRef, isTodo, Boolean(commentAction), todoLabels, todoIcons);
+  const todoVisible = isTodo ? todoRailActions(layout, todoLabels, todoIcons) : [];
+  const primary = isTodo ? todoIcons.filter(label => todoVisible.includes(label)) : primaryActions(layout, hasComment);
 
   const closeMenu = useCallback((restore = 'none') => {
     setOpenMenu(null);
@@ -302,7 +336,7 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
   };
 
   useLayoutEffect(() => {
-    if (openMenu !== 'link' || anchorRef.current?.isConnected) return;
+    if (!openMenu || anchorRef.current?.isConnected) return;
     const fallback = toolbarRef.current?.querySelector<HTMLElement>('[data-note-more-trigger]');
     if (fallback) {
       anchorRef.current = fallback;
@@ -374,10 +408,45 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
 
   const currentStyle = getCurrentStyleLabel(editor);
   const isLinkMenu = openMenu === 'link';
-  const overflow = OVERFLOW_ORDER.filter(label => !primary.includes(label)
-    && (label !== 'Comment' || commentAction) && (!isTodo || TODO_ACTION_LABELS.includes(label)));
+  const overflow = isTodo
+    ? [...OVERFLOW_ORDER.filter(label => TODO_ACTION_LABELS.includes(label)), ...todoIcons.filter(label => !primary.includes(label))]
+    : OVERFLOW_ORDER.filter(label => !primary.includes(label) && (label !== 'Comment' || commentAction));
+
+  const inTodoOverflow = (label: TodoLabel) => !todoVisible.includes(label);
+  const taskDisabled = taskActions?.disabled || !editor.isEditable;
+  const renderTodoLabel = (label: TodoLabel) => {
+    switch (label) {
+      case 'Title':
+        return <TaskListTitleButton visible={titleVisible} onClick={onSetTitle} disabled={taskDisabled} />;
+      case 'Due date':
+        return <SidebarActionControl label={label} title={label} Icon={CalendarDays} preserveFocus
+          active={taskActions?.dueVisible} disabled={taskDisabled || !onSetDueDate}
+          onToggle={(event: MouseEvent<HTMLButtonElement>) => {
+            if (dismissPopup?.() !== false) onSetDueDate?.(inTodoOverflow(label) ? toolbarRef.current?.querySelector<HTMLElement>('[data-note-more-trigger]') ?? event.currentTarget : event.currentTarget);
+          }} />;
+      case 'Assign':
+        return <SidebarActionControl label={label} title={label} Icon={Users} preserveFocus popupRole="dialog"
+          disabled={taskDisabled || taskActions?.assignmentPending || !taskActions?.onAssign}
+          onToggle={() => {
+            if (dismissPopup?.() !== false) taskActions?.onAssign?.();
+          }} />;
+      case 'Insert':
+        return <DocumentInsertMenu editor={editor} variant="todo" disabled={taskDisabled} />;
+      default:
+        return todoControls?.[label];
+    }
+  };
 
   const renderAction = (label: string, inOverflow: boolean) => {
+    if (isTodo && (label === 'Indent' || label === 'Outdent')) {
+      const indent = label === 'Indent';
+      const Icon = indent ? IndentIncrease : IndentDecrease;
+      const run = indent ? taskActions?.onIndent : taskActions?.onOutdent;
+      return <button type="button" aria-label={label} title={label} className="mila-editor-tool"
+        disabled={taskDisabled || !run} onPointerDown={event => event.preventDefault()} onClick={() => {
+          if (dismissPopup?.() !== false) { run?.(); editor.view.focus(); }
+        }}><Icon size={ICON_SIZE.md} aria-hidden="true" /></button>;
+    }
     if (label === 'Link') {
       return <button type="button" data-note-link-trigger aria-label="Link" aria-pressed={editor.isActive('link')}
         aria-haspopup="dialog" aria-expanded={isLinkMenu} aria-controls={isLinkMenu ? menuId : undefined}
@@ -404,7 +473,7 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
 
   return (
     <>
-    <div ref={toolbarRef} data-note-toolbar data-note-rail data-compact={layout.compact || undefined}
+    <div ref={toolbarRef} data-note-toolbar data-note-rail data-todo-editor={isTodo || undefined} data-compact={layout.compact || undefined}
       data-note-toolbar-priority={shortcutPriority ? 'true' : undefined}
       className="mila-editor-formatting mila-note-formatting flex w-full flex-col items-center"
       onKeyDown={event => {
@@ -415,16 +484,25 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
           closeMenu('editor');
         }
       }}>
-      <div ref={headingRef} className="mila-note-formatting-header flex flex-col items-center">
-        <StyleTriggerButton isTodo={isTodo} currentStyle={currentStyle} expanded={openMenu === 'style'} menuId={menuId} onOpen={open} />
-        {isTodo && <TodoToolbarButtons titleVisible={titleVisible} onSetTitle={onSetTitle} onSetDueDate={onSetDueDate} />}
-        {showInsert && <DocumentInsertMenu editor={editor} variant="note" disabled={!editor.isEditable} />}
+      <div ref={headingRef} className={isTodo ? "mila-note-formatting-header mila-todo-rail" : "mila-note-formatting-header flex flex-col items-center"}>
+        {isTodo ? todoLabels.filter(label => todoVisible.includes(label)).map(label =>
+          <div className="mila-todo-labeled-row" key={label} data-note-rail-action={label}>{renderTodoLabel(label)}</div>
+        ) : <>
+          <StyleTriggerButton isTodo={false} currentStyle={currentStyle} expanded={openMenu === 'style'} menuId={menuId} onOpen={open} />
+          {showInsert && <DocumentInsertMenu editor={editor} variant="note" disabled={!editor.isEditable} />}
+        </>}
       </div>
       {primary.map(label => <div key={label} className="mila-note-rail-row" data-note-rail-action={label}>
         {renderAction(label, false)}
       </div>)}
-      <NoteToolbarMore compact={layout.compact} portalZIndex={portalZIndex}
-        actions={overflow.map(label => <div key={label} className="mila-note-rail-row">{renderAction(label, true)}</div>)}>
+      <NoteToolbarMore compact={layout.compact} portalZIndex={portalZIndex} label={isTodo ? 'More To-do editing tools' : undefined}
+        actions={<>{isTodo && <div className="mila-note-rail-row">
+          <button type="button" aria-label="Task text style" title="Task text style" className="mila-editor-tool"
+            aria-haspopup="menu" aria-expanded={openMenu === 'style'} aria-controls={openMenu === 'style' ? menuId : undefined}
+            onPointerDown={event => event.preventDefault()} onClick={event => open('style', event)}><Type size={ICON_SIZE.md} aria-hidden="true" /></button>
+        </div>}{overflow.map(label => <div key={label} className="mila-note-rail-row">{renderAction(label, true)}</div>)}</>}>
+        {isTodo && todoLabels.filter(label => !todoVisible.includes(label)).map(label =>
+          <div className="mila-todo-overflow-control" key={label}>{renderTodoLabel(label)}</div>)}
         {moreActions}
       </NoteToolbarMore>
     </div>

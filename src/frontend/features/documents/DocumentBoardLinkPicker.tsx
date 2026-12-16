@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../lib/api';
 import { getBoardIcon } from '../../lib/boardOptions';
@@ -21,7 +21,7 @@ interface BoardCandidate {
 
 interface DocumentBoardLinkPickerProps {
   anchorRef: RefObject<HTMLElement | null>;
-  onClose?: () => void;
+  onClose?: (restoreFocus?: boolean) => void;
   onChoose?: (board: BoardCandidate) => void;
 }
 
@@ -69,9 +69,9 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
   const [retryVersion, setRetryVersion] = useState(0);
   usePopupPosition({ popupRef: panelRef, anchorRef, placement: 'bottom-end', gap: 4 });
 
-  const escape = useCallback(() => onClose?.(), [onClose]);
+  const escape = useCallback(() => onClose?.(true), [onClose]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     inputRef.current?.focus({ preventScroll: true });
   }, []);
 

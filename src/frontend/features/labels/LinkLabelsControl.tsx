@@ -1,5 +1,5 @@
 import { useNoteToolbarPopup } from '../notes/noteToolbarPopups';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Plus, Search, Tag, X } from 'lucide-react';
 import { Button, Input, MenuItem, EmptyState } from '@the-open-board-foundation/milaboard-design/react';
@@ -19,6 +19,7 @@ function stopEvent(event: any) {
 export default function LinkLabelsControl({
   labels = [],
   toolbarLabel = 'Add labels',
+  editorRail = false,
   locale = 'en',
   suggestedColors = [],
   selectedLabelStates = {},
@@ -52,6 +53,7 @@ export default function LinkLabelsControl({
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState('');
   const triggerRef = useRef<any>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const popupRef = useRef<any>(null);
   const actionPopupRef = useRef<any>(null);
   const actionColorDraftCommitRef = useRef(null);
@@ -75,11 +77,20 @@ export default function LinkLabelsControl({
   }, [onOpenChange, open]);
   useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
 
-  usePopupPosition({ open, popupRef, anchorRef: triggerRef, placement: 'bottom-start', gap: 6 });
+  usePopupPosition({ open, popupRef, anchorRef: triggerRef, placement: editorRail ? 'right-start' : 'bottom-start', gap: 6 });
+  const closeFromKeyboard = useCallback(() => {
+    close();
+    const previous = returnFocusRef.current;
+    const target = editorRail && previous?.isConnected ? previous : triggerRef.current;
+    target?.focus({ preventScroll: true });
+  }, [close, editorRail]);
+
+  useLayoutEffect(() => {
+    if (open) inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
-    inputRef.current?.focus({ preventScroll: true });
     const closeOutside = (event: any) => {
       if (popupRef.current?.contains(event.target) || actionPopupRef.current?.contains(event.target)) return;
       const actionColorDraftCommit: any = actionColorDraftCommitRef.current;
@@ -106,11 +117,20 @@ export default function LinkLabelsControl({
       }
       close();
     };
+    const escapeOutside = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.target instanceof Node && (popupRef.current?.contains(event.target) || actionPopupRef.current?.contains(event.target))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeFromKeyboard();
+    };
     document.addEventListener('pointerdown', closeOutside, true);
+    if (editorRail) document.addEventListener('keydown', escapeOutside, true);
     return () => {
       document.removeEventListener('pointerdown', closeOutside, true);
+      if (editorRail) document.removeEventListener('keydown', escapeOutside, true);
     };
-  }, [close, open]);
+  }, [close, closeFromKeyboard, editorRail, open]);
 
   const run = useCallback(async (id: any, action: any) => {
     setBusyId(id);
@@ -219,11 +239,16 @@ export default function LinkLabelsControl({
       aria-expanded={open}
       disabled={disabled}
       className={`mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus disabled:cursor-not-allowed disabled:opacity-50 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-      onPointerDown={stopEvent}
+      onPointerDown={event => {
+        event.stopPropagation();
+        if (editorRail) event.preventDefault();
+      }}
       onClick={event => {
         event.stopPropagation();
-        if (open) close();
-        else if (claimPopup(() => {
+        if (open) { close(); return; }
+        const currentFocus = event.currentTarget.ownerDocument.activeElement;
+        returnFocusRef.current = currentFocus instanceof HTMLElement && currentFocus.isContentEditable ? currentFocus : null;
+        if (claimPopup(() => {
           if (renameSessionRef.current || actionColorDraftCommitRef.current) return false;
           setActiveActionLabelId(null);
           close();
@@ -238,16 +263,17 @@ export default function LinkLabelsControl({
         ref={popupRef}
         role="dialog"
         aria-label="Add labels"
+        data-note-toolbar={editorRail ? '' : undefined}
+        data-note-toolbar-menu={editorRail ? '' : undefined}
         className="fixed z-banner flex max-h-[min(420px,var(--mila-popup-max-height,calc(100vh-16px)))] w-[320px] max-w-[var(--mila-popup-max-width,calc(100vw-16px))] flex-col overflow-hidden rounded border shadow-xl"
         style={{ backgroundColor: 'var(--mila-menu-bg)', color: 'var(--mila-menu-text)', borderColor: 'var(--mila-menu-border)' }}
         onPointerDown={stopEvent}
         onClick={stopEvent}
         onKeyDown={event => {
-          if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+          if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
           event.preventDefault();
           event.stopPropagation();
-          close();
-          triggerRef.current?.focus({ preventScroll: true });
+          closeFromKeyboard();
         }}
       >
         <form className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--mila-menu-border)' }} onSubmit={submit}>

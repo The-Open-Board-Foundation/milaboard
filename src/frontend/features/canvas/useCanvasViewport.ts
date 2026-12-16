@@ -1,4 +1,5 @@
 import type { TouchPoint } from './useCanvasTouchNavigation';
+import { retryInitialLayout } from '../../hooks/retryInitialLayout';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { getItemSize } from './interactions/geometry';
 import { getCanvasContentBounds } from './canvasBounds';
@@ -186,17 +187,26 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
   useLayoutEffect(() => {
     const board = boardElement ?? boardRef.current;
     if (!board) return undefined;
-    const updateCenter = () => {
+    const measurement = retryInitialLayout(() => {
       const rect = board.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
       viewportCenterRef.current = { x: rect.width / 2, y: rect.height / 2 };
       setViewportSize(current => current.width === rect.width && current.height === rect.height
         ? current
         : { width: rect.width, height: rect.height });
-    };
-    updateCenter();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateCenter) : null;
+      return true;
+    });
+    measurement.update();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measurement.update) : null;
     observer?.observe(board);
-    return () => observer?.disconnect();
+    window.addEventListener('resize', measurement.update);
+    document.addEventListener('visibilitychange', measurement.update);
+    return () => {
+      measurement.stop();
+      observer?.disconnect();
+      window.removeEventListener('resize', measurement.update);
+      document.removeEventListener('visibilitychange', measurement.update);
+    };
   }, [boardElement]);
 
   useLayoutEffect(() => {

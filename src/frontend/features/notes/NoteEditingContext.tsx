@@ -55,7 +55,10 @@ export function NoteEditingProvider({ children }: any) {
       onSetTitle: options.onSetTitle || null,
       titleVisible: options.titleVisible === true,
       onFinish: options.onFinish || null,
-      onSetDueDate: options.onSetDueDate || null
+      onSetDueDate: options.onSetDueDate || null,
+      onAssignTask: options.onAssignTask || null,
+      onIndentTask: options.onIndentTask || null,
+      onOutdentTask: options.onOutdentTask || null
     };
     registrationsRef.current.set(editor, registration);
     setCommentRecoveryRegistrations((current: any) => {
@@ -133,6 +136,9 @@ export function NoteEditingProvider({ children }: any) {
       onSetTitle: active?.onSetTitle || null,
       titleVisible: active?.titleVisible === true,
       onSetDueDate: active?.onSetDueDate || null,
+      onAssignTask: active?.onAssignTask || null,
+      onIndentTask: active?.onIndentTask || null,
+      onOutdentTask: active?.onOutdentTask || null,
       itemPresentationKey: active?.itemPresentationKey || null,
       activeRecoveryScopeKey: active?.activeRecoveryScopeKey || null
     },

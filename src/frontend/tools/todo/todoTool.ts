@@ -1,4 +1,4 @@
-import { createElement, Fragment } from 'react';
+import { createElement } from 'react';
 import { createId } from '../../../shared/id';
 import { createTodoTask } from '../../../shared/domain/todoContent';
 import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
@@ -6,13 +6,13 @@ import { BoardTool } from '../BoardTool';
 import { TodoCard } from '../../features/todos/TodoCard';
 import { TodoToolbarIcon } from '../toolbarIcons';
 import type { CardDefinition, CardSidebarDefinition } from '../cardConfiguration';
-import { TodoSelectedSidebar } from './todoViews';
+import { TodoEditingSidebar, TodoSelectedSidebar } from './todoViews';
 
 export const todoToolbar = { id: 'todo', label: 'To-do', icon: TodoToolbarIcon } as const;
 
 export const todoSidebar: CardSidebarDefinition = {
   selected: slots => createElement(TodoSelectedSidebar, slots),
-  editing: slots => createElement(Fragment, null, slots.shared, slots.color, slots.formatting)
+  editing: slots => createElement(TodoEditingSidebar, slots)
 };
 
 export class TodoTool extends BoardTool {

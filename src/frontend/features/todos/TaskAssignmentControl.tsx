@@ -5,6 +5,8 @@ import { Button, EmptyState, Input } from '@the-open-board-foundation/milaboard-
 import { useMentionPickerContext } from '../mentions/MentionPickerContext';
 import { MAX_TODO_ASSIGNEES } from '../../../shared/domain/todoContent';
 import { useTaskAssigneeRoster } from './useTaskAssigneeRoster';
+import { usePopupPosition } from '../../hooks/usePopupPosition';
+import { useTaskPopupDismiss } from './useTaskPopupDismiss';
 import { ICON_SIZE } from '../../lib/uiScale';
 import type { RosterPerson } from './taskAssigneeRosterContext';
 
@@ -24,30 +26,11 @@ interface TaskAssignmentControlProps {
   scopeKey?: string;
   onSetAssignees?: (assigneeIds: string[], showAssignments: boolean, expectedAssigneeIds: string[]) => unknown;
   onActivate?: () => void;
+  onPopupChange?: (open: boolean) => void;
   mode?: 'inline' | 'toolbar';
 }
 
-interface MenuPosition {
-  left: number;
-  top: number;
-  width: number;
-  maxHeight: number;
-}
-
 const personLabel = (person: Partial<RosterPerson> | null | undefined) => `${person?.firstName || ''} ${person?.lastName || ''}`.trim() || 'Board member';
-
-function getMenuPosition(anchor: HTMLElement | null): MenuPosition | null {
-  if (!anchor) return null;
-  const rect = anchor.getBoundingClientRect();
-  const width = Math.max(1, Math.min(272, window.innerWidth - 16));
-  const height = Math.max(1, Math.min(320, window.innerHeight - 16));
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-  const below = rect.bottom + 6;
-  const top = below + height <= window.innerHeight - 8
-    ? below
-    : Math.max(8, rect.top - height - 6);
-  return { left, top, width, maxHeight: height };
-}
 
 function getAssignmentScope(context: MentionPickerContextValue | null, scopeKey: string) {
   const rosterScope = context?.boardLoaded && context.boardId && context.boardKey
@@ -64,6 +47,7 @@ export default function TaskAssignmentControl({
   scopeKey = '',
   onSetAssignees,
   onActivate,
+  onPopupChange,
   mode = 'inline'
 }: TaskAssignmentControlProps) {
   const context: MentionPickerContextValue | null = useMentionPickerContext();
@@ -78,14 +62,14 @@ export default function TaskAssignmentControl({
   const currentScopeRef = useRef('');
   const mountedRef = useRef(false);
   const openerRef = useRef<HTMLButtonElement | null>(null);
-  const focusIntentRef = useRef(0);
+  const editorOpenerRef = useRef<HTMLElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [position, setPosition] = useState<MenuPosition | null>(null);
+  const [pickerScope, setPickerScope] = useState('');
   const [saving, setSaving] = useState(false);
   const [draftIds, setDraftIds] = useState<string[]>([]);
   const [baselineIds, setBaselineIds] = useState<string[]>([]);
@@ -112,68 +96,39 @@ export default function TaskAssignmentControl({
     return () => { mountedRef.current = false; };
   }, []);
 
-  useEffect(() => {
-    if (!open || (canAssign && currentScope)) return undefined;
-    const frame = requestAnimationFrame(() => setOpen(false));
-    return () => cancelAnimationFrame(frame);
-  }, [canAssign, currentScope, open]);
+  const pickerOpen = open && canAssign && Boolean(currentScope && pickerScope === currentScope && anchor);
+  if (open && !pickerOpen) setOpen(false);
 
   useEffect(() => {
     if (assigneeIds.length && rosterMatches) void loadRoster();
   }, [assigneeIds.length, loadRoster, rosterMatches]);
 
-  const updatePosition = useCallback(() => setPosition(getMenuPosition(anchor)), [anchor]);
-  useEffect(() => {
-    if (!open || !anchor) return undefined;
-    const frame = requestAnimationFrame(updatePosition);
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
-  }, [anchor, open, updatePosition]);
+  const closePicker = useCallback((restoreFocus: boolean) => {
+    const opener = editorOpenerRef.current?.isConnected ? editorOpenerRef.current : openerRef.current;
+    const panel = popupRef.current;
+    setOpen(false);
+    onPopupChange?.(false);
+    setAnchor(null);
+    setQuery('');
+    setSaveError(null);
+    if (!restoreFocus) return;
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (!mountedRef.current || currentScopeRef.current !== currentScope
+          || (active !== document.body && active !== document.documentElement && !panel?.contains(active))) return;
+      const target = opener?.isConnected ? opener
+        : rootRef.current?.querySelector<HTMLButtonElement>('[data-task-assignment-trigger]');
+      if (target?.isConnected && !(target instanceof HTMLButtonElement && target.disabled)) target.focus({ preventScroll: true });
+    });
+  }, [currentScope, onPopupChange]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (event: Event) => {
-      focusIntentRef.current += 1;
-      const target = event.target;
-      if (savingRef.current || (target instanceof Node && (popupRef.current?.contains(target) || openerRef.current?.contains(target)))) return;
-      setOpen(false);
-      setAnchor(null);
-      setQuery('');
-      setSaveError(null);
-    };
-    const onFocusIn = () => { focusIntentRef.current += 1; };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (savingRef.current) return;
-      const focusIntent = focusIntentRef.current;
-      const opener = openerRef.current;
-      setOpen(false);
-      setAnchor(null);
-      setQuery('');
-      setSaveError(null);
-      requestAnimationFrame(() => {
-        const active = document.activeElement;
-        const focusIsUnclaimed = active === document.body || active === document.documentElement;
-        if (mountedRef.current && focusIntentRef.current === focusIntent && focusIsUnclaimed
-            && opener?.isConnected && !opener.disabled && currentScopeRef.current === currentScope) opener.focus();
-      });
-    };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('focusin', onFocusIn, true);
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('focusin', onFocusIn, true);
-      document.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, [currentScope, open]);
+  const canDismiss = useCallback(() => !savingRef.current, []);
+  const popupAnchor = anchor?.closest<HTMLElement>('[data-todo-task-id]') ?? anchor;
+  usePopupPosition({ open: pickerOpen, popupRef, anchorElement: popupAnchor, placement: 'bottom-center', gap: 6 });
+  useTaskPopupDismiss(popupRef, pickerOpen, anchor, closePicker, canDismiss);
+  useLayoutEffect(() => {
+    if (pickerOpen) popupRef.current?.querySelector<HTMLElement>('input[type="search"]')?.focus({ preventScroll: true });
+  }, [anchor, pickerOpen]);
 
   const assignmentDisabled = !canAssign || pending || saving;
   const isCurrentScope = (scope: string) => mountedRef.current && currentScopeRef.current === scope;
@@ -191,8 +146,6 @@ export default function TaskAssignmentControl({
     }
     savingRef.current = true;
     const requestedScope = currentScope;
-    const focusIntent = focusIntentRef.current;
-    const opener = openerRef.current;
     setSaving(true);
     setSaveError(null);
     try {
@@ -200,20 +153,7 @@ export default function TaskAssignmentControl({
       if (isCurrentScope(requestedScope) && !accepted) {
         setSaveError('The assignment was not confirmed. Try again.');
       } else if (isCurrentScope(requestedScope) && accepted) {
-        setOpen(false);
-        setAnchor(null);
-        setQuery('');
-        setSaveError(null);
-        requestAnimationFrame(() => {
-          const active = document.activeElement;
-          const focusIsUnclaimed = active === document.body || active === document.documentElement
-            || popupRef.current?.contains(active) || active === opener;
-          if (!mountedRef.current || focusIntentRef.current !== focusIntent || !focusIsUnclaimed
-              || currentScopeRef.current !== requestedScope) return;
-          const target = opener?.isConnected ? opener
-            : rootRef.current?.querySelector<HTMLButtonElement>('[data-task-assignment-trigger]');
-          if (target?.isConnected && !target.disabled) target.focus();
-        });
+        closePicker(true);
       }
     } catch (error) {
       if (isCurrentScope(requestedScope)) {
@@ -225,35 +165,21 @@ export default function TaskAssignmentControl({
     }
   };
 
-  const closeWithoutSaving = () => {
-    const requestedScope = currentScope;
-    const focusIntent = focusIntentRef.current;
-    const opener = openerRef.current;
-    setOpen(false);
-    setAnchor(null);
-    setQuery('');
-    setSaveError(null);
-    requestAnimationFrame(() => {
-      const active = document.activeElement;
-      const focusIsUnclaimed = active === document.body || active === document.documentElement
-        || popupRef.current?.contains(active) || active === opener;
-      if (!mountedRef.current || focusIntentRef.current !== focusIntent || !focusIsUnclaimed
-          || currentScopeRef.current !== requestedScope) return;
-      if (opener?.isConnected && !opener.disabled) opener.focus();
-    });
-  };
-
   const openPicker = (event: MouseEvent<HTMLButtonElement>) => {
     if (!canAssign || !currentScope || pending || saving) return;
     if (open && event.currentTarget === anchor) {
-      closeWithoutSaving();
+      closePicker(true);
       return;
     }
     onActivate?.();
+    const active = document.activeElement;
+    editorOpenerRef.current = active instanceof HTMLElement && active.isContentEditable
+      && event.currentTarget.closest('[data-todo-task-id]')?.contains(active) ? active : null;
     openerRef.current = event.currentTarget;
     setAnchor(event.currentTarget);
-    setPosition(getMenuPosition(event.currentTarget));
+    setPickerScope(currentScope);
     setOpen(true);
+    onPopupChange?.(true);
     setBaselineIds(selectedIds);
     setDraftIds(selectedIds);
     setQuery('');
@@ -270,20 +196,19 @@ export default function TaskAssignmentControl({
     setDraftIds(current => current.includes(userId) ? current.filter(id => id !== userId) : [...current, userId]);
   };
 
-  const renderPicker = () => open && anchor && position && createPortal(
+  const renderPicker = () => pickerOpen && createPortal(
     <div ref={popupRef} role="dialog" aria-label="Assign task" data-note-toolbar
-      className="fixed z-menu-high flex flex-col overflow-hidden rounded-xl border shadow-xl"
-      style={{ ...position, backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }}
+      className="fixed z-menu-high flex w-[292px] max-w-[var(--mila-popup-max-width)] max-h-[min(320px,var(--mila-popup-max-height))] flex-col overflow-y-auto rounded-xl border shadow-xl"
+      style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
       onBlur={event => {
         if (savingRef.current || !event.relatedTarget || event.currentTarget.contains(event.relatedTarget)
             || openerRef.current?.contains(event.relatedTarget)) return;
-        setOpen(false);
-        setAnchor(null);
+        closePicker(false);
       }}>
       <label className="border-b px-3 py-2 text-xs font-medium" style={{ borderColor: 'var(--mila-sidebar-border)' }}>
         Assign to
-        <Input autoFocus type="search" value={query} onChange={event => setQuery(event.target.value)}
+        <Input type="search" value={query} onChange={event => setQuery(event.target.value)}
           placeholder="Search people" aria-label="Search assignees"
           className="mt-1.5 w-full rounded border px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
           style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }} />
@@ -308,7 +233,7 @@ export default function TaskAssignmentControl({
       </fieldset>
       <div className="flex flex-wrap justify-end gap-3 border-t px-3 py-2 text-xs" style={{ borderColor: 'var(--mila-sidebar-border)' }}>
         {draftIds.length > 0 && <button type="button" disabled={assignmentDisabled} className="mr-auto underline" onClick={() => { setSaveError(null); setDraftIds([]); }}>Clear</button>}
-        <button type="button" disabled={saving} className="underline" onClick={closeWithoutSaving}>Cancel</button>
+        <button type="button" disabled={saving} className="underline" onClick={() => closePicker(true)}>Cancel</button>
         <button type="button" disabled={assignmentDisabled || !changed || Boolean(draftIds.length && !rosterReady)}
           className="font-semibold underline disabled:opacity-50" onClick={() => { void saveAssignees(); }}>
           {saving ? 'Saving…' : 'Save'}
@@ -324,7 +249,7 @@ export default function TaskAssignmentControl({
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
       {mode === 'toolbar' ? <Button type="button" variant="ghost" size="small" aria-label="Assign task" title="Assign"
         data-task-assignment-trigger
-        aria-haspopup="dialog" aria-expanded={open} disabled={assignmentDisabled}
+        aria-haspopup="dialog" aria-expanded={pickerOpen} disabled={assignmentDisabled}
         className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
         onPointerDown={event => event.preventDefault()}
         onClick={openPicker}>
@@ -333,13 +258,13 @@ export default function TaskAssignmentControl({
       </Button> : selectedPeople.length ? selectedPeople.map(person => (
         <Button key={person.userId} type="button" variant="secondary" size="small" aria-label={rosterReady ? `Assign to ${personLabel(person)}` : 'Change task assignment'}
           data-task-assignment-trigger
-          aria-haspopup="dialog" aria-expanded={open} disabled={assignmentDisabled}
+          aria-haspopup="dialog" aria-expanded={pickerOpen} disabled={assignmentDisabled}
           className="inline-flex h-4.5 box-border items-center rounded-ui-sm px-1.5 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"
           style={{ backgroundColor: 'color-mix(in srgb, var(--mila-accent) 14%, transparent)', color: 'var(--mila-accent)', fontSize: '11px', lineHeight: '16px' }}
           onClick={openPicker}>
           @{person.firstName || person.lastName || 'Member'}
         </Button>
-      )) : <Button type="button" variant="secondary" size="small" aria-label="Assign to" aria-haspopup="dialog" aria-expanded={open}
+      )) : <Button type="button" variant="secondary" size="small" aria-label="Assign to" aria-haspopup="dialog" aria-expanded={pickerOpen}
         data-task-assignment-trigger
         disabled={assignmentDisabled}
         className="inline-flex min-h-5 items-center rounded-ui-sm px-1.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"

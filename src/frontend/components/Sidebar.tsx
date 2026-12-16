@@ -517,7 +517,7 @@ export default function Sidebar({
         scopeKey={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`}
         onToggleReaction={onToggleItemReaction} />
       : null;
-    const renderLabels = (toolbarLabel?: string) => hasSelectedItemLabels && <LinkLabelsControl key={linkLabelScopeKey} toolbarLabel={toolbarLabel} labels={linkLabelCatalog} locale={linkLabelLocale} suggestedColors={linkLabelSuggestedColors} selectedLabelStates={selectedItemLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />;
+    const renderLabels = (toolbarLabel?: string, editorRail = false) => hasSelectedItemLabels && <LinkLabelsControl key={linkLabelScopeKey} toolbarLabel={toolbarLabel} editorRail={editorRail} labels={linkLabelCatalog} locale={linkLabelLocale} suggestedColors={linkLabelSuggestedColors} selectedLabelStates={selectedItemLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />;
     const comment = hasSelectedComment && <SidebarActionControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedItem} dataAttachedCommentRequest />;
     const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedComment || hasSelectedItemLabels || selectedItemSupportsReactions || githubAttachmentsControl
       ? <div className="mila-link-toolbar-controls">
@@ -528,7 +528,7 @@ export default function Sidebar({
         <LinkSidebarControls disabled={disabled} hasPreview={hasSelectedLinkPreview} previewActive={selectedLinkPreviewActive} onPreview={onToggleLinkPreview} hasDisplayInfo={hasSelectedLinkDisplayInfo} mediaOnlyPreferred={selectedLinkMediaOnlyPreferred} onDisplayInfo={onToggleLinkDisplayInfo} hasRename={hasSelectedLinkRename} onRename={onRenameSelectedLink} hasCaption={hasSelectedLinkCaption} captionVisible={selectedLinkCaptionVisible} onCaption={onToggleLinkCaption} />
       </div>
       : null;
-    return { selectedItemReactionControl, linkToolbarControls, noteActions: { labels: renderLabels('Labels'), comment: hasSelectedComment ? <NoteSidebarComment disabled={disabled} onComment={onCommentSelectedItem} /> : null, github: githubAttachmentsControl } };
+    return { selectedItemReactionControl, linkToolbarControls, noteActions: { labels: renderLabels('Labels', selectedItemPresentation?.type === 'todo' && activeEditorMode === 'todo'), comment: hasSelectedComment ? <NoteSidebarComment disabled={disabled} onComment={onCommentSelectedItem} /> : null, github: githubAttachmentsControl } };
   };
   const { selectedItemReactionControl, linkToolbarControls, noteActions } = renderSharedControls();
   const presentation = selectedItemPresentation;
@@ -559,9 +559,15 @@ export default function Sidebar({
       onRename: onRenameSelectedItem
     };
 
+    const isTodoEditor = activeEditorMode === 'todo' && presentation?.type === 'todo';
     const formatting = activeEditor && activeEditorMode !== 'table-title' && activeEditorMode !== 'table' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor}
-      commentAction={presentation?.type === 'note' ? noteActions.comment : undefined}
-      moreActions={presentation?.type === 'note' ? <NoteExtraActions slots={{ ...cardSlots, formatting: null }} /> : undefined}
+      commentAction={presentation?.type === 'note' || isTodoEditor ? noteActions.comment : undefined}
+      moreActions={presentation?.type === 'note' ? <NoteExtraActions slots={{ ...cardSlots, formatting: null }} />
+        : isTodoEditor ? noteActions.github : undefined}
+      todoControls={isTodoEditor ? { Color: cardColorControl, Reactions: selectedItemReactionControl, Labels: noteActions.labels } : undefined}
+      taskActions={isTodoEditor ? { dueVisible: presentation.selectedTaskShowDueDate,
+        onAssign: activeEditorActions.onAssignTask, onIndent: activeEditorActions.onIndentTask,
+        onOutdent: activeEditorActions.onOutdentTask, disabled, assignmentPending: itemReactionPending } : undefined}
       showInsert={activeEditorMode === 'note'} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={presentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} /> : null;
     return { cardColorControl, cardSlots: { ...cardSlots, formatting } };
   };

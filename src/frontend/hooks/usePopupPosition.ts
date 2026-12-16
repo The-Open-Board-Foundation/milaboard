@@ -1,6 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react';
 
-type Placement = 'right-start' | 'right-center' | 'bottom-start' | 'bottom-center' | 'bottom-end' | 'point';
+type Placement = 'right-start' | 'right-center' | 'bottom-start' | 'bottom-center' | 'bottom-end' | 'top-center' | 'point';
 
 interface PopupPositionOptions {
   open?: boolean;
@@ -54,12 +54,17 @@ export function usePopupPosition({
       let above = false;
       let leftSide = false;
       if (anchor) {
-        if (side.startsWith('bottom-')) {
+        if (side.startsWith('bottom-') || side === 'top-center') {
           left = anchor.left;
           if (side === 'bottom-end') left = anchor.right - width;
-          if (side === 'bottom-center') left += (anchor.width - width) / 2;
+          if (side === 'bottom-center' || side === 'top-center') left += (anchor.width - width) / 2;
           const proposedTop = anchor.bottom + distance;
-          above = fixedBelowTop === null && proposedTop + height > bottom && anchor.top - minTop > bottom - anchor.bottom;
+          const roomAbove = anchor.top - distance - minTop;
+          const roomBelow = bottom - proposedTop;
+          above = fixedBelowTop === null && (
+            (side === 'top-center' && roomAbove >= height)
+            || (roomBelow < height && roomAbove > roomBelow)
+          );
           top = above ? anchor.top - distance - height : proposedTop;
         } else {
           left = anchor.right + distance;

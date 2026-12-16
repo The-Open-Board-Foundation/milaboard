@@ -22,7 +22,7 @@ import type { NoteClickPoint } from './useSelectedNoteClick';
 import { getMountedEditorView } from './getMountedEditorView';
 import { NOTE_CALLOUT_ICON_EVENT } from './noteEditorExtensions';
 import { CANVAS_SEARCH_HIGHLIGHT_KEY } from './CanvasSearchHighlight';
-import { mentionEditorExtensions, noteEditorExtensions } from './noteEditorSchema';
+import { mentionEditorExtensions, noteEditorExtensions, todoEditorExtensions } from './noteEditorSchema';
 import { collectBoardLinkIds, disposeEditorBoardLinkMetadataStore, getEditorBoardLinkMetadataStore } from './boardLinkMetadata';
 import CalloutIconPicker from './CalloutIconPicker';
 import type { NoteNode } from './noteTypes';
@@ -449,6 +449,7 @@ function getContentValidator(mode: EditorMode) {
 
 function getBaseExtensions(mode: EditorMode) {
   if (mode === 'table-title') return tableTitleExtensions;
+  if (mode === 'todo') return todoEditorExtensions;
   return mode === 'note' ? noteEditorExtensions : mentionEditorExtensions;
 }
 
@@ -920,7 +921,7 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
       latest.current.onChange?.(nextContent, getMeasuredEditorHeight(view.dom, mode));
     },
     onTransaction: ({ editor: current, transaction }: { editor: Editor; transaction: Transaction }) => {
-      if (mode === 'note' && transaction.docChanged) {
+      if ((mode === 'note' || mode === 'todo') && transaction.docChanged) {
         getEditorBoardLinkMetadataStore(current).setIds(collectBoardLinkIds(current.getJSON()));
       }
       reportEmptyTextStyle(current, transaction);
@@ -981,7 +982,7 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
   }, [editor, initialInput]);
 
   useEffect(() => {
-    if (!editor || mode !== 'note') return;
+    if (!editor || (mode !== 'note' && mode !== 'todo')) return;
     const previous = metadataIdentityRef.current;
     const identityChanged = previous.editor === editor && previous.itemPresentationKey !== itemPresentationKey;
     metadataIdentityRef.current = { editor, itemPresentationKey };
@@ -1170,6 +1171,10 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
     };
   }, [editor, itemPresentationKey, mode, recoveryTaskId, recoveryRowId, recoveryColumnId, saveEditorDraft]);
 
+  const canSetTaskDueDate = mode === 'todo' && Boolean(onSetDueDate);
+  const canAssignTask = mode === 'todo' && Boolean(onAssignTask);
+  const canIndentTask = mode === 'todo' && Boolean(onIndent);
+  const canOutdentTask = mode === 'todo' && Boolean(onOutdent);
   useEffect(() => {
     if (!editor) return undefined;
     registerEditor(editor, {
@@ -1179,10 +1184,13 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
       onSetTitle: mode === 'todo' ? () => latest.current.onSetTitle?.() : null,
       titleVisible: mode === 'todo' && titleVisible,
       onFinish: () => finishEditorRef.current?.(),
-      onSetDueDate: mode === 'todo' ? (anchor?: HTMLElement) => latest.current.onSetDueDate?.(anchor) : null
+      onSetDueDate: canSetTaskDueDate ? (anchor?: HTMLElement) => latest.current.onSetDueDate?.(anchor) : null,
+      onAssignTask: canAssignTask ? () => latest.current.onAssignTask?.() : null,
+      onIndentTask: canIndentTask ? () => latest.current.onIndent?.() : null,
+      onOutdentTask: canOutdentTask ? () => latest.current.onOutdent?.() : null
     });
     return () => { unregisterEditor(editor); };
-  }, [activeRecoveryScopeKey, editor, itemPresentationKey, mode, registerEditor, titleVisible, unregisterEditor]);
+  }, [activeRecoveryScopeKey, editor, itemPresentationKey, mode, canAssignTask, canIndentTask, canOutdentTask, canSetTaskDueDate, registerEditor, titleVisible, unregisterEditor]);
 
   useLayoutEffect(() => {
     const view = getMountedEditorView(editor);
@@ -1273,7 +1281,7 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
         allowingTaskCutSyncRef.current = true;
         try { editor.commands.setContent(nextContent as Content, { emitUpdate: false }); }
         finally { allowingTaskCutSyncRef.current = false; }
-        if (mode === 'note') {
+        if (mode === 'note' || mode === 'todo') {
           getEditorBoardLinkMetadataStore(editor).setIds(collectBoardLinkIds(nextContent));
         }
         lastEmittedJSONRef.current = JSON.stringify(nextContent);

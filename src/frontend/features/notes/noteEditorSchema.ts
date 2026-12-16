@@ -52,6 +52,7 @@ const editorExtensions = [
 ];
 
 export const mentionEditorExtensions = [...editorExtensions, NoteMention];
+export const todoEditorExtensions = [...mentionEditorExtensions, NoteBoardLink];
 export const noteEditorExtensions = mentionEditorExtensions.map(extension => extension.name === 'noteParagraphStyle'
   ? extension.configure({ toggleCodeBlockShortcuts: true })
   : extension.name === 'callout' ? extension.configure({ typingShortcuts: true, iconPicker: true })

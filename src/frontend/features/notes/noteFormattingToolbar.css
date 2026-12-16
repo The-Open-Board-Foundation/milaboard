@@ -116,3 +116,33 @@
   border-top: 1px solid var(--mila-ctx-divider);
   padding-top: 4px;
 }
+
+.mila-todo-labeled-row {
+  display: flex;
+  height: var(--note-rail-label);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.mila-todo-labeled-row[data-note-rail-action='Color'] {
+  height: calc(var(--note-rail-label) - 3px * var(--mila-ui-scale, 1));
+}
+
+.mila-todo-overflow-control {
+  display: flex;
+  min-width: calc(44px * var(--mila-ui-scale, 1));
+  justify-content: center;
+}
+
+.mila-todo-overflow-control > .mila-editor-tool-labeled {
+  padding: 4px;
+}
+
+.mila-note-formatting[data-todo-editor] {
+  margin-block-start: calc(13px * var(--mila-ui-scale, 1));
+}
+
+.mila-note-formatting[data-todo-editor][data-compact] {
+  margin-block-start: calc(11px * var(--mila-ui-scale, 1));
+}

@@ -18,7 +18,7 @@ import type { TextRange } from '../notes/noteTypes';
 
 interface InsertMenuPanelProps {
   menuId: string;
-  variant: 'document' | 'note';
+  variant: 'document' | 'note' | 'todo';
   triggerRef: RefObject<HTMLButtonElement | null>;
   editor: Editor | null;
   selectionRef: RefObject<TextRange | null>;
@@ -29,7 +29,7 @@ interface InsertMenuPanelProps {
 
 function InsertMenuPanel({ menuId, variant, triggerRef, editor, selectionRef, onClose, onOpenEmoji, onOpenBoardLink }: InsertMenuPanelProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
-  usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: variant === 'note' ? 'right-start' : 'bottom-start', narrowPlacement: 'bottom-start', gap: 4 });
+  usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: variant !== 'document' ? 'right-start' : 'bottom-start', narrowPlacement: 'bottom-start', gap: variant === 'todo' ? -10 : 4 });
 
   useLayoutEffect(() => {
     focusFirstMenuControl(menuRef.current);
@@ -77,11 +77,11 @@ function InsertMenuPanel({ menuId, variant, triggerRef, editor, selectionRef, on
       ref={menuRef}
       id={menuId}
       data-document-insert-menu={variant === 'document' ? '' : undefined}
-      data-note-toolbar={variant === 'note' ? '' : undefined}
-      data-note-toolbar-menu={variant === 'note' ? '' : undefined}
+      data-note-toolbar={variant !== 'document' ? '' : undefined}
+      data-note-toolbar-menu={variant !== 'document' ? '' : undefined}
       role="menu"
-      aria-label={variant === 'note' ? 'Insert into note' : 'Insert into document'}
-      className="fixed w-55"
+      aria-label={variant === 'todo' ? 'Insert into task' : variant === 'note' ? 'Insert into note' : 'Insert into document'}
+      className={variant === 'todo' ? 'fixed w-60' : 'fixed w-55'}
       style={{ zIndex: 'var(--z-menu)' }}
       onKeyDown={event => handleContextMenuKeyDown(event, menuRef.current, {
         onEscape: () => onClose(true),
@@ -90,9 +90,9 @@ function InsertMenuPanel({ menuId, variant, triggerRef, editor, selectionRef, on
       onPointerDown={event => event.stopPropagation()}
     >
       <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={onOpenEmoji}>Emoji</ContextMenuRow>
-      {editor?.schema.nodes.horizontalRule && <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertDivider}>Divider line</ContextMenuRow>}
+      {variant !== 'todo' && editor?.schema.nodes.horizontalRule && <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertDivider}>Divider line</ContextMenuRow>}
       {editor?.schema.nodes.boardLink && <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={onOpenBoardLink}>Link to board</ContextMenuRow>}
-      {editor?.schema.nodes.mention && <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertMention}>Mention</ContextMenuRow>}
+      {variant !== 'todo' && editor?.schema.nodes.mention && <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertMention}>Mention</ContextMenuRow>}
     </ContextMenuSurface>, document.body
   );
 }
@@ -100,7 +100,7 @@ function InsertMenuPanel({ menuId, variant, triggerRef, editor, selectionRef, on
 export default function DocumentInsertMenu({ editor, disabled = false, variant = 'document' }: {
   editor: Editor | null;
   disabled?: boolean;
-  variant?: 'document' | 'note';
+  variant?: 'document' | 'note' | 'todo';
 }) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -147,9 +147,10 @@ export default function DocumentInsertMenu({ editor, disabled = false, variant =
     setOpen(false);
     setBoardLinkOpen(true);
   }, []);
-  const closeBoardLink = useCallback(() => {
+  const closeBoardLink = useCallback((restoreFocus = false) => {
     setBoardLinkOpen(false);
     releasePopup();
+    if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
   }, [releasePopup]);
   const insertBoardLink = useCallback((board: { boardId?: string; title?: string } | null) => {
     const activeEditor = selectionEditorRef.current;
@@ -216,15 +217,15 @@ export default function DocumentInsertMenu({ editor, disabled = false, variant =
       aria-expanded={(open || emojiOpen || boardLinkOpen) && !disabled}
       aria-controls={open ? menuId : undefined}
       disabled={disabled}
-      className={variant === 'note' ? 'mila-editor-tool mila-editor-tool-labeled' : 'rounded px-3 py-2 text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50'}
-      title={variant === 'note' ? 'Insert into note' : undefined}
+      className={variant !== 'document' ? 'mila-editor-tool mila-editor-tool-labeled' : 'rounded px-3 py-2 text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50'}
+      title={variant === 'todo' ? 'Insert into task' : variant === 'note' ? 'Insert into note' : undefined}
       onPointerDown={event => event.preventDefault()}
       onClick={toggle}
       onKeyDown={event => { if (event.key === 'ArrowDown' && !open && !emojiOpen && !boardLinkOpen) { event.preventDefault(); toggle(); } }}
-    >{variant === 'note' && <Plus size={ICON_SIZE.md} aria-hidden="true" />}<span>Insert</span>
+    >{variant !== 'document' && <Plus size={ICON_SIZE.md} aria-hidden="true" />}<span>Insert</span>
       {variant === 'document' && <span aria-hidden="true" className="ml-1">⌄</span>}</Button>
     {open && !disabled && <InsertMenuPanel menuId={menuId} variant={variant} triggerRef={triggerRef} editor={editor} selectionRef={selectionRef} onClose={close} onOpenEmoji={openEmoji} onOpenBoardLink={openBoardLink} />}
-    {emojiOpen && !disabled && <EmojiPicker anchor={emojiAnchor} selectedIcon={null} ariaLabel="Insert emoji" storagePrefix={variant === 'note' ? 'mila:note-emoji' : 'mila:document-emoji'} variant="compact" onSelect={insertEmoji} onClose={closeEmoji} />}
+    {emojiOpen && !disabled && <EmojiPicker anchor={emojiAnchor} selectedIcon={null} ariaLabel="Insert emoji" storagePrefix={variant === 'document' ? 'mila:document-emoji' : 'mila:note-emoji'} variant="compact" onSelect={insertEmoji} onClose={closeEmoji} />}
     {boardLinkOpen && !disabled && <DocumentBoardLinkPicker anchorRef={triggerRef} onClose={closeBoardLink} onChoose={insertBoardLink} />}
   </>;
 }

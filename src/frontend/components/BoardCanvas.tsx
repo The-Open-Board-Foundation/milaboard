@@ -1,4 +1,5 @@
 import { useOffscreenMeasurements } from '../features/canvas/useOffscreenMeasurements';
+import { retryInitialLayout } from '../hooks/retryInitialLayout';
 import { useCanvasTouchNavigation } from '../features/canvas/useCanvasTouchNavigation';
 import DrawingEraser from './DrawingEraser';
 import CanvasScrollbars from './CanvasScrollbars';
@@ -269,15 +270,23 @@ export default function BoardCanvas({
   useLayoutEffect(() => {
     const el = boardRef.current;
     if (!el) return;
-    const update = () => {
+    const measurement = retryInitialLayout(() => {
       const w = el.clientWidth;
       const h = el.clientHeight;
       setViewport((previous: any) => previous?.w === w && previous?.h === h ? previous : { w, h });
-    };
-    update();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+      return w > 0 && h > 0;
+    });
+    measurement.update();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measurement.update) : null;
     observer?.observe(el);
-    return () => observer?.disconnect();
+    window.addEventListener('resize', measurement.update);
+    document.addEventListener('visibilitychange', measurement.update);
+    return () => {
+      measurement.stop();
+      observer?.disconnect();
+      window.removeEventListener('resize', measurement.update);
+      document.removeEventListener('visibilitychange', measurement.update);
+    };
   }, [boardRef]);
 
   // Snap the padded rectangle to quarter-viewport steps. Small pans move

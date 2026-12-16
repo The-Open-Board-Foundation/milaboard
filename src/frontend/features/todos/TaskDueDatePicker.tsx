@@ -1,9 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useLayoutEffect, useState, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import { Button, Select } from '@the-open-board-foundation/milaboard-design/react';
 import { createTaskDue, getLocalTaskDate, getTaskDuePickerParts, getTaskDueReminderTimestamp, getTaskDueReminderTypes, isValidTaskDue, withTaskDueReminder } from '../../../shared/domain/taskDueDate';
-import ContextMenuSurface from '../../components/ContextMenuSurface';
 import CalendarDateGrid from '../../components/CalendarDateGrid';
 import CalendarTimeFields from '../../components/CalendarTimeFields';
 import { useTaskDueClock } from './useTaskDueClock';
@@ -23,11 +21,12 @@ function validReminderTypes(due: TaskDue | null | undefined, now: number, timeZo
   });
 }
 
-interface TaskDueDatePickerProps {
+export interface TaskDueDatePickerProps {
   due: TaskDue | null | undefined;
-  anchor: HTMLElement | null | undefined;
   onSave: (due: TaskDue | null) => unknown;
   onClose: (restoreFocus: boolean) => void;
+  onMeasured: () => void;
+  initialFocusRef: RefObject<HTMLButtonElement | null>;
   use24HourTime?: boolean;
 }
 
@@ -66,78 +65,21 @@ function getPickerState(due: TaskDueDatePickerProps['due'], clock: ReturnType<ty
     ...getPickerReminder(due, pickerParts, selectedDate, taskTime, clock) };
 }
 
-export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24HourTime = false }: TaskDueDatePickerProps) {
+export default function TaskDueDatePicker({ due, onSave, onClose, onMeasured, initialFocusRef, use24HourTime = false }: TaskDueDatePickerProps) {
   const dueClock = useTaskDueClock();
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
-  const firstDayRef = useRef<HTMLButtonElement | null>(null);
   const { pickerParts, today, utcFallback, selectedDate, visibleInitialDate, selected, dueKey, taskTime, timed, dueMatchesPicker, pickerDue, reminderTypes, reminderType } = getPickerState(due, dueClock);
   const [monthState, setMonthState] = useState(() => ({ key: dueKey, month: visibleInitialDate ? { year: dateParts(visibleInitialDate).year, month: dateParts(visibleInitialDate).month } : null }));
   const displayMonth = monthState.key === dueKey ? monthState.month : visibleInitialDate ? { year: dateParts(visibleInitialDate).year, month: dateParts(visibleInitialDate).month } : null;
   const setDisplayMonth = (month: { year: number; month: number }) => setMonthState({ key: dueKey, month });
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!anchor || !surfaceRef.current) return undefined;
-    const update = () => {
-      if (!anchor.isConnected || !surfaceRef.current) return;
-      const rect = anchor.getBoundingClientRect();
-      const panel = surfaceRef.current.getBoundingClientRect();
-      surfaceRef.current.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - panel.width - 8))}px`;
-      surfaceRef.current.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - panel.height - 8))}px`;
-    };
-    update();
-    const resizeObserver = new ResizeObserver(update);
-    resizeObserver.observe(surfaceRef.current);
-    window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
-    return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
-    };
-  }, [anchor, error, timed, utcFallback, displayMonth?.month, displayMonth?.year]);
-
   useLayoutEffect(() => {
-    const active = document.activeElement;
-    if (anchor?.isConnected && (!anchor.isContentEditable || anchor.contains(active))) {
-      firstDayRef.current?.focus({ preventScroll: true });
+    onMeasured();
+    const initial = initialFocusRef.current;
+    if (initial?.closest('[role="dialog"]')?.contains(document.activeElement)) {
+      initial.focus({ preventScroll: true });
     }
-  }, [anchor]);
-
-  useEffect(() => {
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && (surfaceRef.current?.contains(event.target) || anchor?.contains(event.target))) return;
-      onClose(false);
-    };
-    const keydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose(true);
-        return;
-      }
-      if (event.key !== 'Tab' || !surfaceRef.current) return;
-      const controls = [...surfaceRef.current.querySelectorAll('button:not(:disabled), select:not(:disabled)')]
-        .filter((control): control is HTMLElement => control instanceof HTMLElement && control.getClientRects().length > 0);
-      if (!controls.length) return;
-      const first = controls[0];
-      const last = controls[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', keydown, true);
-    return () => {
-      document.removeEventListener('pointerdown', outside, true);
-      document.removeEventListener('keydown', keydown, true);
-    };
-  }, [anchor, onClose]);
+  }, [initialFocusRef, onMeasured]);
 
   const saveDue = (nextDue: TaskDue | null | undefined) => {
     if (!nextDue) {
@@ -200,21 +142,23 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
     </div>
   );
 
-  const renderUnavailable = () => createPortal(
-    <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Task due date" data-note-toolbar className="fixed z-popover-high w-71.5 p-3 shadow-lg" style={{ left: 8, top: 8 }} onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+  const renderUnavailable = () => (
+    <>
       <p className="text-sm" role="alert">{utcFallback && due?.at ? `This date is outside the local calendar range. Due ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', hourCycle: use24HourTime ? 'h23' : 'h12', timeZone: 'UTC' }).format(new Date(due.at))} UTC.` : 'The local date is unavailable.'}</p>
       {utcFallback && <Button type="button" variant="link" size="small" className="mt-3 rounded px-2 py-1 text-sm underline focus-visible:outline focus-visible:outline-2" onClick={() => onSave(null)}>Clear date</Button>}
-      <Button ref={!utcFallback ? firstDayRef : undefined} type="button" variant="ghost" size="small" className="mt-3 rounded px-2 py-1 text-sm focus-visible:outline focus-visible:outline-2" onClick={() => onClose(true)}>Close</Button>
-    </ContextMenuSurface>, document.body
+      <Button ref={initialFocusRef} type="button" variant="ghost" size="small" className="mt-3 rounded px-2 py-1 text-sm focus-visible:outline focus-visible:outline-2" onClick={() => onClose(true)}>Close</Button>
+    </>
   );
 
   if (!today || !selected || !displayMonth) return renderUnavailable();
 
-  return createPortal(
-    <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Task due date" data-note-toolbar className="fixed z-popover-high w-71.5 p-3 shadow-lg" style={{ left: 8, top: 8, maxHeight: 'min(90vh, 600px)', overflowY: 'auto' }} onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-      <CalendarDateGrid month={displayMonth} selectedDate={selectedDate} today={today} minDate={today}
-        focusDate={visibleInitialDate} initialFocusRef={firstDayRef} onMonthChange={setDisplayMonth} onSelect={saveDate}
-        navigationEnd={<Button type="button" variant="ghost" size="small" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2" aria-label="Close due date picker" onClick={() => onClose(true)}><X size={ICON_SIZE.md} /></Button>} />
+  return (
+    <>
+      <div className="[&_.mila-calendar]:w-full [&_.mila-calendar]:border-0 [&_.mila-calendar]:p-0 [&_.mila-calendar-day]:max-w-full">
+        <CalendarDateGrid month={displayMonth} selectedDate={selectedDate} today={today} minDate={today}
+          focusDate={visibleInitialDate} initialFocusRef={initialFocusRef} onMonthChange={setDisplayMonth} onSelect={saveDate}
+          navigationEnd={<Button type="button" variant="ghost" size="small" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2" aria-label="Close due date picker" onClick={() => onClose(true)}><X size={ICON_SIZE.md} /></Button>} />
+      </div>
       {timed ? <div className="mt-3"><CalendarTimeFields idPrefix="task-due" value={taskTime} onChange={saveTime} onClear={() => saveTime('')} use24HourTime={use24HourTime} /></div>
         : <Button type="button" variant="link" size="small" className="mt-2 border-t pt-3 text-left text-sm underline focus-visible:outline focus-visible:outline-2" style={{ borderColor: 'var(--mila-ctx-divider)' }} onClick={() => saveTime('17:00')}>Add due time…</Button>}
       {renderReminders()}
@@ -223,6 +167,6 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
         <Button type="button" variant="link" size="small" className="text-xs underline focus-visible:outline focus-visible:outline-2" onClick={() => saveDue(today ? createTaskDue(today, timed ? taskTime : '', dueClock.timeZone) : null)}>Today</Button>
         <Button type="button" variant="link" size="small" className="text-xs underline focus-visible:outline focus-visible:outline-2" onClick={() => onSave(null)}>Clear date</Button>
       </div>
-    </ContextMenuSurface>, document.body
+    </>
   );
 }

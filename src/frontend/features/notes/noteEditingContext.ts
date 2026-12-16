@@ -9,6 +9,9 @@ export interface EditorRegistrationOptions {
   titleVisible?: boolean;
   onFinish?: (() => unknown) | null;
   onSetDueDate?: ((anchor?: HTMLElement) => void) | null;
+  onAssignTask?: (() => void) | null;
+  onIndentTask?: (() => void) | null;
+  onOutdentTask?: (() => void) | null;
   activate?: boolean;
 }
 
@@ -30,6 +33,9 @@ export interface NoteEditingValue {
     onSetTitle: ((title: string) => void) | null;
     titleVisible: boolean;
     onSetDueDate: ((anchor?: HTMLElement) => void) | null;
+    onAssignTask: (() => void) | null;
+    onIndentTask: (() => void) | null;
+    onOutdentTask: (() => void) | null;
     itemPresentationKey: string | null;
     activeRecoveryScopeKey: string | null;
   };
