@@ -5,6 +5,14 @@
   padding: 0 6px;
 }
 
+.mila-note-formatting[data-link-caption-editor] {
+  margin-block-start: calc(12px * var(--mila-ui-scale, 1));
+}
+
+.mila-note-formatting[data-link-caption-editor][data-compact] {
+  margin-block-start: calc(10px * var(--mila-ui-scale, 1));
+}
+
 .mila-note-formatting[data-compact] {
   --note-rail-label: calc(55px * var(--mila-ui-scale, 1));
   --note-rail-row: calc(40px * var(--mila-ui-scale, 1));

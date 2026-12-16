@@ -5539,8 +5539,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 gridSize={gridSize}
                 boardImages={boardImages}
                 contextContainer={contextMenu.columnId && allItems.find((item: any) => item.id === contextMenu.columnId)}
-                sidebarCardGitHub={contextMenu.sidebarCardAnchor && (contextItem?.type === 'note' || contextItem?.type === 'todo') && contextItem.id === selectedItemPresentation?.itemId
+                sidebarCardGitHub={contextMenu.sidebarCardAnchor && (contextItem?.type === 'note' || contextItem?.type === 'todo' || contextItem?.type === 'link') && contextItem.id === selectedItemPresentation?.itemId
                   ? getSidebarGitHubProps() : undefined}
+                sidebarLinkActions={contextMenu.sidebarCardAnchor && contextItem?.type === 'link'
+                  && contextItem.id === selectedItemPresentation?.itemId ? {
+                    previewActive: Boolean(selectedLinkPreviewActive),
+                    onPreview: selectedLinkPreviewAvailable ? () => { void handleToggleLinkPreview(); } : undefined,
+                    infoVisible: !selectedLinkMediaOnlyPreferred,
+                    onDisplayInfo: selectedLinkDisplayInfoAvailable ? () => { void handleToggleLinkDisplayInfo(); } : undefined
+                  } : undefined}
                 sidebarTodoTaskActions={contextMenu.sidebarCardAnchor && contextItem?.type === 'todo'
                   && contextItem.id === selectedItemPresentation?.itemId && selectedItemPresentation.selectedTaskId
                   ? { dueVisible: selectedItemPresentation.selectedTaskShowDueDate,
@@ -5806,8 +5813,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onMoreSelectedItem={(event: React.MouseEvent<HTMLElement>, fromSelectedCard = false) => {
                   if (!selectedItemPresentation || isReadOnly) return;
                   const { itemId, containerId, type } = selectedItemPresentation;
-                  if (type !== 'note' && type !== 'column' && type !== 'table' && type !== 'todo') return;
-                  if (containerId && ((type !== 'table' && type !== 'todo') || nestedSelection?.columnId !== containerId || nestedSelection?.cardId !== itemId)) return;
+                  if (type !== 'note' && type !== 'column' && type !== 'table' && type !== 'todo' && type !== 'link') return;
+                  if (containerId && ((type !== 'table' && type !== 'todo' && type !== 'link') || nestedSelection?.columnId !== containerId || nestedSelection?.cardId !== itemId)) return;
                   if (fromSelectedCard && !containerId && (selectedItemIds.length !== 1 || selectedItemIds[0] !== itemId)) return;
                   const rect = event.currentTarget.getBoundingClientRect();
                   setContextMenu({

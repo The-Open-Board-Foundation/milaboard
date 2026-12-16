@@ -67,7 +67,7 @@ export default function BoardContextMenu({
   onCopyBoardLink, onFindOriginalBoard, boardReferenceAvailable = false, onDownloadFile, onCopyFileLink, onCopyLinkAddress,
   onConvertNoteOrDocument, onCopyToDocument, onMoveToBoard, canPaste = false, onPaste, canPasteStyles = false, onPasteStyles,
   canChangeBoardTemplate = false, getBoardTemplateState, onSetBoardTemplate, boardImages = [], gridSize,
-  contextContainer, allowTrashShortcut = true, sidebarCardGitHub, sidebarTodoTaskActions
+  contextContainer, allowTrashShortcut = true, sidebarCardGitHub, sidebarTodoTaskActions, sidebarLinkActions
 }: any) {
   const isUnsortedMenu = contextMenu.unsorted === true;
   const openerRef = useRef<HTMLElement | null>(null);
@@ -144,6 +144,21 @@ export default function BoardContextMenu({
   };
 
   const renderEditableMenuRows = () => {
+    if (sidebarCardAnchor && contextItem?.type === 'link') return (
+      <div className="w-full">
+        {linkImageAction}
+        <LinkAddressContextMenuRow item={contextItem} onCopy={onCopyLinkAddress} withDivider={false} />
+        <LockActionRow locked={Boolean(contextItem.data?.locked)} disabled={contextContainerLocked} onToggleLock={onToggleLock} />
+        <FlatLayerActionRows selectionHasUnsorted={stackBlocked} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+        {(sidebarLinkActions?.onPreview || sidebarLinkActions?.onDisplayInfo || sidebarCardGitHub) && <ContextMenuDivider />}
+        {sidebarLinkActions?.onPreview && <ContextMenuRow role="menuitemcheckbox" aria-checked={sidebarLinkActions.previewActive}
+          onClick={() => { sidebarLinkActions.onPreview(); onClose(); }}>Preview</ContextMenuRow>}
+        {sidebarLinkActions?.onDisplayInfo && <ContextMenuRow role="menuitemcheckbox" aria-checked={sidebarLinkActions.infoVisible}
+          onClick={() => { sidebarLinkActions.onDisplayInfo(); onClose(); }}>Link info</ContextMenuRow>}
+        {sidebarCardGitHub && <GitHubAttachmentsControl {...sidebarCardGitHub} menu />}
+        <ItemMetadataFooter data={contextItem.data} />
+      </div>
+    );
     if (sidebarCardAnchor && (contextItem?.type === 'table' || contextItem?.type === 'todo')) return (
       <div className="w-full">
         <LockActionRow locked={Boolean(contextItem.data?.locked)} disabled={contextContainerLocked} onToggleLock={onToggleLock} />
@@ -291,7 +306,7 @@ export default function BoardContextMenu({
   return (
     <>
       <div className="fixed inset-0 z-panel" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
-      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={sidebarCardAnchor ? contextItem?.type === 'table' ? 'Table actions' : contextItem?.type === 'todo' ? 'To-do actions' : 'Note actions' : isUnsortedMenu ? 'Unsorted actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
+      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={sidebarCardAnchor ? contextItem?.type === 'table' ? 'Table actions' : contextItem?.type === 'todo' ? 'To-do actions' : contextItem?.type === 'link' ? 'Link actions' : 'Note actions' : isUnsortedMenu ? 'Unsorted actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
         {renderMenuRows()}
       </ContextMenuSurface>
     </>

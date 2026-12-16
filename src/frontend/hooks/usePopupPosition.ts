@@ -18,6 +18,7 @@ interface PopupPositionOptions {
   arrow?: boolean;
   scaleGap?: boolean;
   stayBelowAnchor?: boolean;
+  minimumRightSideWidth?: number;
   viewportEndOffset?: number | ((layoutWidth: number) => number);
   viewportBottomInset?: number;
 }
@@ -26,7 +27,7 @@ interface PopupPositionOptions {
 export function usePopupPosition({
   open = true, popupRef, anchorRef, anchorElement, x = 8, y = 8,
   placement = 'right-start', gap = 8, topOffset = 0, positionKey, arrow = false,
-  narrowPlacement, margin = 8, scaleGap = false, stayBelowAnchor = false, viewportEndOffset, viewportBottomInset
+  narrowPlacement, margin = 8, scaleGap = false, stayBelowAnchor = false, minimumRightSideWidth, viewportEndOffset, viewportBottomInset
 }: PopupPositionOptions) {
   useLayoutEffect(() => {
     if (!open) return undefined;
@@ -44,7 +45,11 @@ export function usePopupPosition({
       const distance = scaleGap ? gap * (Number.parseFloat(getComputedStyle(popup).getPropertyValue('--mila-ui-scale')) || 1) : gap;
       const belowTop = anchor ? Math.max(minTop, anchor.bottom + distance) : null;
       const fixedBelowTop = stayBelowAnchor && side.startsWith('bottom-') ? belowTop : null;
-      popup.style.setProperty('--mila-popup-max-width', `${Math.max(1, right - minLeft)}px`);
+      const rightSideWidth = anchor ? Math.floor(right - Math.max(minLeft, anchor.right + distance)) : 0;
+      const canFitOnRight = minimumRightSideWidth !== undefined && rightSideWidth >= minimumRightSideWidth
+        && (side === 'right-start' || side === 'right-center') && viewportEndOffset === undefined;
+      const maxWidth = canFitOnRight ? rightSideWidth : right - minLeft;
+      popup.style.setProperty('--mila-popup-max-width', `${Math.max(1, maxWidth)}px`);
       popup.style.setProperty('--mila-popup-max-height', `${Math.max(fixedBelowTop === null ? 1 : 0, bottom - (fixedBelowTop ?? minTop))}px`);
       // Opening animations can scale the popup before it reaches its layout size.
       const width = popup.offsetWidth;
@@ -125,5 +130,5 @@ export function usePopupPosition({
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
     };
-  }, [anchorElement, anchorRef, arrow, gap, margin, narrowPlacement, open, placement, popupRef, positionKey, scaleGap, stayBelowAnchor, topOffset, viewportEndOffset, viewportBottomInset, x, y]);
+  }, [anchorElement, anchorRef, arrow, gap, margin, minimumRightSideWidth, narrowPlacement, open, placement, popupRef, positionKey, scaleGap, stayBelowAnchor, topOffset, viewportEndOffset, viewportBottomInset, x, y]);
 }

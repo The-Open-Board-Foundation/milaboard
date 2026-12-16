@@ -141,6 +141,7 @@ export function TableEditorFormatMenu({ editor, openLink, onClose }: { editor: a
 }
 
 const PRIMARY_ORDER = ['Bold', 'Italic', 'Strikethrough', 'Bulleted list', 'Numbered list', 'Align center', 'Link', 'Comment'];
+const CAPTION_ORDER = ['Bold', 'Italic', 'Strikethrough', 'Underline', 'Link', 'Align center'];
 const RAIL_PRIORITY = ['Bold', 'Italic', 'Bulleted list', 'Comment', 'Numbered list', 'Align center', 'Link', 'Strikethrough'];
 const OVERFLOW_ORDER = ['Inline code', 'Underline', 'Strikethrough', 'Align center', 'Link', 'Numbered list', 'Bulleted list', 'Italic', 'Bold', 'Comment', 'Indent', 'Outdent'];
 const TODO_ACTION_LABELS = ['Bold', 'Italic', 'Strikethrough', 'Underline', 'Inline code', 'Link'];
@@ -162,7 +163,8 @@ function todoRailActions(layout: RailLayout, labels: readonly TodoLabel[], icons
   });
 }
 
-function primaryActions({ compact, short, rows }: RailLayout, hasComment: boolean) {
+function primaryActions({ compact, short, rows }: RailLayout, hasComment: boolean, caption: boolean) {
+  if (caption) return CAPTION_ORDER.slice(0, rows);
   const available = RAIL_PRIORITY.filter(label => (
     (label !== 'Comment' || hasComment)
       && (label !== 'Strikethrough' || !compact)
@@ -175,6 +177,7 @@ function useFormattingRailLayout(
   rail: RefObject<HTMLDivElement | null>,
   heading: RefObject<HTMLDivElement | null>,
   todo: boolean,
+  caption: boolean,
   hasComment: boolean,
   todoLabels: readonly TodoLabel[],
   todoIcons: readonly string[]
@@ -209,7 +212,7 @@ function useFormattingRailLayout(
       next.rows = Math.max(0, Math.floor((available - used) / ((compact ? 40 : 49) * scale)));
       const active = document.activeElement?.closest('[data-note-rail-action]');
       const action = active?.getAttribute('data-note-rail-action');
-      const visibleActions = todo ? todoRailActions(next, todoLabels, todoIcons) : primaryActions(next, hasComment);
+      const visibleActions = todo ? todoRailActions(next, todoLabels, todoIcons) : primaryActions(next, hasComment, caption);
       if (active && action && element.contains(active) && !visibleActions.includes(action)) {
         element.querySelector<HTMLElement>('[data-note-more-trigger]')?.focus({ preventScroll: true });
       }
@@ -229,7 +232,7 @@ function useFormattingRailLayout(
       window.removeEventListener('resize', update);
       viewport?.removeEventListener('resize', update);
     };
-  }, [rail, heading, todo, hasComment, todoLabels, todoIcons]);
+  }, [caption, rail, heading, todo, hasComment, todoLabels, todoIcons]);
   return layout;
 }
 
@@ -291,6 +294,7 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
   const toolbarRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLDivElement>(null);
   const isTodo = mode === 'todo';
+  const isCaption = mode === 'link-caption';
   const hasTodoColor = Boolean(todoControls?.Color);
   const hasTodoReactions = Boolean(todoControls?.Reactions);
   const hasTodoLabels = Boolean(todoControls?.Labels);
@@ -303,9 +307,9 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
   [isTodo, hasTodoColor, hasTodoReactions, hasTodoLabels]);
   const todoIcons = useMemo(() => isTodo ? ['Indent', 'Outdent', ...(hasComment ? ['Comment'] : [])] : [],
     [isTodo, hasComment]);
-  const layout = useFormattingRailLayout(toolbarRef, headingRef, isTodo, Boolean(commentAction), todoLabels, todoIcons);
+  const layout = useFormattingRailLayout(toolbarRef, headingRef, isTodo, isCaption, hasComment, todoLabels, todoIcons);
   const todoVisible = isTodo ? todoRailActions(layout, todoLabels, todoIcons) : [];
-  const primary = isTodo ? todoIcons.filter(label => todoVisible.includes(label)) : primaryActions(layout, hasComment);
+  const primary = isTodo ? todoIcons.filter(label => todoVisible.includes(label)) : primaryActions(layout, hasComment, isCaption);
 
   const closeMenu = useCallback((restore = 'none') => {
     setOpenMenu(null);
@@ -473,7 +477,7 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
 
   return (
     <>
-    <div ref={toolbarRef} data-note-toolbar data-note-rail data-todo-editor={isTodo || undefined} data-compact={layout.compact || undefined}
+    <div ref={toolbarRef} data-note-toolbar data-note-rail data-link-caption-editor={isCaption || undefined} data-todo-editor={isTodo || undefined} data-compact={layout.compact || undefined}
       data-note-toolbar-priority={shortcutPriority ? 'true' : undefined}
       className="mila-editor-formatting mila-note-formatting flex w-full flex-col items-center"
       onKeyDown={event => {
@@ -489,7 +493,7 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
           <div className="mila-todo-labeled-row" key={label} data-note-rail-action={label}>{renderTodoLabel(label)}</div>
         ) : <>
           <StyleTriggerButton isTodo={false} currentStyle={currentStyle} expanded={openMenu === 'style'} menuId={menuId} onOpen={open} />
-          {showInsert && <DocumentInsertMenu editor={editor} variant="note" disabled={!editor.isEditable} />}
+          {!isCaption && showInsert && <DocumentInsertMenu editor={editor} variant="note" disabled={!editor.isEditable} />}
         </>}
       </div>
       {primary.map(label => <div key={label} className="mila-note-rail-row" data-note-rail-action={label}>
@@ -503,6 +507,7 @@ function FormattingControls({ editor, mode = 'note', onSetTitle, titleVisible = 
         </div>}{overflow.map(label => <div key={label} className="mila-note-rail-row">{renderAction(label, true)}</div>)}</>}>
         {isTodo && todoLabels.filter(label => !todoVisible.includes(label)).map(label =>
           <div className="mila-todo-overflow-control" key={label}>{renderTodoLabel(label)}</div>)}
+        {isCaption && <DocumentInsertMenu editor={editor} variant="note" disabled={!editor.isEditable} />}
         {moreActions}
       </NoteToolbarMore>
     </div>

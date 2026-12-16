@@ -20,6 +20,7 @@ export default function LinkLabelsControl({
   labels = [],
   toolbarLabel = 'Add labels',
   editorRail = false,
+  rail = false,
   locale = 'en',
   suggestedColors = [],
   selectedLabelStates = {},
@@ -38,6 +39,7 @@ export default function LinkLabelsControl({
   usageScopeKey = '',
   onSearchLabel
 }: any) {
+  const sideRail = rail || editorRail;
   const { getLabelColor } = useLinkLabelContext();
   const [open, setOpen] = useState(false);
   const { open: claimPopup, close: releasePopup } = useNoteToolbarPopup();
@@ -77,7 +79,10 @@ export default function LinkLabelsControl({
   }, [onOpenChange, open]);
   useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
 
-  usePopupPosition({ open, popupRef, anchorRef: triggerRef, placement: editorRail ? 'right-start' : 'bottom-start', gap: 6 });
+  usePopupPosition({
+    open, popupRef, anchorRef: triggerRef, placement: sideRail ? 'right-start' : 'bottom-start',
+    minimumRightSideWidth: sideRail ? 230 : undefined, gap: 6
+  });
   const closeFromKeyboard = useCallback(() => {
     close();
     const previous = returnFocusRef.current;
@@ -125,12 +130,12 @@ export default function LinkLabelsControl({
       closeFromKeyboard();
     };
     document.addEventListener('pointerdown', closeOutside, true);
-    if (editorRail) document.addEventListener('keydown', escapeOutside, true);
+    if (sideRail) document.addEventListener('keydown', escapeOutside, true);
     return () => {
       document.removeEventListener('pointerdown', closeOutside, true);
-      if (editorRail) document.removeEventListener('keydown', escapeOutside, true);
+      if (sideRail) document.removeEventListener('keydown', escapeOutside, true);
     };
-  }, [close, closeFromKeyboard, editorRail, open]);
+  }, [close, closeFromKeyboard, open, sideRail]);
 
   const run = useCallback(async (id: any, action: any) => {
     setBusyId(id);
@@ -263,9 +268,9 @@ export default function LinkLabelsControl({
         ref={popupRef}
         role="dialog"
         aria-label="Add labels"
-        data-note-toolbar={editorRail ? '' : undefined}
-        data-note-toolbar-menu={editorRail ? '' : undefined}
-        className="fixed z-banner flex max-h-[min(420px,var(--mila-popup-max-height,calc(100vh-16px)))] w-[320px] max-w-[var(--mila-popup-max-width,calc(100vw-16px))] flex-col overflow-hidden rounded border shadow-xl"
+        data-note-toolbar={sideRail ? '' : undefined}
+        data-note-toolbar-menu={sideRail ? '' : undefined}
+        className={`fixed z-banner flex max-h-[min(420px,var(--mila-popup-max-height,calc(100vh-16px)))] max-w-[var(--mila-popup-max-width,calc(100vw-16px))] flex-col overflow-hidden rounded border shadow-xl ${sideRail ? 'w-[300px]' : 'w-[320px]'}`}
         style={{ backgroundColor: 'var(--mila-menu-bg)', color: 'var(--mila-menu-text)', borderColor: 'var(--mila-menu-border)' }}
         onPointerDown={stopEvent}
         onClick={stopEvent}
@@ -279,8 +284,8 @@ export default function LinkLabelsControl({
         <form className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--mila-menu-border)' }} onSubmit={submit}>
           <Search size={ICON_SIZE.md} aria-hidden="true" className="shrink-0 opacity-60" />
           <Input ref={inputRef} value={query} maxLength={30} aria-label="Search or create a label" placeholder="Search or create a label" className="min-w-0 flex-1 bg-transparent text-sm outline-none" onChange={event => setQuery(event.target.value)} />
-          {query && <Button variant="ghost" size="small" type="button" aria-label="Clear search" className="rounded p-1 opacity-70 hover:bg-black/10" onClick={() => { setQuery(''); inputRef.current?.focus(); }}><X size={ICON_SIZE.sm} /></Button>}
-          {query.trim() && <Button variant="ghost" size="small" type="submit" disabled={submitting} aria-label={exactMatch ? `Add ${exactMatch.name}` : 'Create label'} className="rounded p-1 hover:bg-black/10 disabled:opacity-50"><Plus size={ICON_SIZE.md} /></Button>}
+          {query && <Button variant="ghost" size="small" type="button" aria-label="Clear search" className="shrink-0 rounded p-1 opacity-70 hover:bg-black/10" onClick={() => { setQuery(''); inputRef.current?.focus(); }}><X size={ICON_SIZE.sm} /></Button>}
+          {query.trim() && <Button variant="ghost" size="small" type="submit" disabled={submitting} aria-label={exactMatch ? `Add ${exactMatch.name}` : 'Create label'} className="shrink-0 rounded p-1 hover:bg-black/10 disabled:opacity-50"><Plus size={ICON_SIZE.md} /></Button>}
         </form>
         {(actionError || error || suggestionsError) && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{actionError || error || suggestionsError}</p>}
         {suggestionsError && <Button variant="link" size="small" type="button" className="px-3 pb-2 text-left text-xs underline" onClick={onRetrySuggestions}>Retry suggestions</Button>}
@@ -291,7 +296,7 @@ export default function LinkLabelsControl({
           </div>)}
           {!query.trim() && !suggestionRows.length && suggestionsLoading && <p className="px-3 py-3 text-center text-xs opacity-60">Loading suggestions…</p>}
           {!query.trim() && !suggestionRows.length && !suggestionsLoading && !suggestionsError && <EmptyState title="No labels yet" className="px-3 py-4 text-center text-xs opacity-60" />}
-          {query.trim() && !exactMatch && <MenuItem disabled={submitting} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-black/5 disabled:opacity-50" onClick={submit}><Plus size={ICON_SIZE.sm} />Create “{query.trim()}”</MenuItem>}
+          {query.trim() && !exactMatch && <MenuItem disabled={submitting} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-black/5 disabled:opacity-50" onClick={submit}><Plus size={ICON_SIZE.sm} className="shrink-0" /><span className="min-w-0 truncate">Create “{query.trim()}”</span></MenuItem>}
         </div>
       </section>,
       document.body

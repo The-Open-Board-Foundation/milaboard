@@ -1,5 +1,5 @@
 import { useNoteToolbarPopup } from '../notes/noteToolbarPopups';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
 import { ITEM_ACCENT_PRESETS, getColumnBackgroundColor, getItemAccentColor, getNoteBackgroundColor } from '../../../shared/domain/itemColor';
@@ -18,6 +18,8 @@ const stopColorMenuKeyPropagation = (event: any) => {
 
 export default function ItemColorControl({ type = 'note', supportsBackground = type === 'note', backgroundColor, backgroundMixed = false, accentColor, accentMixed = false, suggestedColors = [], onBackgroundChange, onAccentChange }: any) {
   const [open, setOpen] = useState(false);
+  const popupId = useId();
+  const focusChoiceRef = useRef(false);
   const { open: claimPopup, close: releasePopup } = useNoteToolbarPopup();
   const [mode, setMode] = useState(type === 'todo' ? 'accent' : 'background');
   const openRef = useRef(false);
@@ -26,6 +28,8 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
   const firstChoiceRef = useRef<any>(null);
   const safeBackground = type === 'column' ? getColumnBackgroundColor(backgroundColor) : getNoteBackgroundColor(backgroundColor);
   const safeAccent = getItemAccentColor(accentColor);
+  const accentOnly = !supportsBackground;
+  const paletteClass = accentOnly ? 'mila-item-accent-grid' : 'grid grid-cols-5 gap-2.5';
   const safeMode = supportsBackground ? mode : 'accent';
   const supportsTransparent = type !== 'column';
   const defaultBackgroundVar = type === 'column' ? 'var(--mila-column-bg)' : 'var(--mila-card-bg)';
@@ -42,6 +46,11 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
 
   useAnchoredPopupPosition(open, anchorRef, surfaceRef);
 
+  useLayoutEffect(() => {
+    if (open && focusChoiceRef.current) firstChoiceRef.current?.focus({ preventScroll: true });
+    focusChoiceRef.current = false;
+  }, [open]);
+
   useEffect(() => {
     if (!open) return undefined;
     const onPointerDown = (event: any) => {
@@ -53,7 +62,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
       close();
     };
     const onKeyDown = (event: any) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       event.stopPropagation();
       close(true);
@@ -77,7 +86,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
     const selectedRingClass = 'ring-2 ring-[var(--mila-ctx-text)] ring-offset-2 ring-offset-[var(--mila-ctx-bg)]';
     return (
       <>
-          <div className="grid grid-cols-5 gap-2.5" aria-label={backgroundMode ? (type === 'column' ? 'Column backgrounds' : 'Note backgrounds') : 'Item accent colors'}>
+          <div className={paletteClass} aria-label={backgroundMode ? (type === 'column' ? 'Column backgrounds' : 'Note backgrounds') : 'Item accent colors'}>
             {backgroundMode && <button ref={firstChoiceRef} type="button" aria-label="Default color" title="Default color" aria-pressed={value == null}
               className={`relative h-5 w-6 overflow-hidden rounded-ui-xs border focus-visible:outline focus-visible:outline-2 ${value == null ? selectedRingClass : ''}`}
               style={{ backgroundColor: defaultBackgroundVar, borderColor: 'var(--mila-ctx-border)' }}
@@ -104,9 +113,9 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
               <span aria-hidden="true" className="h-[1.5px] w-7 rotate-[-38deg]" style={{ backgroundColor: '#e53935' }} />
             </button>}
           </div>
+          {(accentOnly || safeSuggestedColors.length > 0) && <div className={accentOnly ? 'mila-item-accent-divider' : 'my-3.5 h-px'} style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />}
           {safeSuggestedColors.length > 0 && <>
-              <div className="my-3.5 h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
-              <div className="grid grid-cols-5 gap-2.5" aria-label="Board suggested colors">
+              <div className={paletteClass} aria-label="Board suggested colors">
                 {safeSuggestedColors.map((color: any, index: any) => (
                   <button key={`${color}-${index}`} type="button" aria-label={`Board color ${color}`} title={color}
                     aria-pressed={isPresetSelected(color)}
@@ -118,7 +127,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
                 ))}
               </div>
           </>}
-                <label className="relative mt-4 flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-ui-sm border text-xs hover:bg-black/10 focus-within:outline focus-within:outline-2"
+                <label className={`relative flex w-full cursor-pointer items-center justify-center gap-2 rounded-ui-sm border text-xs hover:bg-black/10 focus-within:outline focus-within:outline-2 ${accentOnly ? safeSuggestedColors.length ? 'mt-5 h-8' : 'h-8' : 'mt-4 h-9'}`}
                   style={{ borderColor: 'var(--mila-ctx-border)' }}>
                   <span aria-hidden="true" className="relative flex h-4 w-4 shrink-0 items-center justify-center rounded-full" style={{ background: COLOR_WHEEL_BG }}>
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--mila-ctx-bg)' }} />
@@ -137,7 +146,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
 
     return (
       <button ref={anchorRef} type="button" data-note-toolbar aria-label="Item color" aria-describedby={hasMixedColors ? 'item-color-mixed-description' : undefined} title="Color"
-        aria-haspopup="dialog" aria-expanded={open} aria-controls="item-color-picker" aria-pressed={Boolean(hasAnyColor || open)}
+        aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? popupId : undefined} aria-pressed={Boolean(hasAnyColor || open)}
         className="mila-link-toolbar-control flex w-full shrink-0 cursor-pointer flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus"
         onPointerDown={event => event.preventDefault()} onKeyDown={stopColorMenuKeyPropagation}
         onClick={event => {
@@ -145,10 +154,8 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
           if (openRef.current) close();
           else if (claimPopup(() => close())) {
             openRef.current = true;
+            focusChoiceRef.current = event.detail === 0;
             setOpen(true);
-            if (event.detail === 0) queueMicrotask(() => {
-              if (openRef.current) firstChoiceRef.current?.focus({ preventScroll: true });
-            });
           }
         }}>
           <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center">
@@ -164,8 +171,8 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
   };
 
   const renderPopup = () => open && createPortal(
-    <ContextMenuSurface ref={surfaceRef} id="item-color-picker" role="dialog" aria-label="Item color"
-      data-note-toolbar className={`fixed z-popover ${supportsBackground ? 'w-56' : 'w-48'} p-4 shadow-lg`} style={{ top: 8, left: 72 }}
+    <ContextMenuSurface ref={surfaceRef} id={popupId} role="dialog" aria-label="Item color"
+      data-note-toolbar className={`fixed z-popover ${supportsBackground ? 'w-56 p-4' : 'mila-item-accent-picker'} shadow-lg`} style={{ top: 8, left: 72 }}
       onPointerDown={event => event.stopPropagation()} onKeyDown={stopColorMenuKeyPropagation}>
         {supportsBackground && <div className="mb-3.5 grid grid-cols-2 gap-1.5">
           {(['background', 'accent'] as const).map(tab => {

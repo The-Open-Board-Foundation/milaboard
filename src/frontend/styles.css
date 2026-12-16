@@ -687,7 +687,8 @@
 }
 
 .mila-table-rail,
-.mila-todo-rail {
+.mila-todo-rail,
+.mila-link-selected-rail {
   display: flex;
   width: 100%;
   flex-direction: column;
@@ -695,19 +696,70 @@
 }
 
 .mila-table-rail .mila-link-toolbar-control,
-.mila-todo-rail .mila-link-toolbar-control {
+.mila-todo-rail .mila-link-toolbar-control,
+.mila-link-selected-rail .mila-link-toolbar-control {
   height: 64px;
   justify-content: center;
   padding: 0;
   background: transparent;
 }
 
-.mila-responsive-sidebar[data-toolbar-size='small'] :is(.mila-table-rail, .mila-todo-rail) .mila-link-toolbar-control {
+.mila-responsive-sidebar[data-toolbar-size='small'] :is(.mila-table-rail, .mila-todo-rail, .mila-link-selected-rail) .mila-link-toolbar-control {
   height: 55px;
 }
 
 .mila-todo-rail:not(.mila-note-formatting-header) > .mila-link-toolbar-control {
   width: calc(100% - 12px);
+}
+
+.mila-sidebar-pane:has(.mila-link-selected-rail) {
+  scrollbar-width: none;
+}
+
+.mila-link-selected-rail {
+  --mila-link-color-height: 60px;
+  box-sizing: border-box;
+  padding-inline: 6px;
+  margin-block-start: 12px;
+}
+
+.mila-responsive-sidebar[data-toolbar-size='small'] .mila-link-selected-rail {
+  --mila-link-color-height: 52px;
+  margin-block-start: 10px;
+}
+
+.mila-link-selected-color {
+  width: 100%;
+}
+
+.mila-responsive-sidebar .mila-link-selected-rail .mila-link-selected-color > .mila-link-toolbar-control {
+  height: var(--mila-link-color-height);
+}
+
+.mila-context-menu.mila-item-accent-picker {
+  --mila-accent-picker-inset: calc(23px * var(--mila-ui-scale, 1));
+  width: calc(200px * var(--mila-ui-scale, 1));
+  min-width: 0;
+  padding: var(--mila-accent-picker-inset);
+  max-height: var(--mila-popup-max-height, calc(100dvh - 16px));
+  overflow: auto;
+}
+
+.mila-item-accent-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  justify-items: center;
+  gap: calc(8px * var(--mila-ui-scale, 1));
+}
+
+.mila-item-accent-grid > button {
+  width: calc(24px * var(--mila-ui-scale, 1));
+  height: calc(20px * var(--mila-ui-scale, 1));
+}
+
+.mila-item-accent-divider {
+  height: 1px;
+  margin: calc(20px * var(--mila-ui-scale, 1)) calc(-1 * var(--mila-accent-picker-inset));
 }
 
 .mila-link-toolbar-control {

@@ -1,10 +1,11 @@
-import { createElement, Fragment } from 'react';
+import { createElement } from 'react';
 import { Link2, MapPin, Music, Video } from 'lucide-react';
 import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
 import { getLinkImageResizeData, getRichMediaResizeData, getRichMediaNonMediaHeight } from './linkResize';
 import { BoardTool } from '../BoardTool';
 import { ICON_SIZE } from '../../lib/uiScale';
 import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
+import { LinkSelectedSidebar } from './linkSidebarView';
 import { LinkOrMapCardView } from './MapCardView';
 
 export const linkToolbar = { id: 'link', label: 'Link', icon: Link2 } as const;
@@ -22,8 +23,8 @@ export const videoToolbar = { id: 'video', label: 'Video', icon: Video, iconClas
 export const mapToolbar = { id: 'map', label: 'Map', icon: MapPin, createData: () => ({ mapLocation: '', width: 338, widthGU: 34, height: 136, minHeight: 136 }) } as const;
 
 export const linkSidebar: CardSidebarDefinition = {
-  selected: slots => createElement(Fragment, null, slots.color, slots.shared),
-  editing: slots => createElement(Fragment, null, slots.color, slots.shared, slots.formatting)
+  selected: slots => createElement(LinkSelectedSidebar, slots),
+  editing: slots => slots.formatting
 };
 
 export class LinkTool extends BoardTool {

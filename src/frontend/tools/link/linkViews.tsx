@@ -1,4 +1,8 @@
 import NoteRichEditor from '../../features/notes/OnDemandNoteRichEditor';
+import { useBufferedNoteEditorFocusIntent } from '../../features/notes/useNoteEditorFocusIntent';
+import type { NoteClickPoint } from '../../features/notes/useSelectedNoteClick';
+import { isCanvasNavigationTargetExcluded } from '../../features/canvas/navigationGuards';
+import { CARD_PICKUP_THRESHOLD } from '../../features/canvas/interactions/constants';
 import ContextMenuDisclosure from '../../components/ContextMenuDisclosure';
 import type { BoardImage } from '../../components/ImagePicker';
 import { isValidGitCardData } from '../../../shared/domain/gitCard';
@@ -154,6 +158,24 @@ const getCaptionTypingWidthGU = (parentWidthGU: unknown, itemWidthGU: unknown, w
   return (width * interfaceScale + 2) / (10 * interfaceScale);
 };
 
+const CAPTION_REGION = '.link-video-caption-region, .link-caption-region';
+
+type LinkPress = {
+  target: HTMLElement;
+  intent: 'edit' | 'open';
+  pointerId: number;
+  x: number;
+  y: number;
+  released: boolean;
+};
+
+const hasClickModifier = (event: MouseEvent | ReactMouseEvent) =>
+  event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+
+function withinClickDistance(press: LinkPress, event: MouseEvent | ReactMouseEvent) {
+  return Math.abs(event.clientX - press.x) + Math.abs(event.clientY - press.y) < CARD_PICKUP_THRESHOLD;
+}
+
 const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const { isSelected, onResizeStart, onLinkStart, isColumnCard, readOnly, isPreview } = ctx;
   const linkCaptionEdit = useLinkCaptionEdit();
@@ -217,6 +239,8 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   }
   const [editingField, setEditingField] = useState<'title' | 'caption' | null>(null);
   const [editingCaptionSessionId, setEditingCaptionSessionId] = useState<number | null>(null);
+  const [captionFocusPoint, setCaptionFocusPoint] = useState<NoteClickPoint | null>(null);
+  const captionEditorHost = useRef<HTMLDivElement>(null);
   const [failedIconUrl, setFailedIconUrl] = useState<string | null>(null);
   const titleBaselineRef = useRef<TitleBaseline | null>(null);
   const captionSaveRef = useRef<CaptionSession | null>(null);
@@ -227,12 +251,73 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const [errorState, setErrorState] = useState<ErrorState | null>(null);
   const error = matchesScope(errorState) ? errorState.message : '';
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const skipUrlBlurRef = useRef<HTMLInputElement | null>(null);
   const linkContainerRef = useRef<HTMLDivElement | null>(null);
+  const pressRef = useRef<LinkPress | null>(null);
+  const pressTracking = useRef<AbortController | null>(null);
+  const canEditAtPointer = canEdit && !ctx.isTrashPreview && !ctx.presentationActive && !ctx.isBeingDragged;
+  const trackPress = useCallback((event: PointerEvent, target: HTMLElement, intent: LinkPress['intent']) => {
+    pressTracking.current?.abort();
+    pressRef.current = null;
+    if (event.defaultPrevented || !event.isPrimary || event.button !== 0 || hasClickModifier(event)) return;
+    const controller = new AbortController();
+    pressTracking.current = controller;
+    const press = { target, intent, pointerId: event.pointerId, x: event.clientX, y: event.clientY, released: false };
+    pressRef.current = press;
+    const options = { capture: true, signal: controller.signal };
+    const stop = () => controller.abort();
+    const doc = target.ownerDocument;
+    doc.addEventListener('pointermove', move => {
+      if (move.pointerId === press.pointerId && !withinClickDistance(press, move)) stop();
+    }, options);
+    doc.addEventListener('pointerup', up => {
+      if (up.pointerId !== press.pointerId) return;
+      press.released = up.target instanceof Node && target.contains(up.target) && withinClickDistance(press, up);
+      stop();
+    }, options);
+    doc.addEventListener('pointerdown', stop, options);
+    doc.addEventListener('pointercancel', stop, options);
+    doc.addEventListener('dragstart', stop, options);
+    doc.addEventListener('contextmenu', stop, options);
+    doc.defaultView?.addEventListener('blur', stop, { signal: controller.signal });
+  }, []);
+
+  useLayoutEffect(() => () => {
+    pressTracking.current?.abort();
+    pressRef.current = null;
+  }, [scopeKey]);
+
+  // Unsorted can select a card in capture before the caption handler runs.
+  useLayoutEffect(() => {
+    if (!isSelected || !canEditAtPointer || editingField === 'caption') return;
+    const root = linkContainerRef.current;
+    if (!root) return;
+    const onPress = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !root.contains(event.target) || isCanvasNavigationTargetExcluded(event.target)) return;
+      const inner = event.target.closest<HTMLElement>(CAPTION_REGION);
+      const caption = inner?.closest<HTMLElement>('.link-video-caption-region') ?? inner;
+      if (caption && root.contains(caption)) trackPress(event, caption, 'edit');
+    };
+    root.ownerDocument.addEventListener('pointerdown', onPress, true);
+    return () => root.ownerDocument.removeEventListener('pointerdown', onPress, true);
+  }, [canEditAtPointer, editingField, isSelected, trackPress]);
+
+  const consumePress = (event: ReactMouseEvent) => {
+    const press = pressRef.current;
+    pressRef.current = null;
+    return press?.released && press.target === event.currentTarget && withinClickDistance(press, event)
+      && (!('pointerId' in event.nativeEvent) || event.nativeEvent.pointerId === press.pointerId) ? press.intent : null;
+  };
+
   const focusRequestedRef = useRef(false);
   const keyboardInputRef = useRef<KeyboardInput | null>(null);
   const keyboardInputSessionRef = useRef(0);
   const keyboardInputSequenceRef = useRef(0);
   const [keyboardInput, setKeyboardInput] = useState<KeyboardInput | null>(null);
+  const { shouldFocusOnMount, takePendingText } = useBufferedNoteEditorFocusIntent(
+    Boolean(canEdit && isSelected && editingField === 'caption' && !keyboardInput),
+    captionEditorHost, `${scopeKey}:${editingCaptionSessionId}`
+  );
   const [naturalImageSize, setNaturalImageSize] = useState<(ScopedState & { savedUrl: string; imageUrl: string | null; size: { width: number; height: number } }) | null>(null);
   const [isResizingImage, setIsResizingImage] = useState(false);
   const requestRef = useRef<PreviewRequest | null>(null);
@@ -354,7 +439,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     return () => setTitleEditing?.(current.scopeKey, current.selectionKey, scopeKey, false);
   }, [canEdit, editingField, isSelected, linkCaptionEdit.getCurrentContext, linkCaptionEdit.setTitleEditing, scopeKey]);
 
-  const beginCaptionEdit = useCallback(() => {
+  const beginCaptionEdit = useCallback((point: NoteClickPoint | null = null) => {
     if (!canEdit || !isSelected) return false;
     focusRequestedRef.current = false;
     finishEditing();
@@ -369,6 +454,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
       lastSaved: item.data.caption,
       caption
     };
+    setCaptionFocusPoint(point);
     setEditingCaptionSessionId(sessionId);
     setEditingField('caption');
     return true;
@@ -397,6 +483,11 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     setEditingCaptionSessionId(null);
     setEditingField((current: 'title' | 'caption' | null) => current === 'caption' ? null : current);
   }, []);
+
+  const escapeCaptionEdit = (sessionId: number | null) => {
+    finishCaptionEdit(sessionId);
+    linkContainerRef.current?.focus({ preventScroll: true });
+  };
 
   const consumeKeyboardInput = useCallback((sessionId: number, sequence: number) => {
     const current = keyboardInputRef.current;
@@ -451,7 +542,8 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     if (editingField === 'caption' && canEdit) {
       const captionSessionId = editingCaptionSessionId;
       const onCaptionChange = (value: unknown, height: unknown, reason?: string) => saveCaption(value, height, reason, captionSessionId);
-      return <NoteRichEditor loading={<NoteContentView data={{ content }} searchQuery={textSearchQuery} />}
+      return <div ref={captionEditorHost}>
+        <NoteRichEditor mode="link-caption" loading={<NoteContentView data={{ content }} searchQuery={textSearchQuery} />}
           key={`${item.id}:link-caption:${captionSessionId}`}
           itemPresentationKey={scopeKey}
           content={content}
@@ -461,6 +553,10 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
           editable
           emptyBackspaceBehavior="native-caption"
           initialInput={keyboardInput}
+          shouldFocusOnMount={keyboardInput ? undefined : shouldFocusOnMount}
+          takePendingText={keyboardInput ? undefined : takePendingText}
+          focusPoint={captionFocusPoint}
+          onEscape={() => escapeCaptionEdit(captionSessionId)}
           onInitialInputConsumed={consumeKeyboardInput}
           onEmptyBackspace={() => {
             const session = captionSaveRef.current;
@@ -477,16 +573,18 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
           }}
           onChange={onCaptionChange}
           onFinish={() => finishCaptionEdit(captionSessionId)}
-        />;
+        />
+      </div>;
     }
     return <NoteContentView data={{ content }} searchQuery={textSearchQuery} />;
   }
 
   const handleCaptionClick = (event: ReactMouseEvent) => {
-    if (!canEdit || !isSelected || editingField === 'caption') return;
+    if (!canEditAtPointer || !isSelected || editingField === 'caption' || event.defaultPrevented || event.button !== 0
+        || hasClickModifier(event) || isCanvasNavigationTargetExcluded(event.target) || consumePress(event) !== 'edit') return;
     event.preventDefault();
     event.stopPropagation();
-    beginCaptionEdit();
+    beginCaptionEdit({ left: event.clientX, top: event.clientY });
   };
 
   const stopCaptionDoubleClick = (event: ReactMouseEvent) => {
@@ -517,7 +615,13 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   );
 
   const handleLinkContainerKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
-    if (!isCaptionKeyEvent(event)) return;
+    if (!isCaptionKeyEvent(event) || event.defaultPrevented) return;
+    if (event.key === 'Escape' && editingField === 'caption') {
+      event.preventDefault();
+      event.stopPropagation();
+      escapeCaptionEdit(editingCaptionSessionId);
+      return;
+    }
     const live = latestRef.current;
     const currentPending = keyboardInputRef.current;
     const hasPendingInput = currentPending?.itemId === item.id && currentPending.scopeKey === scopeKey;
@@ -574,6 +678,17 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     onClick: handleLinkContainerClick
   };
 
+  const discardUrlEdit = () => {
+    skipUrlBlurRef.current = inputRef.current;
+    requestRef.current?.controller.abort();
+    requestRef.current = null;
+    focusRequestedRef.current = false;
+    setLoadingRequestKey('');
+    setStoredDraft(null);
+    setError('');
+    finishEditing();
+  };
+
   const savePreview = async () => {
     if (!canEditRef.current) return;
     titleBaselineRef.current = null;
@@ -581,8 +696,9 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     setEditingCaptionSessionId(null);
     setEditingField(null);
     const url = String(urlDraft || '').trim();
-    if (!url) {
-      finishEditing();
+    const savedUrl = String(item.data.url || '').trim();
+    if (!url || url === savedUrl) {
+      discardUrlEdit();
       return;
     }
 
@@ -593,6 +709,11 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     } catch {
       setError('Enter a valid web address that starts with http:// or https://.');
       setLocalIsEditing(true);
+      return;
+    }
+
+    if (parsed.href === safeAssetUrl(savedUrl)) {
+      discardUrlEdit();
       return;
     }
 
@@ -663,12 +784,28 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     setDraftValue(event.target.value);
   };
 
-  const onUrlBlur = () => {
-    if (!urlDraft.trim()) {
-      finishEditing();
-      return;
-    }
+  const onUrlBlur = (event: React.FocusEvent<HTMLInputElement>) => {
+    if (skipUrlBlurRef.current === event.currentTarget) return;
     void savePreview();
+  };
+  const onUrlKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      void savePreview();
+    }
+    if (event.key === 'Escape' && canEditRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      discardUrlEdit();
+      linkContainerRef.current?.focus({ preventScroll: true });
+    }
+    if (isMediaLink && !isLoading && !urlDraft && ['Backspace', 'Delete'].includes(event.key) && canEditRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      ctx.onDelete?.();
+    }
   };
   const labelChips = <LinkLabelChips item={item} searchEnabled={!isPreview && !ctx.isTrashPreview} />;
   function renderReactionControl() {
@@ -701,25 +838,18 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
           value={urlDraft}
           placeholder={isMediaLink ? mediaLinkPrompt : 'Enter a link URL'}
           aria-label={isAudio ? 'Audio URL' : isVideo ? 'Video URL' : 'Link URL'}
-          disabled={isLoading || (isMediaLink && !isEditing)}
+          disabled={isMediaLink && !isEditing}
+          readOnly={isLoading}
+          aria-busy={isLoading || undefined}
           className="min-w-0 flex-1 bg-transparent outline-none select-text placeholder:text-[var(--mila-card-placeholder)]"
           style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-note-text)' }}
-          onFocus={() => { if (canEditRef.current) setLocalIsEditing(true); }}
+          onFocus={() => {
+            skipUrlBlurRef.current = null;
+            if (canEditRef.current && !isEditing) setLocalIsEditing(true);
+          }}
           onChange={onUrlChange}
           onBlur={onUrlBlur}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') { event.preventDefault(); void savePreview(); event.currentTarget.blur(); }
-            if (event.key === 'Escape' && canEditRef.current) {
-              event.preventDefault();
-              void savePreview();
-              event.currentTarget.blur();
-            }
-            if (isMediaLink && !urlDraft && ['Backspace', 'Delete'].includes(event.key) && canEditRef.current) {
-              event.preventDefault();
-              event.stopPropagation();
-              ctx.onDelete?.();
-            }
-          }}
+          onKeyDown={onUrlKeyDown}
           onPointerDown={(event) => event.stopPropagation()}
           />
         </div>
@@ -881,11 +1011,28 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     }
   };
 
+  const handleTitlePointerDown = (event: ReactPointerEvent<HTMLAnchorElement>) => {
+    const edit = canEditAtPointer && isSelected && !hasClickModifier(event);
+    trackPress(event.nativeEvent, event.currentTarget, edit ? 'edit' : 'open');
+    if (edit || hasClickModifier(event) || event.button === 1) event.stopPropagation();
+  };
+
   const handleTitleLinkClick = (event: ReactMouseEvent) => {
-    if (canEdit && isSelected) {
+    if (event.defaultPrevented) return;
+    if (hasClickModifier(event)) {
+      event.stopPropagation();
+      return;
+    }
+    const intent = event.detail === 0 ? (isSelected && canEditAtPointer ? 'edit' : 'open') : consumePress(event);
+    if (!intent || ctx.isBeingDragged) {
       event.preventDefault();
       event.stopPropagation();
-      beginTitleEdit();
+      return;
+    }
+    if (intent === 'edit') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (canEditAtPointer && isSelected) beginTitleEdit();
       return;
     }
     handleOpenLink(event);
@@ -917,7 +1064,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     const videoTitleStyle = { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' };
     const videoTitleNode = (item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
       ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', videoTitleStyle)
-      : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold underline underline-offset-2" style={videoTitleStyle} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleTitleLinkClick} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>);
+      : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold underline underline-offset-2" style={videoTitleStyle} draggable={false} onPointerDown={handleTitlePointerDown} onClick={handleTitleLinkClick} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>);
     return <LinkVideoMedia
       key={`${scopeKey}:${item.id}:${item.data.url}:${item.data.media.provider}:${item.data.media.videoId}:${item.data.media.hash || ''}`}
       media={item.data.media}
@@ -975,13 +1122,13 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     });
   };
 
-  function renderPreviewControls() {
+  function renderPreviewControls(showUrlEdit = true) {
     return (
       <>
         {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
         {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
         {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
-        {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
+        {showUrlEdit && canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
       </>
     );
   }
@@ -1010,26 +1157,46 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
 
     function renderTextLinkHeader() {
       return (
-        <div className="flex items-center justify-between gap-2" style={{ padding: `${physicalCssPx(isColumnCard && interfaceSize === 'large' ? 26 : layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
-          <div className="flex min-w-0 items-center">
+        <div className="flex items-center gap-2" style={{ padding: `${physicalCssPx(isColumnCard && interfaceSize === 'large' ? 26 : layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
+          <div className="flex min-w-0 flex-1 items-center">
             {showFavicon && !git
               ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} onError={() => setFailedIconUrl(iconUrl)} />
-              : <LinkIcon size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 10, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
-            <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 truncate" style={{ color: 'var(--mila-c-500)', fontSize: 12, lineHeight: '14px' }} onClick={handleOpenLink}>
+              : <LinkIcon size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
+            <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate" style={{ color: 'var(--mila-c-500)', fontSize: 12, lineHeight: '12px' }} onClick={handleOpenLink}>
               {git ? (git.kind === 'repository' ? `GitHub · ${git.owner}` : `${git.owner}/${git.repo}${git.number ? ` #${git.number}` : ''}`) : displayUrl}
             </a>
           </div>
           {hasGitResourceDetails && git?.state && <GitStateBadge state={git.state} />}
+          {canEdit && isSelected && <div className="relative h-4 w-5 shrink-0">
+            <button type="button" aria-label="Edit URL" title="Edit URL"
+              className="absolute inset-x-0 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-[var(--mila-ctx-text)] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:bg-[var(--mila-ctx-hover)]"
+              onPointerDown={event => event.stopPropagation()}
+              onClick={event => {
+                event.stopPropagation();
+                focusRequestedRef.current = true;
+                setLocalIsEditing(true);
+              }}>
+              <Pencil size={ICON_SIZE.sm} aria-hidden="true" />
+            </button>
+          </div>}
         </div>
       );
     }
 
     function renderTextLinkTitle() {
-      return (
-        (item.data.title || git?.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
-          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: hasGitResourceDetails ? 'var(--mila-heading)' : 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' })
-          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className={`block whitespace-pre-wrap break-words font-semibold ${git ? 'no-underline hover:underline' : 'underline'} underline-offset-2`} style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: hasGitResourceDetails ? 'var(--mila-heading)' : 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleTitleLinkClick} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title ?? git?.title} query={textSearchQuery} mode="phrase" /></a>)
-      );
+      if (!item.data.title && !git?.title && !(editingField === 'title' && canEdit)) return null;
+      const style = {
+        padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`,
+        color: hasGitResourceDetails ? 'var(--mila-heading)' : 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px'
+      };
+      if (editingField === 'title' && canEdit) return renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', style);
+      return <div className="whitespace-pre-wrap break-words font-semibold" style={style}>
+        <a href={safeUrl || undefined} target="_blank" rel="noopener noreferrer nofollow" draggable={false}
+          className={`${git ? 'no-underline hover:underline' : 'underline'} underline-offset-2`}
+          onPointerDown={handleTitlePointerDown} onClick={handleTitleLinkClick} onDoubleClick={event => event.stopPropagation()}>
+          <SearchHighlightText value={item.data.title ?? git?.title} query={textSearchQuery} mode="phrase" />
+        </a>
+      </div>;
     }
 
     return (
@@ -1043,7 +1210,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
         </div>}
         {labelChips}
         {itemReactionControl}
-        {renderPreviewControls()}
+        {renderPreviewControls(false)}
         <AttachedComments item={item} ctx={ctx} />
         {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => onResizeStart(event, item)} />}
       </div>
@@ -1065,7 +1232,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
         </div>
         {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
           ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' })
-          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold underline underline-offset-2" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleTitleLinkClick} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold underline underline-offset-2" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' }} draggable={false} onPointerDown={handleTitlePointerDown} onClick={handleTitleLinkClick} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
         {showCaption && <div className="link-video-caption-region" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>
           <div className="link-caption-region" style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>
         </div>}

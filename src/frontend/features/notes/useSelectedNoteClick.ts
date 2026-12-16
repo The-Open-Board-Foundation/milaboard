@@ -52,7 +52,7 @@ export function useSelectedNoteClick(enabled: boolean, scope: string, onEdit: (p
     doc.addEventListener('keydown', key => {
       if (key.key === 'Escape') cancel();
     }, options);
-    doc.defaultView?.addEventListener('blur', cancel, options);
+    doc.defaultView?.addEventListener('blur', cancel, { signal: controller.signal });
   };
 
   const onClick = (event: MouseEvent<HTMLDivElement>) => {

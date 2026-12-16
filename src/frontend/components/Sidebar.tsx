@@ -517,7 +517,7 @@ export default function Sidebar({
         scopeKey={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`}
         onToggleReaction={onToggleItemReaction} />
       : null;
-    const renderLabels = (toolbarLabel?: string, editorRail = false) => hasSelectedItemLabels && <LinkLabelsControl key={linkLabelScopeKey} toolbarLabel={toolbarLabel} editorRail={editorRail} labels={linkLabelCatalog} locale={linkLabelLocale} suggestedColors={linkLabelSuggestedColors} selectedLabelStates={selectedItemLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />;
+    const renderLabels = (toolbarLabel?: string, editorRail = false) => hasSelectedItemLabels && <LinkLabelsControl key={linkLabelScopeKey} toolbarLabel={toolbarLabel} rail={!activeEditor} editorRail={editorRail} labels={linkLabelCatalog} locale={linkLabelLocale} suggestedColors={linkLabelSuggestedColors} selectedLabelStates={selectedItemLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />;
     const comment = hasSelectedComment && <SidebarActionControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedItem} dataAttachedCommentRequest />;
     const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedComment || hasSelectedItemLabels || selectedItemSupportsReactions || githubAttachmentsControl
       ? <div className="mila-link-toolbar-controls">
@@ -551,7 +551,9 @@ export default function Sidebar({
       reaction: selectedItemReactionControl,
       noteActions,
       TableEditorFormatMenu,
-      extra: null,
+      extra: presentation?.type === 'link' && !activeEditor ? <LinkSidebarControls disabled={disabled}
+        hasRename={hasSelectedLinkRename} onRename={onRenameSelectedLink}
+        hasCaption={hasSelectedLinkCaption} captionVisible={selectedLinkCaptionVisible} onCaption={onToggleLinkCaption} /> : null,
       disabled,
       pending: itemReactionPending,
       canWrite: itemReactionCanWrite,
