@@ -64,7 +64,11 @@ export const applyPendingRestore = () => {
     // Everyone signs in again. Sessions from the backup must not work after a restore.
     const restored = new Database(databaseFile, { strict: true });
     try {
-      restored.exec('DELETE FROM sessions;');
+      restored.transaction(() => {
+        restored.exec('DELETE FROM sessions;');
+        // Sharing opt-ins from the live database cannot authorize a restored snapshot.
+        restored.exec('UPDATE operation_epoch SET value = lower(hex(randomblob(16))) WHERE id = 1;');
+      }).immediate();
     } finally {
       restored.close();
     }

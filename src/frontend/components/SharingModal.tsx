@@ -11,6 +11,17 @@ import { useProfilePhoto } from '../features/profile/useProfilePhoto';
 import { boardAccessEntryPath, boardEditorLinkPath, boardInvitationSendEmailPath, boardMemberPath, boardMembersPath, sharedBoardsPath } from '../../shared/api/routes';
 import { Avatar, Badge, Button, Input, Select } from '@the-open-board-foundation/milaboard-design/react';
 
+import { InviteRecipientInput, InviteResultList, type CreatedInvite } from './SharingInviteRecipients';
+
+const parseInviteRecipients = (value: string) => [...new Set(value.split(/[,;\r\n]/)
+  .map(part => part.trim().toLowerCase()).filter(Boolean))];
+
+const validInviteEmail = (email: string) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  && !/[\s,;<>()[\]"\\]/u.test(email)
+  && Array.from(email, char => char.charCodeAt(0)).every(unit => unit > 32 && unit !== 127);
+
+type PendingInvite = { id: string; email: string; role: 'editor' | 'viewer' };
+
 const AVATAR_TONES = [
   'var(--mila-tool-blue)',
   'var(--mila-tool-pink)',
@@ -228,11 +239,10 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
   const ownerPhoto = useProfilePhoto(ownerUser?.userId);
   const [email, setEmail] = useState('');
   const [editorLinkCopied, setEditorLinkCopied] = useState(false);
-  const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
   const [memberMenu, setMemberMenu] = useState<any>(null);
-  const [members, setMembers] = useState([]);
+  const [members, setMembers] = useState<Array<{ email: string; firstName?: string; lastName?: string }>>([]);
   const [inheritedMembers, setInheritedMembers] = useState([]);
-  const [pendingInvites, setPendingInvites] = useState([]);
+  const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [memberRosterLoadedForBoardId, setMemberRosterLoadedForBoardId] = useState('');
   const [sharedBoards, setSharedBoards] = useState([]);
   const [openingSharedBoardId, setOpeningSharedBoardId] = useState('');
@@ -240,10 +250,11 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
   const [message, setMessage] = useState('');
   const [messageKind, setMessageKind] = useState('status');
   const [busyState, setBusyState] = useState<any>(null);
-  const [inviteRole, setInviteRole] = useState('editor');
-  const [inviteLink, setInviteLink] = useState('');
-  const [recipientInvite, setRecipientInvite] = useState<any>(null);
-  const [sendingInviteEmail, setSendingInviteEmail] = useState(false);
+  const [inviteRole, setInviteRole] = useState<'editor' | 'viewer'>('editor');
+  const [recipientInvites, setRecipientInvites] = useState<CreatedInvite[]>([]);
+  const [invitationEmailAvailable, setInvitationEmailAvailable] = useState(false);
+  const [inviteError, setInviteError] = useState('');
+  const [inviteStatus, setInviteStatus] = useState('');
   const [editorLinkEnabled, setEditorLinkEnabled] = useState(false);
   const [editorLinkToken, setEditorLinkToken] = useState('');
   const [editorLinkBoardId, setEditorLinkBoardId] = useState('');
@@ -253,14 +264,15 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
   const [editorLinkBusy, setEditorLinkBusy] = useState(false);
   const closeRef = useRef(null);
   const memberMenuTriggerRef = useRef<HTMLElement | null>(null);
-  const inviteEmailRef = useRef<any>(null);
+  const inviteEmailRef = useRef<HTMLTextAreaElement>(null);
   const sharedBoardsRef = useRef<any>(null);
   const mountedRef = useRef(false);
   const tabFocusFrameRef = useRef(0);
   const editorLinkScopeRef = useRef(0);
   const recipientInviteScopeRef = useRef(0);
-  const recipientInviteGenerationRef = useRef(0);
-  const sendingInviteEmailRef = useRef(new Set<any>());
+  const inviteBatch = useRef<symbol | null>(null);
+  const inviteGeneration = useRef(0);
+  const sendingInviteEmailRef = useRef(new Set<string>());
   const openingSharedBoardRef = useRef(false);
   const memberRosterScopeRef = useRef(0);
   const memberRosterRequestRef = useRef(0);
@@ -289,14 +301,22 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
     if (!boardId || memberRosterBoardIdRef.current !== boardId) return;
     const scope = memberRosterScopeRef.current;
     const request = ++memberRosterRequestRef.current;
+    const requestedInviteGeneration = inviteGeneration.current;
     const requestedBoardId = boardId;
     try {
       const data = await api.get(boardMembersPath(requestedBoardId));
       if (scope !== memberRosterScopeRef.current || request !== memberRosterRequestRef.current
         || memberRosterBoardIdRef.current !== requestedBoardId) return data;
       setMembers(data.members || []);
-      setPendingInvites(data.pendingInvites || []);
+      const pending: PendingInvite[] = Array.isArray(data.pendingInvites) ? data.pendingInvites : [];
+      setPendingInvites(pending);
+      if (Array.isArray(data.pendingInvites)) {
+        const pendingIds = new Set(pending.map(invite => invite.id));
+        setRecipientInvites(current => current.filter(invite => invite.boardId !== requestedBoardId
+          || invite.generation > requestedInviteGeneration || pendingIds.has(invite.id)));
+      }
       setInheritedMembers(data.inheritedMembers || []);
+      setInvitationEmailAvailable(data.invitationEmailAvailable === true);
       memberRosterLoadedForBoardIdRef.current = requestedBoardId;
       setMemberRosterLoadedForBoardId(requestedBoardId);
       return data;
@@ -309,6 +329,8 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
         setMembers([]);
         setPendingInvites([]);
         setInheritedMembers([]);
+        setInvitationEmailAvailable(false);
+        setRecipientInvites([]);
         memberRosterLoadedForBoardIdRef.current = '';
         setMemberRosterLoadedForBoardId('');
         setMessageKind('error');
@@ -455,55 +477,119 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
     }
   };
 
-  const invite = async (event: any) => {
+  const visibleInvites = recipientInvites.filter(invite => invite.boardId === boardId);
+  const canSendInviteEmail = invitationEmailAvailable && memberRosterLoadedForBoardId === boardId;
+
+  const invite = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!boardId || busy || inviteBatch.current || memberRosterAccessLostRef.current) return;
+    const addresses = parseInviteRecipients(email);
+    const invalid = addresses.filter(address => !validInviteEmail(address));
+    setInviteStatus('');
+    if (!addresses.length || invalid.length) {
+      setInviteError(invalid.length ? `Check these email addresses: ${invalid.join(', ')}.` : 'Enter an email address.');
+      return;
+    }
+
+    const rosterIsCurrent = memberRosterLoadedForBoardIdRef.current === boardId;
+    const direct = new Set([
+      ...(rosterIsCurrent ? members.map(member => member.email.toLowerCase()) : []),
+      ownerUser?.email?.toLowerCase()
+    ]);
+    const alreadyHasAccess = addresses.filter(address => direct.has(address));
+    if (alreadyHasAccess.length) {
+      setInviteError(`These recipients already have direct access: ${alreadyHasAccess.join(', ')}. Use Manage in People with access to change their role.`);
+      return;
+    }
+    const existing = new Map(visibleInvites.map(invite => [invite.email, invite.role]));
+    const pending = new Map((rosterIsCurrent ? pendingInvites : []).map(invite => [invite.email.toLowerCase(), invite.role]));
+    const conflicts = addresses.filter(address => {
+      const currentRole = existing.get(address);
+      return currentRole ? currentRole !== inviteRole : pending.has(address);
+    });
+    if (conflicts.length) {
+      setInviteError(`Pending invitations already exist for ${conflicts.join(', ')}. Revoke the pending invitation before creating a new link.`);
+      return;
+    }
+    const remaining = addresses.filter(address => !existing.has(address));
+    if (!remaining.length) {
+      setEmail('');
+      setInviteError('');
+      setInviteStatus('Links are already available for these recipients.');
+      return;
+    }
+
+    const attempt = Symbol();
+    inviteBatch.current = attempt;
     const scope = recipientInviteScopeRef.current;
-    const inviteBoardId = boardId;
+    const isCurrent = () => inviteBatch.current === attempt && scope === recipientInviteScopeRef.current
+      && memberRosterBoardIdRef.current === boardId && !memberRosterAccessLostRef.current;
+    const failures: { email: string; error: string }[] = [];
+    let created = 0;
     setBusy(true);
     setMessage('');
+    setInviteError('');
     try {
-      const result = await api.post(boardMembersPath(inviteBoardId), { email, role: inviteRole });
-      if (scope !== recipientInviteScopeRef.current || inviteBoardId !== boardId) return;
-      if (!result.inviteId || typeof result.inviteToken !== 'string' || typeof result.sharedBoardId !== 'string') {
-        throw new Error('Invite was created, but its link could not be prepared.');
+      for (let index = 0; index < remaining.length && isCurrent(); index += 1) {
+        const address = remaining[index];
+        try {
+          const result = await api.post(boardMembersPath(boardId), { email: address, role: inviteRole });
+          if (!isCurrent()) return;
+          if (typeof result?.inviteId !== 'string' || typeof result?.inviteToken !== 'string'
+              || typeof result?.sharedBoardId !== 'string') throw new Error('The server did not return an invitation link.');
+          const link = buildEditorLink(result.inviteToken, result.sharedBoardId);
+          const createdInvite: CreatedInvite = {
+            id: result.inviteId, token: result.inviteToken, link, email: address, boardId, role: inviteRole, generation: ++inviteGeneration.current
+          };
+          setRecipientInvites(current => [...current, createdInvite]);
+          created += 1;
+        } catch (error: any) {
+          if (!isCurrent()) return;
+          if (error.status === 401) onUnauthorized?.();
+          failures.push({ email: address, error: error.message || 'Could not create the link.' });
+          if ([401, 403, 429].includes(error.status)) {
+            for (const skipped of remaining.slice(index + 1)) failures.push({ email: skipped, error: '' });
+            if (error.status === 403) void loadMembers().catch(() => undefined);
+            break;
+          }
+        }
       }
-      setEmail('');
-      setInviteLink(`${window.location.origin}/${encodeURIComponent(result.sharedBoardId)}?p=${encodeURIComponent(result.inviteToken)}`);
-      const generation = ++recipientInviteGenerationRef.current;
-      setRecipientInvite({ inviteId: result.inviteId, inviteToken: result.inviteToken, email, boardId: inviteBoardId, scope, generation });
-      setSendingInviteEmail(false);
-      setMessageKind('status');
-      setMessage(`${inviteRole === 'editor' ? 'Editor' : 'Viewer'} invite created. Share the link with the recipient.`);
-      await loadMembers();
-    } catch (error: any) {
-      if (scope !== recipientInviteScopeRef.current) return;
-      if (error.status === 401) onUnauthorized?.();
-      setMessageKind('error');
-      setMessage(error.message || 'Invite creation failed.');
-    } finally { if (scope === recipientInviteScopeRef.current) setBusy(false); }
+      if (!isCurrent()) return;
+      setEmail(failures.map(failure => failure.email).join('\n'));
+      if (created) setInviteStatus(created === 1 ? '1 invitation link created.' : `${created} invitation links created.`);
+      if (failures.length) setInviteError(failures.filter(failure => failure.error)
+        .map(failure => `${failure.email}: ${failure.error}`).join(' '));
+      if (created) await loadMembers().catch(() => undefined);
+    } finally {
+      if (inviteBatch.current === attempt) {
+        inviteBatch.current = null;
+        if (scope === recipientInviteScopeRef.current) setBusy(false);
+      }
+    }
   };
 
-  const sendInviteEmail = async () => {
-    const current: any = recipientInvite;
-    if (!current || current.boardId !== boardId || current.scope !== recipientInviteScopeRef.current || sendingInviteEmailRef.current.has(current.inviteId)) return;
-    sendingInviteEmailRef.current.add(current.inviteId);
-    setSendingInviteEmail(true);
-    setMessage('');
+  const updateInvite = (id: string, patch: Partial<CreatedInvite>) =>
+    setRecipientInvites(current => current.map(invite => invite.id === id ? { ...invite, ...patch } : invite));
+
+  const sendInviteEmail = async (invite: CreatedInvite) => {
+    if (!canSendInviteEmail || invite.boardId !== boardId || invite.sent || sendingInviteEmailRef.current.has(invite.id)) return;
+    const scope = recipientInviteScopeRef.current;
+    const isCurrent = () => scope === recipientInviteScopeRef.current && memberRosterBoardIdRef.current === boardId
+      && !memberRosterAccessLostRef.current;
+    sendingInviteEmailRef.current.add(invite.id);
+    updateInvite(invite.id, { sending: true, error: undefined });
     try {
-      await api.post(boardInvitationSendEmailPath(current.boardId, current.inviteId), { token: current.inviteToken });
-      if (current.scope !== recipientInviteScopeRef.current || current.generation !== recipientInviteGenerationRef.current) return;
-      setMessageKind('status');
-      setMessage(`Email request accepted for ${current.email}. This confirms server acceptance, not delivery to the recipient's inbox. The invite link remains available below.`);
+      const result = await api.post(boardInvitationSendEmailPath(boardId, invite.id), { token: invite.token });
+      if (!isCurrent()) return;
+      if (result?.emailSubmitted !== true) throw new Error('Email submission was not confirmed.');
+      updateInvite(invite.id, { sent: true });
     } catch (error: any) {
-      if (current.scope !== recipientInviteScopeRef.current || current.generation !== recipientInviteGenerationRef.current) return;
+      if (!isCurrent()) return;
       if (error.status === 401) onUnauthorized?.();
-      setMessageKind('error');
-      setMessage(`${error.message || 'Could not send the invite email.'} Check the invitation status before sharing the link below.`);
+      updateInvite(invite.id, { error: error.message || 'Could not send this invitation email.' });
     } finally {
-      sendingInviteEmailRef.current.delete(current.inviteId);
-      if (current.scope === recipientInviteScopeRef.current && current.generation === recipientInviteGenerationRef.current) {
-        setSendingInviteEmail(false);
-      }
+      sendingInviteEmailRef.current.delete(invite.id);
+      if (isCurrent()) updateInvite(invite.id, { sending: false });
     }
   };
 
@@ -545,6 +631,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
       if (!isCurrent() || memberRosterAccessLostRef.current) return;
       setMessageKind('status');
       setMessage(revokeResultMessage(kind, result));
+      if (kind === 'invites') setRecipientInvites(current => current.filter(invite => invite.id !== id));
       await loadMembers();
     } catch (error: any) {
       if (!isCurrent() || memberRosterAccessLostRef.current) return;
@@ -553,21 +640,6 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
       setMessage(error.message || 'Could not update sharing.');
       if (error.status === 403) loadMembers().catch(() => { });
     } finally { if (isCurrent()) setBusy(false); }
-  };
-
-  const copyInviteLink = async () => {
-    if (!inviteLink) return;
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is not available.');
-      await navigator.clipboard.writeText(inviteLink);
-      setInviteLinkCopied(true);
-      window.setTimeout(() => { if (mountedRef.current) setInviteLinkCopied(false); }, 1800);
-      setMessageKind('status');
-      setMessage('Invite link copied.');
-    } catch {
-      setMessageKind('error');
-      setMessage('Could not copy the invite link. Select and copy it from the field.');
-    }
   };
 
   const openSharedBoard = async (id: any) => {
@@ -598,7 +670,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
 
   const showShare = Boolean(boardId) && tab === 'share';
   const title = getSharingTitle(boardId, boardTitle);
-  const headingStyle = { color: 'var(--mila-text-heading)', fontSize: uiPx(20), lineHeight: 1.25, letterSpacing: '-0.01em' };
+  const headingStyle = { color: 'var(--mila-text-heading)', fontSize: uiPx(21), lineHeight: 1.25, letterSpacing: '-0.01em' };
   const bodyStyle = { color: 'var(--mila-text-muted-ink)', fontSize: uiPx(13.5), lineHeight: uiPx(20) };
   const hasOwnerRow = hasOwnerIdentity(ownerUser);
   const peopleWithAccessCount = Number(hasOwnerRow) + members.length + inheritedMembers.length;
@@ -688,43 +760,12 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
       onClose={onClose}
       closeDisabled={Boolean(openingSharedBoardId)}
       style={{
-        width: `min(${uiPx(880)}, calc(100vw - 24px))`,
-        minHeight: showShare ? `min(${uiPx(530)}, calc(100dvh - 24px))` : `min(${uiPx(440)}, calc(100dvh - 24px))`
+        width: `min(${uiPx(881)}, calc(100vw - 24px))`,
+        height: showShare ? `min(${uiPx(540)}, calc(100dvh - 24px))` : undefined,
+        minHeight: showShare ? undefined : `min(${uiPx(440)}, calc(100dvh - 24px))`
       }}
     >
       {(requestClose) => {
-        const renderInviteResult = () => (
-          inviteLink && (
-            <div className="mt-5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold" style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}>Invite link</h3>
-                {recipientInvite && recipientInvite.boardId === boardId && (
-                  <Button type="button" variant="ghost" size="small"
-
-                    disabled={sendingInviteEmail}
-                    onClick={sendInviteEmail}
-                    className="underline opacity-80 hover:opacity-100 disabled:opacity-50"
-                    style={{ fontSize: uiPx(12), color: 'var(--mila-text-heading)' }}
-                  >
-                    {sendingInviteEmail ? 'Sending email…' : 'Send email'}
-                  </Button>
-                )}
-              </div>
-              <div className="mt-2 flex min-w-0">
-                <Input
-                  readOnly
-                  value={inviteLink}
-                  aria-label="Recipient invite link"
-                  onFocus={event => event.currentTarget.select()}
-                  className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3"
-                  style={{ height: uiPx(36), fontSize: uiPx(12.5), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-muted-ink)' }}
-                />
-                <CopyLinkButton copied={inviteLinkCopied} onClick={copyInviteLink} />
-              </div>
-            </div>
-          )
-        );
-
         const renderEditorRoster = () => (
           showRoster && (
             <div className="mt-6">
@@ -753,8 +794,8 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
         const renderPublicLinkSettings = () => (
           <section
             aria-labelledby="public-link-heading"
-            className="flex min-h-0 flex-col overflow-y-auto border-t min-[700px]:border-l min-[700px]:border-t-0"
-            style={{ padding: `${uiPx(36)} ${uiPx(40)} ${uiPx(28)}`, borderColor: 'var(--mila-edge)' }}
+            className="flex min-h-0 min-w-0 flex-col border-t min-[700px]:overflow-y-auto min-[700px]:border-l min-[700px]:border-t-0"
+            style={{ padding: `${uiPx(30)} ${uiPx(40)} ${uiPx(28)}`, borderColor: 'var(--mila-edge)' }}
           >
             <h2 id="public-link-heading" style={headingStyle} className="font-semibold">Share a read-only link</h2>
             <p style={{ ...bodyStyle, marginTop: uiPx(12) }}>
@@ -815,20 +856,24 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
 
         const renderActiveTab = () => (
           showShare ? (
-            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto min-[700px]:grid-cols-2 min-[700px]:overflow-hidden">
-              <section aria-labelledby="invite-people-heading" className="flex min-h-0 flex-col overflow-y-auto" style={{ padding: `${uiPx(36)} ${uiPx(40)} ${uiPx(28)}` }}>
+            <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 overflow-y-auto min-[700px]:auto-rows-fr min-[700px]:grid-cols-2 min-[700px]:overflow-hidden">
+              <section aria-labelledby="invite-people-heading" className="flex min-h-0 min-w-0 flex-col min-[700px]:overflow-y-auto" style={{ padding: `${uiPx(30)} ${uiPx(40)} ${uiPx(28)}` }}>
                 <h2 id="invite-people-heading" style={headingStyle} className="font-semibold">Add editors</h2>
-                <p style={{ ...bodyStyle, marginTop: uiPx(12) }}>Anyone you invite can edit this board with a free account.</p>
+                <p style={{ ...bodyStyle, marginTop: uiPx(12) }}>Invite people to edit or view this board with a free account.</p>
+                <details className="mt-1 text-ui-xs text-muted">
+                  <summary className="cursor-pointer underline">Learn more</summary>
+                  <p className="mt-1">Editors can change the board. Viewers can open it in read-only mode. Create a link for each recipient, then copy it or send email if the server supports delivery.</p>
+                </details>
 
                 <form onSubmit={invite} className="mt-6">
                   <div className="flex items-center justify-between gap-2">
                     <label htmlFor="sharing-invite-email" className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
-                      Invite editors via email
+                      Recipient emails
                     </label>
                     <Select
                       value={inviteRole}
                       disabled={busy}
-                      onChange={event => setInviteRole(event.target.value)}
+                      onChange={event => setInviteRole(event.target.value === 'viewer' ? 'viewer' : 'editor')}
                       aria-label="Invitation role"
                       className="rounded-ui-xs border-0 bg-transparent px-1 font-medium opacity-75 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
                       style={{ fontSize: uiPx(12), color: 'var(--mila-text-muted-ink)' }}
@@ -837,50 +882,27 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                       <option value="viewer">Viewer</option>
                     </Select>
                   </div>
-                  <div className="mt-2.5 flex min-w-0">
-                    <Input
-                      ref={inviteEmailRef}
-                      id="sharing-invite-email"
-                      required
-                      disabled={busy}
-                      type="email"
-                      value={email}
-                      onChange={event => setEmail(event.target.value)}
-                      placeholder="Enter an email address"
-                      className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-accent"
-                      style={{
-                        height: uiPx(36),
-                        fontSize: uiPx(12.5),
-                        backgroundColor: 'var(--mila-input-bg)',
-                        borderColor: 'var(--mila-edge)',
-                        color: 'var(--mila-text-heading)'
-                      }}
-                    />
-                    <Button
-                      variant="primary"
-                      size="small"
-                      type="submit"
-                      disabled={busy || !email.trim()}
-                      className="shrink-0 cursor-pointer rounded-r-ui-sm bg-accent px-3 font-semibold text-white transition-colors duration-fast hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-                      style={{ height: uiPx(36), minWidth: uiPx(100), fontSize: uiPx(12.5) }}
-                    >
-                      {busy ? 'Sending…' : 'Send invite'}
-                    </Button>
-                  </div>
+                  <InviteRecipientInput inputRef={inviteEmailRef} value={email} onChange={value => {
+                    setEmail(value);
+                    setInviteError('');
+                  }} contacts={rosterLoaded ? [...inheritedMembers, ...members.map(member => ({ ...member, directAccess: true }))] : []}
+                    disabled={busy} busy={busy} />
+                  {inviteError && <p role="alert" className="mt-2 break-words text-ui-sm text-danger-text">{inviteError}</p>}
+                  {inviteStatus && <p role="status" className="mt-2 text-ui-sm text-muted">{inviteStatus}</p>}
                 </form>
 
                 <div className="mt-6">
                   <div className="flex items-center justify-between gap-3">
-                    <span id={editorLinkLabelId} className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
+                    <label id={editorLinkLabelId} htmlFor={`${editorLinkLabelId}-switch`} className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
                       Invite editors with a link
-                    </span>
+                    </label>
                     <ShareToggleSwitch
                       size="md"
                       checked={editorLinkSettingsReady && editorLinkEnabled}
                       disabled={editorLinkBusy || !editorLinkSettingsReady || editorLinkLoadFailed}
                       onChange={next => { void setEditorLink(next); }}
                       ariaLabel="Invite editors with a link"
-                      ariaLabelledBy={editorLinkLabelId}
+                      id={`${editorLinkLabelId}-switch`} ariaLabelledBy={editorLinkLabelId}
                     />
                   </div>
                   {editorLinkLoadFailed && (
@@ -916,7 +938,8 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                   </div>
                 </div>
 
-                {renderInviteResult()}
+                <InviteResultList invites={visibleInvites} canSendEmail={canSendInviteEmail} disabled={busy}
+                  onSend={invite => { void sendInviteEmail(invite); }} />
 
                 {renderEditorRoster()}
 

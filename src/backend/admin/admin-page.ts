@@ -73,6 +73,7 @@ label.choice input { margin-top:3px; }
       <a href="#/registration" data-tab="registration">Registration <span class="count" id="nav-mode"></span></a>
       <a href="#/backups" data-tab="backups">Backups <span class="count" id="nav-backups"></span></a>
       <a href="#/integrations" data-tab="integrations">Integrations <span class="count" id="nav-github"></span></a>
+      <a href="#/reports" data-tab="reports">Public reports</a>
       <a href="#/audit" data-tab="audit">Audit log</a>
     </nav>
     <div>
@@ -330,6 +331,15 @@ label.choice input { margin-top:3px; }
       </section>
     </div>
 
+    <div data-pane="reports" class="hidden">
+      <section>
+        <h2>Public reports</h2>
+        <p><button id="reports-refresh" class="quiet" type="button">Refresh reports</button></p>
+        <div class="scroll"><table><thead><tr><th>Board</th><th>Reason</th><th>Reported</th><th>Status</th></tr></thead><tbody id="report-rows"></tbody></table></div>
+        <p id="reports-empty" class="muted hidden">No current public link reports.</p>
+      </section>
+    </div>
+
     <div data-pane="audit" class="hidden">
     <section>
       <h2>Audit log</h2>
@@ -438,7 +448,7 @@ label.choice input { margin-top:3px; }
     });
   }
 
-  var TABS = ['users', 'registration', 'backups', 'integrations', 'audit'];
+  var TABS = ['users', 'registration', 'backups', 'integrations', 'reports', 'audit'];
 
   function route() {
     var parts = (location.hash || '').replace(/^#\/?/, '').split('/');
@@ -454,6 +464,7 @@ label.choice input { margin-top:3px; }
     if (r.pane === 'user' && state) loadUser(r.userId);
     if (r.pane === 'backups' && state) loadBackups(true); else stopBackupPoll();
     if (r.pane === 'integrations' && state) loadIntegrations();
+    if (r.pane === 'reports' && state) loadReports();
     document.querySelectorAll('nav a').forEach(function (link) {
       var on = link.getAttribute('data-tab') === tab;
       link.classList.toggle('active', on);
@@ -695,6 +706,33 @@ label.choice input { margin-top:3px; }
   var auditRows = [];
   var auditDone = false;
 
+  function loadReports() {
+    return call('GET', '/api/reports').then(function (data) {
+      var body = $('report-rows');
+      body.textContent = '';
+      $('reports-empty').classList.toggle('hidden', data.reports.length > 0);
+      var labels = { spam: 'Spam', phishing: 'Phishing', other: 'Other' };
+      data.reports.forEach(function (report) {
+        var resolve = el('button', { 'class': 'quiet', type: 'button', text: 'Mark resolved',
+          'aria-label': 'Mark ' + labels[report.reason] + ' report on ' + report.boardTitle + ' resolved' });
+        resolve.addEventListener('click', function () {
+          resolve.disabled = true;
+          call('POST', '/api/reports/' + report.id + '/resolve').then(function () {
+            $('reports-refresh').focus();
+            return loadReports();
+          }).catch(function (error) {
+            resolve.disabled = false;
+            toast(error.message);
+          });
+        });
+        body.appendChild(el('tr', {}, [
+          cell(report.boardTitle + ' (' + report.boardId + ')'), cell(labels[report.reason]), cell(date(report.createdAt)),
+          cell(report.resolvedAt ? 'Resolved ' + date(report.resolvedAt) : resolve)
+        ]));
+      });
+    }).catch(function (error) { toast(error.message); });
+  }
+
   function renderAudit() {
     var body = $('audit');
     body.textContent = '';
@@ -808,6 +846,7 @@ label.choice input { margin-top:3px; }
       var r = route();
       if (r.pane === 'user') loadUser(r.userId);
       if (r.pane === 'integrations') loadIntegrations();
+      if (r.pane === 'reports') loadReports();
       if (r.pane === 'backups') loadBackups(!backup);
       else if (!backup) call('GET', '/api/backups').then(function (d) { $('nav-backups').textContent = d.settings.enabled ? 'on' : 'off'; }).catch(function () {});
       return loadAudit(false);
@@ -919,6 +958,7 @@ label.choice input { margin-top:3px; }
   $('user-search').addEventListener('input', function () { if (state) renderUsers(); });
   window.addEventListener('hashchange', showTab);
   showTab();
+  $('reports-refresh').addEventListener('click', loadReports);
   $('audit-more').addEventListener('click', function () { loadAudit(true).catch(function (error) { toast(error.message); }); });
   $('logout').addEventListener('click', function () { call('POST', '/api/logout').then(showLogin); });
 

@@ -100,5 +100,7 @@ export const publishPreviewFeedbackOperationsPath = (rootId: unknown, boardId: u
 // Public links
 export const publicBoardPath = (token: unknown) => `/api/public/${enc(token)}`;
 export const publicSubBoardPath = (token: unknown, boardId: unknown) => `${publicBoardPath(token)}/boards/${enc(boardId)}`;
+export const publicReportPath = (token: unknown) => `${publicBoardPath(token)}/report`;
+export const publicViewPath = (token: unknown) => `${publicBoardPath(token)}/view`;
 export const publicUnlockPath = (token: unknown) => `${publicBoardPath(token)}/unlock`;
 export const publicFilesPath = (token: unknown) => `${publicBoardPath(token)}/files`;

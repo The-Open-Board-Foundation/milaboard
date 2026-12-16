@@ -13,6 +13,7 @@ type BoardLinkMetadata = Record<string, { color?: string; title?: string } | und
 /** Where board links lead in a public view. */
 interface PublicPresentation {
   boardIds?: Set<string>;
+  embed?: boolean;
   basePath?: string;
   token?: string;
   rootId?: string;
@@ -102,7 +103,8 @@ const renderBoardLink = (attrs: BoardLinkAttrs, key: string, boardLinkMetadata: 
     const content = <>{renderBoardLinkIcon(color)}<span className="node-inlineBoardLink-title">{attrs.label}</span></>;
     const href = getPublicBoardLinkHref(attrs.boardId, publicPresentation);
     return isInScope && href
-      ? <a key={key} className="node-inlineBoardLink" href={href}>{content}</a>
+      ? <a key={key} className="node-inlineBoardLink" href={href} target={publicPresentation.embed ? '_blank' : undefined}
+          rel={publicPresentation.embed ? 'noopener noreferrer' : undefined}>{content}</a>
       : <span key={key} className="node-inlineBoardLink" aria-label={attrs.label}>{content}</span>;
   }
   return <a key={key} className="node-inlineBoardLink" data-board-id={attrs.boardId} href={attrs.href} target="_blank" rel="noopener noreferrer">

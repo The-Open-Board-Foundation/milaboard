@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { Database } from 'bun:sqlite';
+import { createPublicReportStore } from './public-report.store';
 import { config } from '../config';
 
 export type RegistrationMode = 'closed' | 'open' | 'code';
@@ -54,6 +55,7 @@ export const createAdminStore = (path = adminDatabasePath) => {
       detail TEXT NOT NULL DEFAULT ''
     );
   `);
+  const publicReports = createPublicReportStore(database);
   const AUDIT_LIMIT = 5000;
   const RUN_LIMIT = 200;
 
@@ -147,5 +149,5 @@ export const createAdminStore = (path = adminDatabasePath) => {
       .run(new Date().toISOString());
   };
 
-  return { close: () => database.close(), getSetting, setSetting, deleteSetting, startRun, finishRun, listRuns, interruptRunningRuns, adminIds, isAdmin, grantAdmin, revokeAdmin, audit, listAudit, getRegistrationMode, setRegistrationMode, listCodes, createCode, deleteCode, redeemCode, releaseCode };
+  return { publicReports, close: () => database.close(), getSetting, setSetting, deleteSetting, startRun, finishRun, listRuns, interruptRunningRuns, adminIds, isAdmin, grantAdmin, revokeAdmin, audit, listAudit, getRegistrationMode, setRegistrationMode, listCodes, createCode, deleteCode, redeemCode, releaseCode };
 };

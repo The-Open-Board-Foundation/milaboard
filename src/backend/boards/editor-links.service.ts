@@ -1,9 +1,9 @@
+import { isEditorLinkToken } from '../../shared/api/invitationToken';
 import { createId } from '../../shared/id';
 import { db } from '../database/connection';
 import { getBoardAccess } from './access.service';
 import { revokePendingMemberInvites } from './invite-lifecycle.service';
 
-const tokenPattern = /^(?:ed1_[A-Za-z0-9_-]{43}|[0-9A-Za-z]{11})$/;
 const boardForOwner = (userId: any, boardId: any) => {
   const access = getBoardAccess(userId, boardId);
   if (!access || access.role !== 'owner' || access.trashed || access.readOnly) return null;
@@ -35,7 +35,7 @@ export const enableOwnerEditorLink = (userId: any, boardId: any) => ownerAction.
 export const disableOwnerEditorLink = (userId: any, boardId: any) => ownerAction.immediate(userId, boardId, 'disable');
 
 export const acceptEditorLink = (userId: any, token: any, requestedBoardId: any, currentSession: any) => {
-  if (typeof token !== 'string' || !tokenPattern.test(token)) return { status: 'invalid' };
+  if (!isEditorLinkToken(token)) return { status: 'invalid' };
   let boardId;
   const result = db.transaction(() => {
     if (typeof currentSession !== 'function' || !currentSession()) return { status: 'unauthorized' };

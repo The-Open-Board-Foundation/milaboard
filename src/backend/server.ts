@@ -95,14 +95,14 @@ import { applyOwnerPreviewFeedbackOperations, ensureOperationEpoch, startMutatio
 import { getBoardAccess, getSharedBoardPayload, listBoardAssignees, listSharedBoards, resolveBoardForUser } from './boards/access.service';
 import {
   getOwnerPublicLink, setOwnerPublicLink, setOwnerPublicLinkShowDownloadLinks, setOwnerPublishedFeedbackEnabled,
-  setOwnerPublicLinkPassword,
+  setOwnerPublicLinkPassword, isPublicWelcomeMessage, updateOwnerPublicLinkPresentation,
   getOwnerPublishPreviewPayload, getOwnerPublishPreviewFileForDownload,
   getOwnerPublishPreviewFilePreview, getOwnerPublishPreviewPdf
 } from './boards/public-links.service';
 import { getOwnerEditorLink, enableOwnerEditorLink, disableOwnerEditorLink, acceptEditorLink } from './boards/editor-links.service';
 import { revokePendingUnboundInvitesForEmail } from './boards/invite-lifecycle.service';
 import { handleSharingRoutes } from './routes/sharing.routes';
-import { handlePublicLinkRoutes } from './routes/public-links.routes';
+import { handlePublicEmbedRoute, handlePublicLinkRoutes } from './routes/public-links.routes';
 import { handleFileRoutes } from './routes/files.routes';
 import { currentUtcTimestamp } from './database/timestamp';
 import {
@@ -1129,12 +1129,24 @@ function parsePublicLinkUpdate(body: any) {
 }
 
 async function updateOwnerPublicLink(request: Request, userId: string, decoded: string) {
-  const parsed = await readJson(request);
+  const parsed = await readJson(request, 8 * 1024);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.body;
-  const update = parsePublicLinkUpdate(body);
-  if (!update) return json({ error: 'A boolean enabled, showDownloadLinks, or publishedFeedbackEnabled value is required.' }, 400);
   if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
+  if (body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 1) {
+    if (Object.hasOwn(body, 'welcomeMessage') || Object.hasOwn(body, 'embedEnabled')) {
+      const presentation = isPublicWelcomeMessage(body.welcomeMessage) ? { welcomeMessage: body.welcomeMessage }
+        : typeof body.embedEnabled === 'boolean' ? { embedEnabled: body.embedEnabled } : null;
+      if (!presentation) return json({ error: 'Use plain text up to 500 characters for the welcome message, or a boolean for embedding.' }, 400);
+      const result = updateOwnerPublicLinkPresentation.immediate(userId, decoded, presentation);
+      if (result.status === 'protected') return json({ error: 'Turn off password protection before allowing embedding.' }, 409);
+      if (result.status !== 'ok') return json({ error: 'An active public link was not found.' }, 404);
+      sharingLog.info('Public link settings changed', { boardId: decoded });
+      return json(result.payload);
+    }
+  }
+  const update = parsePublicLinkUpdate(body);
+  if (!update) return json({ error: 'Send one valid public link setting.' }, 400);
   const result = update.save(userId, decoded, update.value);
   if (result && update.save !== setOwnerPublicLink) sharingLog.info('Public link settings changed', { boardId: decoded });
   return result ? json(result) : json({ error: 'Board was not found.' }, 404);
@@ -1178,7 +1190,7 @@ async function handlePublicLinkPassword(request: Request, publicLinkPasswordMatc
   if (result.status === 'changed') return json({ error: 'The public link changed. Try again.' }, 409);
   if (result.status !== 'ok') return json({ error: 'Board was not found.' }, 404);
   sharingLog.info('Public link password protection changed', { boardId, passwordProtected: result.passwordProtected });
-  return json({ passwordProtected: result.passwordProtected });
+  return json({ passwordProtected: result.passwordProtected, embedEnabled: result.embedEnabled });
 }
 
 function isNotificationPreferenceBody(body: any) {
@@ -1477,6 +1489,7 @@ function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknow
 
   // ── Health ──────────────────────────────────────────────────────────────
   if (url.pathname === '/api/health') return getHealthResponse();
+  if (url.pathname === '/embed' || url.pathname.startsWith('/embed/')) return handlePublicEmbedRoute(request, url);
 
   return handleRequestRoutes(request, url, server);
 }

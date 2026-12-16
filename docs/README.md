@@ -14,6 +14,7 @@
 - [Board color palettes](board-color-palettes.md): default board background and color palettes.
 - [Link preview security](design/link-preview-security.md): SSRF protections and request limits for link previews.
 - [Third-party notices](third-party-notices.md): open-source licenses and notices.
+- [Public sharing options](public-sharing.md)
 
 ## Authentication and email
 

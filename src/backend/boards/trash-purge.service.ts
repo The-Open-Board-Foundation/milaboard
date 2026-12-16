@@ -1,3 +1,4 @@
+import { integrationsStore } from '../integrations/integrations-instance';
 import { createLogger, formatError } from '../utils/logger';
 import { db } from '../database/connection';
 import { queueUnreferencedTrashAttachments } from '../files/trash-attachment-cleanup';
@@ -93,7 +94,9 @@ const purgeOwner = (actorUserId: any, ownerPlan: any) => {
   for (const boardId of sortedRemovedBoards) {
     const board = db.query('SELECT kind FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(boardId, ownerId);
     if (board?.kind === 'home') fail('The home board cannot be permanently deleted.', 409);
-    db.query('DELETE FROM boards_v2 WHERE id = ? AND owner_user_id = ?').run(boardId, ownerId);
+    if (db.query('DELETE FROM boards_v2 WHERE id = ? AND owner_user_id = ?').run(boardId, ownerId).changes) {
+      integrationsStore().publicLinkPresentation.remove(boardId);
+    }
   }
 
   const survivingAffected = [...finalAffected].filter(boardId => !affected.removedBoardIds.has(boardId)

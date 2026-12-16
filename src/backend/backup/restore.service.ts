@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { adminStore } from '../admin/admin-instance';
+import { integrationsStore } from '../integrations/integrations-instance';
+import { db } from '../database/connection';
 import { SCHEMA_VERSION } from '../database/schema';
 import { archivePath, backupStatus, runBackup } from './backup.service';
 import {
@@ -72,6 +74,10 @@ export const finalizeRestore = () => {
   try {
     if (existsSync(restoreResultPath)) {
       const result = JSON.parse(readFileSync(restoreResultPath, 'utf8'));
+      if (result.ok === true) {
+        const epoch = db.query('SELECT value FROM operation_epoch WHERE id = 1').get()?.value;
+        if (typeof epoch === 'string') integrationsStore().publicLinkPresentation.removeFromEarlierEpochs(epoch);
+      }
       adminStore.setSetting('last_restore', JSON.stringify({
         ok: result.ok === true, at: result.at, archive: result.archive, safetyBackup: result.safetyBackup, error: result.error || ''
       }));

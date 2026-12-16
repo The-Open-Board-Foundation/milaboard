@@ -154,7 +154,7 @@ const hydrateDrawing = (record: any, flight: any, volatile: any) => {
 };
 
 const canWriteFeedback = (actorId: any, route: any, payload: any) => Boolean(
-  actorId && route?.mode === 'preview' && payload?.previewFeedbackEnabled === true
+  actorId && route?.mode === 'preview' && payload?.publicLinkEnabled === true && payload?.previewFeedbackEnabled === true
   && typeof payload?.operationEpoch === 'string' && Number.isSafeInteger(payload?.revision));
 
 const getReactionActions = (actions: any, items: any) => actions ? { ...actions, items } : null;

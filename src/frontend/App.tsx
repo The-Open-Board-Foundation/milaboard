@@ -103,6 +103,7 @@ export default function App() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+  if (/^\/embed(?:\/|$)/.test(pathname)) return <PublicBoardViewer mode="public" embed />;
   const isPreviewBoardRoute = /^\/publish-preview\//.test(pathname);
   if (isPreviewBoardRoute) return <PublicBoardViewer mode="preview" />;
   const isPublicBoardRoute = /^\/publish\//.test(pathname);

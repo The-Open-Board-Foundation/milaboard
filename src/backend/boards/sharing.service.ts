@@ -2,15 +2,20 @@ import { db } from '../database/connection';
 import { getBoardAccess, resolveBoardForUser } from './access.service';
 import { revokePendingMemberInvites } from './invite-lifecycle.service';
 
-export function createBoardInvite(user: any, decoded: any, access: any, email: any, role: any, tokenHash: any, inviteId: any) {
+export function createBoardInvite(user: any, decoded: any, email: any, role: any, tokenHash: any, inviteId: any) {
   return db.transaction(() => {
     const currentAccess = resolveBoardForUser(user.user_id, decoded);
     if (!currentAccess || currentAccess.role !== 'owner') return 'forbidden';
     if (currentAccess.readOnly) return 'readonly';
     const inviteUser = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
-    db.query("UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE board_id = ? AND email = ? AND accepted_at IS NULL AND revoked_at IS NULL").run(access.boardId, email);
+    if (inviteUser?.id === user.user_id) return 'self';
+    if (inviteUser && db.query('SELECT 1 FROM board_members WHERE board_id = ? AND user_id = ? AND revoked_at IS NULL')
+      .get(currentAccess.boardId, inviteUser.id)) return 'direct-member';
+    db.query("UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE board_id = ? AND email = ? AND accepted_at IS NULL AND revoked_at IS NULL")
+      .run(currentAccess.boardId, email);
     db.query(`INSERT INTO board_invites (id, board_id, email, invited_user_id, role, token_hash, invited_by, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+7 days'))`).run(inviteId, access.boardId, email, inviteUser?.id || null, role, tokenHash, user.user_id);
+      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+7 days'))`)
+      .run(inviteId, currentAccess.boardId, email, inviteUser?.id || null, role, tokenHash, user.user_id);
     return 'ok';
   }).immediate();
 }

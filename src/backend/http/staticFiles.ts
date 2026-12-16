@@ -96,6 +96,16 @@ export const serveStatic = async (pathname: any, { sensitive = false, acceptEnco
 
 };
 
+export async function servePublicEmbedApp() {
+  const response = await serveStatic('/', { sensitive: true });
+  if (!response.ok) return response;
+  const localAncestors = config.isProduction ? '' : ' http://localhost:* http://127.0.0.1:*';
+  const policy = response.headers.get('Content-Security-Policy')!;
+  response.headers.set('Content-Security-Policy', policy.replace("frame-ancestors 'none'", `frame-ancestors 'self' https:${localAncestors}`));
+  response.headers.delete('X-Frame-Options');
+  return response;
+}
+
 function serveAppShell(filePath: string, decodedPathname: string, headers: HeadersInit, errorHeaders: HeadersInit) {
   if ((decodedPathname.split('/').at(-1) || '').includes('.')) return new Response('Not found', { status: 404, headers: errorHeaders });
   if (existsSync(filePath)) return new Response('Not found', { status: 404, headers: errorHeaders });

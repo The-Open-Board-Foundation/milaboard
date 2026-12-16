@@ -7,14 +7,15 @@ const routeSegments = new Set([
   'feedback-operations', 'file', 'files', 'github', 'google', 'health', 'identities', 'integrations',
   'invitations', 'invites', 'labels', 'link', 'link-preview', 'lock', 'login', 'logout', 'me',
   'members', 'notifications', 'operations', 'password', 'password-reset', 'pdf', 'preview',
-  'public', 'public-link', 'publish-preview', 'quick-notes', 'register', 'request', 'reset',
+  'public', 'public-link', 'publish-preview', 'quick-notes', 'register', 'report', 'reports', 'request', 'reset', 'resolve',
   'restore', 'search', 'sessions', 'settings', 'shared-boards', 'sign-out', 'smtp', 'start',
-  'stock-images', 'subscribe', 'trash', 'unlock', 'usage', 'users', 'webhooks'
+  'stock-images', 'subscribe', 'trash', 'unlock', 'usage', 'users', 'view', 'webhooks'
 ]);
 
 // Only known route segments can appear in logs. Paths can contain credentials and filenames.
 function safePathname(pathname: string) {
   if (pathname === '/') return '/';
+  if (pathname.startsWith('/embed/')) return '/embed/:value';
   if (!pathname.startsWith('/api/')) return '/:page';
   const segments = pathname.split('/', 9);
   return segments.map((segment, index) => {

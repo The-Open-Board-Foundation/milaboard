@@ -10,6 +10,7 @@ import { createRateLimiter } from '../http/rateLimit';
 import { validateEmail, validateFirstName } from '../validation';
 import { deleteAccountData, insertAccount } from '../auth/account.service';
 import { removeOwnerAttachmentFiles } from '../files/attachment.service';
+import { listActivePublicLinkReports, resolvePublicLinkReport } from '../boards/public-link-reports.service';
 import { publishSearchAccessChanges, revalidateConnections } from '../boards/realtime';
 import { REGISTRATION_MODES } from './admin-store';
 import { adminStore } from './admin-instance';
@@ -641,6 +642,7 @@ function handleAdminSettings(route: string, context: AdminApiContext, url: URL) 
   switch (route) {
     case 'GET /api/overview': return getOverview(context);
     case 'GET /api/audit': return getAuditEntries(url);
+    case 'GET /api/reports': return json({ reports: listActivePublicLinkReports() });
     case 'GET /api/backups': return getBackupStatus();
     case 'PUT /api/backups/settings': return updateBackupSettings(context);
     case 'POST /api/backups/run': return runManualBackup(context);
@@ -658,6 +660,14 @@ const handleApi = async (request: Request, url: URL, session: PanelSession) => {
   const route = `${method} ${pathname}`;
   const response = handleAdminSettings(route, context, url) ?? handleAdminIntegrationSettings(route, context);
   if (response) return response;
+
+  const reportMatch = pathname.match(/^\/api\/reports\/([1-9]\d{0,15})\/resolve$/);
+  if (reportMatch && method === 'POST') {
+    const id = Number(reportMatch[1]);
+    if (!Number.isSafeInteger(id) || !resolvePublicLinkReport(id)) return fail('This report is no longer available.', 404);
+    context.log('public-report.resolve', String(id));
+    return json({ ok: true });
+  }
 
   const archiveMatch = pathname.match(/^\/api\/backups\/([A-Za-z0-9._-]{1,80})(\/download|\/restore)?$/);
   if (archiveMatch) {

@@ -14,7 +14,9 @@ import { getReferencedLabelProjection } from '../labels/label-catalog.service';
 import { getContentCounts } from '../../shared/domain/contentCounts';
 import { supportsAttachedComments } from '../../shared/domain/itemTypes';
 import { parseBoardBackground } from '../../shared/domain/boardBackground';
-import { createLogger } from '../utils/logger';
+import { integrationsStore } from '../integrations/integrations-instance';
+import { publicLinkFingerprint, type PublicLinkPresentationUpdate } from './public-link-presentation.store';
+import { createLogger, formatError } from '../utils/logger';
 
 const logger = createLogger('public-links');
 
@@ -70,19 +72,74 @@ const publishedFeedbackEnabledForBoard = (boardId: any, ownerId: any) => {
   return enabled;
 };
 
-export const getOwnerPublicLink = (userId: any, boardId: any) => {
-  const board = shareableOwnerBoard(userId, boardId);
-  if (!board) return null;
-  const link = db.query('SELECT token, revoked_at, password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
-  const effectivePublishedFeedbackEnabled = publishedFeedbackEnabledForBoard(board.id, userId);
+const readOwnerLink = (boardId: string) => db.query(`SELECT link.board_id, link.token, link.revoked_at, link.password_hash,
+    link.show_download_links, board.owner_user_id
+    FROM public_board_links link JOIN boards_v2 board ON board.id = link.board_id WHERE link.board_id = ?`).get(boardId);
+
+const presentationStore = () => integrationsStore().publicLinkPresentation;
+const presentationKey = (link: { board_id: string; owner_user_id: string; token: string }) => ({
+  boardId: link.board_id,
+  ownerId: link.owner_user_id,
+  token: link.token,
+  epoch: db.query('SELECT value FROM operation_epoch WHERE id = 1').get()!.value as string
+});
+function readLinkPresentation(link: NonNullable<ReturnType<typeof readOwnerLink>>) {
+  try {
+    return presentationStore().get(presentationKey(link));
+  } catch (error) {
+    logger.warn('Public link settings unavailable', formatError(error, 'Could not load public link settings'));
+    return null;
+  }
+}
+
+function clearRevokedPresentation(boardId: string) {
+  try {
+    presentationStore().remove(boardId);
+  } catch (error) {
+    logger.warn('Public link settings cleanup failed', formatError(error, 'Could not clear revoked link data'));
+  }
+}
+
+const publicLinkPresentation = (link: ReturnType<typeof readOwnerLink>) => {
+  const settings = link && !link.revoked_at ? readLinkPresentation(link) : null;
   return {
-    enabled: Boolean(link && !link.revoked_at), passwordProtected: Boolean(link?.password_hash),
-    showDownloadLinks: link ? link.show_download_links !== 0 : true,
-    publishedFeedbackEnabled: board.published_feedback_enabled !== 0,
-    effectivePublishedFeedbackEnabled,
-    ...(link && !link.revoked_at ? { token: link.token } : {})
+    welcomeMessage: settings?.welcomeMessage ?? '',
+    viewCount: settings?.viewCount ?? 0,
+    embedEnabled: Boolean(!link?.password_hash && settings?.embedEnabled === 1),
+    passwordProtected: Boolean(link?.password_hash)
   };
 };
+
+const ownerPublicLinkPayload = (board: any, userId: string, link: ReturnType<typeof readOwnerLink>) => {
+  const enabled = Boolean(link && !link.revoked_at);
+  return {
+    enabled,
+    ...publicLinkPresentation(link),
+    showDownloadLinks: link ? link.show_download_links !== 0 : true,
+    publishedFeedbackEnabled: board.published_feedback_enabled !== 0,
+    effectivePublishedFeedbackEnabled: publishedFeedbackEnabledForBoard(board.id, userId),
+    ...(enabled ? { token: link!.token } : {})
+  };
+};
+
+export const getOwnerPublicLink = (userId: string, boardId: string) => {
+  const board = shareableOwnerBoard(userId, boardId);
+  return board ? ownerPublicLinkPayload(board, userId, readOwnerLink(board.id)) : null;
+};
+
+export const isPublicWelcomeMessage = (value: unknown): value is string =>
+  typeof value === 'string' && !value.includes(String.fromCharCode(0))
+    && !/[\uD800-\uDFFF]/u.test(value) && [...value].length <= 500;
+
+export const updateOwnerPublicLinkPresentation = db.transaction((userId: string, boardId: string, update: PublicLinkPresentationUpdate) => {
+  const board = shareableOwnerBoard(userId, boardId);
+  if (!board) return { status: 'not-found' } as const;
+  const link = readOwnerLink(board.id);
+  if (!link || link.revoked_at) return { status: 'not-found' } as const;
+  if ('embedEnabled' in update && update.embedEnabled && link.password_hash) return { status: 'protected' } as const;
+  presentationStore().set(presentationKey(link), update);
+  return { status: 'ok', payload: ownerPublicLinkPayload(board, userId, readOwnerLink(board.id)) } as const;
+});
 
 const setOwnerPublishedFeedbackEnabledTransaction = db.transaction((userId, boardId, enabled) => {
   if (typeof enabled !== 'boolean') return null;
@@ -120,11 +177,7 @@ type PublicLinkChange = { boardId?: string; action?: 'created' | 'revoked' };
 const updateOwnerPublicLink = db.transaction((userId, boardId, enabled, change: PublicLinkChange) => {
   const board = shareableOwnerBoard(userId, boardId);
   if (!board) return null;
-  const feedback = {
-    publishedFeedbackEnabled: board.published_feedback_enabled !== 0,
-    effectivePublishedFeedbackEnabled: publishedFeedbackEnabledForBoard(board.id, userId)
-  };
-  const current = db.query('SELECT token, revoked_at, password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
+  const current = readOwnerLink(board.id);
   if (!enabled) {
     if (current && !current.revoked_at) {
       db.query(`UPDATE public_board_links SET revoked_at = CURRENT_TIMESTAMP,
@@ -132,28 +185,22 @@ const updateOwnerPublicLink = db.transaction((userId, boardId, enabled, change: 
       db.query('DELETE FROM public_link_sessions WHERE board_id = ?').run(board.id);
       change.boardId = board.id;
       change.action = 'revoked';
+      clearRevokedPresentation(board.id);
+      return ownerPublicLinkPayload(board, userId, readOwnerLink(board.id));
     }
-    const updated = db.query('SELECT password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
-    return {
-      enabled: false, passwordProtected: Boolean(updated?.password_hash), ...feedback,
-      showDownloadLinks: updated ? updated.show_download_links !== 0 : true
-    };
+    if (current) clearRevokedPresentation(board.id);
+    return ownerPublicLinkPayload(board, userId, current);
   }
-  if (current && !current.revoked_at) return {
-    enabled: true, token: current.token,
-    passwordProtected: Boolean(current.password_hash), showDownloadLinks: current.show_download_links !== 0, ...feedback
-  };
+  if (current && !current.revoked_at) return ownerPublicLinkPayload(board, userId, current);
   change.boardId = board.id;
   change.action = 'created';
+  if (current) clearRevokedPresentation(board.id);
   const token = createId(11);
   db.query(`INSERT INTO public_board_links(board_id, token) VALUES (?, ?)
-    ON CONFLICT(board_id) DO UPDATE SET token = excluded.token, revoked_at = NULL, updated_at = CURRENT_TIMESTAMP`).run(board.id, token);
+    ON CONFLICT(board_id) DO UPDATE SET token = excluded.token,
+      revoked_at = NULL, updated_at = CURRENT_TIMESTAMP`).run(board.id, token);
   db.query('DELETE FROM public_link_sessions WHERE board_id = ?').run(board.id);
-  const updated = db.query('SELECT password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
-  return {
-    enabled: true, passwordProtected: Boolean(updated?.password_hash), ...feedback,
-    showDownloadLinks: updated?.show_download_links !== 0, token
-  };
+  return ownerPublicLinkPayload(board, userId, readOwnerLink(board.id));
 });
 
 export const setOwnerPublicLink = (userId: any, boardId: any, enabled: any) => {
@@ -169,10 +216,12 @@ const setOwnerPublicLinkPasswordTransaction = db.transaction((userId, boardId, e
   const link = db.query('SELECT token, revoked_at, password_hash FROM public_board_links WHERE board_id = ?').get(boardId);
   if (!link || link.revoked_at || link.token !== expectedToken) return { status: 'disabled' };
   if (link.password_hash !== expectedPasswordHash) return { status: 'changed' };
-  db.query('UPDATE public_board_links SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE board_id = ? AND token = ? AND revoked_at IS NULL')
-    .run(passwordHash, boardId, expectedToken);
+  if (passwordHash) presentationStore().disableEmbed(presentationKey({ board_id: board.id, owner_user_id: userId, token: expectedToken }));
+  db.query(`UPDATE public_board_links SET password_hash = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE board_id = ? AND token = ? AND revoked_at IS NULL`).run(passwordHash, boardId, expectedToken);
   db.query('DELETE FROM public_link_sessions WHERE board_id = ?').run(boardId);
-  return { status: 'ok', passwordProtected: Boolean(passwordHash) };
+  return { status: 'ok', passwordProtected: Boolean(passwordHash),
+    embedEnabled: publicLinkPresentation(readOwnerLink(boardId)).embedEnabled };
 });
 
 export const setOwnerPublicLinkPassword = async (userId: any, boardId: any, password: any, currentSession: any) => {
@@ -203,12 +252,14 @@ export const publicLinkPasswordStatus = (token: any) => {
     : { status: 'unprotected', boardId: link.board_id };
 };
 
+const hasPublicLinkSession = (boardId: string, sessionHash: unknown) =>
+  typeof sessionHash === 'string' && /^[a-f0-9]{64}$/.test(sessionHash)
+    && Boolean(db.query(`SELECT 1 FROM public_link_sessions
+      WHERE id = ? AND board_id = ? AND datetime(expires_at) > datetime('now') LIMIT 1`).get(sessionHash, boardId));
+
 export const publicLinkSessionIsValid = (token: any, sessionHash: any) => {
   const status = publicLinkPasswordStatus(token);
-  if (status.status === 'unprotected') return true;
-  if (status.status !== 'protected' || typeof sessionHash !== 'string' || !/^[a-f0-9]{64}$/.test(sessionHash)) return false;
-  return Boolean(db.query(`SELECT 1 FROM public_link_sessions
-    WHERE id = ? AND board_id = ? AND datetime(expires_at) > datetime('now') LIMIT 1`).get(sessionHash, status.boardId));
+  return status.status === 'unprotected' || (status.status === 'protected' && hasPublicLinkSession(status.boardId, sessionHash));
 };
 
 export const unlockPublicLink = async (token: any, password: any) => {
@@ -233,12 +284,60 @@ export const unlockPublicLink = async (token: any, password: any) => {
 
 const activeRoot = (token: any) => {
   if (typeof token !== 'string' || !tokenPattern.test(token)) return null;
-  const link = db.query(`SELECT l.board_id, l.show_download_links, b.owner_user_id FROM public_board_links l
+  const link = db.query(`SELECT l.board_id, l.token, l.show_download_links, l.password_hash,
+      b.owner_user_id FROM public_board_links l
     JOIN boards_v2 b ON b.id = l.board_id WHERE l.token = ? AND l.revoked_at IS NULL`).get(token);
   if (!link) return null;
   const root = shareableOwnerBoard(link.owner_user_id, link.board_id);
-  return root ? { root, ownerId: link.owner_user_id, showDownloadLinks: link.show_download_links !== 0 } : null;
+  return root ? { root, link, ownerId: link.owner_user_id, showDownloadLinks: link.show_download_links !== 0 } : null;
 };
+
+function visibleBoardPlacementIds(parentId: string) {
+  const ids = new Set<string>();
+  const items = db.query(`SELECT id, type, CASE WHEN type = 'column' THEN data END AS data FROM board_items_v2
+    WHERE board_id = ? AND section IN ('canvas', 'unsorted') AND type IN ('board', 'column')`).all(parentId);
+  for (const item of items) {
+    if (item.type === 'board') ids.add(item.id);
+    else {
+      const cards = parseData(item.data).cards;
+      if (Array.isArray(cards)) for (const card of cards) if (card?.type === 'board') ids.add(card.id);
+    }
+  }
+  return ids;
+}
+
+function isVisibleBoardInLineage(rootId: string, ownerId: string, boardId: string) {
+  if (!boardIdPattern.test(boardId)) return false;
+  const find = db.query(`SELECT parent_board_id FROM boards_v2 WHERE id = ? AND owner_user_id = ?
+    AND kind = 'board' AND container_mode = 'board' AND trashed_at IS NULL`);
+  const directPlacement = db.query(`SELECT 1 FROM board_items_v2
+    WHERE board_id = ? AND id = ? AND type = 'board' AND section IN ('canvas', 'unsorted')`);
+  let current = boardId;
+  const visited = new Set<string>();
+  while (!visited.has(current)) {
+    if (current === rootId) return true;
+    visited.add(current);
+    const parent = find.get(current, ownerId)?.parent_board_id;
+    if (!parent || (!directPlacement.get(parent, current) && !visibleBoardPlacementIds(parent).has(current))) return false;
+    current = parent;
+  }
+  return false;
+}
+
+function publicBoardReadStatus(token: string, boardId: string | undefined, sessionHash: string | null) {
+  const active = activeRoot(token);
+  if (!active) return { status: 'not-found' } as const;
+  if (active.link.password_hash && !hasPublicLinkSession(active.root.id, sessionHash)) {
+    return { status: 'password-required' } as const;
+  }
+  if (boardId !== undefined && !isVisibleBoardInLineage(active.root.id, active.ownerId, boardId)) {
+    return { status: 'not-found' } as const;
+  }
+  return { status: 'ok', link: active.link } as const;
+}
+
+export const checkPublicBoardRead = db.transaction((token: string, boardId: string | undefined, sessionHash: string | null) =>
+  publicBoardReadStatus(token, boardId, sessionHash).status);
 
 const subtreeFor = (root: any, ownerId: any) => {
   // Restrict traversal to same-owner descendants with an actual placement in
@@ -260,20 +359,8 @@ const subtreeFor = (root: any, ownerId: any) => {
   const allowed = new Map<any, any>();
   const active = new Set<any>();
   const placements = new Map<any, Set<any>>();
-  const visiblePlacement = (parentId: any, childId: any) => {
-    if (!placements.has(parentId)) {
-      const ids = new Set<any>();
-      const items = db.query(`SELECT id, type, data FROM board_items_v2
-        WHERE board_id = ? AND section IN ('canvas', 'unsorted')`).all(parentId);
-      for (const item of items) {
-        if (item.type === 'board') ids.add(item.id);
-        if (item.type === 'column') {
-          const cards = parseData(item.data).cards;
-          if (Array.isArray(cards)) for (const card of cards) if (card?.type === 'board') ids.add(card.id);
-        }
-      }
-      placements.set(parentId, ids);
-    }
+  const visiblePlacement = (parentId: string, childId: string) => {
+    if (!placements.has(parentId)) placements.set(parentId, visibleBoardPlacementIds(parentId));
     return placements.get(parentId)!.has(childId);
   };
   const visit = (id: any) => {
@@ -305,8 +392,9 @@ export const publicBoardIsInScope = (token: any, boardId: any) => Boolean(getSco
 const ownerPreviewRoot = (userId: any, rootId: any) => {
   const root = shareableOwnerBoard(userId, rootId);
   if (!root) return null;
-  const link = db.query('SELECT show_download_links FROM public_board_links WHERE board_id = ?').get(root.id);
-  return { root, ownerId: userId, showDownloadLinks: link ? link.show_download_links !== 0 : true };
+  const link = readOwnerLink(root.id);
+  return { root, ownerId: userId, showDownloadLinks: link ? link.show_download_links !== 0 : true,
+    publicLinkEnabled: Boolean(link && !link.revoked_at), ...publicLinkPresentation(link) };
 };
 
 const getBoardFromRoot = (rootInfo: any, boardId: any) => {
@@ -497,6 +585,9 @@ const projectBoardPayload = (resolveRoot: any, boardId: any, ownerPreviewActorId
   return {
     boardId: board.id,
     showDownloadLinks: rootInfo.showDownloadLinks !== false,
+    welcomeMessage: rootInfo.welcomeMessage,
+    embedEnabled: rootInfo.embedEnabled,
+    passwordProtected: rootInfo.passwordProtected,
     kind: board.kind,
     containerMode: containerMode(board),
     background: parseBoardBackground(board.background_json),
@@ -516,7 +607,10 @@ const projectBoardPayload = (resolveRoot: any, boardId: any, ownerPreviewActorId
 };
 
 export const getPublicBoardPayload = db.transaction((token, boardId, sessionHash = null) =>
-  publicLinkSessionIsValid(token, sessionHash) ? projectBoardPayload(() => activeRoot(token), boardId) : null);
+  publicLinkSessionIsValid(token, sessionHash) ? projectBoardPayload(() => {
+    const active = activeRoot(token);
+    return active ? { ...active, ...publicLinkPresentation(active.link) } : null;
+  }, boardId) : null);
 
 export const getOwnerPublishPreviewPayload = db.transaction((userId, rootId, boardId) => {
   const rootInfo = ownerPreviewRoot(userId, rootId);
@@ -527,9 +621,34 @@ export const getOwnerPublishPreviewPayload = db.transaction((userId, rootId, boa
   return {
     ...payload,
     previewFeedbackEnabled: feedbackEnabled,
+    publicLinkEnabled: rootInfo.publicLinkEnabled,
     operationEpoch: db.query('SELECT value FROM operation_epoch WHERE id = 1').get()?.value || null
   };
 });
+
+export function getPublicLinkReviewTarget(boardId: string) {
+  const link = readOwnerLink(boardId);
+  if (!link || link.revoked_at) return null;
+  const board = shareableOwnerBoard(link.owner_user_id, boardId);
+  if (!board) return null;
+  const { epoch, token } = presentationKey(link);
+  return { fingerprint: publicLinkFingerprint(epoch, token), boardTitle: getBoardTitle(board.title) };
+}
+
+export const publicLinkCanEmbed = db.transaction((token: string) => {
+  const active = activeRoot(token);
+  return Boolean(active && !active.link.password_hash && publicLinkPresentation(active.link).embedEnabled);
+});
+
+export const recordPublicLinkView = db.transaction((
+  token: string, boardId: string | undefined, sessionHash: string | null, isRateLimited: () => boolean
+) => {
+  const access = publicBoardReadStatus(token, boardId, sessionHash);
+  if (access.status !== 'ok') return access.status;
+  if (isRateLimited()) return 'limited';
+  presentationStore().count(presentationKey(access.link));
+  return 'ok';
+}).immediate;
 
 const publicFileAccess = (token: any, boardId: any, itemId: any) => {
   const scoped = getScopedBoard(token, boardId);
@@ -664,5 +783,5 @@ export const getPublicPdfPreview = async (token: any, itemId: any, sessionHash: 
   });
 };
 
-export const publicTokenIsValid = (token: any) => typeof token === 'string' && tokenPattern.test(token);
+export const publicTokenIsValid = (token: unknown): token is string => typeof token === 'string' && tokenPattern.test(token);
 

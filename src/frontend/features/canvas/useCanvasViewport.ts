@@ -99,6 +99,8 @@ const wheelDeltaUnit = (deltaMode: number, rect: any) => {
   return deltaMode === 2 ? rect?.height || 800 : 1;
 };
 
+type FitMargins = { top: number; right: number; bottom: number; left: number };
+
 type CachedZoomMinimum = { scale: number; width: number; height: number };
 
 export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, interfaceScale = 1, {
@@ -495,7 +497,7 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     }, targetScale === 1 ? 'default' : 'fit');
   }, [effectiveInterfaceScale, resetAuthenticatedFit, setTransform, transform, updateCanvasDocumentSize]);
 
-  const applyFit = useCallback((items: any, gridSize: any, margin: any, toggle: any) => {
+  const applyFit = useCallback((items: any, gridSize: any, margin: number | FitMargins, toggle: any) => {
     cancelWheel();
     const rect = boardRef.current?.getBoundingClientRect();
     if (!rect || !Number.isFinite(rect.width) || rect.width <= 0 || !Number.isFinite(rect.height) || rect.height <= 0) return;
@@ -511,20 +513,22 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     const contentHeight = Math.max(1, bounds.maxY - bounds.minY);
     const fitWidth = contentWidth;
     const fitHeight = contentHeight;
-    const availableWidth = Math.max(1, rect.width - margin * 2);
-    const availableHeight = Math.max(1, rect.height - margin * 2);
+    const { top, right, bottom, left } = typeof margin === 'number'
+      ? { top: margin, right: margin, bottom: margin, left: margin } : margin;
+    const availableWidth = Math.max(1, rect.width - left - right);
+    const availableHeight = Math.max(1, rect.height - top - bottom);
     const scale = Math.min(effectiveFitMaxZoom * effectiveInterfaceScale, Math.max(
       minZoom * effectiveInterfaceScale,
       Math.min(availableWidth / fitWidth, availableHeight / fitHeight)
     ));
     applyTransform({
       scale,
-      x: (rect.width - contentWidth * scale) / 2 - bounds.minX * scale,
-      y: (rect.height - contentHeight * scale) / 2 - bounds.minY * scale
+      x: left + (availableWidth - contentWidth * scale) / 2 - bounds.minX * scale,
+      y: top + (availableHeight - contentHeight * scale) / 2 - bounds.minY * scale
     }, 'fit');
   }, [cancelWheel, applyAuthenticatedFit, effectiveInterfaceScale, fitPolicy, maxZoom, minZoom, resolveDimensions, applyTransform]);
 
-  const fitContent = useCallback((items: any, gridSize: any, margin = 36) => {
+  const fitContent = useCallback((items: any, gridSize: any, margin: number | FitMargins = 36) => {
     applyFit(items, gridSize, margin, false);
   }, [applyFit]);
 

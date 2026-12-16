@@ -15,7 +15,7 @@ port, apart from the app. It lets you change settings while the server runs.
 - Sets up backups: on or off, how often, how many copies to keep, and where to
  save them (see [Backups](container-deployment.md#backups)).
 
-The panel has four tabs: Users, Registration (mode and codes), Backups and Audit log.
+The panel has six tabs. They are Users, Registration, Backups, Integrations, Public reports, and Audit log.
 The address keeps the tab, for example `#/registration`.
 
 ### User page
@@ -111,6 +111,20 @@ After a failed backup the app tries again after 15 minutes, and then every hour
 after three failures. The audit log records settings changes, runs, failures,
 downloads, deletions and restores. A restore replaces all data. The panel makes a
 safety backup first.
+
+## Public reports tab
+
+Open **Public reports** to review reports about currently active public links.
+The panel shows the board name and ID, the report reason, and the time. Select
+**Mark resolved** after review. This changes the report status only.
+
+The panel shows up to 100 reports and lists open reports first. Milaboard
+groups reports for the same link and reason within 24 hours. It keeps up to
+1,000 reports in `admin.sqlite` and removes reports older than 30 days when
+the list is opened or a new report arrives. Reports for revoked links, removed
+boards, or earlier restore epochs do not appear in the panel. Reports contain
+no public tokens or reporter details. A report does not send mail, change
+permissions, or block the board.
 
 ## Audit log
 

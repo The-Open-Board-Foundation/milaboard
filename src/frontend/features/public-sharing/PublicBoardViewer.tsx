@@ -1,6 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { getItemSize } from '../canvas/interactions/geometry';
+import PublicBoardReport from './PublicBoardReport';
+import { createElement, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { resolveBoardBackground } from '../../../shared/domain/boardBackground';
-import { Download, Grid2X2, Lock, X } from 'lucide-react';
+import { Download, Lock, X } from 'lucide-react';
 import BoardCanvas from '../../components/BoardCanvas';
 import UnsortedPanel from '../../components/UnsortedPanel';
 import NoteContentView from '../notes/NoteContentView';
@@ -21,9 +23,13 @@ import { isRasterImageMime } from '../files/rasterImageUtils';
 import { attachmentPdfPreviewUrl, isPdfAttachment } from '../files/attachmentTransport';
 import LinkLabelProvider from '../labels/LinkLabelProvider';
 import { useAuth } from '../../hooks/useAuth';
-import { publicBoardPath, publicFilesPath, publicSubBoardPath, publicUnlockPath, publishPreviewBoardPath, publishPreviewFilesPath, publishPreviewPath } from '../../../shared/api/routes';
-import { ICON_SIZE } from '../../lib/uiScale';
+import { publicBoardPath, publicFilesPath, publicSubBoardPath, publicUnlockPath, publicViewPath, publishPreviewBoardPath, publishPreviewFilesPath, publishPreviewPath } from '../../../shared/api/routes';
+import { ICON_SIZE, uiPx } from '../../lib/uiScale';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
+
+import ModalShell from '../../components/ModalShell';
+import { getBoardIcon } from '../../lib/boardOptions';
+import { DEFAULT_BOARD_COLOR } from '../../../shared/domain/containerContent';
 
 const TOKEN = /^(?:[A-Za-z0-9_-]{43}|[0-9A-Za-z]{11})$/;
 const BOARD_ID = /^[0-9A-Za-z_-]{1,128}$/;
@@ -45,7 +51,13 @@ const findFileItem = (items: any, itemId: any) => {
   return null;
 };
 
-function routeInfo(pathname: any, mode: any) {
+function routeInfo(pathname: any, mode: any, embed = false) {
+  if (embed) {
+    const match = pathname.match(/^\/embed\/([^/]+)$/);
+    return mode === 'public' && match && TOKEN.test(match[1])
+      ? { mode, embed: true, token: match[1], boardId: null, path: pathname }
+      : null;
+  }
   const detailMatch = mode === 'public' ? pathname.match(/^\/publish\/([^/]+)\/e\/([^/]+)\/([^/]+)\/?$/) : null;
   if (detailMatch) {
     if (!TOKEN.test(detailMatch[1]) || !BOARD_ID.test(detailMatch[2]) || !BOARD_ID.test(detailMatch[3])) return null;
@@ -64,8 +76,8 @@ const boardPath = (route: any, boardId: any = null) => route.mode === 'preview'
   ? `/publish-preview/${encodeURIComponent(route.rootId)}${boardId && boardId !== route.rootId ? `/${encodeURIComponent(boardId)}` : ''}`
   : `/publish/${encodeURIComponent(route.token)}${boardId ? `/${encodeURIComponent(boardId)}` : ''}`;
 const fileDetailPath = (route: any, boardId: any, itemId: any) => `/publish/${encodeURIComponent(route.token)}/e/${encodeURIComponent(boardId)}/${encodeURIComponent(itemId)}`;
-const requestJson = async (path: any, signal: any) => {
-  const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', signal, headers: { Accept: 'application/json' } });
+const requestJson = async (path: any, signal: any, credentials: RequestCredentials = 'same-origin') => {
+  const response = await fetch(path, { credentials, cache: 'no-store', signal, headers: { Accept: 'application/json' } });
   const data = await response.json().catch((): any => null);
   if (!response.ok) throw Object.assign(new Error(data?.error || 'unavailable'), { status: response.status, code: data?.code });
   return data;
@@ -74,7 +86,10 @@ const requestJson = async (path: any, signal: any) => {
 const fetchRoutePayload = async (route: any, signal?: any) => {
   const root = await requestJson(route.mode === 'preview'
     ? publishPreviewPath(route.rootId)
-    : publicBoardPath(route.token), signal);
+    : publicBoardPath(route.token), signal, route.embed ? 'omit' : 'same-origin');
+  if (route.embed && (root?.embedEnabled !== true || root.passwordProtected === true)) {
+    throw Object.assign(new Error('This board cannot be embedded.'), { status: 404 });
+  }
   let payload = root;
   const rootBoardId = route.mode === 'preview' ? route.rootId : root.boardId;
   if (route.boardId && route.boardId !== rootBoardId) {
@@ -234,6 +249,7 @@ function useBoardPresentation(result: any, route: any, unsortedOpenPath: any) {
   const basePath = route ? boardPath(route) : null;
   const publicPresentation = useMemo(() => payload ? ({
     mode: route.mode,
+    embed: route.embed,
     token: route?.token,
     rootId,
     basePath,
@@ -252,10 +268,18 @@ const OwnerPreviewFeedbackLayer = lazy(() => import('./OwnerPreviewFeedbackLayer
 
 const readOnlyFeedback = { canWrite: false };
 
-function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
+function PublicBoardViewerContent({ mode = 'public', authState = false, embed = false }: any) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
-  const route: any = useMemo(() => routeInfo(pathname, mode), [pathname, mode]);
+  const route: any = useMemo(() => routeInfo(pathname, mode, embed), [pathname, mode, embed]);
   const currentRouteRef = useRef(route);
+  const visit = useRef<{ scope: string; path: string; used: boolean } | null>(null);
+  const visitScope = route ? `${route.mode}:${route.token || route.rootId}` : null;
+  const [welcomeScope, setWelcomeScope] = useState(visitScope);
+  const [welcome, setWelcome] = useState<string | null>(null);
+  if (welcomeScope !== visitScope) {
+    setWelcomeScope(visitScope);
+    setWelcome(null);
+  }
   const [result, setResult] = useState<any>(null);
   const [previewItem, setPreviewItem] = useState<any>(null);
   const [selectedFileId, setSelectedFileId] = useState(null);
@@ -269,11 +293,32 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const [unsortedOpenPath, setUnsortedOpenPath] = useState(null);
   const previewReturnFocus = useRef(null);
   const draggingRef = useRef<{ id: number; x: number; y: number } | null>(null);
-  const { boardRef, transform, setTransform, fitContent, moveTouchViewport } = useCanvasViewport();
+  const { boardRef, attachBoard, transform, setTransform, fitContent, moveTouchViewport, viewportSize } = useCanvasViewport();
   const { theme } = useTheme('system');
   const { loadedPath, payload, detailItem, previewImages, items, unsortedItems,
     isUnsortedOpen, rootId, showDownloadLinks, publicPresentation } = useBoardPresentation(result, route, unsortedOpenPath);
   const gridSize = 24;
+  const fittedRoute = useRef<any>(null);
+  const welcomeVisible = Boolean(!embed && welcome && payload && !hasMissingDetail(route, detailItem));
+  useLayoutEffect(() => {
+    if (route?.mode !== 'public' || route.detailItemId || loadedPath?.initialRoute !== route
+        || fittedRoute.current === route || !boardRef.current) return;
+    const { width, height } = viewportSize;
+    if (width <= 0 || height <= 0) return;
+    fittedRoute.current = route;
+    if (!items.length) return;
+    const visibleCard = items.some((item: any) => {
+      if (item.type === 'arrow') return false;
+      const { w, h } = getItemSize(item, gridSize);
+      const left = item.x * transform.scale + transform.x;
+      const top = item.y * transform.scale + transform.y;
+      return left < width && left + w * transform.scale > 0 && top < height && top + h * transform.scale > 0;
+    });
+    if (route.embed || !visibleCard) {
+      const margin = Math.min(24, width / 10, height / 10);
+      fitContent(items, gridSize, { top: margin, right: margin, bottom: Math.min(84, height / 3), left: margin });
+    }
+  }, [boardRef, fitContent, gridSize, items, loadedPath, route, transform, viewportSize]);
   const previewActorId = getPreviewActorId(route, authState);
   const refreshPreviewPayload = useCallback(async () => {
     if (route?.mode !== 'preview') return false;
@@ -287,7 +332,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     const onPopState = () => {
       ownerPreviewFlushRef.current?.();
       const nextPath = window.location.pathname;
-      const nextRoute = routeInfo(nextPath, mode);
+      const nextRoute = routeInfo(nextPath, mode, embed);
       const previousRoute = currentRouteRef.current;
       if (previousRoute?.detailItemId && nextRoute && !nextRoute.detailItemId
           && previousRoute.token === nextRoute.token
@@ -301,11 +346,14 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [mode]);
+  }, [mode, embed]);
 
   useLayoutEffect(() => {
     currentRouteRef.current = route;
-  }, [route]);
+    if (visit.current?.scope !== visitScope) {
+      visit.current = route && visitScope ? { scope: visitScope, path: route.path, used: false } : null;
+    }
+  }, [route, visitScope]);
 
   useEffect(() => {
     const itemId = pendingDetailFocusId.current;
@@ -339,30 +387,120 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     const controller = new AbortController();
     unlockControllerRef.current?.abort();
     unlockControllerRef.current = null;
-    const load = async () => {
+    let loading = false;
+    const load = async (initial: boolean) => {
+      if (loading) return;
+      loading = true;
       try {
         const { root, payload } = await fetchRoutePayload(route, controller.signal);
         if (controller.signal.aborted) return;
-        setResult({ path: route.path, mode: route.mode, root, payload });
+        setResult({ path: route.path, mode: route.mode, root, payload, initialRoute: initial ? route : null });
       } catch (error: any) {
         if (controller.signal.aborted) return;
-        if (route.mode === 'public' && error.code === PASSWORD_REQUIRED) {
+        if (route.mode === 'public' && !route.embed && error.code === PASSWORD_REQUIRED) {
           setResult({ path: route.path, mode: route.mode, locked: true });
           return;
         }
         setResult({ path: route.path, mode: route.mode, status: error.status, error: true });
+      } finally {
+        loading = false;
       }
     };
-    void load();
+    void load(true);
+    const refreshEmbed = () => {
+      if (document.visibilityState === 'visible') void load(false);
+    };
+    const timer = route.embed ? window.setInterval(refreshEmbed, 30_000) : null;
+    if (route.embed) {
+      document.addEventListener('visibilitychange', refreshEmbed);
+      window.addEventListener('pageshow', refreshEmbed);
+    }
     return () => {
       controller.abort();
+      if (timer !== null) window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshEmbed);
+      window.removeEventListener('pageshow', refreshEmbed);
       unlockControllerRef.current?.abort();
       unlockControllerRef.current = null;
     };
   }, [route]);
 
+  useEffect(() => {
+    if (!route || route.embed || !payload || loadedPath?.initialRoute !== route || hasMissingDetail(route, detailItem)) return;
+    const onVisible = () => {
+      const currentVisit = visit.current;
+      if (document.visibilityState !== 'visible' || !currentVisit || currentVisit.used
+          || currentVisit.scope !== visitScope || currentVisit.path !== route.path
+          || currentRouteRef.current !== route) return;
+      currentVisit.used = true;
+      const message = loadedPath.root?.welcomeMessage;
+      if (typeof message === 'string' && message.trim()) setWelcome(message);
+      if (route.mode === 'public' && !route.detailItemId && typeof payload.boardId === 'string' && BOARD_ID.test(payload.boardId)) {
+        void fetch(publicViewPath(route.token), {
+          method: 'POST', credentials: 'same-origin', keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ boardId: payload.boardId })
+        }).catch(() => undefined);
+      }
+    };
+    let active = true;
+    document.addEventListener('visibilitychange', onVisible);
+    queueMicrotask(() => { if (active) onVisible(); });
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [detailItem, loadedPath, payload, route, visitScope]);
+
+  useEffect(() => {
+    if (route?.mode !== 'public' || route.embed || !payload) return;
+    const path = route.boardId && route.boardId !== rootId
+      ? publicSubBoardPath(route.token, route.boardId) : publicBoardPath(route.token);
+    let active = true;
+    let request: AbortController | null = null;
+    let lastStarted = -Infinity;
+    const check = async () => {
+      if (!active || document.visibilityState !== 'visible' || request || currentRouteRef.current !== route
+          || performance.now() - lastStarted < 1000) return;
+      lastStarted = performance.now();
+      const controller = new AbortController();
+      request = controller;
+      try {
+        const response = await fetch(path, {
+          method: 'HEAD', credentials: 'same-origin', cache: 'no-store', signal: controller.signal
+        });
+        if (controller.signal.aborted || currentRouteRef.current !== route) return;
+        if (response.status !== 401 && response.status !== 404) return;
+        setWelcome(null);
+        setPreviewItem(null);
+        setSelectedFileId(null);
+        setNestedSelection(null);
+        if (response.status === 401) {
+          setUnlockMessage('Enter the password to continue.');
+          setResult({ path: route.path, mode: route.mode, locked: true });
+        } else {
+          setResult({ path: route.path, mode: route.mode, status: 404, error: true });
+        }
+      } catch {
+        // A temporary connection failure does not invalidate the current view.
+      } finally {
+        if (request === controller) request = null;
+      }
+    };
+    const timer = window.setInterval(check, 30_000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+    return () => {
+      active = false;
+      request?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('pageshow', check);
+    };
+  }, [payload, rootId, route]);
+
   const unlockPublicBoard = useCallback(async (password: any) => {
-    if (!route || route.mode !== 'public' || unlockControllerRef.current) return;
+    if (!route || route.mode !== 'public' || route.embed || unlockControllerRef.current) return;
     const attemptRoute = route;
     const controller = new AbortController();
     unlockControllerRef.current = controller;
@@ -371,7 +509,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     const isCurrent = () => !controller.signal.aborted && currentRouteRef.current?.path === attemptRoute.path;
     const showUnavailable = () => setResult({ path: attemptRoute.path, mode: attemptRoute.mode, status: 404, error: true });
     const showUnlocked = ({ root, payload }: any) => {
-      if (isCurrent()) setResult({ path: attemptRoute.path, mode: attemptRoute.mode, root, payload });
+      if (isCurrent()) setResult({ path: attemptRoute.path, mode: attemptRoute.mode, root, payload, initialRoute: attemptRoute });
     };
     const showUnlockError = (error: any) => {
       if (error.code === PASSWORD_INCORRECT) setUnlockMessage('That password did not work. Try again.');
@@ -410,6 +548,10 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const onPasswordRequired = useCallback(() => {
     if (!route || route.mode !== 'public') return;
     setPreviewItem(null);
+    if (route.embed) {
+      setResult({ path: route.path, mode: route.mode, status: 404, error: true });
+      return;
+    }
     setUnlockMessage('Enter the password to continue.');
     setResult({ path: route.path, mode: route.mode, locked: true });
   }, [route]);
@@ -426,14 +568,14 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
 
   useEffect(() => {
     const onKeyDown = (event: any) => {
-      if (event.key.toLowerCase() !== 'z' || event.altKey || event.ctrlKey || event.metaKey
+      if (welcomeVisible || event.defaultPrevented || event.isComposing || event.key.toLowerCase() !== 'z' || event.altKey || event.ctrlKey || event.metaKey
           || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       event.preventDefault();
       fitContent(items, gridSize, 64);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fitContent, items]);
+  }, [fitContent, items, welcomeVisible]);
 
   const navigate = useCallback((boardId: any) => {
     if (!route || !payload) return;
@@ -443,6 +585,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     if (payload.boardId === boardId) return;
     ownerPreviewFlushRef.current?.();
     const nextPath = boardPath(route, boardId === rootId ? null : boardId);
+    if (route.embed) { window.open(nextPath, '_blank', 'noopener,noreferrer'); return; }
     window.history.pushState({}, '', nextPath);
     setPathname(nextPath);
     setPreviewItem(null);
@@ -452,14 +595,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
 
   const navigateParent = () => {
     const parent = payload?.breadcrumbs?.at(-2);
-    if (!route || !loadedPath || !parent) return;
-    ownerPreviewFlushRef.current?.();
-    const nextPath = boardPath(route, parent.id === rootId ? null : parent.id);
-    window.history.pushState({}, '', nextPath);
-    setPathname(nextPath);
-    setPreviewItem(null);
-    setUnlockBusy(false);
-    setUnlockMessage('');
+    if (parent) navigate(parent.id);
   };
 
   const openFileDetail = (item: any, event: any) => {
@@ -468,6 +604,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     event?.stopPropagation?.();
     const sourcePath = boardPath(route, payload.boardId === rootId ? null : payload.boardId);
     const detailPath = fileDetailPath(route, payload.boardId, item.id);
+    if (route.embed) { window.open(detailPath, '_blank', 'noopener,noreferrer'); return; }
     window.history.pushState({ milaboardPublicFileDetail: { sourcePath, detailPath, detailDepth: 0, openedFromBoard: true } }, '', detailPath);
     setPathname(detailPath);
     setPreviewItem(null);
@@ -563,7 +700,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     const rememberPreviewFocus = (event: any) => {
       previewReturnFocus.current = event?.currentTarget || document.activeElement;
     };
-    return <LoadedBoard
+    return <><LoadedBoard
       publicPresentation={publicPresentation} rememberPreviewFocus={rememberPreviewFocus} route={route}
       payload={payload} detailItem={detailItem} previewItem={previewItem}
       previewImages={previewImages} rootId={rootId} selectedFileId={selectedFileId}
@@ -571,14 +708,17 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
       setNestedSelection={setNestedSelection} isUnsortedOpen={isUnsortedOpen} setUnsortedOpenPath={setUnsortedOpenPath}
       previewReturnFocus={previewReturnFocus} setPreviewItem={setPreviewItem} setPathname={setPathname}
       openFileDetail={openFileDetail} closeFileDetail={closeFileDetail} navigate={navigate}
-      navigateParent={navigateParent} boardRef={boardRef} transform={transform}
+      navigateParent={navigateParent} boardRef={boardRef} attachBoard={attachBoard} transform={transform}
       items={items} unsortedItems={unsortedItems} gridSize={gridSize}
       theme={theme} ownerPreviewFeedback={ownerPreviewFeedback} showDownloadLinks={showDownloadLinks}
       onPasswordRequired={onPasswordRequired} onReferenceGesture={onReferenceGesture} onWheel={onWheel}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onTouchViewportStart={cancelPublicPan}
       onTouchViewportMove={previewItem || detailItem ? undefined : moveTouchViewport}
-    />;
+    />
+      {welcomeVisible && welcome && <WelcomeMessage message={welcome}
+        onClose={() => setWelcome(null)} />}
+    </>;
   };
   if (mode !== 'preview') return renderBoard(readOnlyFeedback);
   return <Suspense fallback={loading}>
@@ -605,37 +745,66 @@ function BoardFilePreview({ route, detailItem, attachments, openItem, onCloseDet
     attachment={attachment} route={route} onClose={isDetail ? onCloseDetail : onClosePreview} {...props} />;
 }
 
+function WelcomeMessage({ message, onClose }: { message: string; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  return <ModalShell portal layer="menu" ariaLabel="Welcome" onClose={onClose} initialFocusRef={closeRef}>
+    <div className="flex min-h-0 flex-col gap-4 p-5">
+      <h2 className="text-ui-xl font-semibold">Welcome</h2>
+      <p className="min-h-0 overflow-y-auto whitespace-pre-wrap break-words text-ui-md">{message}</p>
+      <Button ref={closeRef} type="button" className="self-end" onClick={onClose}>Continue to board</Button>
+    </div>
+  </ModalShell>;
+}
+
 function BoardReadOnlyStatus({ isPreview, recoveryToolbar, canWrite }: any) {
+  const [previewNoticeDismissed, setPreviewNoticeDismissed] = useState(false);
+  const toastStyle = {
+    backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-secondary)',
+    minHeight: uiPx(32), fontSize: uiPx(12)
+  };
   return <>
-    {isPreview && <div className="pointer-events-none absolute bottom-16 left-1/2 z-sticky w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-ui-sm text-center shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-primary)', fontSize: '9.6px', lineHeight: '13.6px', minWidth: 'min(330.23px, calc(100vw - 24px))', padding: '6.4px 9.6px 5.6px' }}>This is a preview of what the board will look like when it&apos;s shared</div>}
+    {isPreview && !previewNoticeDismissed && <div
+      className="absolute left-1/2 z-sticky flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-ui-sm px-3 text-center shadow"
+      style={{ ...toastStyle, bottom: uiPx(80) }}>
+      <span>This is a preview of what the board will look like when it&apos;s shared</span>
+      <Button type="button" variant="ghost" size="small" aria-label="Dismiss preview notice"
+        className="shrink-0 p-1" onClick={() => setPreviewNoticeDismissed(true)}><X size={ICON_SIZE.sm} /></Button>
+    </div>}
     {isPreview && recoveryToolbar}
-    {!canWrite && <footer className="pointer-events-none absolute bottom-8 left-1/2 z-sticky -translate-x-1/2 rounded-ui-sm shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-secondary)', fontSize: '9.6px', lineHeight: '13.6px', padding: '6.4px 9.6px 5.6px 28px' }}><Lock aria-hidden="true" className="absolute left-2 top-1/2 -translate-y-1/2" size={ICON_SIZE.md} />Read only</footer>}
+    {!canWrite && <footer className="pointer-events-none absolute left-1/2 z-sticky flex -translate-x-1/2 items-center gap-2 rounded-ui-sm px-3 shadow"
+      style={{ ...toastStyle, bottom: uiPx(40) }}><Lock aria-hidden="true" size={ICON_SIZE.md} />Read only</footer>}
   </>;
 }
 
-function BoardHeader({ parentBoard, currentTitle, navigateParent, toolbar }: any) {
+function BoardHeader({ crumb, parentBoard, currentTitle, navigateParent, toolbar, report }: any) {
+  const Icon = getBoardIcon(crumb?.icon || 'pen');
+  const breadcrumb = <>
+    <span className="flex shrink-0 items-center justify-center rounded-ui-xs text-black/70"
+      style={{ width: uiPx(20), height: uiPx(20), backgroundColor: crumb?.color || DEFAULT_BOARD_COLOR }}>
+      {createElement(Icon, { 'aria-hidden': true, size: ICON_SIZE.sm })}
+    </span>
+    <span className="min-w-0 truncate">{crumb?.title || currentTitle}</span>
+  </>;
+  const breadcrumbStyle = { fontSize: uiPx(12), fontWeight: 600 };
   return (
     <header
-      className="relative z-raised grid min-h-12 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 border-b px-3 py-2 sm:grid-cols-[minmax(max-content,1fr)_minmax(0,3fr)_minmax(max-content,1fr)]"
-      style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-heading)', borderColor: 'var(--mila-card-border)' }}
+      className="relative z-raised grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 border-b px-3 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,3fr)_minmax(max-content,1fr)]"
+      style={{ minHeight: uiPx(60), backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-heading)', borderColor: 'var(--mila-card-border)' }}
     >
       {parentBoard ? (
-        <Button type="button" variant="ghost" size="small" aria-label={`Open ${parentBoard.title}`} onClick={navigateParent} className="flex h-7 w-10 items-center justify-center justify-self-start rounded hover:bg-black/10">
-          <Grid2X2 size={ICON_SIZE.md} />
-        </Button>
-      ) : <span aria-hidden="true" className="w-10" />}
-      <h1
-        className="min-w-0 truncate text-center font-semibold"
-        title={currentTitle}
-        style={{ fontFamily: 'var(--mila-heading-font, Georgia, "Times New Roman", serif)', fontSize: '17.6px', lineHeight: '24px' }}
-      >
+        <Button type="button" variant="ghost" size="small" aria-label={`Open ${parentBoard.title}`} onClick={navigateParent}
+          className="flex min-w-0 items-center justify-start gap-2 p-1" style={breadcrumbStyle}>{breadcrumb}</Button>
+      ) : <div aria-hidden="true" className="flex min-w-0 items-center gap-2" style={breadcrumbStyle}>{breadcrumb}</div>}
+      <h1 className="min-w-0 truncate text-center font-semibold" title={currentTitle}
+        style={{ fontFamily: 'var(--mila-heading-font, Georgia, "Times New Roman", serif)', fontSize: uiPx(22), lineHeight: uiPx(28) }}>
         {currentTitle}
       </h1>
-      <div className="contents sm:flex sm:items-center sm:justify-end sm:gap-3">
+      <div className="contents sm:flex sm:min-w-0 sm:items-center sm:justify-end sm:gap-3">
         {toolbar && <div className="col-span-full row-start-2 min-w-0">{toolbar}</div>}
-        <span className="col-start-3 row-start-1 shrink-0 text-right text-xs" style={{ color: 'var(--mila-text-secondary)' }}>
-          Made with Milaboard
-        </span>
+        <div className="col-start-3 row-start-1 flex min-w-0 items-center justify-end gap-1">
+          <span className="min-w-0 text-right text-ui-xs" style={{ color: 'var(--mila-text-secondary)' }}>Made with Milaboard</span>
+          {report}
+        </div>
       </div>
     </header>
   );
@@ -657,7 +826,7 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
   route, payload, detailItem, previewItem, previewImages, rootId, selectedFileId, selectedIdSet,
   setSelectedFileId, nestedSelection, setNestedSelection, isUnsortedOpen, setUnsortedOpenPath,
   previewReturnFocus, setPreviewItem, setPathname, openFileDetail, closeFileDetail, navigate, navigateParent,
-  boardRef, transform, items, unsortedItems, gridSize, theme, ownerPreviewFeedback, showDownloadLinks,
+  boardRef, attachBoard, transform, items, unsortedItems, gridSize, theme, ownerPreviewFeedback, showDownloadLinks,
   onPasswordRequired, onReferenceGesture, onWheel, onPointerDown, onPointerMove, onPointerUp, onTouchViewportStart, onTouchViewportMove
 }: { previewImages: ReturnType<typeof getOrderedBoardImages>; [key: string]: any }) {
   const attachments = payload.attachments || {};
@@ -684,12 +853,16 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
   };
   const openPreview = (item: any, event: any) => {
     if (item?.type !== 'file' && item?.type !== 'document') return;
+    if (route.embed && item.type === 'document') {
+      window.open(boardPath(route), '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (isPublic && item.type === 'file') {
       if (event?.type === 'click') {
         setSelectedFileId(item.id);
         return;
       }
-      if (event?.type === 'dblclick' || event?.type === 'keydown') {
+      if (route.embed || event?.type === 'dblclick' || event?.type === 'keydown') {
         openFileDetail(item, event);
         return;
       }
@@ -713,7 +886,7 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
   // Draw creation controls plus a reply control for existing Comment threads.
   const boardBackground = resolveBoardBackground(payload.background, { gridStyle: 'dots', color: 'var(--mila-board-bg)' });
   const boardCanvasProps = ({
-    boardRef, transform, items, itemPresentationScope,
+    boardRef, attachBoard, transform, items, itemPresentationScope,
     enableOverview: !ownerPreviewFeedback.canWrite,
     gridSize, gridStyle: boardBackground.gridStyle, boardBackgroundColor: boardBackground.color, cursorMode: 'pointer', selectedIdSet,
     ownerPreviewReply: ownerPreviewFeedback.replyActions,
@@ -742,10 +915,13 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
     itemPresentationScope, boardRef, transform
   } as any);
   const currentTitle = payload.breadcrumbs?.at(-1)?.title || 'Shared board';
-  const parentBoard = payload.breadcrumbs?.at(-2);
-  return <NoteEditingProvider><BoardLinkPresentationContext.Provider value={publicPresentation}><FileCardActionsContext.Provider value={{ onPasswordRequired }}><main className="relative flex h-screen min-h-[480px] flex-col" style={{ backgroundColor: 'var(--mila-board-bg)', color: 'var(--mila-note-text)' }} data-public-board-viewer="true">
-    <BoardHeader parentBoard={parentBoard} currentTitle={currentTitle} navigateParent={navigateParent}
-      toolbar={ownerPreviewFeedback.toolbar} />
+  const parentBoard = route.embed ? null : payload.breadcrumbs?.at(-2);
+  const crumb = parentBoard || payload.breadcrumbs?.at(-1);
+  return <NoteEditingProvider><BoardLinkPresentationContext.Provider value={publicPresentation}><FileCardActionsContext.Provider value={{ onPasswordRequired }}><main className={`relative flex flex-col ${route.embed ? 'h-dvh min-h-0' : 'h-screen min-h-[480px]'}`} style={{ backgroundColor: 'var(--mila-board-bg)', color: 'var(--mila-note-text)' }} data-public-board-viewer="true">
+    <BoardHeader crumb={crumb} parentBoard={parentBoard} currentTitle={currentTitle} navigateParent={navigateParent}
+      toolbar={ownerPreviewFeedback.toolbar}
+      report={!route.embed && <PublicBoardReport key={`${route.mode}:${route.token || route.rootId}`}
+        token={route.token} preview={isPreview} />} />
     <LinkLabelProvider value={{ labels: Array.isArray(payload?.labels) ? payload.labels : [], canEdit: false }}>
     <div className="relative flex min-h-0 min-w-0 flex-1">
       <BoardCanvas {...boardCanvasProps} />
@@ -756,7 +932,7 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
       returnFocusRef={previewReturnFocus} onPasswordRequired={onPasswordRequired}
       canNavigateImage={canNavigateImage} onNavigateImage={navigateImage} showDownloadLinks={showDownloadLinks}
       onCloseDetail={closeFileDetail} onClosePreview={() => setPreviewItem(null)} />
-    <BoardReadOnlyStatus isPreview={isPreview} recoveryToolbar={ownerPreviewFeedback.recoveryToolbar} canWrite={ownerPreviewFeedback.canWrite} />
+    <BoardReadOnlyStatus key={`${route.mode}:${route.rootId || route.token}`} isPreview={isPreview} recoveryToolbar={ownerPreviewFeedback.recoveryToolbar} canWrite={ownerPreviewFeedback.canWrite} />
   </main></FileCardActionsContext.Provider></BoardLinkPresentationContext.Provider></NoteEditingProvider>;
 }
 
@@ -765,6 +941,7 @@ function OwnerPreviewViewer() {
   return <PublicBoardViewerContent mode="preview" authState={authState} />;
 }
 
-export default function PublicBoardViewer({ mode = 'public' }: any) {
-  return mode === 'preview' ? <OwnerPreviewViewer /> : <PublicBoardViewerContent mode="public" />;
+export default function PublicBoardViewer({ mode = 'public', embed = false }: any) {
+  return mode === 'preview' && !embed ? <OwnerPreviewViewer />
+    : <PublicBoardViewerContent key={embed ? 'embed' : 'public'} mode="public" embed={embed} />;
 }

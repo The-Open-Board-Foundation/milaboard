@@ -1,14 +1,14 @@
 import { createLogger } from '../utils/logger';
 import { createHash } from 'node:crypto';
+import { BOARD_INVITE_TOKEN_LENGTH, isBoardInviteToken, isEditorLinkToken } from '../../shared/api/invitationToken';
 import { createId } from '../../shared/id';
 import { getCurrentSessionUser, getSessionUser } from '../auth/session.service';
 import { db } from '../database/connection';
 import { readJson, safeDecodeURIComponent } from '../http/request';
 import { json } from '../http/responses';
-import { validateEmail } from '../validation';
 import { getBoardAccess, isShareable, listInheritedBoardMembers, resolveBoardForUser } from '../boards/access.service';
 import { acceptEditorLink } from '../boards/editor-links.service';
-import { inviteEmailEnabled, sendBoardInviteEmail } from '../boards/invite-email.service';
+import { inviteEmailEnabled, isBoardInviteEmail, sendBoardInviteEmail } from '../boards/invite-email.service';
 import { publishReferenceAccessChanges } from '../boards/realtime';
 import { createBoardInvite, revokeBoardMember, revokeBoardInvite, changeBoardMemberRole, acceptBoardInvite } from '../boards/sharing.service';
 
@@ -38,7 +38,10 @@ function listMembers(request: Request, match: RegExpMatchArray) {
   const pending = db.query(`SELECT id, email, role, expires_at AS expiresAt, created_at AS createdAt FROM board_invites
     WHERE board_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND datetime(expires_at) > datetime('now') ORDER BY created_at`).all(access.boardId);
   const inheritedMembers = listInheritedBoardMembers(user.user_id, access.boardId);
-  return json({ members, pendingInvites: pending, inheritedMembers: inheritedMembers || [] }, 200, { 'Cache-Control': 'no-store' });
+  return json({
+    members, pendingInvites: pending, inheritedMembers: inheritedMembers || [],
+    invitationEmailAvailable: inviteEmailEnabled()
+  });
 }
 
 type SessionUser = NonNullable<ReturnType<typeof getSessionUser>>;
@@ -49,11 +52,13 @@ function createInvitation(user: SessionUser, decoded: string | null, access: Wri
   if (isRateLimited(`invite:${user.user_id}`)) return json({ error: 'Too many invitations. Try again later.' }, 429);
   const role = body?.role === undefined ? 'viewer' : body.role;
   if (!['viewer', 'editor'].includes(role)) return json({ error: 'Role must be viewer or editor.' }, 400);
-  if (validateEmail(email)) return json({ error: 'A valid email is required.' }, 400);
-  const token = createId(11);
+  if (!isBoardInviteEmail(email)) return json({ error: 'A single valid email address is required.' }, 400);
+  const token = createId(BOARD_INVITE_TOKEN_LENGTH);
   const tokenHash = createHash('sha256').update(token).digest('hex');
   const inviteId = createId();
-  const created = createBoardInvite(user, decoded, access, email, role, tokenHash, inviteId);
+  const created = createBoardInvite(user, decoded, email, role, tokenHash, inviteId);
+  if (created === 'self') return json({ error: 'You already own this board and cannot invite yourself.' }, 409);
+  if (created === 'direct-member') return json({ error: 'This person already has direct access. Change their role in Manage.' }, 409);
   if (created === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
   if (created !== 'ok') return json({ error: 'Forbidden' }, 403);
   logger.info('Board invitation created', { boardId: access.boardId, role });
@@ -117,7 +122,7 @@ async function prepareInvitationDelivery(request: Request, userId: string, board
     return json({ error: 'Too many invitation email attempts. Try again later.' }, 429);
   }
   const rawToken = body?.token;
-  if (typeof rawToken !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(rawToken)) {
+  if (!isBoardInviteToken(rawToken)) {
     return json({ error: 'Invitation is invalid or expired.' }, 404);
   }
   const tokenHash = createHash('sha256').update(rawToken).digest('hex');
@@ -208,12 +213,14 @@ async function acceptInvite(request: Request, isRateLimited: (key: string) => bo
   if (isRateLimited(`accept-invite:${user.user_id}`)) return json({ error: 'Too many attempts. Try again later.' }, 429);
   const parsed = await readJson(request); if (parsed.error) return json({ error: parsed.error }, parsed.status);
   if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-  const token = boundedString(parsed.body?.token, 256) || '';
+  const token = parsed.body?.token;
+  if (!isBoardInviteToken(token) && !isEditorLinkToken(token)) return json({ error: 'Invite is invalid or expired.' }, 400);
   const requestedBoardId = parsed.body?.boardId === undefined ? null : boundedString(parsed.body.boardId, 128);
   if (parsed.body?.boardId !== undefined && !requestedBoardId) return json({ error: 'Invite is invalid or expired.' }, 400);
   const hash = createHash('sha256').update(token).digest('hex');
   let acceptedBoardId;
   try {
+    if (!isBoardInviteToken(token)) throw new Error('invalid');
     acceptedBoardId = acceptBoardInvite(user.user_id, hash, requestedBoardId);
   } catch (error: any) {
     if (error.message === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);

@@ -68,6 +68,7 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized, c
   const busy = currentState.loading || currentState.saving || typeof currentState.enabled !== 'boolean';
   return <div className={`mt-auto flex w-max max-w-full shrink-0 flex-col items-start gap-1 ${compact ? 'pt-1' : 'pt-6'}`}>
     <Switch
+      id={`${labelId}-switch`}
       checked={currentState.enabled === true}
       ariaLabelledBy={labelId}
       aria-busy={currentState.loading || currentState.saving}

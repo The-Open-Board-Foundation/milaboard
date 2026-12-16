@@ -5,6 +5,7 @@ import { ICON_SIZE, uiPx } from '../lib/uiScale';
 
 export default function ShareToggleSwitch({
   checked,
+  id,
   disabled,
   onChange,
   ariaLabel,
@@ -12,6 +13,7 @@ export default function ShareToggleSwitch({
   size = 'md'
 }: {
   checked: boolean;
+  id?: string;
   disabled?: boolean;
   onChange: (nextChecked: boolean) => void;
   ariaLabel?: string;
@@ -21,6 +23,7 @@ export default function ShareToggleSwitch({
   return (
     <Switch
       checked={checked}
+      id={id}
       disabled={disabled}
       onCheckedChange={onChange}
       ariaLabel={ariaLabel}

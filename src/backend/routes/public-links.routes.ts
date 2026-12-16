@@ -2,15 +2,23 @@ import { createLogger } from '../utils/logger';
 import { config } from '../config';
 import { readJson, safeDecodeURIComponent } from '../http/request';
 import { parseCookies } from '../http/cookies';
+import { submitPublicLinkReport } from '../boards/public-link-reports.service';
+import { publicReportReasons, type PublicReportReason } from '../admin/public-report.store';
+import { createRateLimiter } from '../http/rateLimit';
+import { servePublicEmbedApp } from '../http/staticFiles';
+import { validateBoardId } from '../validation';
 import { json } from '../http/responses';
 import { attachmentDisposition } from '../files/attachment.service';
 import {
   getPublicBoardPayload, getPublicFileForDownload, getPublicFilePreview, publicTokenIsValid,
   publicLinkCookieName, hashPublicLinkSessionToken, publicLinkPasswordStatus, publicLinkSessionIsValid, unlockPublicLink,
-  publicBoardIsInScope, publicFileIsInScope, getPublicPdfPreview
+  publicBoardIsInScope, publicFileIsInScope, getPublicPdfPreview, recordPublicLinkView, publicLinkCanEmbed, checkPublicBoardRead
 } from '../boards/public-links.service';
 
 const logger = createLogger('public-links');
+const publicLinkHeaders = { 'Referrer-Policy': 'no-referrer' };
+const viewRateLimit = createRateLimiter(60_000, 120, 10_000);
+const reportRateLimit = createRateLimiter(60_000, 10, 10_000);
 
 type PublicLinkRouteOptions = {
   clientIp: () => string;
@@ -21,6 +29,12 @@ type PublicLinkRouteOptions = {
 };
 
 export async function handlePublicLinkRoutes(request: Request, url: URL, options: PublicLinkRouteOptions) {
+  const publicViewMatch = url.pathname.match(/^\/api\/public\/([^/]+)\/view$/);
+  if (publicViewMatch) return publicLinkView(request, publicViewMatch);
+
+  const publicReportMatch = url.pathname.match(/^\/api\/public\/([^/]+)\/report$/);
+  if (publicReportMatch) return publicLinkReport(request, publicReportMatch);
+
   const publicUnlockMatch = url.pathname.match(/^\/api\/public\/([^/]+)\/unlock$/);
   if (publicUnlockMatch) {
     return unlockPublicLinkRoute(request, publicUnlockMatch, options);
@@ -35,6 +49,61 @@ export async function handlePublicLinkRoutes(request: Request, url: URL, options
     return json({ error: request.method === 'GET' ? 'Not found.' : 'Method not allowed.' }, request.method === 'GET' ? 404 : 405,
       { 'Referrer-Policy': 'no-referrer' });
   }
+}
+
+export function handlePublicEmbedRoute(request: Request, url: URL) {
+  const token = url.pathname.match(/^\/embed\/([A-Za-z0-9_-]+)$/)?.[1];
+  if (request.method !== 'GET' || !publicTokenIsValid(token) || !publicLinkCanEmbed(token)) {
+    return json({ error: 'Not found.' }, 404, publicLinkHeaders);
+  }
+  return servePublicEmbedApp();
+}
+
+function publicLinkSessionHash(request: Request, token: string) {
+  const cookie = parseCookies(request.headers.get('cookie'))[publicLinkCookieName(token)];
+  return cookie ? hashPublicLinkSessionToken(cookie) : null;
+}
+
+function publicLinkWriteResponse(result: string) {
+  if (result === 'password-required') return json({ error: 'A password is required.', code: 'PUBLIC_LINK_PASSWORD_REQUIRED' }, 401, publicLinkHeaders);
+  if (result === 'limited') return json({ error: 'Too many requests. Try again in a minute.' }, 429, publicLinkHeaders);
+  return result === 'ok' ? json({ ok: true }, 200, publicLinkHeaders)
+    : json({ error: 'Link was not found.' }, 404, publicLinkHeaders);
+}
+
+async function publicLinkReport(request: Request, match: RegExpMatchArray) {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, { ...publicLinkHeaders, Allow: 'POST' });
+  const token = safeDecodeURIComponent(match[1]);
+  if (!publicTokenIsValid(token)) return json({ error: 'Link was not found.' }, 404, publicLinkHeaders);
+  const parsed = await readJson(request, 1024);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status, publicLinkHeaders);
+  const body = parsed.body;
+  if (!body || Array.isArray(body) || typeof body !== 'object' || Object.keys(body).length !== 1
+      || !publicReportReasons.includes(body.reason)) {
+    return json({ error: 'Choose a valid report reason.' }, 400, publicLinkHeaders);
+  }
+  return publicLinkWriteResponse(submitPublicLinkReport(token, publicLinkSessionHash(request, token),
+    body.reason as PublicReportReason, () => reportRateLimit.isLimited(token)));
+}
+
+async function publicLinkView(request: Request, match: RegExpMatchArray) {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, { ...publicLinkHeaders, Allow: 'POST' });
+  const token = safeDecodeURIComponent(match[1]);
+  if (token === null || !publicTokenIsValid(token)) return json({ error: 'Link was not found.' }, 404, publicLinkHeaders);
+  let boardId: string | undefined;
+  if (request.body) {
+    const parsed = await readJson(request, 1024);
+    if (parsed.error) return json({ error: parsed.error }, parsed.status, publicLinkHeaders);
+    const body = parsed.body;
+    if (!body || Array.isArray(body) || typeof body !== 'object'
+      || Object.keys(body).length > 1 || (Object.keys(body).length && !Object.hasOwn(body, 'boardId'))
+      || (Object.hasOwn(body, 'boardId') && (typeof body.boardId !== 'string' || validateBoardId(body.boardId)))) {
+      return json({ error: 'Board ID is invalid.' }, 400, publicLinkHeaders);
+    }
+    boardId = body.boardId;
+  }
+  return publicLinkWriteResponse(recordPublicLinkView(token, boardId, publicLinkSessionHash(request, token),
+    () => viewRateLimit.isLimited(token)));
 }
 
 async function unlockPublicLinkRoute(request: Request, publicUnlockMatch: RegExpMatchArray, options: PublicLinkRouteOptions) {
@@ -66,6 +135,15 @@ async function unlockPublicLinkRoute(request: Request, publicUnlockMatch: RegExp
 }
 
 async function readPublicLinkRoute(request: Request, publicReadMatch: RegExpMatchArray, options: PublicLinkRouteOptions) {
+  if (request.method === 'HEAD') {
+    const headers = { ...publicLinkHeaders, 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' };
+    if (publicReadMatch[3]) return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET' } });
+    const token = safeDecodeURIComponent(publicReadMatch[1]);
+    const boardId = publicReadMatch[2] ? safeDecodeURIComponent(publicReadMatch[2]) : undefined;
+    if (!publicTokenIsValid(token) || boardId === null) return new Response(null, { status: 404, headers });
+    const result = checkPublicBoardRead(token, boardId, publicLinkSessionHash(request, token));
+    return new Response(null, { status: result === 'ok' ? 204 : result === 'password-required' ? 401 : 404, headers });
+  }
   const { pdfPreviewError } = options;
   const token = safeDecodeURIComponent(publicReadMatch[1]);
   if (token === null || !publicTokenIsValid(token)) return publicReadMatch[4] === '/preview/pdf'
