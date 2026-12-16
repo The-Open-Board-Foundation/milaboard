@@ -1498,10 +1498,7 @@ export default function CommentCard({ item, ctx }: CardProps) {
 
   const renderEmptyThreadReply = () => (
     canWrite && !pending && messages.length === 0 && !composerVisible && (
-      <>
-        <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="rounded px-2 py-1 text-sm hover:bg-black/5" onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()}>{getReplyActionLabel(session, savedReplyDraft, true, true)}</button>
-        {renderSavedReplyDiscardButton()}
-      </>
+      <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="rounded px-2 py-1 text-sm hover:bg-black/5" onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()}>{getReplyActionLabel(session, savedReplyDraft, true, true)}</button>
     )
   );
 
@@ -1509,13 +1506,10 @@ export default function CommentCard({ item, ctx }: CardProps) {
     <div className="flex min-w-0 flex-col">
       {messages.map(renderThreadMessage)}
       {renderContinueReply()}
-      {renderReplyStorageNotice()}
-      {renderSavedReplyDiscardButton()}
       {renderEmptyThreadReply()}
       {canWrite && composerVisible && session?.kind !== 'edit' && (
         <div className="px-6 py-4">{renderReplyComposer()}</div>
       )}
-      {renderSavedReplyDiscardButton()}
     </div>
   );
 
@@ -1534,6 +1528,14 @@ export default function CommentCard({ item, ctx }: CardProps) {
     if (session?.kind === 'edit') return renderThread();
     return renderReplyComposer();
   };
+
+  const renderThreadContent = (inline: boolean) => (
+    <>
+      {inline ? renderInlineMessages() : renderThread()}
+      {renderReplyStorageNotice()}
+      {renderSavedReplyDiscardButton()}
+    </>
+  );
 
   const renderPin = () => (
     <button ref={triggerRef} type="button" aria-label={`Open ${messages.length} comment${messages.length === 1 ? '' : 's'}`} aria-haspopup="dialog" aria-expanded={isPopupOpen}
@@ -1566,7 +1568,7 @@ export default function CommentCard({ item, ctx }: CardProps) {
     <>
       {accent && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: accent }} />}
       <div className={`min-w-0 ${messages.length ? 'py-1' : 'px-6 py-5'}`}>
-        {renderInlineMessages()}
+        {renderThreadContent(true)}
         {renderOwnerPreviewReply()}
       </div>
       {!readOnly && !isColumnCard && !isUnsorted && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => onResizeStart?.(event, item)} />}
@@ -1599,7 +1601,7 @@ export default function CommentCard({ item, ctx }: CardProps) {
         <h2 className="text-sm font-medium">Comments</h2>
         <button type="button" aria-label="Close comments" className="rounded p-1 hover:bg-black/5" onClick={() => { void closePopup(); }}><X size={ICON_SIZE.md} /></button>
       </div>
-      {renderThread()}
+      {renderThreadContent(false)}
       {renderOwnerPreviewReply()}
     </section>, document.body
   );

@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, FilePlus2, RefreshCw, Save, Trash2 } from 'luci
 import { createNoteContent, getNoteText } from '../../../shared/domain/noteContent';
 import { useTheme } from '../../hooks/useTheme';
 import { NoteEditingProvider } from '../notes/NoteEditingContext';
+import { useNoteEditorFocusIntent } from '../notes/useNoteEditorFocusIntent';
 import { useQuickNotes } from './useQuickNotes';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
@@ -57,6 +58,8 @@ const draftStatusLabel = (hasUnsaved: boolean, draft: any) => {
 };
 
 function QuickNoteDraftEditor({ draft, editorKey, hasUnsaved, saving, deleting, onDiscard, onRemove, onSave, onChange }: any) {
+  const editorHost = useRef<HTMLDivElement>(null);
+  const shouldFocusOnMount = useNoteEditorFocusIntent(true, editorHost, editorKey);
   const updatedLabel = draft.updatedAt ? new Date(draft.updatedAt).toLocaleString() : 'New note';
   return <>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -71,9 +74,10 @@ function QuickNoteDraftEditor({ draft, editorKey, hasUnsaved, saving, deleting, 
         </Button>
       </div>
     </div>
-    <div className="min-h-0 flex-1" onPointerDown={event => event.stopPropagation()}>
+    <div ref={editorHost} className="min-h-0 flex-1" onPointerDown={event => event.stopPropagation()}>
       <NoteRichEditor loading={<p className="p-3 text-sm opacity-60">Loading editor…</p>} key={editorKey} mode="note" itemPresentationKey={editorKey} editable={!deleting}
-          data={{ content: draft.content }} placeholder="Write a Quick Note…" onChange={onChange} onFinish={() => true} />
+        shouldFocusOnMount={shouldFocusOnMount}
+        data={{ content: draft.content }} placeholder="Write a Quick Note…" onChange={onChange} onFinish={() => true} />
     </div>
     <p className="mt-3 min-h-5 text-xs opacity-60" aria-live="polite">{draftStatusLabel(hasUnsaved, draft)}</p>
   </>;
@@ -139,7 +143,8 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
     setDraft(makeDraft(item));
   }, [canDiscardDraft, deleting, makeDraft, saving]);
 
-  const handleChange = useCallback((content: any) => {
+  const handleChange = useCallback((content: any, _height?: number, reason?: 'document' | 'measure') => {
+    if (reason === 'measure') return;
     setDraft((current: any) => current ? { ...current, content } : current);
     setSaveError('');
     setConflictRemote(null);
