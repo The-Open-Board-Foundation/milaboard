@@ -9,6 +9,7 @@ const SECTIONS = [
     label: 'Essential shortcuts',
     rows: [
       ['New note', 'Double-click the board'],
+      ['Edit a focused or selected note', 'Enter'],
       ['Mention someone', 'Type @ while editing'],
       ['Add another note, board or column', 'Ctrl/Cmd + Enter'],
       ['Move around the board', 'Hold Space and drag'],
@@ -17,7 +18,7 @@ const SECTIONS = [
       ['Move object to unsorted notes', 'Alt + `'],
       ['Open board in new tab', 'Ctrl/Cmd + Double-click'],
       ['Open board in new window', 'Ctrl/Cmd + Alt + Click'],
-      ['Delete object', 'Delete or Backspace'],
+      ['Delete selected objects without note content', 'Delete or Backspace'],
       ['Nudge an object', 'Arrow keys'],
       ['Nudge an object further', 'Shift + Arrow keys']
     ]
@@ -58,6 +59,18 @@ const SECTIONS = [
       ['Indent', 'Tab'],
       ['Un-indent', 'Shift + Tab'],
       ['Align center', 'Ctrl/Cmd + \\']
+    ]
+  },
+  {
+    id: 'table-shortcuts',
+    label: 'Tables',
+    rows: [
+      ['Move between cells', 'Arrow keys'],
+      ['Extend the selection', 'Shift + Arrow keys'],
+      ['Jump to the end of a row or column', 'Ctrl/Cmd + Arrow keys'],
+      ['Extend the selection to the end of a row or column', 'Ctrl/Cmd + Shift + Arrow keys'],
+      ['Insert a row or column', 'Alt + Arrow keys'],
+      ['Edit the focused cell', 'Enter']
     ]
   },
   {

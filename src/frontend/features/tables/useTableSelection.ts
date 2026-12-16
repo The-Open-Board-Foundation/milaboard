@@ -87,6 +87,10 @@ const resolveTabTarget = (data: TableData, selection: TableSelection | null, row
   return stepGridIndex(base.row, base.column, backwards ? -1 : 1, data.rows.length, data.columns.length);
 };
 
+const getJumpDistance = (data: TableData, row: number, column: number, delta: { row: number; column: number }) =>
+  delta.row < 0 ? row : delta.row > 0 ? data.rows.length - row - 1
+    : delta.column < 0 ? column : data.columns.length - column - 1;
+
 const getSelectionOrCell = (data: TableData, selection: TableSelection | null, row: number, column: number) =>
   selection || createTableSelection(data, row, column);
 
@@ -239,11 +243,20 @@ export function useTableSelection(data: TableData, rootRef: RefObject<HTMLElemen
   }, []);
 
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLElement>, row: number, column: number, options: KeyOptions = {}) => {
-    if (options.isActive) return;
+    if (options.isActive || event.defaultPrevented || event.nativeEvent.isComposing) return;
     const handler = resolveKeyHandler(event);
     if (!handler) return;
     if (handler === 'clipboard') {
       event.stopPropagation();
+      return;
+    }
+    if (handler === 'tab') {
+      const target = resolveTabTarget(dataRef.current, selectionRef.current, row, column, event.shiftKey);
+      if (target) {
+        event.preventDefault();
+        event.stopPropagation();
+        selectCell(target.row, target.column, { focus: true });
+      }
       return;
     }
     event.preventDefault();
@@ -259,12 +272,13 @@ export function useTableSelection(data: TableData, rootRef: RefObject<HTMLElemen
       if (!options.readOnly) options.onDelete?.();
     } else if (handler === 'enter') {
       options.onEnter?.();
-    } else if (handler === 'tab') {
-      const target = resolveTabTarget(dataRef.current, selectionRef.current, row, column, event.shiftKey);
-      if (target) selectCell(target.row, target.column, { focus: true });
     } else {
       const delta = ARROW_DELTAS[event.key];
-      const next = moveTableSelection(dataRef.current, getSelectionOrCell(dataRef.current, selectionRef.current, row, column), delta.row, delta.column, { extend: event.shiftKey });
+      const data = dataRef.current;
+      const selection = getSelectionOrCell(data, selectionRef.current, row, column);
+      const focus = resolveFocusCell(data, selection, row, column);
+      const distance = event.ctrlKey || event.metaKey ? getJumpDistance(data, focus.row, focus.column, delta) : 1;
+      const next = moveTableSelection(data, selection, delta.row * distance, delta.column * distance, { extend: event.shiftKey });
       const { focusRow, focusColumn } = resolveTableSelection(dataRef.current, next) ?? {};
       commitSelection(next, focusRow, focusColumn);
     }

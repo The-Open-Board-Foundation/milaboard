@@ -1,5 +1,5 @@
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
 import { Copy } from 'lucide-react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getSetEditing, getUpdateItemData } from '../../tools/toolContext';
@@ -9,7 +9,6 @@ import { areItemColorsEqual, getNoteBackgroundColor, getNoteForegroundColor, get
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext';
 import { useLinkLabelContext } from '../labels/LabelContext';
 import NoteContentView from './NoteContentView';
-import NoteRichEditor from './NoteRichEditor';
 import LinkLabelChips from '../labels/LinkLabelChips';
 import AttachedComments from '../comments/AttachedComments';
 import ItemReactionControl from '../items/ItemReactionControl';
@@ -20,6 +19,10 @@ import { uiPx } from '../../lib/uiScale';
 import { useInterfaceScale } from '../../hooks/useInterfaceSize';
 import { ICON_SIZE } from '../../lib/uiScale';
 import type { NoteData } from './noteTypes';
+
+import { loadNoteRichEditor, preloadNoteRichEditor } from './loadNoteRichEditor';
+
+const NoteRichEditor = lazy(loadNoteRichEditor);
 
 interface CalloutNode {
   type?: string;
@@ -229,12 +232,15 @@ function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, s
   const { isEditing, isUnsorted, readOnly, onDelete } = ctx;
   if (isEditing && !readOnly) {
     return <div className={`w-full min-w-0 flex items-center ${paddingClass}`} onPointerDown={event => event.stopPropagation()}>
-      <NoteRichEditor itemPresentationKey={ctx.itemPresentationKey}
-        data={item.data}
-        placeholder={isEmptyHeading ? 'Start typing...' : undefined}
-        searchQuery={searchQuery} searchMode="word"
-        onChange={onChange} onFinish={onFinish} onEmptyBackspace={onDelete}
-        calloutPickerRequest={calloutPickerRequest} onCalloutPickerRequestHandled={() => setCalloutPickerRequest(null)} />
+      <Suspense fallback={<NoteReadContent data={item.data} content={content} searchQuery={searchQuery}
+        isEmptyHeading={isEmptyHeading} isCanvasNote={isCanvasNote} onCalloutIconClick={null} />}>
+        <NoteRichEditor itemPresentationKey={ctx.itemPresentationKey}
+          data={item.data}
+          placeholder={isEmptyHeading ? 'Start typing...' : undefined}
+          searchQuery={searchQuery} searchMode="word"
+          onChange={onChange} onFinish={onFinish} onEmptyBackspace={onDelete}
+          calloutPickerRequest={calloutPickerRequest} onCalloutPickerRequestHandled={() => setCalloutPickerRequest(null)} />
+      </Suspense>
     </div>;
   }
   return <div className={`w-full min-w-0 flex items-center ${paddingClass} cursor-pointer overflow-hidden select-none`}
@@ -247,12 +253,15 @@ export default function NoteCard({ item, ctx }: CardProps) {
   const noteData: NoteData = item.data;
   const interfaceScale = useInterfaceScale();
   const { isSelected, isEditing, isColumnCard, isUnsorted, readOnly } = ctx;
+  useEffect(() => {
+    if (!readOnly && (isSelected || isEditing)) preloadNoteRichEditor();
+  }, [isEditing, isSelected, readOnly]);
   const setEditing = getSetEditing(ctx);
   const updateItemData = getUpdateItemData(ctx);
   const { searchContext } = useLinkLabelContext();
   const searchQuery = getNoteSearchQuery(ctx, searchContext);
   const isCanvasNote = !isColumnCard && !isUnsorted;
-  const content = getNoteContent(noteData) || createNoteContent();
+  const content = useMemo(() => getNoteContent(noteData) || createNoteContent(), [noteData]);
   const isEmptyHeading = isEmptyHeadingContent(content);
   const itemActions = useOptionalItemPresentationActions();
   const syncedNoteLocations = useSyncedNoteLocations();
@@ -337,7 +346,12 @@ export default function NoteCard({ item, ctx }: CardProps) {
 
   return (
     <>
-    <div ref={noteCardRef} data-item-presentation-owner-id={item.id} onFocusCapture={() => { if (!readOnly) itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); }}
+    <div ref={noteCardRef} data-item-presentation-owner-id={item.id} onFocusCapture={() => {
+      if (!readOnly) {
+        preloadNoteRichEditor();
+        itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
+      }
+    }}
       className={`relative box-border overflow-hidden shadow-sm ${isCanvasNote ? 'mila-canvas-note' : 'border'} ${isSelected ? 'mila-card-selected' : ''}`}
       style={style}>
       <NoteCardDecorations accent={accent} background={background} interfaceScale={interfaceScale} showHeightOverflow={showHeightOverflow}

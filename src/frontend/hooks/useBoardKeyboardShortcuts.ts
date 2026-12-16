@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections';
+import { getNoteContent } from '../../shared/domain/noteContent';
 import { getItemDisplayText, getItemSearchText } from '../../shared/domain/itemText';
 import {
   isCanvasNavigationTargetExcluded
@@ -10,6 +11,17 @@ import {
   parseBoardClipboardEvent,
   writeBoardClipboardEvent
 } from '../features/boards/boardClipboardTransport';
+
+const hasNoteContent = (item: any): boolean => {
+  if (item?.type !== 'note') return false;
+  const content = getNoteContent(item.data);
+  if (!content) return Boolean(item.data?.content || item.data?.text);
+  const hasContent = (node: NonNullable<typeof content>['content'][number]): boolean => (
+    Boolean(node.text?.trim()) || ['horizontalRule', 'mention', 'boardLink', 'callout'].includes(node.type)
+    || Boolean(node.content?.some(hasContent))
+  );
+  return content.content.some(hasContent);
+};
 
 const isTextEditingEvent = (event: any) => {
   const activeElement = document.activeElement;
@@ -117,6 +129,7 @@ export function useBoardKeyboardShortcuts({
   clipboardRef,
   copyCommands,
   deleteItems,
+  onNotice,
   deleteAttachedThread,
   deleteNestedCard,
   setSelectedItemIds,
@@ -288,21 +301,38 @@ export function useBoardKeyboardShortcuts({
       return true;
     };
 
-    const handleSelectionDelete = (event: any, { nestedSelection, selectedItemIds }: any) => {
+    const handleSelectionDelete = (event: any, { nestedSelection, selectedItemIds, allItems }: any) => {
       if (copyOnly) return;
       event.preventDefault();
-      if (nestedSelection) deleteNestedCard(nestedSelection);
-      else deleteItems(selectedItemIds);
+      if (event.isComposing || event.keyCode === 229) return;
+      if (nestedSelection) {
+        const card = allItems.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column')
+          ?.data?.cards?.find((item: any) => item.id === nestedSelection.cardId);
+        if (hasNoteContent(card)) {
+          onNotice?.('This note has content. To delete it, open the note’s context menu and choose Move to Trash.');
+          return;
+        }
+        deleteNestedCard(nestedSelection);
+      } else {
+        const selected = new Set(selectedItemIds);
+        if (allItems.some((item: any) => selected.has(item.id)
+          && (hasNoteContent(item) || (item.type === 'column' && item.data?.cards?.some(hasNoteContent))))) {
+          onNotice?.('This selection contains note content. To delete it, open the context menu on a selected item and choose Move to Trash.');
+          return;
+        }
+        deleteItems(selectedItemIds);
+      }
       closeContextMenu();
     };
 
-    const handleTitleEdit = (event: any, { editingItemId, nestedSelection, allItems, selectedItemIds }: any) => {
-      if (copyOnly || editingItemId) return;
+    const handleOpenEditor = (event: any, { editingItemId, nestedSelection, allItems, selectedItemIds }: any) => {
+      if (copyOnly || editingItemId || event.isComposing || event.keyCode === 229
+          || isCanvasNavigationTargetExcluded(event.target)) return;
       const item = nestedSelection
         ? allItems.find((candidate: any) => candidate.id === nestedSelection.columnId && candidate.type === 'column')
           ?.data?.cards?.find((candidate: any) => candidate.id === nestedSelection.cardId)
         : selectedItemIds.length === 1 ? allItems.find((candidate: any) => candidate.id === selectedItemIds[0]) : null;
-      if (['board', 'shortcut', 'file'].includes(item?.type) || (!nestedSelection && item?.type === 'column')) {
+      if (['board', 'shortcut', 'file', 'note'].includes(item?.type) || (!nestedSelection && item?.type === 'column')) {
         event.preventDefault();
         setEditingItemId(item.id);
       }
@@ -354,8 +384,8 @@ export function useBoardKeyboardShortcuts({
       (event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'd'
     );
 
-    const isTitleEditShortcut = (event: any, hasCommandModifier: boolean) => (
-      !hasCommandModifier && !event.altKey && event.key === 'Enter'
+    const isOpenEditorShortcut = (event: any, hasCommandModifier: boolean) => (
+      !hasCommandModifier && !event.altKey && !event.shiftKey && event.key === 'Enter'
     );
 
     const handleKeyDown = (event: any) => {
@@ -378,7 +408,7 @@ export function useBoardKeyboardShortcuts({
 
       if (handleCanvasArrow(event, hasCommandModifier, activeElement, isUnsortedFocus, state)) return;
       if (isDeleteKey(event)) return handleSelectionDelete(event, state);
-      if (isTitleEditShortcut(event, hasCommandModifier)) handleTitleEdit(event, state);
+      if (isOpenEditorShortcut(event, hasCommandModifier)) handleOpenEditor(event, state);
       if (hasCommandModifier) handleCommandShortcut(event, key, isUnsortedFocus, state);
     };
 
@@ -411,5 +441,5 @@ export function useBoardKeyboardShortcuts({
       document.removeEventListener('paste', handlePaste);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [clipboardRef, closeContextMenu, copyCommands, deleteAttachedThread, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, redo, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, undo, copyOnly, allowHistory, historyOnly, disabled]);
+  }, [clipboardRef, closeContextMenu, copyCommands, deleteAttachedThread, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, onNotice, redo, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, undo, copyOnly, allowHistory, historyOnly, disabled]);
 }

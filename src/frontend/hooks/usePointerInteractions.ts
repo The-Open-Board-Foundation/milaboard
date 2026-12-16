@@ -772,7 +772,8 @@ export function usePointerInteractions({
           || latest.current.drawingMode || latest.current.contextMenuVisible || dragStateRef.current
           || isCanvasNavigationTargetExcluded(event.target)) return;
       spacePressedRef.current = true;
-      if (boardRef.current?.matches(':hover')) event.preventDefault();
+      const board = boardRef.current;
+      if (board?.matches(':hover') || (event.target instanceof Node && board?.contains(event.target))) event.preventDefault();
     };
     const handleKeyUp = (event: any) => {
       updateImageResizeModifier(event);
@@ -794,6 +795,8 @@ export function usePointerInteractions({
 
   const beginInteraction = useCallback((type: any, details: Record<string, any> = {}) => {
     if (dragStateRef.current || !canBeginInteraction(type, latest.current)) return;
+    // Stop queued wheel movement before capturing the pan origin.
+    if (type === 'pan') setTransform((current: any) => current);
     const { columnCardRow, todoTaskRow, ...rollbackDetails } = details;
     const rollbackInteraction = buildRollbackInteraction(type, details, rollbackDetails, latest.current.allItems);
     const interactionToken = SAVE_GESTURES.has(type) ? beginContentInteraction?.(rollbackInteraction) : null;
@@ -810,7 +813,7 @@ export function usePointerInteractions({
       cancelDraggedIds: (details.items || []).map((item: any) => item.id),
       ...captureInteractionSnapshot(latest.current)
     };
-  }, [dragStateRef, beginContentInteraction, endContentInteraction]);
+  }, [dragStateRef, beginContentInteraction, endContentInteraction, setTransform]);
 
   const findNestedTodoAt = useCallback((column: any, pointer: { clientX: number; clientY: number }) => {
     const list = document.elementsFromPoint(pointer.clientX, pointer.clientY)
@@ -2665,17 +2668,11 @@ export function usePointerInteractions({
   useEffect(() => {
     const handleWindowBlur = () => {
       spacePressedRef.current = false;
-      if (dragStateRef.current?.spacePan) handlePointerCancel();
-      const candidate: any = touchCandidateRef.current;
-      if (candidate) {
-        const wasActive = candidate.activated;
-        clearTouchCandidate(candidate.pointerId);
-        if (wasActive) handlePointerCancel({ pointerId: candidate.pointerId });
-      }
+      handlePointerCancel();
     };
     window.addEventListener('blur', handleWindowBlur);
     return () => window.removeEventListener('blur', handleWindowBlur);
-  }, [dragStateRef, handlePointerCancel, clearTouchCandidate]);
+  }, [handlePointerCancel]);
 
   // The canvas ends most interactions when the pointer leaves it, but
   // window-tracked drags survive the crossing (that's the whole point).
@@ -2687,20 +2684,36 @@ export function usePointerInteractions({
     const handleWindowPointerMove = (e: any) => { if (isWindowTracked()) handlePointerMove(e); };
     const handleWindowPointerUp = (e: any) => { if (isWindowTracked()) handlePointerUp(e); };
     const handleWindowPointerCancel = (event: any) => handlePointerCancel(event);
-    const handlePageHide = (event: any) => handlePointerCancel(event);
+    const handlePageHide = () => handlePointerCancel();
+    const handleLostPointerCapture = (event: PointerEvent) => {
+      if (event.target === boardRef.current && !boardRef.current?.hasPointerCapture(event.pointerId)) {
+        handlePointerCancel(event);
+      }
+    };
+    const handleDragEscape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape'
+          || (!dragStateRef.current && !touchCandidateRef.current)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      handlePointerCancel();
+    };
 
     window.addEventListener('pointermove', handleWindowPointerMove);
     window.addEventListener('pointerup', handleWindowPointerUp);
     window.addEventListener('pointercancel', handleWindowPointerCancel);
     window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('lostpointercapture', handleLostPointerCapture);
+    window.addEventListener('keydown', handleDragEscape, true);
 
     return () => {
       window.removeEventListener('pointermove', handleWindowPointerMove);
       window.removeEventListener('pointerup', handleWindowPointerUp);
       window.removeEventListener('pointercancel', handleWindowPointerCancel);
       window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('lostpointercapture', handleLostPointerCapture);
+      window.removeEventListener('keydown', handleDragEscape, true);
     };
-  }, [isWindowTracked, handlePointerMove, handlePointerUp, handlePointerCancel]);
+  }, [boardRef, dragStateRef, isWindowTracked, handlePointerMove, handlePointerUp, handlePointerCancel]);
 
   useEffect(() => {
     const refreshPreviewAfterScroll = () => {

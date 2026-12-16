@@ -24,7 +24,7 @@ export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSynced
     <ContextMenuRow onClick={onDuplicate}><span>Duplicate</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>D</Kbd></span></ContextMenuRow>
     {onCreateSyncedCopy && <ContextMenuRow onClick={onCreateSyncedCopy}>Create Synced Copy</ContextMenuRow>}
     {onMoveToBoard && <ContextMenuRow onClick={onMoveToBoard}>Move to Board</ContextMenuRow>}
-    <ContextMenuRow onClick={onDelete}><span>Move to Trash</span><span className="ml-auto"><Kbd>Backspace</Kbd></span></ContextMenuRow>
+    <ContextMenuRow onClick={onDelete}><span>Move to Trash</span></ContextMenuRow>
   </>
 );
 

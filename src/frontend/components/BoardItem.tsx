@@ -1,3 +1,4 @@
+import { preloadNoteRichEditor } from '../features/notes/loadNoteRichEditor';
 import React from 'react';
 import { useLayoutEffect, useRef } from 'react';
 import { toolRegistry } from '../tools/registry';
@@ -37,6 +38,7 @@ const BoardItem = React.memo(
     dragMotionMode = 'none',
     isSelected,
     isEditing,
+    measurementOnly = false,
     columnDropIndex = null,
     draggedColumnCard,
     draggedTodoTask,
@@ -266,25 +268,29 @@ const BoardItem = React.memo(
     const getPositionedItemStyle = (): React.CSSProperties => isPresentationFocus
       ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
       : { transform: `translate3d(${item.x}px, ${item.y}px, 0)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined };
+    const canEnterNote = item.type === 'note' && !measurementOnly && !locked && !isPresentationFocus && !presentationActive && !isDrawingActive;
     const getPositionedItemProps = () => ({
-      inert: isPreview || undefined,
+      inert: isPreview || measurementOnly || undefined,
       className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
       style: getPositionedItemStyle(),
       'data-board-item-id': isTrashPreview ? undefined : item.id,
       'data-trash-preview-item-id': isTrashPreview ? item.id : undefined,
-      tabIndex: isPresentationFocus ? -1 : undefined,
+      tabIndex: isPresentationFocus ? -1 : canEnterNote && !isEditing ? 0 : undefined,
+      'aria-keyshortcuts': canEnterNote && !isEditing ? 'Enter' : undefined,
       'data-geometry-version': isLineType(item.type) ? geometryVersion : undefined,
     });
 
     return (
       <div
         {...getPositionedItemProps()}
+        onFocus={canEnterNote ? preloadNoteRichEditor : undefined}
         onPointerDown={(e) => {
           if (isPreview || isPresentationFocus) return;
           if (isBoardReferenceType(item.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
             e.stopPropagation();
             return;
           }
+          if (canEnterNote && e.button === 0) preloadNoteRichEditor();
           onItemPointerDown?.(e, item);
         }}
         // Board items use pointer interactions for dragging. Prevent the
@@ -294,6 +300,13 @@ const BoardItem = React.memo(
           // pointer-down handlers stop before the board can start an item drag.
           if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
           e.preventDefault();
+        }}
+        onKeyDown={event => {
+          if (!canEnterNote || event.target !== event.currentTarget || event.key !== 'Enter'
+              || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setEditing(true);
         }}
         onDoubleClick={(e) => {
           if (isBoardReferenceType(item.type) && isReferenceControlTarget(e.target)) {

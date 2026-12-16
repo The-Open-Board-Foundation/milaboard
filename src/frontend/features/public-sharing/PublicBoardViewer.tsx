@@ -265,8 +265,8 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const pendingDetailFocusId = useRef(null);
   const [unsortedOpenPath, setUnsortedOpenPath] = useState(null);
   const previewReturnFocus = useRef(null);
-  const [dragging, setDragging] = useState<any>(null);
-  const { boardRef, transform, setTransform, fitContent } = useCanvasViewport();
+  const draggingRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const { boardRef, transform, setTransform, fitContent, moveTouchViewport } = useCanvasViewport();
   const { theme } = useTheme('system');
   const { loadedPath, payload, detailItem, previewImages, items, unsortedItems,
     isUnsortedOpen, rootId, showDownloadLinks, publicPresentation } = useBoardPresentation(result, route, unsortedOpenPath);
@@ -426,7 +426,13 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
 
   useEffect(() => {
     setTransform({ x: 0, y: 0, scale: 1 });
-  }, [route?.mode, route?.token, route?.rootId, route?.boardId, setTransform]);
+    const board = boardRef.current;
+    return () => {
+      const dragging = draggingRef.current;
+      draggingRef.current = null;
+      if (dragging && board?.hasPointerCapture(dragging.id)) board.releasePointerCapture(dragging.id);
+    };
+  }, [boardRef, route?.mode, route?.token, route?.rootId, route?.boardId, setTransform]);
 
   useEffect(() => {
     const onKeyDown = (event: any) => {
@@ -530,16 +536,26 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const onPointerDown = (event: any) => {
     if (event.button !== 0 || event.target.closest('a, button, input, textarea, [contenteditable="true"], [data-board-item-id]')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    setDragging({ id: event.pointerId, x: event.clientX, y: event.clientY });
+    draggingRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
   const onPointerMove = (event: any) => {
+    const dragging = draggingRef.current;
     if (!dragging || dragging.id !== event.pointerId) return;
     const dx = event.clientX - dragging.x;
     const dy = event.clientY - dragging.y;
-    setDragging({ ...dragging, x: event.clientX, y: event.clientY });
+    draggingRef.current = { ...dragging, x: event.clientX, y: event.clientY };
     setTransform((current: any) => ({ ...current, x: current.x + dx, y: current.y + dy }));
   };
-  const onPointerUp = (event: any) => { if (dragging?.id === event.pointerId) setDragging(null); };
+  const onPointerUp = (event: any) => {
+    if (draggingRef.current?.id === event.pointerId) draggingRef.current = null;
+  };
+  const cancelPublicPan = () => {
+    const dragging = draggingRef.current;
+    draggingRef.current = null;
+    const board = boardRef.current;
+    if (dragging && board?.hasPointerCapture(dragging.id)) board.releasePointerCapture(dragging.id);
+    setTransform((current: any) => current);
+  };
 
   if (isUnavailable(route, loadedPath)) return <UnavailableBoard mode={mode} loadedPath={loadedPath} recoveryToolbar={ownerPreviewFeedback.recoveryToolbar} />;
   if (isLockedPublicBoard(route, loadedPath)) return <PublicPasswordPrompt
@@ -568,6 +584,8 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     theme={theme} ownerPreviewFeedback={ownerPreviewFeedback} showDownloadLinks={showDownloadLinks}
     onPasswordRequired={onPasswordRequired} onReferenceGesture={onReferenceGesture} onWheel={onWheel}
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+    onTouchViewportStart={cancelPublicPan}
+    onTouchViewportMove={previewItem || detailItem ? undefined : moveTouchViewport}
   />;
 }
 
@@ -614,7 +632,7 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
   setSelectedFileId, nestedSelection, setNestedSelection, isUnsortedOpen, setUnsortedOpenPath,
   previewReturnFocus, setPreviewItem, setPathname, openFileDetail, closeFileDetail, navigate, navigateParent,
   boardRef, transform, items, unsortedItems, gridSize, theme, ownerPreviewFeedback, showDownloadLinks,
-  onPasswordRequired, onReferenceGesture, onWheel, onPointerDown, onPointerMove, onPointerUp
+  onPasswordRequired, onReferenceGesture, onWheel, onPointerDown, onPointerMove, onPointerUp, onTouchViewportStart, onTouchViewportMove
 }: { previewImages: ReturnType<typeof getOrderedBoardImages>; [key: string]: any }) {
   const attachments = payload.attachments || {};
   const childCounts = payload.childCounts || {};
@@ -687,7 +705,7 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
     childCounts, attachments, attachmentBasePath: filePath, getFileDownloadUrl, showDownloadLinks,
     publicFileDetailNavigation: isPublic, onItemPointerDown: selectFileItem, nestedSelection, setNestedSelection,
     onOpenFilePreview: openPreview, onBoardReferenceGesture: onReferenceGesture, readOnly: true,
-    onWheel, onPointerDown, onPointerMove, onPointerUp, onPointerLeave: onPointerUp
+    onWheel, onPointerDown, onPointerMove, onPointerUp, onPointerLeave: onPointerUp, onPointerCancel: onPointerUp, onTouchViewportStart, onTouchViewportMove
   } as any);
   const unsortedPanelProps = ({
     interfaceScale: 1, isOpen: isUnsortedOpen, onOpen: () => setUnsortedOpenPath(route.path), onClose: () => setUnsortedOpenPath(null),

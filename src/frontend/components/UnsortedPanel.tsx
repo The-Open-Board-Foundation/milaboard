@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { preloadNoteRichEditor } from '../features/notes/loadNoteRichEditor';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getItemDisplayText } from '../../shared/domain/itemText';
 import { itemPresentationKey } from '../features/items/itemPresentationKeys';
 import ItemRenderBoundary from './ItemRenderBoundary';
@@ -14,8 +15,24 @@ import { isBoardReferenceType } from '../tools/cardCapabilities';
 import { Button, EmptyState } from '@the-open-board-foundation/milaboard-design/react';
 
 
-function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClassName, innerStyle, children }: any) {
-  const contentRef = useRef(null);
+const VIRTUAL_LIST_MIN_ITEMS = 40;
+
+function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClassName, innerStyle, children,
+  observeRow, virtual, initiallyNear, keepMounted, item, attachments }: any) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(initiallyNear);
+  const [hasFocus, setHasFocus] = useState(false);
+  const mounted = !virtual || near || hasFocus || keepMounted;
+  const needsLabel = itemProps.tabIndex === 0 || !mounted;
+  const label = useMemo(() => needsLabel ? getItemDisplayText(item, { attachments }).trim().slice(0, 100) || item.type : undefined,
+    [attachments, item, needsLabel]);
+
+  useEffect(() => {
+    const row = rowRef.current;
+    if (virtual && row) return observeRow(row, setNear);
+    return undefined;
+  }, [observeRow, virtual]);
   const [contentHeight, setContentHeight] = useState(initialHeight);
 
   useLayoutEffect(() => {
@@ -30,21 +47,31 @@ function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClass
     const observer = new ResizeObserver(measure);
     observer.observe(content);
     return () => observer.disconnect();
-  }, []);
+  }, [mounted]);
 
   const factor = Number.isFinite(scale) && scale > 0 ? scale : 1;
   return (
     <div
       {...itemProps}
+      ref={rowRef}
+      tabIndex={mounted ? itemProps.tabIndex : 0}
+      aria-label={label}
+      onFocus={() => {
+        setHasFocus(true);
+        itemProps.onFocus?.();
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false);
+      }}
       style={{ ...itemProps.style, width: width * factor, height: contentHeight * factor, flex: 'none', position: 'relative' }}
     >
-      <div
+      {mounted && <div
         ref={contentRef}
         className={`mila-world-content ${innerClassName}`}
         style={{ ...innerStyle, width, position: 'absolute', left: 0, top: 0, transform: `scale(${factor})`, transformOrigin: 'top left' }}
       >
         {children}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -406,14 +433,40 @@ export default function UnsortedPanel({
   const count = items.filter(isUnsortedListItem).length;
   const [toolbarDropPreview, setToolbarDropPreview] = useState<any>(null);
   const [unsortedListContentWidth, setUnsortedListContentWidth] = useState(0);
-  const unsortedListRef = useRef(null);
+  const unsortedListRef = useRef<HTMLDivElement>(null);
+  const rowObserverRef = useRef<IntersectionObserver | null>(null);
+  const rowVisibilityRef = useRef(new WeakMap<Element, (visible: boolean) => void>());
+  const observeRow = useCallback((row: Element, setNear: (visible: boolean) => void) => {
+    if (!rowObserverRef.current) {
+      rowObserverRef.current = new IntersectionObserver(entries => {
+        for (const entry of entries) rowVisibilityRef.current.get(entry.target)?.(entry.isIntersecting);
+      }, { root: unsortedListRef.current, rootMargin: '480px 0px' });
+    }
+    const observer = rowObserverRef.current;
+    rowVisibilityRef.current.set(row, setNear);
+    observer.observe(row);
+    return () => {
+      observer.unobserve(row);
+      rowVisibilityRef.current.delete(row);
+    };
+  }, []);
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    return () => {
+      rowObserverRef.current?.disconnect();
+      rowObserverRef.current = null;
+    };
+  }, [isOpen]);
   const hasSupportedToolbarDrag = !readOnly && isSupportedUnsortedToolbarDrop(activeToolbarDragType);
   const clearToolbarDropPreview = () => setToolbarDropPreview(null);
-  const hiddenItemIds = getPresentationHiddenItemIds(items, presentationActive, presentationSettings);
+  const hiddenItemIds = useMemo(() => getPresentationHiddenItemIds(items, presentationActive, presentationSettings),
+    [items, presentationActive, presentationSettings]);
   const focusSourceId = getPresentationFocusSourceId(items, presentationActive, presentationSettings, presentationFocusItem, hiddenItemIds);
   const presentationFocusEnabled = presentationActive && presentationSettings?.focusSelected !== false;
   const presentationHideComments = presentationActive && presentationSettings?.hideComments === true;
-  const visibleItems = items.filter((item: any) => isUnsortedListItem(item) && !hiddenItemIds.has(item.id) && item.id !== focusSourceId);
+  const visibleItems = useMemo(() => items.filter((item: any) => isUnsortedListItem(item)
+    && !hiddenItemIds.has(item.id) && item.id !== focusSourceId), [focusSourceId, hiddenItemIds, items]);
+  const virtual = visibleItems.length >= VIRTUAL_LIST_MIN_ITEMS && typeof IntersectionObserver === 'function';
 
   useLayoutEffect(() => {
     if (!isOpen || visibleItems.length === 0) return undefined;
@@ -632,7 +685,7 @@ export default function UnsortedPanel({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`absolute inset-y-0 right-0 z-bar flex flex-col shadow-xl transition-all ${isDraggingOver ? 'ring-2 ring-inset ring-white' : ''}`}
+      className={`absolute inset-y-0 right-0 z-bar flex flex-col shadow-xl mila-unsorted-panel ${isDraggingOver ? 'ring-2 ring-inset ring-white' : ''}`}
       style={{
         width: `calc(380px * ${Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1})`,
         maxWidth: '100%',
@@ -669,18 +722,36 @@ export default function UnsortedPanel({
           {visibleItems.map((item: any, index: any) => {
             const surfaceOwnedByTool = item?.type === 'note' || item?.type === 'column' || item?.type === 'table' || item?.type === 'color';
             const isSelected = selectedIdSet.has(item.id);
+            const canEnterNote = item.type === 'note' && !readOnly && !drawingMode && !presentationActive && editingItemId !== item.id;
             return (
             <ScaledUnsortedItem
               key={typeof item?.id === 'string' ? item.id : index}
               scale={interfaceScale}
+              virtual={virtual}
+              initiallyNear={index < 12}
+              observeRow={observeRow}
+              keepMounted={isSelected || editingItemId === item.id || nestedSelection?.columnId === item.id
+                || draggedColumnCard?.columnId === item.id || draggedTodoTask?.containerId === item.id
+                || toolbarDropTargetItemId === item.id}
+              item={item}
+              attachments={attachments}
               width={unsortedListContentWidth > 0
                 ? unsortedListContentWidth / (Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1)
                 : 276}
               initialHeight={getItemDimensions(item).height}
               itemProps={{
                 'data-unsorted-item-id': item?.id,
-                tabIndex: -1,
+                tabIndex: canEnterNote ? 0 : -1,
+                'aria-keyshortcuts': canEnterNote ? 'Enter' : undefined,
+                onFocus: canEnterNote ? preloadNoteRichEditor : undefined,
                 'aria-selected': isSelected,
+                onKeyDown: (event: any) => {
+                  if (!canEnterNote || event.target !== event.currentTarget || event.key !== 'Enter'
+                      || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onSetEditingItem?.(item.id);
+                },
                 onPointerDownCapture: (event: any) => {
                 const target = event.target instanceof Element ? event.target : null;
                 const boardReferenceTarget = target?.closest('[data-board-reference-item]');

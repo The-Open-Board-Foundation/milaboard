@@ -1,3 +1,5 @@
+import { useOffscreenMeasurements } from '../features/canvas/useOffscreenMeasurements';
+import { useCanvasTouchNavigation } from '../features/canvas/useCanvasTouchNavigation';
 import DrawingEraser from './DrawingEraser';
 import CanvasScrollbars from './CanvasScrollbars';
 import DrawingSelection from './DrawingSelection';
@@ -86,6 +88,9 @@ export default function BoardCanvas({
   liveLinkRef,
   liveStrokeRef,
   onWheel,
+  onTouchViewportMove,
+  onTouchViewportStart,
+  onPointerCancel,
   documentSize = null,
   documentOrigin,
   onPanBy,
@@ -188,10 +193,19 @@ export default function BoardCanvas({
   // from the saved lock flag so unlocking restores the original order without
   // changing board data or creating a history entry. Preserve saved order
   // within both groups.
-  const renderedItems = useMemo(() => visibleItems
-    .map((item: any, index: any) => ({ item, index }))
-    .sort((a: any, b: any) => Number(a.item.data?.locked !== true) - Number(b.item.data?.locked !== true) || a.index - b.index)
-    .map((entry: any) => entry.item), [visibleItems]);
+  const renderedItems = useMemo(() => {
+    const locked = [];
+    const unlocked = [];
+    for (const item of visibleItems) {
+      if (item.data?.locked === true) locked.push(item);
+      else unlocked.push(item);
+    }
+    return locked.concat(unlocked);
+  }, [visibleItems]);
+  const [focusedItemId, setFocusedItemId] = useState<string | null>(null);
+  const getFocusedItemId = (target: EventTarget | null) => target instanceof Element
+    ? target.closest('[data-board-item-id]')?.getAttribute('data-board-item-id') ?? null
+    : null;
   // Zoom needs a non-passive wheel listener (preventDefault), so it's attached
   // manually here, where the board element is guaranteed to be mounted,
   // instead of through React's onWheel.
@@ -219,20 +233,24 @@ export default function BoardCanvas({
   // --- VIEWPORT CULLING ---
   const [viewport, setViewport] = useState<any>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = boardRef.current;
     if (!el) return;
-    const update = () => setViewport({ w: el.clientWidth, h: el.clientHeight });
+    const update = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setViewport((previous: any) => previous?.w === w && previous?.h === h ? previous : { w, h });
+    };
     update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+    observer?.observe(el);
+    return () => observer?.disconnect();
   }, [boardRef]);
 
   // Visible world rect padded by half a viewport on each side, so items pop in
   // before they scroll into view.
   const cullRect = useMemo(() => {
-    if (!viewport) return null;
+    if (!viewport?.w || !viewport.h) return null;
     const worldW = viewport.w / transform.scale;
     const worldH = viewport.h / transform.scale;
     const left = -transform.x / transform.scale;
@@ -246,6 +264,28 @@ export default function BoardCanvas({
       maxY: top + worldH + marginY
     };
   }, [viewport, transform]);
+
+  const offscreenCards = useMemo(() => {
+    const offscreen = new Set<string>();
+    for (const item of renderedItems) {
+      if (isLineType(item.type)) continue;
+      if (!cullRect) {
+        offscreen.add(item.id);
+        continue;
+      }
+      const { width, height } = getRenderItemDimensions(item, gridSize * 5);
+      if (item.x > cullRect.maxX || item.x + width < cullRect.minX
+          || item.y > cullRect.maxY || item.y + height < cullRect.minY) offscreen.add(item.id);
+    }
+    return offscreen;
+    // The size getter reads the measurement store and keeps the same identity when a card changes size.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cullRect, geometryVersion, getRenderItemDimensions, gridSize, renderedItems]);
+  const measureOffscreen = Boolean(reportItemSize && cullRect && !isPreview && !focusKey && !drawingMode
+    && !draggedIds?.size && !draggedColumnCard && !draggedTodoTask);
+  const measurementBatch = useOffscreenMeasurements(itemPresentationScope, measureOffscreen, renderedItems,
+    item => offscreenCards.has(item.id) && !hasCurrentMeasurement(item));
+  const measurementIds = new Set(measurementBatch.map(item => item.id));
 
   // Arrows resolve both endpoints on every render. Index once so that work is
   // O(items + arrows), rather than scanning every item for every arrow.
@@ -415,6 +455,7 @@ export default function BoardCanvas({
       <BoardItem
         key={item.id}
         item={item}
+        measurementOnly={focusOptions.measurementOnly}
         liveDrawingTargetCardKeys={liveDrawingTargetCardKeys}
         measurementItem={focused ? item : (expandedSearchColumns.get(item.id) || item)}
         itemPresentationScope={itemPresentationScope}
@@ -538,6 +579,9 @@ export default function BoardCanvas({
 
     return focusRenderItem || focusLoadingOverlay;
   };
+  useCanvasTouchNavigation(boardRef, Boolean(onTouchViewportMove && !drawingMode && !ownerPreviewDrawing && !isPreview && !focusKey),
+    itemPresentationScope, onTouchViewportMove, onTouchViewportStart);
+
   const getSurfaceHandlers = () => {
     if (isPreview || focusKey) return {};
     return {
@@ -547,7 +591,8 @@ export default function BoardCanvas({
       onDoubleClickCapture,
       onPointerMove: ownerPreviewDrawing ? onPreviewDrawPointerMove : onPointerMove,
       onPointerUp: ownerPreviewDrawing ? onPreviewDrawPointerUp : onPointerUp,
-      onPointerCancel: ownerPreviewDrawing ? onPreviewDrawPointerCancel : undefined,
+      onPointerCancel: ownerPreviewDrawing ? onPreviewDrawPointerCancel : onPointerCancel,
+      onLostPointerCapture: ownerPreviewDrawing ? undefined : onPointerCancel,
       onPointerLeave: ownerPreviewDrawing ? onPreviewDrawPointerUp : (onPointerLeave || onPointerUp),
       onDragEnter,
       onDragOver,
@@ -570,7 +615,7 @@ export default function BoardCanvas({
         inert={focusInert}
         style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
       >
-        {renderedItems.filter((item: any) => draggedIds.has(item.id)).map(renderItem)}
+        {renderedItems.filter((item: any) => draggedIds.has(item.id)).map((item: any) => renderItem(item))}
       </div>
     </div>,
     document.body
@@ -659,6 +704,8 @@ export default function BoardCanvas({
       className="flex-1 relative overflow-hidden outline-none"
       style={{ cursor: drawingMode ? drawingMode.tool === 'select' ? 'default' : 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
       {...getSurfaceHandlers()}
+      onFocusCapture={event => setFocusedItemId(getFocusedItemId(event.target))}
+      onBlurCapture={event => setFocusedItemId(getFocusedItemId(event.relatedTarget))}
     >
       {/* Infinite Grid Background. The tile pattern stays fixed inside an
           oversized layer. Only a transform moves it, so the grid shifts by
@@ -690,19 +737,15 @@ export default function BoardCanvas({
           // Actively dragged items render in the elevated drag layer below
           if (!isPreview && draggedIds?.has(item.id)) return null;
 
-          // Cull items fully outside the padded viewport. Arrows stay: their
-          // extent depends on their endpoints, not their own x/y. The item
-          // being edited stays so its focused input never unmounts.
-          if (!isPreview && cullRect && !isLineType(item.type) && item.id !== editingItemId && !getEditingCardId(item)) {
-            const shouldKeepUntilMeasured = !hasCurrentMeasurement(item);
-            const { width: w, height: h } = getRenderItemDimensions(item, gridSize * 5);
-            if (!shouldKeepUntilMeasured && (item.x > cullRect.maxX || item.x + w < cullRect.minX || item.y > cullRect.maxY || item.y + h < cullRect.minY)) {
-              return null;
-            }
+          const pinned = item.id === focusedItemId || item.id === editingItemId || getEditingCardId(item)
+            || (selectedIdSet?.size === 1 && selectedIdSet.has(item.id));
+          if (!isPreview && !pinned) {
+            if (isLineType(item.type)) {
+              if (!cullRect || !arrowIntersectsRect(item, itemById, cullRect, gridSize, getRenderItemDimensions)) return null;
+            } else if (offscreenCards.has(item.id) && !measurementIds.has(item.id)) return null;
           }
-          if (!isPreview && cullRect && isLineType(item.type) && !arrowIntersectsRect(item, itemById, cullRect, gridSize, getRenderItemDimensions)) return null;
 
-          const rendered = renderItem(item);
+          const rendered = renderItem(item, { measurementOnly: !pinned && measurementIds.has(item.id) && offscreenCards.has(item.id) });
           return isPreview ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider> : rendered;
         })}
       {renderPresenceSelections()}

@@ -627,7 +627,7 @@ export function TableCard({ item, ctx }: CardProps) {
     };
     return (
       <div key={column.id} role="gridcell" data-row-id={row.id} data-column-id={column.id} aria-label={label} aria-rowindex={rowIndex + 1} aria-colindex={columnIndex + 1}
-        aria-selected={isCellSelected} tabIndex={isFocusCell ? 0 : -1}
+        aria-selected={isCellSelected} tabIndex={isFocusCell || (!selectedBounds && rowIndex === 0 && columnIndex === 0) ? 0 : -1}
         className={`table-cell table-cell-align-${cell.textAlign || 'left'} ${isCellSelected ? 'table-cell-range-selected' : ''} ${isAnchorCell ? 'table-cell-anchor' : ''} ${isActive ? 'table-cell-editing' : ''}`}
         style={{ width: displayColumnWidths[columnIndex], minHeight: row.height || TABLE_DEFAULT_ROW_HEIGHT, backgroundColor: cell.backgroundColor || 'var(--mila-card-bg)', justifyContent: cellJustifyContent(cell.verticalAlign), ...(rangeShadows ? { boxShadow: rangeShadows } : {}) }}
         onPointerDown={event => {

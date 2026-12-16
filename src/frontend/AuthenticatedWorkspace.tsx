@@ -124,6 +124,7 @@ import {
 import { cardMenus, toolRegistry, resolveDropSpec, isSupportedUnsortedToolbarDrop, defaultToolbarVisibleItems } from './tools/registry';
 import { createId } from '../shared/id';
 import { createCommentContent } from '../shared/domain/commentContent';
+import type { TouchPoint } from './features/canvas/useCanvasTouchNavigation';
 import { useCanvasViewport } from './features/canvas/useCanvasViewport';
 import { computeInitialBoardViewport, loadSavedBoardViewport, saveBoardViewport } from './features/canvas/boardViewportStorage';
 import { getCanvasContentBounds } from './features/canvas/canvasBounds';
@@ -718,7 +719,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const geometryDimensionsRef = useRef(getSavedItemDimensions);
   const resolveCurrentDimensions = useCallback((item: any, fallback: any) => geometryDimensionsRef.current(item, fallback), []);
-  const { boardRef, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
+  const { boardRef, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
   const restoredViewportBoardKeyRef = useRef<string | null>(null);
   const latestTransformRef = useRef(transform);
   const [boardViewportLoadSeq, setBoardViewportLoadSeq] = useState(0);
@@ -3963,6 +3964,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
+    handlePointerCancel,
     cancelCurrentDrawingPath,
     handlePointerLeave,
     handleSpacePanPointerDown,
@@ -4152,6 +4154,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     clipboardRef,
     copyCommands,
     deleteItems,
+    onNotice: setItemActionNotice,
     deleteAttachedThread: deleteSelectedAttachedThread,
     setSelectedItemIds,
     setNestedSelection,
@@ -5673,6 +5676,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 liveLinkRef={liveLinkRef}
                 liveStrokeRef={liveStrokeRef}
                 onWheel={handleBoardWheel}
+                onTouchViewportStart={() => {
+                  handlePointerCancel();
+                  setTransform((current: any) => current);
+                }}
+                onTouchViewportMove={canNavigateCanvas ? (from: TouchPoint, to: TouchPoint, factor: number) => moveTouchViewport(from, to, factor, manualZoomMinScale) : undefined}
                 documentSize={documentSize}
                 documentOrigin={documentOrigin}
                 onPanBy={panBy}
