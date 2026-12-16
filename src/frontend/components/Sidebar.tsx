@@ -1,8 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ImagePicker from './ImagePicker';
 import { createPortal } from 'react-dom';
 import { MessageSquare, Trash2 } from 'lucide-react';
 import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, type ResponsiveToolbarEntry } from '../tools/registry';
+import { getBundledToolbarAction, type ToolbarActionContext } from '../tools/actions/bundledActions';
 import { useNoteEditing } from '../features/notes/useNoteEditing';
 import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar';
 import ItemColorControl from '../features/items/ItemColorControl';
@@ -20,8 +21,6 @@ import { BoardToolbar } from '../tools/board/boardTool';
 import { LinkSidebarControls } from '../tools/link/linkTool';
 import SidebarActionControl from './SidebarActionControl';
 import RenderBoundary from './RenderBoundary';
-
-const GitHubPicker = lazy(() => import('./GitHubPicker'));
 
 const SIDEBAR_SLIDE_FALLBACK_MS = 400;
 
@@ -267,12 +266,11 @@ const getToolIconTileStyle = (item: any) => ((!item.bareIcon && !item.accent)
   ? { backgroundColor: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }
   : {});
 
-const getToolbarPickerTriggerProps = (action: any, githubPickerTop: any) => {
+const getToolbarPickerTriggerProps = (action: string | undefined, activeId: string | undefined) => {
   if (action === 'image') return { 'data-image-picker-trigger': '' };
-  if (action === 'github') {
-    return { 'data-github-picker-trigger': '', 'aria-expanded': githubPickerTop !== null, 'aria-haspopup': 'dialog' as const };
-  }
-  return {};
+  const dialog = action && getBundledToolbarAction(action)?.dialog;
+  if (!dialog) return {};
+  return { ...dialog.triggerAttributes, 'aria-expanded': activeId === action, 'aria-haspopup': 'dialog' as const };
 };
 
 function ToolbarToolIcon({ item, isMoreOpen }: any) {
@@ -402,9 +400,20 @@ export default function Sidebar({
   const hasColorSelection = selectedItemPresentation?.type === 'color';
   const uploadInputRef = useRef<any>(null);
   const [imagePickerTop, setImagePickerTop] = useState<number | null>(null);
-  const [githubPicker, setGitHubPicker] = useState<{ top: number; scope: string } | null>(null);
-  const githubPickerTop = !disabled && githubPicker?.scope === githubBoardScope ? githubPicker?.top ?? null : null;
-  const closeGitHubPicker = useCallback(() => setGitHubPicker(null), []);
+  const [actionDialog, setActionDialog] = useState<{ id: string; top: number; scope: string } | null>(null);
+  const activeActionDialog = !disabled && actionDialog?.scope === githubBoardScope ? actionDialog : null;
+  const closeActionDialog = useCallback(() => setActionDialog(null), []);
+  const actionContext: ToolbarActionContext = {
+    boardScope: githubBoardScope,
+    github: {
+      boardId: githubBoardId,
+      canEdit: githubCanEdit,
+      onRefreshBoardGitHub,
+      onAddCard: onAddGitHubCard,
+      onAddColumn: onAddGitHubColumn
+    },
+    openIntegrations: onOpenIntegrationsSettings
+  };
   const toolbarVisibility = Array.isArray(visibleToolbarItems) ? visibleToolbarItems : defaultToolbarVisibleItems;
   const { mainItems, moreItems, toolbarSize } = useMemo(
     () => getResponsiveToolbarLayout(preferredSize, visibleHeight, toolbarVisibility, interfaceScale),
@@ -445,26 +454,43 @@ export default function Sidebar({
     setIsHeadingTooltipPending(false);
     setIsHeadingTooltipOpen(false);
   }, []);
-  const handleItemClick = (item: any, event: any) => {
+  const getPickerTop = (trigger: HTMLElement, nominalHeight: number) => {
+    const rect = trigger.getBoundingClientRect();
+    const height = nominalHeight * interfaceScale;
+    const centered = rect.top + rect.height / 2 - height / 2;
+    return Math.max(8, Math.min(centered, window.innerHeight - height - 8));
+  };
+
+  const handleItemClick = (item: ResponsiveToolbarEntry, event: { currentTarget: HTMLElement }) => {
     if (item.dragHint) {
       nudgeHeading(event);
       return;
     }
+    const action = item.action && getBundledToolbarAction(item.action);
+    if (action) {
+      if (!action.available) return;
+      const dialog = action.dialog;
+      const trigger = event.currentTarget;
+      action.invoke({
+        context: actionContext,
+        toggleDialog: () => {
+          if (!dialog) return;
+          const top = getPickerTop(trigger, dialog.height);
+          if (moreFlyoutRef.current?.contains(trigger)) moreTriggerRef.current?.focus({ preventScroll: true });
+          closeMoreToolbar();
+          setImagePickerTop(null);
+          setActionDialog(activeActionDialog?.id === item.id ? null : { id: item.id, top, scope: actionContext.boardScope });
+        }
+      });
+      return;
+    }
     if (item.action === 'draw') onStartDrawing();
     if (item.action === 'upload') uploadInputRef.current?.click();
-    if (item.action === 'image' || item.action === 'github') {
-      const tile = event?.currentTarget?.getBoundingClientRect?.();
-      const pickerHeight = (item.action === 'github' ? 510 : 464) * interfaceScale;
-      const centered = tile ? tile.top + tile.height / 2 - pickerHeight / 2 : 8;
-      const top = Math.max(8, Math.min(centered, window.innerHeight - pickerHeight - 8));
+    if (item.action === 'image') {
+      const top = getPickerTop(event.currentTarget, 464);
       closeMoreToolbar();
-      if (item.action === 'github') {
-        setImagePickerTop(null);
-        setGitHubPicker(githubPickerTop === null ? { top, scope: githubBoardScope } : null);
-      } else {
-        closeGitHubPicker();
-        setImagePickerTop(current => current === null ? top : null);
-      }
+      closeActionDialog();
+      setImagePickerTop(current => current === null ? top : null);
     }
     if (item.type === 'document') onCreateDocument?.();
   };
@@ -673,7 +699,7 @@ export default function Sidebar({
               draggable={moreDraggable || preserveDrag}
               disabled={disabled && !preserveDrag}
               aria-disabled={disabled}
-              {...getToolbarPickerTriggerProps(moreItem.action, githubPickerTop)}
+              {...getToolbarPickerTriggerProps(moreItem.action, activeActionDialog?.id)}
               className={`mila-toolbar-more-item flex min-w-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${moreDraggable ? 'mila-toolbar-draggable' : ''} ${disabled ? 'cursor-not-allowed opacity-50' : moreDraggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
               onFocus={event => { moreFocusedTileRef.current = event.currentTarget; }}
               onPointerDown={() => { if (moreItem.dragHint) hideHeadingTooltip(); }}
@@ -710,26 +736,23 @@ export default function Sidebar({
     document.body
   );
 
-  const renderGitHubPicker = () => githubPickerTop !== null && typeof document !== 'undefined' && createPortal(
-    <Suspense fallback={null}>
-      <GitHubPicker
-        left={sidebarWidth + 8}
-        top={githubPickerTop}
-        boardScope={githubBoardScope}
-        boardId={githubBoardId}
-        canEdit={githubCanEdit}
-        onRefreshBoardGitHub={onRefreshBoardGitHub}
-        onAddCard={onAddGitHubCard}
-        onAddColumn={onAddGitHubColumn}
-        onOpenIntegrations={() => {
-          closeGitHubPicker();
-          onOpenIntegrationsSettings();
-        }}
-        onClose={closeGitHubPicker}
-      />
-    </Suspense>,
-    document.body
-  );
+  const renderActionDialog = () => {
+    if (!activeActionDialog || typeof document === 'undefined') return null;
+    const Dialog = getBundledToolbarAction(activeActionDialog.id)?.dialog?.component;
+    if (!Dialog) return null;
+    return createPortal(
+      <Suspense fallback={null}>
+        <Dialog
+          key={activeActionDialog.id}
+          context={actionContext}
+          left={sidebarWidth + 8}
+          top={activeActionDialog.top}
+          onClose={closeActionDialog}
+        />
+      </Suspense>,
+      document.body
+    );
+  };
 
   const renderImagePicker = () => imagePickerTop !== null && !disabled && typeof document !== 'undefined' && createPortal(
     <ImagePicker
@@ -773,7 +796,7 @@ export default function Sidebar({
           onClick={() => {
             if (isMoreToolbarOpen) closeMoreToolbar();
             else {
-              closeGitHubPicker();
+              closeActionDialog();
               setImagePickerTop(null);
               onToggleMoreToolbar?.();
             }
@@ -782,7 +805,7 @@ export default function Sidebar({
             if (event.key === 'ArrowDown' && !isMoreToolbarOpen && !disabled) {
               event.preventDefault();
               event.stopPropagation();
-              closeGitHubPicker();
+              closeActionDialog();
               setImagePickerTop(null);
               onToggleMoreToolbar?.();
               requestAnimationFrame(() => {
@@ -820,7 +843,7 @@ export default function Sidebar({
     return (
       <div
         key={item.id}
-        {...getToolbarPickerTriggerProps(item.action, githubPickerTop)}
+        {...getToolbarPickerTriggerProps(item.action, activeActionDialog?.id)}
         draggable={isDraggable || preserveActiveDragSource}
         role={isButtonRole ? 'button' : undefined}
         tabIndex={isButtonRole ? 0 : undefined}
@@ -901,7 +924,7 @@ export default function Sidebar({
         {renderTrash()}
       </div>
       {renderMoreToolbar()}
-      {renderGitHubPicker()}
+      {renderActionDialog()}
       {renderImagePicker()}
       {renderHeadingTooltip()}
     </div>

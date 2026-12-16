@@ -76,6 +76,31 @@ More. This includes selected actions such as Upload. Card tiles that the user
 deselects in settings remain in More. The sidebar omits deselected actions and
 retired tiles.
 
+## Add a bundled toolbar action
+
+GitHub is an example of a toolbar action with a lazy dialog.
+
+1. Add a stable ID to `bundledActions` in `src/shared/domain/toolbar.ts`.
+   Use the `actions` section. Set `defaultVisible` to choose whether new
+   settings select the action. Its position in the list sets its toolbar
+   and settings order. Keep the ID when you rename the action.
+2. Add an entry with that ID in
+   `src/frontend/tools/actions/bundledActions.ts`. Supply a label, icon,
+   `available` flag, and `invoke` handler. An unavailable action is absent
+   from the toolbar and settings. Its ID stays valid in saved settings.
+3. For an action that opens a dialog, add `dialog` with its preferred
+   height and a component loaded with `lazy(() => import('./YourDialog'))`.
+   Call `toggleDialog()` from `invoke`. The sidebar places the dialog
+   beside the toolbar and closes it when the board scope changes. The
+   dialog implements its own dismissal and focus behavior.
+4. Run `bun run check:cards` and `bun run typecheck`.
+
+The registration accepts code bundled with the app. A new action can use the
+typed toolbar context. Add any new workspace callback to that context
+explicitly. GitHub uses the current board ID and the existing edit capability.
+The server continues to check access for its requests. Toolbar availability
+controls display. It grants no board or integration permissions.
+
 ## Type checks that stay outside the definitions
 
 

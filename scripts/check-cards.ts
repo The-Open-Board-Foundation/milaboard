@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { BOARD_ITEM_TYPES } from '../src/shared/domain/itemTypes';
 import { cardCapabilities } from '../src/frontend/tools/cardCapabilities';
-import { TOOLBAR_PLACEMENTS, RETIRED_TOOLBAR_ITEM_IDS } from '../src/shared/domain/toolbar';
+import { bundledToolbarActions } from '../src/frontend/tools/actions/bundledActions';
+import { BUNDLED_ACTION_PLACEMENTS, TOOLBAR_PLACEMENTS, RETIRED_TOOLBAR_ITEM_IDS } from '../src/shared/domain/toolbar';
 
 const toolsDir = 'src/frontend/tools';
 const problems: string[] = [];
@@ -157,6 +158,16 @@ if (!standaloneToolbar || !ts.isArrayLiteralExpression(standaloneToolbar)) {
 } else {
   for (const tile of standaloneToolbar.elements) checkToolbar(tile, 'Standalone toolbar');
 }
+const actionPlacementIds = new Set(BUNDLED_ACTION_PLACEMENTS.map(placement => placement.id));
+for (const [id, plugin] of Object.entries(bundledToolbarActions)) {
+  if (!actionPlacementIds.delete(id)) problems.push(`Bundled action "${id}" has no action placement.`);
+  if (registeredToolbarIds.has(id)) problems.push(`Bundled action "${id}" duplicates a toolbar tile.`);
+  if (!plugin.label || !plugin.icon || typeof plugin.invoke !== 'function') {
+    problems.push(`Bundled action "${id}" needs a label, icon, and invocation handler.`);
+  }
+  registeredToolbarIds.add(id);
+}
+for (const id of actionPlacementIds) problems.push(`No bundled action for "${id}".`);
 for (const placement of TOOLBAR_PLACEMENTS) {
   if (!registeredToolbarIds.delete(placement.id)) problems.push(`No toolbar tile for "${placement.id}".`);
 }

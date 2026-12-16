@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { getCardTool, resolveDropSpec, tools, toolbarVariantPreviews } from './registry';
 import type { CardTool, ItemData } from './cardConfiguration';
 
@@ -9,7 +10,7 @@ function renderPreview(id: string, tool: CardTool, dataOverrides: ItemData) {
   </div>;
 }
 
-export default function ToolbarDragPreviews() {
+function ToolbarDragPreviews() {
   return (
     <div className="mila-world-content absolute top-[-9999px] left-[-9999px] pointer-events-none" aria-hidden="true" inert={true}>
       {tools.map(tool => renderPreview(tool.type, tool, {}))}
@@ -31,3 +32,5 @@ export default function ToolbarDragPreviews() {
     </div>
   );
 }
+
+export default memo(ToolbarDragPreviews);

@@ -4,7 +4,7 @@ import { normalizeTableCurrency } from './tableCurrency';
 import { RETIRED_TOOLBAR_ITEM_IDS, TOOLBAR_PLACEMENTS } from './toolbar';
 
 export const DEFAULT_TOOLBAR_VISIBLE_ITEMS = Object.freeze(
-  TOOLBAR_PLACEMENTS.filter(item => item.section !== 'more').map(item => item.id)
+  TOOLBAR_PLACEMENTS.filter(item => item.defaultVisible ?? item.section !== 'more').map(item => item.id)
 );
 export const TOOLBAR_ITEM_IDS = Object.freeze([
   ...TOOLBAR_PLACEMENTS.map(item => item.id),

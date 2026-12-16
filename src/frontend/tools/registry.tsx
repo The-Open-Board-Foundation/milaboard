@@ -1,4 +1,4 @@
-import { GitBranch } from 'lucide-react';
+import { getBundledToolbarAction } from './actions/bundledActions';
 import { fitResponsiveToolbar, type ResponsiveToolbarEntry, type ToolbarSize } from './responsiveToolbar';
 export type { ResponsiveToolbarEntry } from './responsiveToolbar';
 import { arrowCard } from './arrow/arrowTool';
@@ -47,8 +47,7 @@ export const getCardTool = (type: string) => toolRegistry[type];
 export const isToolbarItemVisible = (visibleItems: unknown, type: string) => Array.isArray(visibleItems)
   && visibleItems.includes(type);
 
-const githubToolbar: ToolbarDefinition = { type: 'github', label: 'GitHub', icon: GitBranch, action: 'github' };
-const standaloneToolbarDefinitions = [imageToolbar, githubToolbar];
+const standaloneToolbarDefinitions = [imageToolbar];
 const toolbarDefinitions: ToolbarDefinition[] = [
   ...cardDefinitions.flatMap(card => [...(card.toolbar ? [card.toolbar] : []), ...(card.moreToolbars ?? [])]),
   ...standaloneToolbarDefinitions
@@ -73,7 +72,10 @@ export const isSupportedUnsortedToolbarDrop = (type: string) => {
 };
 
 const toolbarEntries: ResponsiveToolbarEntry[] = TOOLBAR_PLACEMENTS.flatMap(({ id, section, iconShape, dragHint, priority }) => {
-  const item = definitionsById.get(id);
+  const plugin = getBundledToolbarAction(id);
+  const item: ToolbarDefinition | undefined = plugin
+    ? { type: id, label: plugin.label, icon: plugin.icon, action: id, available: plugin.available }
+    : definitionsById.get(id);
   if (!item || item.available === false || (!item.draggable && !item.action)) return [];
   return [{ ...item, id, section, iconShape, dragHint, priority: priority ?? (section === 'actions' ? 2 : 100) }];
 });
