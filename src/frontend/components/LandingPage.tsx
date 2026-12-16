@@ -242,7 +242,7 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
             <Logo size={32} />
             <span className="text-lg font-semibold" style={serif}>Milaboard</span>
           </div>
-          <nav className="hidden md:flex items-center gap-8">
+          <nav className="flex items-center gap-8 max-md:hidden">
             <NavLink href="#features">Features</NavLink>
             <NavLink href="#why">Why Milaboard</NavLink>
           </nav>

@@ -274,7 +274,7 @@ export default function TopBar({
           })}
         </div>
 
-        {hasBoardActions && <div className="hidden shrink-0 items-center sm:flex">{renderBoardActions(false)}</div>}
+        {hasBoardActions && <div className="flex shrink-0 items-center max-sm:hidden">{renderBoardActions(false)}</div>}
         {(hasBoardActions || ancestorBreadcrumbs.length > 0) && (
             <div
               className="shrink-0 sm:hidden"

@@ -266,7 +266,7 @@ export default function BoardHeader({
       className="mila-board-header relative z-sticky grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3"
       style={{ height: uiPx(46), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
     >
-      <div className="hidden text-ui-sm min-[700px]:col-start-1 min-[700px]:row-start-1 min-[700px]:block"
+      <div className="text-ui-sm max-[700px]:hidden min-[700px]:col-start-1 min-[700px]:row-start-1"
         style={{ alignSelf: 'center', paddingLeft: uiPx(6), lineHeight: uiPx(14) }}>
         <span role="status" className="sr-only">{saveVisible ? saveLabel : ''}</span>
         <span aria-hidden="true" className="mila-board-save-feedback" style={{
