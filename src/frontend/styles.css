@@ -606,7 +606,7 @@
   --mila-toolbar-icon-medium: 24px;
   --mila-toolbar-icon-small: 22px;
   --mila-toolbar-label-size: 9px;
-  --mila-toolbar-row-padding: 6px 0;
+  --mila-toolbar-row-padding: 5px 0;
   --mila-toolbar-list-padding: 8px;
 }
 
@@ -803,6 +803,26 @@
   width: 32px;
   height: 32px;
   filter: var(--mila-toolbar-icon-shadow);
+}
+
+.mila-note-actions,
+.mila-note-more-actions {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 5px;
+}
+
+.mila-note-more-actions {
+  border-top: 1px solid var(--mila-sidebar-border);
+  padding-block: 4px;
+}
+
+.mila-editor-formatting .mila-note-more-actions {
+  padding-inline: 0;
 }
 
 .mila-editor-formatting {

@@ -21,9 +21,9 @@ const SHARED_LAYOUTS: Record<string, (type: any, data: any, interfaceScale: numb
   todo: (type, data) => [type, data.width, data.title, data.showTitle, data.titlePromptDismissed, todoTaskLayout(data)],
   link: linkLayout,
   draw: (type, data) => [type, data.width, data.height, data.originalWidth, data.originalHeight],
-  file: (type, data) => [type, data.width, data.height, data.imageAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename],
+  file: (type, data) => [type, data.width, data.height, data.imageAspectRatio, data.imageFrameAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename, data.labels, data.reactions],
   color: (type, data, interfaceScale) => [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, data.labels, data.reactions, interfaceScale],
-  table: (type, data) => [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption],
+  table: (type, data) => [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption, data.labels, data.reactions],
   document: (type, data, interfaceScale) => [type, isDocumentDetailView(data), data.title, getDocumentContent(data), data.showCaption, data.caption, interfaceScale]
 };
 

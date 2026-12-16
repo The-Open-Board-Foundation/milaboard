@@ -1,3 +1,4 @@
+import { useNoteEditorFocusIntent } from './useNoteEditorFocusIntent';
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
 import { Copy } from 'lucide-react';
@@ -212,32 +213,7 @@ function NoteSyncedBadgeControl({ item, isLive, syncedNoteLocations }: { item: C
 function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, setCalloutPickerRequest, itemActions, setEditing, onChange, onFinish, onOpenCalloutPicker, isEmptyHeading, isCanvasNote, paddingClass }: any) {
   const { isEditing, isUnsorted, readOnly, onDelete } = ctx;
   const editorHost = useRef<HTMLDivElement>(null);
-  const focusIntent = useRef<{ initialFocus: Element | null; cancelled: boolean } | null>(null);
-  useLayoutEffect(() => {
-    if (!isEditing || readOnly) return;
-    const intent = { initialFocus: document.activeElement, cancelled: false };
-    focusIntent.current = intent;
-    const cancelOutside = (event: Event) => {
-      if (event.target instanceof Node && !editorHost.current?.contains(event.target)) intent.cancelled = true;
-    };
-    document.addEventListener('pointerdown', cancelOutside, true);
-    document.addEventListener('focusin', cancelOutside, true);
-    return () => {
-      document.removeEventListener('pointerdown', cancelOutside, true);
-      document.removeEventListener('focusin', cancelOutside, true);
-      focusIntent.current = null;
-    };
-  }, [isEditing, item.id, readOnly]);
-
-  const shouldFocusOnMount = useCallback(() => {
-    const intent = focusIntent.current;
-    const active = document.activeElement;
-    return Boolean(intent && !intent.cancelled && (
-      !active || active === document.body || active === document.documentElement
-      || editorHost.current?.contains(active)
-      || (active === intent.initialFocus && !(active instanceof HTMLElement && active.isContentEditable))
-    ));
-  }, []);
+  const shouldFocusOnMount = useNoteEditorFocusIntent(isEditing && !readOnly, editorHost, item.id);
 
   if (isEditing && !readOnly) {
     return <div ref={editorHost} className={`w-full min-w-0 flex items-center ${paddingClass}`} onPointerDown={event => event.stopPropagation()}>

@@ -21,7 +21,7 @@ import type { TableCellFormat } from './tableTypes';
 
 const CELL_TYPE_LABELS: Record<string, string> = Object.freeze({
   auto: 'Auto', number: 'Number', currency: 'Currency', percentage: 'Percentage',
-  text: 'Text', datetime: 'Date & time', checkbox: 'Checkbox'
+  text: 'Text', datetime: 'Date & Time', checkbox: 'Checkbox'
 });
 
 interface TableToolPopoverProps {
@@ -172,7 +172,7 @@ function CellColorMenu({ backgroundColor, customColor, setCustomColor, applyMenu
     <label className="flex items-center gap-2 px-4 py-2 text-sm">
       <input type="color" aria-label="Custom cell color" value={colorValue}
         onChange={event => { setCustomColor(event.currentTarget.value); applyMenuAction('setCellBackground', event.currentTarget.value); }} />
-      Custom color
+      Custom color…
     </label>
   </>;
 }
@@ -287,7 +287,7 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
         <CellTypeMenu presentation={presentation} presentationIdentity={presentationIdentity} applyMenuAction={applyMenuAction} />
       </TableToolPopover>
 
-      {toolButton('color', 'Fill', PaintBucket, true, disabled('setCellBackground'))}
+      {toolButton('color', 'Color', PaintBucket, true, disabled('setCellBackground'))}
       <TableToolPopover name="Cell color" open={effectiveOpenMenu === 'color'} anchorRef={anchorRef} onClose={closeMenu}>
         <CellColorMenu backgroundColor={presentation.backgroundColor} customColor={customColor} setCustomColor={setCustomColor} applyMenuAction={applyMenuAction} />
       </TableToolPopover>

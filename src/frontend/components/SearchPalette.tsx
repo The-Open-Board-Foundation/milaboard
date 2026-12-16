@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Button, Input, Select } from '@the-open-board-foundation/milaboard-design/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -115,16 +116,9 @@ function SearchPaletteSession({
 
   useSearchPosition(true, triggerRef, panelRef);
 
-  const closeSearch = useCallback((restoreFocus = false) => {
-    onClose?.();
-    if (restoreFocus) requestAnimationFrame(() => triggerRef?.current?.focus({ preventScroll: true }));
-  }, [onClose, triggerRef]);
+  const closeSearch = useCallback(() => onClose?.(), [onClose]);
   const focusSearchInput = useCallback(() => {
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
-  }, []);
-
-  useEffect(() => {
-    inputRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -141,24 +135,22 @@ function SearchPaletteSession({
       if (panelRef.current?.contains(event.target) || triggerRef?.current?.contains(event.target)) return;
       closeSearch();
     };
-    const onKeyDown = (event: any) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.target?.closest?.('[data-search-people-picker]')) {
-        setIsPeopleOpen(false);
-        requestAnimationFrame(() => peopleTriggerRef.current?.focus({ preventScroll: true }));
-        return;
-      }
-      closeSearch(true);
-    };
     document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('keydown', onKeyDown, true);
-    };
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [closeSearch, triggerRef]);
+
+  const dialogFocus = useDialogFocus(panelRef, {
+    initialFocusRef: inputRef,
+    returnFocusRef: triggerRef,
+    onEscape: () => {
+      if (isPeopleOpen) {
+        setIsPeopleOpen(false);
+        peopleTriggerRef.current?.focus({ preventScroll: true });
+      } else {
+        closeSearch();
+      }
+    }
+  });
 
   const choose = useCallback((group: any, match: any) => {
     onChoose?.(group, match, query.trim(), labelId);
@@ -210,7 +202,6 @@ function SearchPaletteSession({
           id="search-people-query"
           value={peopleQuery}
           onChange={event => setPeopleQuery(event.target.value)}
-          onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setIsPeopleOpen(false); } }}
           className="h-9 w-full border-b bg-transparent px-3 text-xs outline-none"
           style={{ borderColor: 'var(--mila-ctx-divider)' }}
           placeholder="Find a collaborator"
@@ -318,10 +309,15 @@ function SearchPaletteSession({
       <section
         ref={panelRef}
         role="dialog"
+        data-workspace-search-dialog
+        tabIndex={-1}
         aria-label="Search all boards"
         className="mila-popover-enter fixed flex max-h-[min(calc(600px*var(--mila-ui-scale)),calc(100vh-16px))] flex-col overflow-hidden rounded-ui-xl"
         style={{ top: 47, right: 8, backgroundColor: 'var(--mila-ctx-bg)', color: 'var(--mila-ctx-text)', boxShadow: 'var(--mila-ctx-shadow)' }}
+        onFocusCapture={dialogFocus.onFocusCapture}
         onKeyDown={event => {
+          dialogFocus.onKeyDown(event);
+          if (event.defaultPrevented) return;
           const target = event.target;
           if (target instanceof Element && (target.closest('[data-search-people-picker]') || target.tagName === 'SELECT')) return;
           if (event.key === 'ArrowDown') { event.preventDefault(); updateActiveIndex(1); }
@@ -354,7 +350,7 @@ function SearchPaletteSession({
             style={{ height: uiPx(39), padding: `${uiPx(6)} ${uiPx(35)} ${uiPx(6)} ${uiPx(15)}`, borderColor: 'var(--mila-topbar-crumb)', color: 'var(--mila-topbar-crumb)' }}
             placeholder="Search all boards"
           />
-          <Button type="button" variant="ghost" size="small" onClick={() => closeSearch(true)} className="sr-only" aria-label="Close search"><X size={ICON_SIZE.md} /></Button>
+          <Button type="button" variant="ghost" size="small" onClick={() => closeSearch()} className="sr-only" aria-label="Close search"><X size={ICON_SIZE.md} /></Button>
         </div>
 
         <div className="flex shrink-0 items-start gap-2 text-xs" style={{ height: uiPx(35), padding: `${uiPx(7)} ${uiPx(24)} 0`, color: 'var(--mila-text-secondary)' }}>

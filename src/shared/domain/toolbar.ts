@@ -6,14 +6,15 @@ interface PlacementOptions {
   iconShape?: 'medium' | 'document';
 }
 
-const actionPlacement = <Id extends string>(id: Id) => ({ id, kind: 'action', section: 'actions' } as const);
+const actionPlacement = <Id extends string>(id: Id, keepVisible = false) =>
+  ({ id, kind: 'action', section: 'actions', keepVisible } as const);
 
 const cardPlacement = <Id extends string>(
   id: Id, type: BoardItemType, section: 'cards' | 'more', options: PlacementOptions = {}
 ) => ({ id, kind: 'card', type, section, ...options } as const);
 
 export const BUNDLED_ACTION_PLACEMENTS = [
-  actionPlacement('image'), actionPlacement('upload'), actionPlacement('draw'), actionPlacement('github')
+  actionPlacement('image', true), actionPlacement('upload', true), actionPlacement('draw', true), actionPlacement('github')
 ] as const;
 
 export type BundledActionId = typeof BUNDLED_ACTION_PLACEMENTS[number]['id'];

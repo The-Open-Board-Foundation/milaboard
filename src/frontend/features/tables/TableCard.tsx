@@ -1,3 +1,4 @@
+import LinkLabelChips from '../labels/LinkLabelChips';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getSetEditing, getUpdateItemData } from '../../tools/toolContext';
@@ -889,6 +890,7 @@ export function TableCard({ item, ctx }: CardProps) {
       <TableMetadata key={`${item.id}:caption`} field="caption" item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
         setItemEditing={setItemEditing} updateItemData={updateItemData} onEditingChange={setEditingMetadata}
         onBeginEditReady={onMetadataBeginEditReady} />
+      <LinkLabelChips item={item} className="px-3 py-2" searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />
       {renderFeedback()}
       <AttachedComments item={item} ctx={ctx} />
     </div>

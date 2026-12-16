@@ -1,3 +1,4 @@
+import { useNoteToolbarPopup } from '../notes/noteToolbarPopups';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
@@ -96,26 +97,39 @@ function InsertMenuPanel({ menuId, variant, triggerRef, editor, selectionRef, on
   );
 }
 
-export default function DocumentInsertMenu({ editor, disabled = false, variant = 'document' }: { editor: Editor | null; disabled?: boolean; variant?: 'document' | 'note' }) {
+export default function DocumentInsertMenu({ editor, disabled = false, variant = 'document' }: {
+  editor: Editor | null;
+  disabled?: boolean;
+  variant?: 'document' | 'note';
+}) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const selectionRef = useRef<TextRange | null>(null);
   const selectionEditorRef = useRef<Editor | null>(null);
   const selectionDocRef = useRef<ProseMirrorNode | null>(null);
   const [open, setOpen] = useState(false);
+  const { open: claimPopup, close: releasePopup } = useNoteToolbarPopup();
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null);
   const [boardLinkOpen, setBoardLinkOpen] = useState(false);
 
   const close = useCallback((focusTrigger: boolean) => {
     setOpen(false);
-    if (focusTrigger) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
-  }, []);
+    releasePopup();
+    if (focusTrigger) triggerRef.current?.focus({ preventScroll: true });
+  }, [releasePopup]);
+  const dismissInsert = () => {
+    close(false);
+    setEmojiOpen(false);
+    setEmojiAnchor(null);
+    setBoardLinkOpen(false);
+  };
   const toggle = () => {
-    if (open) {
-      close(false);
+    if (open || emojiOpen || boardLinkOpen) {
+      dismissInsert();
       return;
     }
+    if (!claimPopup(dismissInsert)) return;
     selectionEditorRef.current = editor;
     selectionDocRef.current = editor?.state.doc || null;
     selectionRef.current = editor?.state.selection ? {
@@ -133,14 +147,17 @@ export default function DocumentInsertMenu({ editor, disabled = false, variant =
     setOpen(false);
     setBoardLinkOpen(true);
   }, []);
-  const closeBoardLink = useCallback(() => setBoardLinkOpen(false), []);
+  const closeBoardLink = useCallback(() => {
+    setBoardLinkOpen(false);
+    releasePopup();
+  }, [releasePopup]);
   const insertBoardLink = useCallback((board: { boardId?: string; title?: string } | null) => {
     const activeEditor = selectionEditorRef.current;
     const view = activeEditor?.view;
     if (!activeEditor || activeEditor !== editor || activeEditor.isDestroyed || !view
         || activeEditor.state.doc !== selectionDocRef.current || !activeEditor.isEditable || view.composing || typeof board?.boardId !== 'string'
         || typeof board?.title !== 'string') {
-      setBoardLinkOpen(false);
+      closeBoardLink();
       return;
     }
     const href = new URL(getSharedBoardPath(board.boardId), window.location.origin).href;
@@ -158,16 +175,17 @@ export default function DocumentInsertMenu({ editor, disabled = false, variant =
     const caret = Math.min(from + node.nodeSize, transaction.doc.content.size);
     transaction = transaction.setSelection(TextSelection.near(transaction.doc.resolve(caret), 1));
     view.dispatch(transaction.scrollIntoView());
-    setBoardLinkOpen(false);
+    closeBoardLink();
     requestAnimationFrame(() => {
       if (!activeEditor.isDestroyed && activeEditor.isEditable && !activeEditor.view?.composing) activeEditor.commands.focus();
     });
-  }, [editor]);
+  }, [closeBoardLink, editor]);
   const insertEmoji = useCallback((emoji: string) => {
     const view = editor?.view;
     if (!editor || selectionEditorRef.current !== editor || editor.isDestroyed || !view || !editor.isEditable || view.composing) {
       setEmojiOpen(false);
       setEmojiAnchor(null);
+      releasePopup();
       return;
     }
     const selection = selectionRef.current;
@@ -178,14 +196,16 @@ export default function DocumentInsertMenu({ editor, disabled = false, variant =
     if (!inserted) return;
     setEmojiOpen(false);
     setEmojiAnchor(null);
+    releasePopup();
     requestAnimationFrame(() => {
       if (!editor.isDestroyed && editor.isEditable && !editor.view?.composing) editor.commands.focus();
     });
-  }, [editor]);
+  }, [editor, releasePopup]);
   const closeEmoji = useCallback(() => {
     setEmojiOpen(false);
     setEmojiAnchor(null);
-  }, []);
+    releasePopup();
+  }, [releasePopup]);
 
   return <>
     <Button
@@ -193,14 +213,14 @@ export default function DocumentInsertMenu({ editor, disabled = false, variant =
       type="button"
       variant="ghost"
       aria-haspopup="menu"
-      aria-expanded={open && !disabled}
+      aria-expanded={(open || emojiOpen || boardLinkOpen) && !disabled}
       aria-controls={open ? menuId : undefined}
       disabled={disabled}
       className={variant === 'note' ? 'mila-editor-tool mila-editor-tool-labeled' : 'rounded px-3 py-2 text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50'}
       title={variant === 'note' ? 'Insert into note' : undefined}
       onPointerDown={event => event.preventDefault()}
       onClick={toggle}
-      onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); toggle(); } }}
+      onKeyDown={event => { if (event.key === 'ArrowDown' && !open && !emojiOpen && !boardLinkOpen) { event.preventDefault(); toggle(); } }}
     >{variant === 'note' && <Plus size={ICON_SIZE.md} aria-hidden="true" />}<span>Insert</span>
       {variant === 'document' && <span aria-hidden="true" className="ml-1">⌄</span>}</Button>
     {open && !disabled && <InsertMenuPanel menuId={menuId} variant={variant} triggerRef={triggerRef} editor={editor} selectionRef={selectionRef} onClose={close} onOpenEmoji={openEmoji} onOpenBoardLink={openBoardLink} />}

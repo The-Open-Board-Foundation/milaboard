@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEffect, useRef } from 'react';
 import './notifications.css';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
@@ -139,23 +140,21 @@ export default function NotificationInbox({
   const panelRef = useRef<any>(null);
   const selectionRef = useRef(false);
 
+  const dialogFocus = useDialogFocus(panelRef, {
+    enabled: isOpen,
+    initialFocusRef: panelRef,
+    returnFocusRef: triggerRef,
+    onEscape: () => onClose({ restoreFocus: false })
+  });
+
   useEffect(() => {
     if (!isOpen) return undefined;
-    panelRef.current?.focus({ preventScroll: true });
-    const onKeyDown = (event: any) => {
-      if (event.key !== 'Escape' || event.isComposing) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose({ restoreFocus: true });
-    };
     const onPointerDown = (event: any) => {
       if (panelRef.current?.contains(event.target) || triggerRef?.current?.contains(event.target)) return;
       onClose({ restoreFocus: false });
     };
-    window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('pointerdown', onPointerDown, true);
     return () => {
-      window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, [isOpen, onClose, triggerRef]);
@@ -187,7 +186,7 @@ export default function NotificationInbox({
         ref={panelRef}
         role="dialog"
         aria-label="Notifications"
-        aria-modal="false"
+        {...dialogFocus}
         tabIndex={-1}
         className="notification-inbox-panel fixed z-panel-top"
         style={{

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { ModalHeader, NavList, NavListItem, Select, useScrollSpy } from '@the-open-board-foundation/milaboard-design/react';
 import { uiPx } from '../lib/uiScale';
 import ModalShell from './ModalShell';
@@ -15,7 +15,8 @@ const SECTIONS = [
       ['Move around the board', 'Hold Space and drag'],
       ['Presentation mode', 'Ctrl/Cmd + Alt + P'],
       ['Search', 'Ctrl/Cmd + F'],
-      ['Move object to unsorted notes', 'Alt + `'],
+      ['Show or hide Unsorted', 'Ctrl/Cmd + \\'],
+      ['Move object to Unsorted', 'Alt + `'],
       ['Open board in new tab', 'Ctrl/Cmd + Double-click'],
       ['Open board in new window', 'Ctrl/Cmd + Alt + Click'],
       ['Delete selected objects without note content', 'Delete or Backspace'],
@@ -49,16 +50,30 @@ const SECTIONS = [
       ['Small text', 'Ctrl/Cmd + Shift + 9'],
       ['Bold', 'Ctrl/Cmd + B'],
       ['Italic', 'Ctrl/Cmd + I'],
+      ['Underline', 'Ctrl/Cmd + U'],
       ['Bullet list', 'Ctrl/Cmd + Shift + U'],
       ['Numbered list', 'Ctrl/Cmd + Shift + O'],
       ['Hyperlink', 'Ctrl/Cmd + K'],
       ['Highlight', 'Ctrl/Cmd + J'],
       ['Strikethrough', 'Ctrl/Cmd + Shift + X'],
-      ['Toggle code block in a note', 'Ctrl/Cmd + . or Ctrl/Cmd + Shift + .'],
-      ['Quote', 'Ctrl/Cmd + Shift + "'],
+      ['Toggle code block in a note', 'Ctrl/Cmd + >, Ctrl/Cmd + . or Ctrl/Cmd + Shift + .'],
+      ['Quote in a note', `Ctrl/Cmd + ' or Ctrl/Cmd + Shift + "`],
       ['Indent', 'Tab'],
       ['Un-indent', 'Shift + Tab'],
       ['Align center', 'Ctrl/Cmd + \\']
+    ]
+  },
+  {
+    id: 'todo-shortcuts',
+    label: 'To-do lists',
+    note: 'While editing a task.',
+    rows: [
+      ['Add or edit the list title', 'Alt + Enter'],
+      ['Set the task due date', 'Ctrl/Cmd + Shift + 1'],
+      ['Assign the task when available', 'Ctrl/Cmd + Shift + 2'],
+      ['Add or split a task', 'Enter'],
+      ['Indent a task', 'Tab'],
+      ['Outdent a task', 'Shift + Tab']
     ]
   },
   {
@@ -76,13 +91,16 @@ const SECTIONS = [
   {
     id: 'markdown',
     label: 'Markdown',
-    note: 'At the start of a new line',
+    note: 'At the start of a new line in a note.',
     rows: [
       ['Large heading', '# then Space'],
       ['Normal heading', '## then Space'],
       ['Bullet list', '* then Space'],
       ['Numbered list', '1. then Space'],
       ['Quote', '> then Space'],
+      ['Callout', '! then Space'],
+      ['Checkbox', '[] then Space'],
+      ['Divider', '---'],
       ['Code block', '``` then Space']
     ]
   },
@@ -91,10 +109,12 @@ const SECTIONS = [
     label: 'Drawing',
     note: 'Escape first clears a selection or closes a popup. Otherwise, it discards drawing changes.',
     rows: [
+      ['Start drawing', 'Shift + D'],
+      ['Pick a screen color when supported', 'I'],
       ['Pen', 'D, M or B'],
       ['Selection tool', 'S or V'],
       ['Eraser', 'E'],
-      ['Line weight', '1, 2, 3 or 4'],
+      ['Select pen and line weight', '1, 2, 3 or 4'],
       ['Open color palette (Pen)', 'C'],
       ['Switch to previous color', 'X'],
       ['Save drawing', 'Ctrl/Cmd + S'],
@@ -136,17 +156,6 @@ const SECTION_IDS = SECTIONS.map(section => section.id);
 
 export default function KeyboardShortcutsModal({ onClose }: any) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const dialog = scrollRef.current?.closest('[role="dialog"]');
-    const backdrop = dialog?.parentElement;
-    if (!backdrop) return;
-    const keepFocus = (event: PointerEvent) => {
-      if (event.target === backdrop) event.preventDefault();
-    };
-    backdrop.addEventListener('pointerdown', keepFocus);
-    return () => backdrop.removeEventListener('pointerdown', keepFocus);
-  }, []);
-
   const activeSection = useScrollSpy(SECTION_IDS, { root: scrollRef, offset: 24 }) ?? SECTIONS[0].id;
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
 

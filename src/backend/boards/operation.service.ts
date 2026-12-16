@@ -1,4 +1,4 @@
-import { listColorLabelReferences } from '../labels/color-label-references';
+import { listAdditionalLabelReferences } from '../labels/additional-label-references';
 import { deepEqual } from '../../shared/domain/deepEqual';
 import { createLogger, formatError } from '../utils/logger';
 import { createUndoHandlers } from './operations/undo';
@@ -272,7 +272,7 @@ function canReuseVisibleLabelReference(actorId: any, labelId: any, cache: any) {
     return Boolean(access && !access.trashed);
   };
   const indexed = db.query('SELECT DISTINCT board_id FROM item_label_refs WHERE label_id = ?').all(labelId);
-  if (indexed.some(visible) || listColorLabelReferences(db, labelId).some(visible)) {
+  if (indexed.some(visible) || listAdditionalLabelReferences(db, labelId).some(visible)) {
     cache.set(labelId, true);
     return true;
   }

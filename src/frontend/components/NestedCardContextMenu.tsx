@@ -8,6 +8,7 @@ import { cardMenus } from '../tools/registry';
 export default function NestedCardContextMenu({
   item,
   onCopyLinkAddress,
+  linkImageAction,
   boardReferenceAvailable,
   onOpenInNewTab,
   onCopyBoardLink,
@@ -16,7 +17,7 @@ export default function NestedCardContextMenu({
   onCopy,
   onDuplicate,
   onCreateSyncedCopy,
-  onDelete,
+  onDelete, showTrashShortcut,
   onToggleLock,
   canPasteStyles,
   onPasteStyles,
@@ -41,10 +42,14 @@ export default function NestedCardContextMenu({
   }, [canChangeBoardTemplate, getBoardTemplateState, item?.id, menu?.template, templateMenuActive]);
   return (
     <div className="w-full">
-      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onMoveToBoard={onMoveToBoard}
+      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} showTrashShortcut={showTrashShortcut} onMoveToBoard={onMoveToBoard}
         onCreateSyncedCopy={menu?.syncedCopy ? onCreateSyncedCopy : undefined}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
-      {menu?.copyLinkAddress && onCopyLinkAddress && <LinkAddressContextMenuRow item={item} onCopy={onCopyLinkAddress} />}
+      {menu?.copyLinkAddress && <>
+        <ContextMenuDivider margin={4} />
+        {linkImageAction}
+        <LinkAddressContextMenuRow item={item} onCopy={onCopyLinkAddress} withDivider={false} />
+      </>}
       {menu?.rename && <>
         <ContextMenuDivider margin={4} />
         <RenameActionRow item={item} onRename={onRename} />

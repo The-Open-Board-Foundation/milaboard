@@ -146,6 +146,8 @@ function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, e
       getItemDimensions,
       setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
+      itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
+      itemPresentationScope,
       commentActions,
       presentationHideComments
     });

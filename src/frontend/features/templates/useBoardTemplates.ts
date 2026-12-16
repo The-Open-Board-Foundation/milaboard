@@ -1,7 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BOARD_TEMPLATE_CATEGORIES, BOARD_TEMPLATES, createBoardTemplateItems } from './boardTemplates';
+import { BOARD_TEMPLATES, countTemplateCategories, createBoardTemplateItems, type TemplateCategory, type TemplateMetadata } from './boardTemplates';
 import { attachmentBasePath } from '../files/attachmentTransport';
 import { boardCloneManifestPath, boardPath, boardTemplatesPath } from '../../../shared/api/routes';
+
+type ExtendedCatalog = typeof import('./extendedBoardTemplates').EXTENDED_BOARD_TEMPLATES;
+type CatalogState = { catalog?: ExtendedCatalog; loading?: boolean; error?: string };
+
+function useExtendedTemplateCatalog() {
+  const [state, setState] = useState<CatalogState>({});
+  const loadCatalog = useCallback(() => {
+    if (state.catalog || state.loading) return;
+    setState({ loading: true });
+    void import('./extendedBoardTemplates').then(({ EXTENDED_BOARD_TEMPLATES }) => {
+      setState({ catalog: EXTENDED_BOARD_TEMPLATES });
+    }).catch(() => {
+      setState({ error: 'More templates could not be loaded.' });
+    });
+  }, [state.catalog, state.loading]);
+  return { ...state, loadCatalog };
+}
 
 const TEMPLATE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 const CUSTOM_TEMPLATE_PREFIX = 'custom:';
@@ -226,14 +243,19 @@ export function useBoardTemplates({
   const { templates: customTemplates, error: customTemplatesError } = getCustomTemplatesForVisit(customState, visitKey);
   const customTemplatesLoading = open && accessRole === 'owner'
     && (customState.visitKey !== visitKey || !customState.loaded);
-  const templates = useMemo(() => [...BOARD_TEMPLATES, ...customTemplates], [customTemplates]);
-  const categories = useMemo(() => customTemplates.length || customTemplatesLoading || customTemplatesError
-    ? [...BOARD_TEMPLATE_CATEGORIES, {
-      id: 'custom', name: 'Your custom templates', count: customTemplates.length,
-      loading: customTemplatesLoading, error: customTemplatesError, ownerOnly: true
-    }]
-    : BOARD_TEMPLATE_CATEGORIES,
-  [customTemplates, customTemplatesError, customTemplatesLoading]);
+  const { catalog, loadCatalog, loading: catalogLoading, error: catalogError } = useExtendedTemplateCatalog();
+  const catalogDefinitions = useMemo(() => new Map(catalog?.map(entry => [entry.metadata.id, entry.definition])), [catalog]);
+  const templates = useMemo<TemplateMetadata[]>(() => [
+    ...BOARD_TEMPLATES,
+    ...(catalog?.map(entry => entry.metadata) ?? []),
+    ...customTemplates
+  ], [catalog, customTemplates]);
+  const categories = useMemo<TemplateCategory[]>(() => {
+    const builtIn = countTemplateCategories(templates);
+    return customTemplates.length || customTemplatesLoading || customTemplatesError
+      ? [...builtIn, { id: 'custom', name: 'Your custom templates', count: customTemplates.length, loading: customTemplatesLoading }]
+      : builtIn;
+  }, [templates, customTemplates.length, customTemplatesError, customTemplatesLoading]);
   const selectedCustomTemplate: any = customTemplates.find((template: any) => template.id === selectedTemplateId) || null;
 
   useEffect(() => {
@@ -270,9 +292,9 @@ export function useBoardTemplates({
   const customPreviewCurrent = customPreviewState.visitKey === visitKey && customPreviewState.templateId === selectedTemplateId;
   const previewItems = useMemo(() => {
     if (!selectedTemplateId) return null;
-    if (!isCustomTemplateId(selectedTemplateId)) return createBoardTemplateItems(selectedTemplateId, { keepExampleContent });
+    if (!isCustomTemplateId(selectedTemplateId)) return createBoardTemplateItems(selectedTemplateId, { keepExampleContent }, catalogDefinitions.get(selectedTemplateId));
     return customPreviewCurrent ? (customPreviewState.items || []) : [];
-  }, [customPreviewCurrent, customPreviewState.items, keepExampleContent, selectedTemplateId]);
+  }, [catalogDefinitions, customPreviewCurrent, customPreviewState.items, keepExampleContent, selectedTemplateId]);
 
   const close = useCallback(() => {
     if (!visitKey) return;
@@ -284,15 +306,14 @@ export function useBoardTemplates({
   }, [visitKey]);
 
   const selectTemplate = useCallback((templateId: any) => {
-    if (templateId !== null && !BOARD_TEMPLATES.some(template => template.id === templateId)
-        && !customTemplates.some((template: any) => template.id === templateId)) return;
+    if (templateId !== null && !templates.some(template => template.id === templateId)) return;
     setSelectionState({ visitKey, templateId });
     if (isCustomTemplateId(templateId)) {
       setCustomPreviewState(emptyCustomPreview(visitKey, templateId, true));
       setPreviewRequestAttempt(current => current + 1);
     }
     setErrorState({ visitKey, message: '' });
-  }, [customTemplates, visitKey]);
+  }, [templates, visitKey]);
   const retryCustomTemplates = useCallback(() => {
     setCustomState({ visitKey, templates: EMPTY_CUSTOM_TEMPLATES, loaded: false, error: '' });
     setCustomRequestAttempt(current => current + 1);
@@ -327,7 +348,7 @@ export function useBoardTemplates({
 
   const applyBuiltInTemplate = useCallback(async (isCurrent: () => boolean) => {
     let applied = false;
-    const createdItems = createBoardTemplateItems(selectedTemplateId, { keepExampleContent });
+    const createdItems = createBoardTemplateItems(selectedTemplateId, { keepExampleContent }, catalogDefinitions.get(selectedTemplateId));
     setAllItems((previous: any) => {
       if (!isCurrent() || !Array.isArray(previous) || previous.length !== 0) return previous;
       applied = true;
@@ -347,7 +368,7 @@ export function useBoardTemplates({
       onMessage?.(operationCoordinator.error || 'The template is on this board. Saving will retry when possible.');
     }
     return true;
-  }, [close, keepExampleContent, onMessage, operationCoordinator, selectedTemplateId, setAllItems]);
+  }, [catalogDefinitions, close, keepExampleContent, onMessage, operationCoordinator, selectedTemplateId, setAllItems]);
 
   const apply = useCallback(async () => {
     if (!selectedTemplateId || !visitKey || applyingRef.current !== null) return false;
@@ -388,6 +409,9 @@ export function useBoardTemplates({
     open,
     categories,
     templates,
+    loadCatalog,
+    catalogLoading,
+    catalogError,
     selectedTemplateId,
     selectTemplate,
     keepExampleContent,

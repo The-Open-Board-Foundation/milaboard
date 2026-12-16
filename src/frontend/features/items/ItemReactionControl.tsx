@@ -1,3 +1,4 @@
+import { useNoteToolbarPopup } from '../notes/noteToolbarPopups';
 import { Plus, SmilePlus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import EmojiPicker from '../notes/LazyEmojiPicker';
@@ -35,6 +36,7 @@ export default function ItemReactionControl({
   showAdd = false
 }: any) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const { open: claimPopup, close: releasePopup } = useNoteToolbarPopup();
   const [anchor, setAnchor] = useState(null);
   const [pickerScope, setPickerScope] = useState(null);
   const [focusRestoreRequest, setFocusRestoreRequest] = useState<any>(null);
@@ -92,15 +94,18 @@ export default function ItemReactionControl({
       if (mountedRef.current) setRequestPending(false);
     }
   };
-  const closePicker = (restoreFocus = false) => {
-    const trigger = anchor;
-    const scope = pickerScope;
+  const dismissPicker = () => {
     setPickerOpen(false);
+    releasePopup();
     setAnchor(null);
     setPickerScope(null);
-    if (restoreFocus && trigger) setFocusRestoreRequest({ trigger, scope, focusVersion: focusChangeRef.current });
+  };
+  const closePicker = (restoreFocus: boolean) => {
+    dismissPicker();
+    if (restoreFocus && anchor) setFocusRestoreRequest({ trigger: anchor, scope: pickerScope, focusVersion: focusChangeRef.current });
   };
   const openPicker = (event: any) => {
+    if (!claimPopup(dismissPicker)) return;
     setAnchor(event.currentTarget);
     setPickerScope(scopeKey);
     setPickerOpen(true);
@@ -109,16 +114,16 @@ export default function ItemReactionControl({
   const addControl = canReact && showReactionButton(mode, showAdd);
   if (!visibleGroups.length && !addControl) return null;
 
-  const renderAddControl = () => (
+  const addButton = addControl && (
     <button type="button" aria-label={mode === 'toolbar' ? 'Reactions' : 'Add a reaction'}
-      aria-expanded={pickerIsOpen} title={mode === 'toolbar' ? 'Reactions' : undefined}
+      aria-haspopup="dialog" aria-expanded={pickerIsOpen} title={mode === 'toolbar' ? 'Reactions' : undefined}
       className={mode === 'toolbar'
         ? 'mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50'
         : 'inline-flex h-5 w-5 items-center justify-center rounded-full border text-ui-2xs hover:bg-black/5 disabled:opacity-50'}
       style={mode === 'toolbar' ? undefined : { borderColor: 'var(--mila-card-border)', color: 'var(--mila-sidebar-label)' }}
       disabled={pending || requestPending}
       onClick={event => {
-        if (pickerIsOpen) closePicker();
+        if (pickerIsOpen) dismissPicker();
         else openPicker(event);
       }}>
       {mode === 'toolbar' ? <><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><SmilePlus size={ICON_SIZE.lg} aria-hidden="true" /></span><span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Reactions</span></>
@@ -148,7 +153,7 @@ export default function ItemReactionControl({
       <span aria-hidden="true" style={{ fontSize: 'calc(16.25px * var(--mila-ui-scale, 1))' }}>{group.emoji}</span><span>{group.count}</span>
       </button>
     </ReactionPillTooltip>)}
-    {addControl && renderAddControl()}
+    {addButton}
     {renderPicker()}
     {renderReactionError()}
   </div>;

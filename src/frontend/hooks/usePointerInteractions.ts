@@ -1587,8 +1587,9 @@ export function usePointerInteractions({
             newHeight = currentItem.data.height;
           }
 
-          const fileAspectRatio = currentItem.type === 'file' && currentItem.data.attachmentId === activeDrag.fileAttachmentId
+          const naturalAspectRatio = currentItem.type === 'file' && currentItem.data.attachmentId === activeDrag.fileAttachmentId
             ? activeDrag.fileImageAspectRatio : currentItem.data.imageAspectRatio;
+          const fileAspectRatio = currentItem.data.imageFrameAspectRatio ?? naturalAspectRatio;
           if (currentItem.type === 'file' && Number.isFinite(fileAspectRatio) && fileAspectRatio > 0) {
             const ratio = fileAspectRatio;
             const requestedWidth = Math.max(activeDrag.startWidth + dxWorld, (activeDrag.startHeight + dyWorld) * ratio);
@@ -1628,7 +1629,7 @@ export function usePointerInteractions({
         );
         if (cardResizePatch) Object.assign(nextData, cardResizePatch);
         if (currentItem.type === 'file' && Number.isFinite(fileAspectRatio) && fileAspectRatio > 0) {
-          nextData.imageAspectRatio = fileAspectRatio;
+          nextData.imageAspectRatio = currentItem.data.imageFrameAspectRatio ? currentItem.data.imageAspectRatio : fileAspectRatio;
         }
         function applyNoteAndLinkWidth() {
           if (currentItem.type === 'note') {

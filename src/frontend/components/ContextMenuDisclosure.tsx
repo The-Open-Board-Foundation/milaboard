@@ -6,14 +6,16 @@ import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKe
 import { usePopupPosition } from '../hooks/usePopupPosition';
 
 /** A side menu stays outside the parent's scroll area and flips at screen edges. */
-export default function ContextMenuDisclosure({ children, label, id, className = '' }: any) {
+export default function ContextMenuDisclosure({ children, label, id, className = '', open: controlledOpen, onOpenChange }: any) {
   const generatedId = useId();
   const menuId = id || generatedId;
   const triggerRef = useRef<any>(null);
   const popupRef = useRef<any>(null);
   const closeTimer = useRef<any>(null);
   const focusOnOpen = useRef(false);
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
   usePopupPosition({ open, popupRef, anchorRef: triggerRef, gap: 6, topOffset: -6 });
 
   const cancelClose = () => clearTimeout(closeTimer.current);
@@ -28,6 +30,10 @@ export default function ContextMenuDisclosure({ children, label, id, className =
   };
   const openMenu = (focus = false) => {
     cancelClose();
+    const activePopup = document.activeElement?.closest('[data-context-disclosure]');
+    if (!focus && controlledOpen !== undefined && activePopup && activePopup !== popupRef.current) {
+      triggerRef.current?.focus({ preventScroll: true });
+    }
     focusOnOpen.current = focus;
     setOpen(true);
     if (open && focus) focusFirstMenuControl(popupRef.current);
@@ -68,6 +74,7 @@ export default function ContextMenuDisclosure({ children, label, id, className =
       {open && createPortal(
         <ContextMenuSurface
           ref={popupRef}
+          data-context-disclosure
           id={menuId}
           aria-labelledby={`${menuId}-trigger`}
           className="fixed z-menu-top w-60"

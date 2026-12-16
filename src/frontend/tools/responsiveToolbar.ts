@@ -19,12 +19,14 @@ const moreTrigger: ResponsiveToolbarEntry = {
 const divider: ResponsiveToolbarEntry = { id: 'divider', type: 'divider', section: 'layout' };
 
 const toolbarMetrics = {
-  small: { mediumIcon: 24, largeIcon: 28, rowPadding: 12, listPadding: 8, more: 12, trash: 80 },
+  small: { mediumIcon: 24, largeIcon: 28, rowPadding: 10, listPadding: 8, more: 12, trash: 80 },
   medium: { mediumIcon: 28, largeIcon: 32, rowPadding: 17, listPadding: 10, more: 16, trash: 89 },
   large: { mediumIcon: 28, largeIcon: 32, rowPadding: 17, listPadding: 10, more: 16, trash: 89 }
 };
 
 export type ToolbarSize = keyof typeof toolbarMetrics;
+// The measured rail excludes both board headers.
+export const compactToolbarHeight = 750;
 export const compactTrashHeight = 110;
 
 function fitToolbar(toolbarEntries: readonly ResponsiveToolbarEntry[], size: ToolbarSize, height: number, selected: Set<string>, interfaceScale: number) {
@@ -61,6 +63,7 @@ function fitToolbar(toolbarEntries: readonly ResponsiveToolbarEntry[], size: Too
 /** Keep the preferred density and move trailing tools into More as space runs out. */
 export function fitResponsiveToolbar(toolbarEntries: readonly ResponsiveToolbarEntry[], preferredSize: ToolbarSize, visibleHeight: number, visibleItems: unknown, interfaceScale = 1) {
   const selected = new Set<string>(Array.isArray(visibleItems) ? visibleItems : DEFAULT_TOOLBAR_VISIBLE_ITEMS);
+  if (visibleHeight < compactToolbarHeight) preferredSize = 'small';
   const preferred = fitToolbar(toolbarEntries, preferredSize, visibleHeight, selected, interfaceScale);
   if (preferredSize !== 'small' && !preferred.fits) {
     const compact = fitToolbar(toolbarEntries, 'small', visibleHeight, selected, interfaceScale);

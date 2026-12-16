@@ -264,11 +264,12 @@ interface BoardNodeMenuProps extends Omit<ItemMenuProps, 'item'> {
   getBoardTemplateState?: (boardId: string) => Promise<{ isTemplate: boolean } | null> | { isTemplate: boolean } | null;
   onSetBoardTemplate?: (boardId: string, isTemplate: boolean, wasTemplate?: boolean) => unknown;
   sidebarMenu?: boolean;
+  showTrashShortcut?: boolean;
 }
 
 export function BoardNodeMenu({
   contextItem, onUpdateItemData, onOpenInNewTab, onCopyBoardLink, boardReferenceAvailable, onCut, onCopy, onDuplicate,
-  onFindOriginalBoard, onDelete, onRename, onGroupIntoColumn, onToggleLock, onSendToFront,
+  onFindOriginalBoard, onDelete, showTrashShortcut, onRename, onGroupIntoColumn, onToggleLock, onSendToFront,
   onSendToBack, onCreateShortcut, selectionHasUnsorted, canPasteStyles, onPasteStyles, onMoveToBoard,
   templateMenuActive, canChangeBoardTemplate, getBoardTemplateState, onSetBoardTemplate, sidebarMenu = false
 }: BoardNodeMenuProps) {
@@ -296,7 +297,7 @@ export function BoardNodeMenu({
 
   return (
     <div className="w-full">
-      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onMoveToBoard={onMoveToBoard}
+      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} showTrashShortcut={showTrashShortcut} onMoveToBoard={onMoveToBoard}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
       <ContextMenuDivider margin={4} />
       <RenameActionRow item={contextItem} onRename={onRename} />

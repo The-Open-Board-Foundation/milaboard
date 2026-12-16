@@ -190,8 +190,13 @@ async function drawCard(ctx: CanvasRenderingContext2D, card: LayoutCard, backgro
         if (image && mediaHeight) {
           ctx.fillStyle = '#edf0f2';
           ctx.fillRect(0, 0, width, mediaHeight);
-          const factor = Math.min(width / image.width, mediaHeight / image.height);
+          const factor = (card.cropMedia ? Math.max : Math.min)(width / image.width, mediaHeight / image.height);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, width, mediaHeight);
+          ctx.clip();
           ctx.drawImage(image, (width - image.width * factor) / 2, (mediaHeight - image.height * factor) / 2, image.width * factor, image.height * factor);
+          ctx.restore();
         } else if (media) {
           missing += 1;
           placeholder(ctx, width, mediaHeight, `${media.label} unavailable`);

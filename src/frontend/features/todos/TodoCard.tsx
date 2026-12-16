@@ -320,10 +320,11 @@ export function TodoCard({ item, ctx }: CardProps) {
   }, [ctx.itemPresentationKey, isEditing, isSelected, itemPresentationActions, openDueDatePicker, readOnly, taskCutPending]);
   const openAssignments = useCallback((taskId: string | null = selectedTaskId) => {
     if (!taskId || readOnly || taskCutPending || !isTaskAssigningAvailable(ctx)
-        || !ctx.commentActions?.isCurrent?.()) return;
+        || !ctx.commentActions?.isCurrent?.() || ctx.commentActions.hasPending) return false;
     setActiveTaskId(taskId);
     itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
     setAssignmentPickerRequest({ taskId, token: createId() });
+    return true;
   }, [ctx, itemPresentationActions, readOnly, selectedTaskId, taskCutPending]);
   const cutTaskRow = useCallback(async ({ taskId, expectedTask, mutationId, isCurrentEditor }: { taskId: string; expectedTask: object; mutationId?: string; isCurrentEditor?: () => boolean }) => {
     const actions = ctx.commentActions;
@@ -359,15 +360,17 @@ export function TodoCard({ item, ctx }: CardProps) {
   useEffect(() => {
     if (!assignmentPickerRequest) return;
     const { taskId, token } = assignmentPickerRequest;
-    if (activeTaskId !== taskId || !tasks.some(task => task.id === taskId)) return;
-    const frame = requestAnimationFrame(() => {
+    if (isEditing || activeTaskId !== taskId || !tasks.some(task => task.id === taskId)) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
       const row = [...(todoRootRef.current?.querySelectorAll<HTMLElement>('[data-todo-task-id]') || [])]
         .find(entry => entry.dataset.todoTaskId === taskId);
       row?.querySelector<HTMLElement>('[data-task-assignment-trigger]')?.click();
       setAssignmentPickerRequest((request: PickerRequest | null) => request?.token === token ? null : request);
     });
-    return () => cancelAnimationFrame(frame);
-  }, [activeTaskId, assignmentPickerRequest, tasks]);
+    return () => { active = false; };
+  }, [activeTaskId, assignmentPickerRequest, isEditing, tasks]);
   const setTaskTitleVisible = useCallback(({ acknowledge = false }: { acknowledge?: boolean } = {}) => {
     if (readOnly) return;
     const wasVisible = titleVisibilityRef.current;
@@ -486,7 +489,7 @@ export function TodoCard({ item, ctx }: CardProps) {
   const closeDueDatePicker = useCallback((restoreFocus: boolean) => {
     const anchor = duePicker?.anchor;
     setDuePicker(null);
-    if (restoreFocus) requestAnimationFrame(() => anchor?.focus?.({ preventScroll: true }));
+    if (restoreFocus && anchor?.isConnected) anchor.focus({ preventScroll: true });
   }, [duePicker]);
   const setTaskDue = (taskId: string, due: TaskDue | null | undefined) => {
     updateTask(taskId, (current: TodoTask) => {
@@ -784,7 +787,14 @@ export function TodoCard({ item, ctx }: CardProps) {
       }} onSplit={(leftContent, rightContent) => splitTask(task.id, leftContent, rightContent)} onEmptyEnter={() => handleEmptyEnter(task)}
       onIndent={() => changeDepth(task.id, 1)} onOutdent={() => changeDepth(task.id, -1)}
       onEmptyBackspace={() => handleEmptyBackspace(task)} onFinish={() => finishTaskEditor(task.id)} onSetTitle={toggleTaskTitle}
+      onAddTitle={taskCutPending ? undefined : () => {
+        finishTaskEditor(task.id);
+        setTaskTitleVisible();
+      }}
       onSetDueDate={anchor => openDueDatePicker(task.id, anchor)}
+      onAssignTask={isTaskAssigningAvailable(ctx) && !taskCutPending ? () => {
+        if (openAssignments(task.id)) finishTaskEditor(task.id);
+      } : undefined}
       onTodoTaskCutFailure={(taskId, message) => setTaskCutError({ taskId, message })} />
     </Suspense> : <div role={taskReadOnly ? undefined : 'button'} tabIndex={taskReadOnly ? undefined : 0} className={`block min-h-5 w-full bg-transparent text-left text-sm leading-5 ${taskReadOnly ? '' : 'cursor-text'}`}
       style={{ color: task.completed || !textFor(task) ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}

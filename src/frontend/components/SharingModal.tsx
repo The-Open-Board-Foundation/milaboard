@@ -223,7 +223,7 @@ const editorLinkPlaceholder = (loadFailed: boolean, settingsReady: boolean, link
   return `${window.location.origin}/${encodeURIComponent(linkBoardId)}?p=…`;
 };
 
-export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, onOpenShared, onUnauthorized, initialTab, notice }: any) {
+export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, onOpenShared, onUnauthorized, initialTab, notice, returnFocusRef }: any) {
   const editorLinkLabelId = useId();
   const ownerPhoto = useProfilePhoto(ownerUser?.userId);
   const [email, setEmail] = useState('');
@@ -252,6 +252,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
   const [editorLinkLoadAttempt, setEditorLinkLoadAttempt] = useState(0);
   const [editorLinkBusy, setEditorLinkBusy] = useState(false);
   const closeRef = useRef(null);
+  const memberMenuTriggerRef = useRef<HTMLElement | null>(null);
   const inviteEmailRef = useRef<any>(null);
   const sharedBoardsRef = useRef<any>(null);
   const mountedRef = useRef(false);
@@ -336,6 +337,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
 
   const openMemberMenu = (event: any, payload: any) => {
     event.stopPropagation();
+    memberMenuTriggerRef.current = event.currentTarget;
     const rect = event.currentTarget.getBoundingClientRect();
     setMemberMenu((current: any) => (
       current && current.key === payload.key
@@ -604,9 +606,85 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
   const rosterLoaded = memberRosterLoadedForBoardId === boardId;
   const showRoster = hasOwnerRow || (rosterLoaded && hasRosterEntries(members, pendingInvites, inheritedMembers));
 
+  const closeMemberMenu = () => {
+    setMemberMenu(null);
+    const trigger = memberMenuTriggerRef.current;
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+  };
+
+  const memberMenuContent = memberMenu && (
+      <PopoverShell
+        anchor={{ x: memberMenu.x, y: memberMenu.y }}
+        align="center"
+        caret
+        layer="modal"
+        onClose={() => closeMemberMenu()}
+        className="items-start gap-2.5 px-5 py-4"
+        style={{ minWidth: uiPx(230) }}
+      >
+        {memberMenu.kind === 'member' ? (
+          <>
+            <Button type="button" variant="ghost" size="small"
+              role="menuitem"
+              disabled={busy}
+              className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
+              style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}
+              onClick={() => {
+                const target = memberMenu.member;
+                const nextRole = target.role === 'editor' ? 'viewer' : 'editor';
+                closeMemberMenu();
+                void changeRole(target, nextRole);
+              }}
+            >
+              {memberMenu.member.role === 'editor'
+                ? `Change ${memberMenu.shortName} to viewer`
+                : `Make ${memberMenu.shortName} an editor`}
+            </Button>
+            <Button type="button" variant="ghost" size="small"
+              role="menuitem"
+              disabled={busy}
+              className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
+              style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}
+              onClick={() => {
+                const userId = memberMenu.member.userId;
+                closeMemberMenu();
+                void revoke('members', userId);
+              }}
+            >
+              Remove {memberMenu.shortName} from this board
+            </Button>
+          </>
+        ) : (
+          <Button type="button" variant="ghost" size="small"
+
+            role="menuitem"
+            disabled={busy}
+            className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
+            style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}
+            onClick={() => {
+              const inviteId = memberMenu.inviteItem.id;
+              closeMemberMenu();
+              void revoke('invites', inviteId);
+            }}
+          >
+            Revoke invitation for {memberMenu.inviteItem.email}
+          </Button>
+        )}
+      </PopoverShell>
+  );
+
   return <>
     <ModalShell
       ariaLabel={title}
+      initialFocusRef={tab === 'share' ? inviteEmailRef : sharedBoardsRef}
+      returnFocusRef={returnFocusRef}
+      companion={memberMenuContent}
+      onEscape={() => {
+        if (!memberMenu) return false;
+        closeMemberMenu();
+        return true;
+      }}
+      closeOnBackdrop={!email.trim() && !memberMenu}
       onClose={onClose}
       closeDisabled={Boolean(openingSharedBoardId)}
       style={{
@@ -869,65 +947,5 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
       }}
     </ModalShell>
 
-    {memberMenu && (
-      <PopoverShell
-        anchor={{ x: memberMenu.x, y: memberMenu.y }}
-        align="center"
-        caret
-        layer="modal"
-        onClose={() => setMemberMenu(null)}
-        className="items-start gap-2.5 px-5 py-4"
-        style={{ minWidth: uiPx(230) }}
-      >
-        {memberMenu.kind === 'member' ? (
-          <>
-            <Button type="button" variant="ghost" size="small"
-              role="menuitem"
-              disabled={busy}
-              className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
-              style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}
-              onClick={() => {
-                const target = memberMenu.member;
-                const nextRole = target.role === 'editor' ? 'viewer' : 'editor';
-                setMemberMenu(null);
-                void changeRole(target, nextRole);
-              }}
-            >
-              {memberMenu.member.role === 'editor'
-                ? `Change ${memberMenu.shortName} to viewer`
-                : `Make ${memberMenu.shortName} an editor`}
-            </Button>
-            <Button type="button" variant="ghost" size="small"
-              role="menuitem"
-              disabled={busy}
-              className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
-              style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}
-              onClick={() => {
-                const userId = memberMenu.member.userId;
-                setMemberMenu(null);
-                void revoke('members', userId);
-              }}
-            >
-              Remove {memberMenu.shortName} from this board
-            </Button>
-          </>
-        ) : (
-          <Button type="button" variant="ghost" size="small"
-
-            role="menuitem"
-            disabled={busy}
-            className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
-            style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}
-            onClick={() => {
-              const inviteId = memberMenu.inviteItem.id;
-              setMemberMenu(null);
-              void revoke('invites', inviteId);
-            }}
-          >
-            Revoke invitation for {memberMenu.inviteItem.email}
-          </Button>
-        )}
-      </PopoverShell>
-    )}
   </>;
 }

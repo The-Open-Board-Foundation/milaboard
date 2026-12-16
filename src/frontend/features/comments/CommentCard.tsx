@@ -1090,6 +1090,17 @@ export default function CommentCard({ item, ctx }: CardProps) {
     return Promise.resolve(true);
   }, [activeRecoveryScopeKey, finishEditingForSession, isCommentRecoveryScopeComposing, pending, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, session, submit]);
 
+  useLayoutEffect(() => {
+    if (attachedMode || collapsed || (!composerVisible && !threadIsEditing)) return;
+    const finishOnCanvasPress = (event: PointerEvent) => {
+      if (event.button !== 0 || !(event.target instanceof Element) || !event.target.matches('[data-board-surface]')) return;
+      if (session) void finishComposer();
+      else setThreadEditing?.(false);
+    };
+    document.addEventListener('pointerdown', finishOnCanvasPress, true);
+    return () => document.removeEventListener('pointerdown', finishOnCanvasPress, true);
+  }, [attachedMode, collapsed, composerVisible, finishComposer, session, setThreadEditing, threadIsEditing]);
+
   const finishPopupSession = useCallback(({ preserveReply = false }: { preserveReply?: boolean } = {}) => {
     if (attachedMode && session && session.kind !== 'edit') {
       if (!preserveReply && savedReplyDraft !== 'changed' && savedReplyDraft !== 'conflict'

@@ -56,16 +56,25 @@ export default function TopBarHelp({ onOpenKeyboardShortcuts }: { onOpenKeyboard
       <CircleHelp size={24} strokeWidth={1.8} />
     </TopBarButton>
     {menuOpen && createPortal(
-      <ContextMenuSurface ref={menuRef} id={menuId} aria-label="Help" className="fixed z-menu w-56"
+      <ContextMenuSurface ref={menuRef} id={menuId} aria-label="Help" className="fixed z-menu w-72.5 max-w-[var(--mila-popup-max-width)]"
         onBlur={event => {
           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== triggerRef.current) setMenuOpen(false);
         }}
         onKeyDown={event => handleContextMenuKeyDown(event, menuRef.current, { onClose: closeMenu, onEscape: closeMenu, onTab: closeMenu })}>
         <ContextMenuRow onClick={() => { closeMenu(); onOpenKeyboardShortcuts(); }}>
-          <Keyboard size={ICON_SIZE.md} /> Keyboard shortcuts <kbd className="ml-auto">/</kbd>
+          <Keyboard size={ICON_SIZE.md} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Keyboard shortcuts</span>
+            <span className="block text-ui-xs opacity-70">Learn the quick way to perform common tasks.</span>
+          </span>
+          <kbd aria-hidden="true" className="shrink-0">/</kbd>
         </ContextMenuRow>
         <ContextMenuRow onClick={() => { closeMenu(); setGuideOpen(true); }}>
-          <BookOpen size={ICON_SIZE.md} /> Workspace guide
+          <BookOpen size={ICON_SIZE.md} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0">
+            <span className="block font-semibold">Workspace guide</span>
+            <span className="block text-ui-xs opacity-70">Search local help for boards, cards, and tools.</span>
+          </span>
         </ContextMenuRow>
       </ContextMenuSurface>, document.body)}
     {guideOpen && <WorkspaceGuide onClose={() => setGuideOpen(false)} />}

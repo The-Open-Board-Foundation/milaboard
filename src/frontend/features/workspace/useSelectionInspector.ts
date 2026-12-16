@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { isDocumentDetailView } from '../../../shared/domain/documentContent';
+import { isRasterImageMime } from '../files/rasterImageUtils';
 import { isLabelableItemType } from '../../../shared/domain/itemLabels';
 import { useItemPresentationRevision } from '../items/ItemPresentationActionsContext';
 import { itemPresentationKeyMatchesScope } from '../items/itemPresentationKeys';
@@ -31,9 +32,17 @@ export const getSelectedColorTargets = (items: any, selectedIds: any, nestedSele
 export const getSelectedLinkTargets = (items: any, selectedIds: any, nestedSelection: any) =>
   getSelectedTypeTargets('link', items, selectedIds, nestedSelection);
 
-const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: any, activePresentation: any = null, selectedItems?: any[]) => {
-  const canLabel = (item: any) => isLabelableItemType(item)
-    && (item.type !== 'document' || isDocumentDetailView(item.data));
+const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: any, activePresentation: any = null, selectedItems?: any[], attachments?: Record<string, { mimeType?: string }>) => {
+  const canLabel = (item: any) => {
+    if (!isLabelableItemType(item)) return false;
+    if (item.type === 'document') return isDocumentDetailView(item.data);
+    if (item.type !== 'file') return true;
+    const id = item.data?.attachmentId;
+    if (typeof id !== 'string' || !id) return false;
+    const attachment = attachments?.[id];
+    return attachment ? isRasterImageMime(attachment.mimeType)
+      : Number.isFinite(item.data.imageAspectRatio) && item.data.imageAspectRatio > 0;
+  };
   if (nestedSelection) {
     const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
     const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
@@ -63,9 +72,9 @@ const getActiveItemPresentation = (actions: any, boardIdentity: any) => {
 };
 export const getCurrentSelectedLabelTargets = (current: any) => getSelectedLabelTargets(current?.allItems,
   current?.selectedItemIds, current?.nestedSelection,
-  getActiveItemPresentation(current?.itemPresentationActions, current?.boardIdentity));
+  getActiveItemPresentation(current?.itemPresentationActions, current?.boardIdentity), undefined, current?.attachments);
 
-export function useSelectionInspector({ allItems, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity }: any) {
+export function useSelectionInspector({ allItems, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity, attachments }: any) {
   useItemPresentationRevision();
   const selectedIdSet = useMemo(() => new Set<any>(selectedItemIds), [selectedItemIds]);
   const selectedBoard = !nestedSelection && selectedItemIds.length === 1
@@ -76,8 +85,8 @@ export function useSelectionInspector({ allItems, selectedItemIds, nestedSelecti
   const selectedLinkCaptionTargets = useMemo(() => getSelectedTypeTargets('link', allItems, selectedItemIds, nestedSelection, selectedItems), [allItems, nestedSelection, selectedItemIds, selectedItems]);
   const activePresentation = getActiveItemPresentation(itemPresentationActions, boardIdentity);
   const selectedItemLabelTargets = useMemo(
-    () => getSelectedLabelTargets(allItems, selectedItemIds, nestedSelection, activePresentation, selectedItems),
-    [activePresentation, allItems, nestedSelection, selectedItemIds, selectedItems]
+    () => getSelectedLabelTargets(allItems, selectedItemIds, nestedSelection, activePresentation, selectedItems, attachments),
+    [activePresentation, attachments, allItems, nestedSelection, selectedItemIds, selectedItems]
   );
   return { selectedIdSet, selectedItems, selectedBoard, selectedColorTargets, selectedLinkCaptionTargets, selectedItemLabelTargets };
 }

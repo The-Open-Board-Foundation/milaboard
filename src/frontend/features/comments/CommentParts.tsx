@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { validateCommentMessageContent } from '../../../shared/domain/commentContent';
 import { getNoteText } from '../../../shared/domain/noteContent';
@@ -101,24 +101,44 @@ export function CommentAvatar({ name }: { name?: string }) {
 }
 
 function CommentEditor({ content, pending, presentationKey, activeRecoveryScopeKey = null, onChange, onCompositionDraft = undefined, onFinish, onSubmit, onEscape, onEmptyBackspace, emptyBackspaceBehavior, autoFocus = true }: CommentEditorProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const allowFocusRef = useRef(true);
+  const shouldFocusOnMount = useCallback(() => allowFocusRef.current, []);
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host || !autoFocus) return;
+    const doc = host.ownerDocument;
+    const cancelFocus = (event: Event) => {
+      if (event.target instanceof Node && !host.contains(event.target)) allowFocusRef.current = false;
+    };
+    doc.addEventListener('pointerdown', cancelFocus, true);
+    doc.addEventListener('focusin', cancelFocus, true);
+    return () => {
+      doc.removeEventListener('pointerdown', cancelFocus, true);
+      doc.removeEventListener('focusin', cancelFocus, true);
+    };
+  }, [autoFocus]);
   return (
-    <Suspense fallback={<div className="flex min-h-10 items-center gap-2 rounded border p-2 text-sm" style={{ borderColor: 'var(--mila-card-border)' }}><Spinner size="sm" />Loading editor…</div>}>
-      <NoteRichEditor
-        mode="comment"
-        focusOnMount={autoFocus}
-        itemPresentationKey={presentationKey}
-        activeRecoveryScopeKey={activeRecoveryScopeKey}
-        editable={!pending}
-        content={content}
-        onChange={onChange}
-        onCompositionDraft={onCompositionDraft}
-        onSubmit={onSubmit}
-        onFinish={onFinish}
-        onEscape={onEscape}
-        onEmptyBackspace={onEmptyBackspace}
-        emptyBackspaceBehavior={emptyBackspaceBehavior}
-      />
-    </Suspense>
+    <div ref={hostRef}>
+      <Suspense fallback={<div className="flex min-h-10 items-center gap-2 rounded border p-2 text-sm" style={{ borderColor: 'var(--mila-card-border)' }}><Spinner size="sm" />Loading editor…</div>}>
+        <NoteRichEditor
+          mode="comment"
+          focusOnMount={autoFocus}
+          shouldFocusOnMount={shouldFocusOnMount}
+          itemPresentationKey={presentationKey}
+          activeRecoveryScopeKey={activeRecoveryScopeKey}
+          editable={!pending}
+          content={content}
+          onChange={onChange}
+          onCompositionDraft={onCompositionDraft}
+          onSubmit={onSubmit}
+          onFinish={onFinish}
+          onEscape={onEscape}
+          onEmptyBackspace={onEmptyBackspace}
+          emptyBackspaceBehavior={emptyBackspaceBehavior}
+        />
+      </Suspense>
+    </div>
   );
 }
 

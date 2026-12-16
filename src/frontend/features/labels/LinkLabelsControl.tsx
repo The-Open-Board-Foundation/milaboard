@@ -1,3 +1,4 @@
+import { useNoteToolbarPopup } from '../notes/noteToolbarPopups';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Plus, Search, Tag, X } from 'lucide-react';
@@ -17,6 +18,7 @@ function stopEvent(event: any) {
 
 export default function LinkLabelsControl({
   labels = [],
+  toolbarLabel = 'Add labels',
   locale = 'en',
   suggestedColors = [],
   selectedLabelStates = {},
@@ -37,6 +39,11 @@ export default function LinkLabelsControl({
 }: any) {
   const { getLabelColor } = useLinkLabelContext();
   const [open, setOpen] = useState(false);
+  const { open: claimPopup, close: releasePopup } = useNoteToolbarPopup();
+  const close = useCallback(() => {
+    setOpen(false);
+    releasePopup();
+  }, [releasePopup]);
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [draftName, setDraftName] = useState('');
@@ -82,7 +89,7 @@ export default function LinkLabelsControl({
         Promise.resolve(actionColorDraftCommit()).then(committed => {
           if (committed) {
             setActiveActionLabelId(null);
-            setOpen(false);
+            close();
           }
         });
         return;
@@ -93,17 +100,17 @@ export default function LinkLabelsControl({
         event.preventDefault();
         event.stopPropagation();
         Promise.resolve(renameCommitHandlerRef.current?.(renameSession.label)).then(committed => {
-          if (committed && !renameSessionRef.current) setOpen(false);
+          if (committed && !renameSessionRef.current) close();
         });
         return;
       }
-      setOpen(false);
+      close();
     };
     document.addEventListener('pointerdown', closeOutside, true);
     return () => {
       document.removeEventListener('pointerdown', closeOutside, true);
     };
-  }, [open]);
+  }, [close, open]);
 
   const run = useCallback(async (id: any, action: any) => {
     setBusyId(id);
@@ -194,7 +201,7 @@ export default function LinkLabelsControl({
         onDelete={(target: any) => run(target.id, () => onDeleteLabel?.(target))}
         onSearchLabel={(target: any) => {
           setActiveActionLabelId(null);
-          setOpen(false);
+          close();
           setQuery('');
           onSearchLabel?.(target);
         }}
@@ -208,14 +215,23 @@ export default function LinkLabelsControl({
       type="button"
       data-note-toolbar
       aria-label="Add labels"
+      aria-haspopup="dialog"
       aria-expanded={open}
       disabled={disabled}
       className={`mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus disabled:cursor-not-allowed disabled:opacity-50 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
       onPointerDown={stopEvent}
-      onClick={event => { event.stopPropagation(); setOpen(value => !value); }}
+      onClick={event => {
+        event.stopPropagation();
+        if (open) close();
+        else if (claimPopup(() => {
+          if (renameSessionRef.current || actionColorDraftCommitRef.current) return false;
+          setActiveActionLabelId(null);
+          close();
+        })) setOpen(true);
+      }}
     >
       <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Tag size={ICON_SIZE.md} strokeWidth={2} aria-hidden="true" /></span>
-      <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Add labels</span>
+      <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">{toolbarLabel}</span>
     </button>
     {open && typeof document !== 'undefined' && createPortal(
       <section
@@ -230,7 +246,7 @@ export default function LinkLabelsControl({
           if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
           event.preventDefault();
           event.stopPropagation();
-          setOpen(false);
+          close();
           triggerRef.current?.focus({ preventScroll: true });
         }}
       >

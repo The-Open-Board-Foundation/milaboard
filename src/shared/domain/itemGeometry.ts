@@ -1,4 +1,5 @@
-interface GeometryData { [key: string]: unknown; type?: string; width?: number; height?: number; widthGU?: number; minHeight?: number; minHeightGU?: number; maxHeightGU?: number; autoHeight?: boolean; imageAspectRatio?: number; originalWidth?: number; originalHeight?: number; scaleStrokes?: boolean; collapsed?: boolean; media?: { width?: number; height?: number }; displayMode?: string }
+import { getFileImageFrameRatio } from './fileImageFrame';
+interface GeometryData { [key: string]: unknown; type?: string; width?: number; height?: number; widthGU?: number; minHeight?: number; minHeightGU?: number; maxHeightGU?: number; autoHeight?: boolean; imageAspectRatio?: number; imageFrameAspectRatio?: number; originalWidth?: number; originalHeight?: number; scaleStrokes?: boolean; collapsed?: boolean; media?: { width?: number; height?: number }; displayMode?: string }
 
 import { getTableDimensions } from './tableContent';
 import { COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU } from './colorSwatch';
@@ -26,6 +27,7 @@ export const COMMENT_COLLAPSED_DIMENSIONS = Object.freeze({ width: 19, height: 2
 
 export const COLUMN_HEADER_HEIGHT = 78;
 export const COLUMN_BORDER_WIDTH = 0;
+export const getColumnCardContentWidth = (width: number) => Math.max(1, width - 16);
 export const COLUMN_COLLAPSED_HEIGHT = COLUMN_HEADER_HEIGHT + COLUMN_BORDER_WIDTH * 2;
 
 // These are renderer minimums, not limits on saved data. Keep hit testing and
@@ -156,9 +158,10 @@ export const getItemDimensions = (item: string | { type?: string; data?: Geometr
 };
 
 const getFreeformItemDimensions = (type: string | undefined, data: GeometryData, fallback: { width: number; height: number }) => {
-  if (type === 'file' && positiveDimension(data.imageAspectRatio)) {
+  const frameRatio = type === 'file' ? getFileImageFrameRatio(data) : undefined;
+  if (frameRatio) {
     const width = getSafeItemDimension(data.width, fallback.width);
-    const height = width / data.imageAspectRatio;
+    const height = width / frameRatio;
     if (Number.isFinite(height) && height > 0) return { width, height };
   }
   if (type === 'draw' && data.scaleStrokes === true) {

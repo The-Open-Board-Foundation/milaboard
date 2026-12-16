@@ -71,6 +71,8 @@ export function useBoardUtilityShortcuts({
   openHome,
   openFile,
   moveItemsToUnsorted,
+  toggleUnsorted,
+  startDrawing,
   disabled = false
 }: any) {
   useEffect(() => {
@@ -158,7 +160,17 @@ export function useBoardUtilityShortcuts({
       }
 
       if (current.presentationActive) return;
-
+      if (toggleUnsorted && command && !event.altKey && !event.shiftKey && event.key === '\\') {
+        event.preventDefault();
+        toggleUnsorted();
+        return;
+      }
+      if (startDrawing && current.canWriteBoardItems && !current.boardTrashed
+          && !command && !event.altKey && event.shiftKey && key === 'd') {
+        event.preventDefault();
+        startDrawing();
+        return;
+      }
       handleCommandShortcut(event, current, command, key);
       handleUnsortedShortcut(event, current, command);
     };
@@ -169,5 +181,5 @@ export function useBoardUtilityShortcuts({
       window.removeEventListener('keydown', handleSpaceNavigation, true);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [disabled, dragState, moveItemsToUnsorted, openBoard, openFile, openHome, resetZoomTo100, startPresentation, stateRef, stopPresentation]);
+  }, [disabled, dragState, moveItemsToUnsorted, openBoard, openFile, openHome, resetZoomTo100, startDrawing, startPresentation, stateRef, stopPresentation, toggleUnsorted]);
 }

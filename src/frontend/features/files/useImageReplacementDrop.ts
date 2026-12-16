@@ -1,3 +1,4 @@
+import { getFileImageFrameRatio } from '../../../shared/domain/fileImageFrame';
 import { elementsAtOverviewPoint } from '../canvas/overviewPointerTargets';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { keepSectionRenderableArrows } from '../../../shared/domain/boardItems';
@@ -22,11 +23,11 @@ const findFile = (items: any, id: any) => {
 function buildReplacementItem(source: any, target: any) {
   const sourceData = source.data || {}, targetData = target.data || {};
   const sourceHasCaption = sourceData.showCaption === true && Boolean(getNoteText({ content: sourceData.caption }).trim());
-  const ratio = sourceData.imageAspectRatio;
+  const ratio = getFileImageFrameRatio(sourceData);
   const width = targetData.width;
   return { ...source, data: { ...sourceData,
     ...(Number.isFinite(width) && width > 0 ? { width } : {}),
-    ...(Number.isFinite(width) && width > 0 && Number.isFinite(ratio) && ratio > 0 ? { height: width / ratio } : {}),
+    ...(Number.isFinite(width) && width > 0 && ratio ? { height: width / ratio } : {}),
     showCaption: targetData.showCaption === true,
     caption: sourceHasCaption ? sourceData.caption : targetData.caption,
     locked: targetData.locked === true,

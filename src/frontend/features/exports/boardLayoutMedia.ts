@@ -28,6 +28,13 @@ export function getLayoutMedia(type: string, data: Record<string, unknown>, atta
   // Only the app's authenticated raster endpoint may supply URL-backed previews.
   try {
     const url = new URL(image, window.location.origin);
+    if (type === 'link' && url.origin === window.location.origin && url.pathname.startsWith(`${attachmentPath}/`)) {
+      const encodedId = url.pathname.slice(attachmentPath.length + 1);
+      const id = decodeURIComponent(encodedId);
+      if (encodedId && !encodedId.includes('/') && Object.hasOwn(attachments, id)) {
+        return getLayoutMedia('file', { attachmentId: id }, attachments, attachmentPath);
+      }
+    }
     if (url.origin === window.location.origin && /^\/media\/images\/[\w-]+(?:\/[^/]+)?$/.test(url.pathname)) {
       return { url: url.pathname, label: 'Image preview' };
     }

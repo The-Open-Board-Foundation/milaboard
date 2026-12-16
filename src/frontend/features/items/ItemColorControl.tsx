@@ -1,3 +1,4 @@
+import { useNoteToolbarPopup } from '../notes/noteToolbarPopups';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
@@ -17,6 +18,7 @@ const stopColorMenuKeyPropagation = (event: any) => {
 
 export default function ItemColorControl({ type = 'note', supportsBackground = type === 'note', backgroundColor, backgroundMixed = false, accentColor, accentMixed = false, suggestedColors = [], onBackgroundChange, onAccentChange }: any) {
   const [open, setOpen] = useState(false);
+  const { open: claimPopup, close: releasePopup } = useNoteToolbarPopup();
   const [mode, setMode] = useState(type === 'todo' ? 'accent' : 'background');
   const openRef = useRef(false);
   const anchorRef = useRef<any>(null);
@@ -34,8 +36,9 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
   const close = useCallback((restoreFocus = false) => {
     openRef.current = false;
     setOpen(false);
-    if (restoreFocus) requestAnimationFrame(() => anchorRef.current?.focus({ preventScroll: true }));
-  }, []);
+    releasePopup();
+    if (restoreFocus) anchorRef.current?.focus({ preventScroll: true });
+  }, [releasePopup]);
 
   useAnchoredPopupPosition(open, anchorRef, surfaceRef);
 
@@ -139,10 +142,14 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
         onPointerDown={event => event.preventDefault()} onKeyDown={stopColorMenuKeyPropagation}
         onClick={event => {
           anchorRef.current = event.currentTarget;
-          const next = !openRef.current;
-          openRef.current = next;
-          setOpen(next);
-          if (next && event.detail === 0) requestAnimationFrame(() => firstChoiceRef.current?.focus({ preventScroll: true }));
+          if (openRef.current) close();
+          else if (claimPopup(() => close())) {
+            openRef.current = true;
+            setOpen(true);
+            if (event.detail === 0) queueMicrotask(() => {
+              if (openRef.current) firstChoiceRef.current?.focus({ preventScroll: true });
+            });
+          }
         }}>
           <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center">
             <span className="relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-ui-xs border"

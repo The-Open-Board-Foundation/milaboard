@@ -5,7 +5,14 @@ import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
 import { Banner, Button, Checkbox, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
-export default function BoardExportMenuPanel({ onExport, busy = false, error = '', notice = '', quality, onQualityChange, onDismissError, disabled = false, attachmentCount = 0, includeSubboards, onIncludeSubboardsChange, triggerRef, onClose }: any) {
+const LAYOUT_EXPORTS = [
+  { label: 'PDF standard', detail: 'Small file size', format: 'layout-pdf', quality: 'normal' },
+  { label: 'PDF high quality', detail: 'Large file size', format: 'layout-pdf', quality: 'high' },
+  { label: 'PNG image', format: 'layout-png', quality: 'normal' },
+  { label: 'PNG image high quality', format: 'layout-png', quality: 'high' }
+] as const;
+
+export default function BoardExportMenuPanel({ onExport, busy = false, error = '', notice = '', onDismissError, disabled = false, attachmentCount = 0, includeSubboards, onIncludeSubboardsChange, triggerRef, onClose }: any) {
   const menuRef = useRef<any>(null);
   usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
 
@@ -28,31 +35,25 @@ export default function BoardExportMenuPanel({ onExport, busy = false, error = '
       ref={menuRef}
       id="board-export-menu"
       aria-label="Export board"
-      className="fixed w-72.5"
+      className="fixed w-72.5 max-w-[var(--mila-popup-max-width)]"
       style={{ zIndex: 'var(--z-float)', maxHeight: 'var(--mila-popup-max-height, calc(100dvh - 16px))', overflowY: 'auto' }}
       onKeyDown={event => handleContextMenuKeyDown(event, menuRef.current, { onClose, onEscape: () => { onClose(); triggerRef.current?.focus({ preventScroll: true }); } })}
       onPointerDown={event => event.stopPropagation()}
     >
-      <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-wide opacity-65">Board layout</div>
-      <label className="mx-4 my-2 flex items-center justify-between gap-2 text-sm">
-        <span>Layout quality</span>
-        <select value={quality} disabled={disabled || busy} onChange={event => onQualityChange(event.target.value)}
-          onKeyDown={event => { if (event.key.startsWith('Arrow')) event.stopPropagation(); }}
-          className="rounded border border-current/20 bg-transparent px-2 py-1">
-          <option value="normal">Normal</option>
-          <option value="high">High (2×)</option>
-        </select>
-      </label>
-      <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'layout-png', quality }); }}>Layout PNG</ContextMenuRow>
-      <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'layout-pdf', quality }); }}>Layout PDF</ContextMenuRow>
+      <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold opacity-70">Export the current board layout</div>
+      {LAYOUT_EXPORTS.map(choice => <ContextMenuRow key={choice.label} disabled={disabled || busy}
+        onClick={() => { void onExport?.({ format: choice.format, quality: choice.quality }); }}>
+        <span>{choice.label}</span>
+        {'detail' in choice && <span className="ml-auto text-ui-2xs opacity-65">{choice.detail}</span>}
+      </ContextMenuRow>)}
       <ContextMenuDivider margin={4} />
-      <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-wide opacity-65">Text and documents</div>
-      <Checkbox checked={includeSubboards} disabled={disabled || busy} onCheckedChange={onIncludeSubboardsChange} label="Include sub-boards" className="mx-3 my-2" />
-      <ContextMenuDivider margin={4} />
+      <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold opacity-70">Convert to a linear document</div>
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'pdf', includeSubboards }); }}>Text PDF</ContextMenuRow>
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'docx', includeSubboards }); }}>Word document</ContextMenuRow>
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'markdown', includeSubboards }); }}>Markdown</ContextMenuRow>
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'text', includeSubboards }); }}>Plain text</ContextMenuRow>
+      <Checkbox checked={includeSubboards} disabled={disabled || busy} onCheckedChange={onIncludeSubboardsChange}
+        label="Include sub-boards" className="mx-3 my-2" />
       <ContextMenuDivider margin={4} />
       <ContextMenuRow disabled={disabled || busy || attachmentCount === 0} onClick={() => { void onExport?.({ format: 'attachments' }); }}>Download all images and files</ContextMenuRow>
       {attachmentCount === 0 && <ContextMenuRow disabled>No files found on this board</ContextMenuRow>}

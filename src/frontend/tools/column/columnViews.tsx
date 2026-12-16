@@ -3,7 +3,7 @@ import { DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/con
 import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteForegroundColor, isLightItemForeground } from '../../../shared/domain/itemColor';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type MouseEventHandler, type PointerEvent, type SyntheticEvent } from 'react';
 import { ArrowLeft, Minus, MoreHorizontal, Plus, TextCursorInput } from 'lucide-react';
-import { getItemDimensions } from '../../../shared/domain/itemGeometry';
+import { getColumnCardContentWidth, getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts';
 import { normalizeNoteData } from '../../../shared/domain/noteContent';
 import { createId } from '../../../shared/id';
@@ -283,8 +283,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     if (!tool) return null;
     // Legacy plain note data is normalized through the shared ingestion rule.
     const data = getColumnCardBaseData(type, tool, card);
-    const borderWidth = 2;
-    const availableWidth = Math.max(1, dimensions.width - borderWidth - 14);
+    const availableWidth = getColumnCardContentWidth(dimensions.width);
     const cardWidth = (ctx.getItemDimensions?.({ ...card, type, data }) || getItemDimensions({ ...card, type, data })).width;
     const cardData = getColumnCardRenderData(type, data, availableWidth, cardWidth);
     const cardItem = {
@@ -586,10 +585,10 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
 };
 
 export function ColumnNodeMenu({
-  item, onCut, onCopy, onDuplicate, onDelete, onRename, onConvertColumn, onToggleLock,
+  item, onCut, onCopy, onDuplicate, onDelete, showTrashShortcut, onRename, onConvertColumn, onToggleLock,
   onSendToFront, onSendToBack, selectionHasUnsorted, canPaste, onPaste, canPasteStyles, onPasteStyles, onMoveToBoard,
   sidebarMenu = false
-}: ItemMenuProps & { sidebarMenu?: boolean }) {
+}: ItemMenuProps & { sidebarMenu?: boolean; showTrashShortcut?: boolean }) {
   if (sidebarMenu) {
     return (
       <div className="w-full">
@@ -604,7 +603,7 @@ export function ColumnNodeMenu({
   return (
     <div className="w-full">
       {canPaste && <ContextMenuRow onClick={onPaste}><span>Paste</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>V</Kbd></span></ContextMenuRow>}
-      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onMoveToBoard={onMoveToBoard}
+      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} showTrashShortcut={showTrashShortcut} onMoveToBoard={onMoveToBoard}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
       <ContextMenuDivider margin={4} />
       <RenameActionRow item={item} onRename={onRename} />

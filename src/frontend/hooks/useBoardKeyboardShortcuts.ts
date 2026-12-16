@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections';
-import { getNoteContent } from '../../shared/domain/noteContent';
+import { hasNoteContent, hasProtectedNoteContent } from '../lib/noteTrashProtection';
 import { getItemDisplayText, getItemSearchText } from '../../shared/domain/itemText';
 import {
   isCanvasNavigationTargetExcluded
@@ -11,17 +11,6 @@ import {
   parseBoardClipboardEvent,
   writeBoardClipboardEvent
 } from '../features/boards/boardClipboardTransport';
-
-const hasNoteContent = (item: any): boolean => {
-  if (item?.type !== 'note') return false;
-  const content = getNoteContent(item.data);
-  if (!content) return Boolean(item.data?.content || item.data?.text);
-  const hasContent = (node: NonNullable<typeof content>['content'][number]): boolean => (
-    Boolean(node.text?.trim()) || ['horizontalRule', 'mention', 'boardLink', 'callout'].includes(node.type)
-    || Boolean(node.content?.some(hasContent))
-  );
-  return content.content.some(hasContent);
-};
 
 const isTextEditingEvent = (event: any) => {
   const activeElement = document.activeElement;
@@ -316,7 +305,7 @@ export function useBoardKeyboardShortcuts({
       } else {
         const selected = new Set(selectedItemIds);
         if (allItems.some((item: any) => selected.has(item.id)
-          && (hasNoteContent(item) || (item.type === 'column' && item.data?.cards?.some(hasNoteContent))))) {
+          && hasProtectedNoteContent(item))) {
           onNotice?.('This selection contains note content. To delete it, open the context menu on a selected item and choose Move to Trash.');
           return;
         }

@@ -1,8 +1,10 @@
+import ContextMenuDisclosure from '../../components/ContextMenuDisclosure';
+import type { BoardImage } from '../../components/ImagePicker';
 import { isValidGitCardData } from '../../../shared/domain/gitCard';
 import type { GitCardData } from '../../../shared/domain/gitCard';
 import { GitCardPreview, GitStateBadge } from './GitCardPreview';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { BookMarked, Captions, CircleDot, GitPullRequest, Image, Link2, Music, Pencil, Video } from 'lucide-react';
+import { BookMarked, Captions, ChevronRight, CircleDot, GitPullRequest, Image, Link2, Music, Pencil, Video } from 'lucide-react';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia';
 import { getItemAccentColor } from '../../../shared/domain/itemColor';
@@ -63,6 +65,25 @@ export function LinkAddressContextMenuRow({ item, onCopy, withDivider = true }: 
     {withDivider && <ContextMenuDivider margin={4} />}
     <ContextMenuRow onClick={() => onCopy?.(item)}>Copy Link Address</ContextMenuRow>
   </>;
+}
+
+export function LinkImageContextMenuRow({ item, images, update }: {
+  item?: ToolItem;
+  images: readonly BoardImage[];
+  update?: (change: (data: ItemData) => ItemData) => void;
+}) {
+  if (item?.type !== 'link' || !update || item.data?.locked || item.data?.mediaType === 'RICH'
+      || item.data?.mapLocation !== undefined || item.data?.git || !isCopyableLinkAddress(item.data?.url)) return null;
+  const localImages = images.filter(image => /^\/api\/(?:boards|shared-boards)\/[^/?#]+\/attachments\/[^/?#]+$/.test(image.url));
+  return <ContextMenuDisclosure label={<><span>Add Image</span><ChevronRight size={ICON_SIZE.sm} /></>}>
+    {localImages.length ? localImages.map(image => (
+      <ContextMenuRow key={image.id} onClick={() => update(data => {
+        if (data.url !== item.data.url || data.image !== item.data.image || data.mediaType === 'RICH'
+            || data.mapLocation !== undefined || data.git) return data;
+        return { ...data, image: image.url, showMedia: true, mediaType: 'IMAGE', imageSize: null, imageFrameSize: null };
+      })}>{image.name}</ContextMenuRow>
+    )) : <ContextMenuRow disabled>No images on this board</ContextMenuRow>}
+  </ContextMenuDisclosure>;
 }
 
 const NoteRichEditor = lazy(() => import('../../features/notes/NoteRichEditor'));

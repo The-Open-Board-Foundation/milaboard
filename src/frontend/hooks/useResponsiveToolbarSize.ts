@@ -10,7 +10,8 @@ export function useResponsiveToolbarSize(rootRef: RefObject<HTMLElement | null>,
     if (!root) return;
 
     const viewport = window.visualViewport;
-    let frame = 0;
+    let active = true;
+    let queued = false;
     const measure = () => {
       const rect = root.getBoundingClientRect();
       const viewportTop = viewport?.offsetTop ?? 0;
@@ -18,8 +19,12 @@ export function useResponsiveToolbarSize(rootRef: RefObject<HTMLElement | null>,
       setVisibleHeight(Math.max(0, Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop)));
     };
     const scheduleMeasure = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (active) measure();
+      });
     };
 
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleMeasure);
@@ -30,7 +35,7 @@ export function useResponsiveToolbarSize(rootRef: RefObject<HTMLElement | null>,
     measure();
 
     return () => {
-      cancelAnimationFrame(frame);
+      active = false;
       observer?.disconnect();
       window.removeEventListener('resize', scheduleMeasure);
       viewport?.removeEventListener('resize', scheduleMeasure);

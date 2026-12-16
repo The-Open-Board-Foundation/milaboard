@@ -134,6 +134,7 @@ const NAV_ITEMS = [
 export default function SettingsModal({
   isOpen,
   onClose,
+  returnFocusRef,
   userSettings,
   accountName,
   accountEmail,
@@ -575,12 +576,26 @@ export default function SettingsModal({
       onChangeActiveTab?.(id);
     };
 
+    const accountFlowActive = activeTab === 'account' && (emailFlowStep !== 'account' || isEditingName);
+    const cancelAccountFlow = () => {
+      if (!accountFlowActive) return false;
+      if (emailFlowStep === 'reset-password') cancelPasswordReset();
+      else if (emailFlowStep !== 'account') cancelEmailFlow();
+      else cancelNameEdit();
+      document.getElementById('account-settings-title')?.closest('[role="dialog"]')
+        ?.querySelector<HTMLButtonElement>('.mila-modal-close')?.focus({ preventScroll: true });
+      return true;
+    };
+
     // ── Tab panes ─────────────────────────────────────────────────────────────
     return (
       <ModalShell
         ariaLabelledBy="account-settings-title"
         layer="popover"
         onClose={onClose}
+        onEscape={cancelAccountFlow}
+        closeOnBackdrop={!accountFlowActive}
+        returnFocusRef={returnFocusRef}
         className="mila-settings-dialog border-0 bg-surface text-label"
         style={{
           width: uiPx(820),
@@ -623,18 +638,7 @@ export default function SettingsModal({
               </div>
             </NavList>
 
-            <div
-              className="mila-settings-main min-h-0 min-w-0 flex-1 overflow-y-auto"
-              onKeyDown={event => {
-                if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || activeTab !== 'account') return;
-                if (emailFlowStep === 'reset-password') cancelPasswordReset();
-                else if (emailFlowStep !== 'account') cancelEmailFlow();
-                else if (isEditingName) cancelNameEdit();
-                else return;
-                event.preventDefault();
-                event.currentTarget.closest('[role="dialog"]')?.querySelector<HTMLButtonElement>('.mila-modal-close')?.focus();
-              }}
-            >
+            <div className="mila-settings-main min-h-0 min-w-0 flex-1 overflow-y-auto">
               {settingsSaveStatus === 'saving' && <p className="mb-4 text-sm text-muted" role="status"><Spinner size="sm" label="Saving settings" /> Saving settings…</p>}
               {settingsSaveStatus === 'error' && <Banner variant="err" className="mb-4 flex items-center justify-between gap-3 text-sm" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><Button type="button" variant="link" size="small" className="font-bold underline" onClick={onRetrySettingsSave}>Retry</Button></Banner>}
               {settingsSaveStatus === 'saved' && <p className="mb-4 text-sm text-muted" role="status">Settings saved.</p>}

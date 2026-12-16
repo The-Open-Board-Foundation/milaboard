@@ -1,3 +1,5 @@
+import LinkLabelChips from '../labels/LinkLabelChips';
+import CardReactionControl from '../items/CardReactionControl';
 import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 import type { Attachment, CardProps, ItemData, Size, ToolContext, ToolItem } from '../../tools/cardConfiguration';
 import { EMPTY_DOCUMENT_CAPTION } from '../../../shared/domain/documentContent';
@@ -7,6 +9,7 @@ import { useOptionalItemPresentationActions } from '../items/ItemPresentationAct
 import { useLinkLabelContext } from '../labels/LabelContext';
 import NoteContentView from '../notes/NoteContentView';
 import { useNoteEditing } from '../notes/useNoteEditing';
+import { useNoteEditorFocusIntent } from '../notes/useNoteEditorFocusIntent';
 import { ResizeGrabber } from '../../tools/shared';
 import RasterImagePreview from './RasterImagePreview';
 import { useFileDropTarget } from './useFileDropTarget';
@@ -118,6 +121,9 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
   const keyboardSession = useRef(0);
   const keyboardSequence = useRef(0);
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const captionRef = useRef<HTMLDivElement>(null);
+  const shouldFocusOnMount = useNoteEditorFocusIntent(canEdit && ctx.isSelected === true && captionVisible && captionAvailable
+    && sessionId !== null, captionRef, sessionId);
   const latest = useRef<LatestState | null>(null);
   const mounted = useRef(false);
   const session = useRef<CaptionSession | null>(null);
@@ -315,20 +321,22 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
       event.preventDefault(); event.stopPropagation(); ctx.onShowContextMenu(event, item, ctx.isSelected);
     }}>
     <RasterImagePreview url={downloadUrl} mimeType={attachment.mimeType}
-      identity={`${ctx.attachmentBasePath || ''}\u0000${attachment.id}`} alt={title} variant="card" fallbackHeight={dimensions.height}
+      identity={`${ctx.attachmentBasePath || ''}\u0000${attachment.id}`} alt={title} variant="card" fallbackHeight={dimensions.height} cropToFrame={Boolean(item.data.imageFrameAspectRatio)}
       onPasswordRequired={onPasswordRequired} />
     {replaceDrop.ready && <span aria-hidden="true" className="mila-file-drop-outline" />}
-    {captionVisible && captionAvailable && <div className="mila-image-caption" data-image-caption
+    {captionVisible && captionAvailable && <div ref={captionRef} className="mila-image-caption" data-image-caption
       onPointerDown={event => { if (canEdit && ctx.isSelected) event.stopPropagation(); }}
       onClick={event => { if (!canEdit || !ctx.isSelected || sessionId !== null) return; event.stopPropagation(); void begin(); }}
       onDoubleClick={event => event.stopPropagation()}>
       {sessionId !== null && canEdit ? <Suspense fallback={<NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}>
-        <NoteRichEditor key={`${item.id}:image-caption:${sessionId}`} itemPresentationKey={ctx.itemPresentationKey}
+        <NoteRichEditor key={`${item.id}:image-caption:${sessionId}`} itemPresentationKey={ctx.itemPresentationKey} shouldFocusOnMount={shouldFocusOnMount}
           mode="note" content={captionContent} searchQuery={captionSearchQuery} searchMode="word" placeholder="Add a description" editable emptyBackspaceBehavior="native-caption"
           initialInput={keyboardInput} onInitialInputConsumed={consumeKeyboardInput}
           onChange={save} onEmptyBackspace={hideEmpty} onFinish={() => finish(sessionId)} />
       </Suspense> : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
     </div>}
+    <LinkLabelChips item={item} className="px-3 py-2" searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />
+    <CardReactionControl item={item} ctx={ctx} />
     <AttachedComments item={item} ctx={ctx} />
     {canResize && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />}
   </div>;

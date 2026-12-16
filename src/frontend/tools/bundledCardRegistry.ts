@@ -44,7 +44,7 @@ export function registerBundledCards(definitions: readonly CardDefinition[]) {
     if (placement.kind === 'action') {
       const action = getBundledToolbarAction(id);
       if (!action) throw new Error(`Missing toolbar action: ${id}.`);
-      if (action.available) toolbarEntries.push({ id, type: id, section, label: action.label, icon: action.icon, action: id, iconShape: action.iconShape });
+      if (action.available) toolbarEntries.push({ id, type: id, section, label: action.label, icon: action.icon, action: id, iconShape: action.iconShape, keepVisible: placement.keepVisible });
       continue;
     }
     const registration = creations.get(id);

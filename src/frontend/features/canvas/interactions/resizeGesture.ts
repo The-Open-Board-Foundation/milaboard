@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { isValidImageAspectRatio } from '../../../../shared/domain/fileImageFrame';
 import { getNoteGridUnitsFromWidth, LINK_MIN_WIDTH_GU, NOTE_DEFAULT_MIN_HEIGHT_GU } from '../../../../shared/domain/itemGeometry';
 import { hasLinkMediaPoster, isRichLinkMediaVisible } from '../../../../shared/domain/linkMediaDisplay';
 import { isValidLinkImageSize } from '../../../../shared/domain/linkImage';
@@ -56,7 +57,7 @@ const fileImageDetails = (ctx: ResizeContext) => {
   const fileImageAspectRatio = fileImage?.naturalWidth > 0 && fileImage?.naturalHeight > 0
     ? fileImage.naturalWidth / fileImage.naturalHeight : null;
   return {
-    startHeight: fileImageAspectRatio ? w / fileImageAspectRatio : h,
+    startHeight: isValidImageAspectRatio(item.data?.imageFrameAspectRatio) || !fileImageAspectRatio ? h : w / fileImageAspectRatio,
     ...(fileImageAspectRatio ? { fileImageAspectRatio, fileAttachmentId: item.data?.attachmentId } : {})
   };
 };

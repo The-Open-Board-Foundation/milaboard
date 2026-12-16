@@ -29,6 +29,7 @@ export interface CardSidebarSlots {
   shared: ReactNode;
   formatting: ReactNode;
   reaction: ReactNode;
+  noteActions?: { labels: ReactNode; comment: ReactNode; github: ReactNode };
   extra: ReactNode;
   disabled: boolean;
   pending: boolean;

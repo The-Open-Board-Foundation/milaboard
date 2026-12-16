@@ -179,8 +179,8 @@ export default function BoardHeader({
         ref={menuRef}
         id="board-view-menu"
         aria-label="View options"
-        className="fixed w-72.5"
-        style={{ zIndex: 'var(--z-float)' }}
+        className="fixed w-72.5 max-w-[var(--mila-popup-max-width)] overflow-y-auto"
+        style={{ zIndex: 'var(--z-float)', maxHeight: 'var(--mila-popup-max-height)' }}
         onKeyDown={menuKeyDown}
         onPointerDown={(event) => event.stopPropagation()}
       >
@@ -198,17 +198,17 @@ export default function BoardHeader({
               <Plus size={ICON_SIZE.md} />
             </ContextMenuRow>
           </div>
-          <ContextMenuRow
-            disabled={disabled || !onFitContent}
-            aria-label={isFitView ? `Reset zoom to 100%, currently ${zoomPercent}` : 'Scale to fit'}
-            style={zoomActionStyle}
-            onClick={fitToContent}
-          >
-            {isFitView ? <span>Reset to 100%</span> : <><Maximize size={ICON_SIZE.md} /><span>Scale to fit</span></>}
+          <ContextMenuRow disabled={disabled || (isFitView ? !onFitContent : !onSetZoomPercent || scale === 1)}
+            style={zoomActionStyle} onClick={() => { if (isFitView) fitToContent(); else onSetZoomPercent?.(100); }}>
+            Reset to 100%
+          </ContextMenuRow>
+          <ContextMenuRow disabled={disabled || !onFitContent || isFitView} style={zoomActionStyle} onClick={fitToContent}>
+            <Maximize size={ICON_SIZE.md} /> Scale to fit
           </ContextMenuRow>
         </section>
         <ContextMenuDivider margin={4} />
         <div className="pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-wide opacity-65" style={zoomSectionStyle}>Presentation mode</div>
+        <p className="pb-2 text-ui-xs opacity-70" style={zoomSectionStyle}>Go full-screen and hide the toolbar and dot grid.</p>
         {presentationActive ? (
           <ContextMenuRow onClick={stopPresentation} aria-label="Stop presenting">
             <span className="w-4 text-center" aria-hidden="true">■</span>

@@ -80,6 +80,7 @@ function createUploadManager(scope: any) {
     try {
       const rasterMime = await detectRasterMime(entry.file, controller.signal);
       if (isCancelled()) throw new DOMException('Upload cancelled.', 'AbortError');
+      if (entry.placement.rasterOnly && !rasterMime) throw new Error('Choose a PNG, JPEG, GIF, or WebP image.');
       const attachment: any = await uploadAttachment(scope.path, entry.file, entry.uploadKey,
         (progress: any) => updateUpload(entry.id, { progress }), controller.signal, rasterMime);
       uploaded = attachment;

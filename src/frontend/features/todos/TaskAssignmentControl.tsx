@@ -254,6 +254,7 @@ export default function TaskAssignmentControl({
     onActivate?.();
     openerRef.current = event.currentTarget;
     setAnchor(event.currentTarget);
+    setPosition(getMenuPosition(event.currentTarget));
     setOpen(true);
     setBaselineIds(selectedIds);
     setDraftIds(selectedIds);

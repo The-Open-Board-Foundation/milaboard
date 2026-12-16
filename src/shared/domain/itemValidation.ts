@@ -12,6 +12,7 @@ import { validateTableContent } from './tableContent';
 import { isValidColorSwatchData } from './colorSwatch';
 import { isValidMapLocation } from './linkContent';
 import { isValidLinkMedia } from './linkMedia';
+import { isValidImageAspectRatio } from './fileImageFrame';
 import { isValidLinkImageSize } from './linkImage';
 import { isLabelableItemType, isValidItemLabelIds } from './itemLabels';
 import { DEFAULT_ITEM_DIMENSIONS } from './itemGeometry';
@@ -106,10 +107,11 @@ const validateArrowData = (item: ItemRecord, data: ItemRecord): string | null =>
 
 const validateItemFields = (item: ItemRecord, data: ItemRecord): string | null => {
   if (item.type !== ITEM_TYPES.COLUMN && data.cards !== undefined) return `Item ${item.id || ''} cannot contain column cards.`;
-  if (!isLabelableItemType(item) && data.labels !== undefined) return `Item ${item.id || ''} cannot contain labels.`;
-  if (isLabelableItemType(item) && data.labels !== undefined && !isValidItemLabelIds(data.labels)) {
+  if (data.labels !== undefined && !isLabelableItemType(item)) return `Item ${item.id || ''} cannot contain labels.`;
+  if (data.labels !== undefined && !isValidItemLabelIds(data.labels)) {
     const labelType = item.type === ITEM_TYPES.COLOR ? 'Color swatch'
-      : item.type === ITEM_TYPES.LINK ? 'Link' : item.type === ITEM_TYPES.NOTE ? 'Note' : 'Document';
+      : item.type === ITEM_TYPES.LINK ? 'Link' : item.type === ITEM_TYPES.NOTE ? 'Note'
+        : item.type === ITEM_TYPES.DOCUMENT ? 'Document' : 'Item';
     return `${labelType} ${item.id || ''} has invalid labels.`;
   }
   if (!supportsAttachedComments(item.type) && data.attachedComments !== undefined) {
@@ -256,6 +258,11 @@ const validateFileData = (item: ItemRecord, data: ItemRecord): string | null => 
   }
   if (data.title !== undefined && (typeof data.title !== 'string' || data.title.length > MAX_FILE_CARD_TITLE_LENGTH)) {
     return `File ${id} has an invalid title.`;
+  }
+  if (data.imageFrameAspectRatio !== undefined && (!isValidImageAspectRatio(data.imageAspectRatio)
+      || !isValidImageAspectRatio(data.imageFrameAspectRatio)
+      || !isValidImageAspectRatio(Number(data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageFrameAspectRatio))) {
+    return `File ${id} has an invalid image frame.`;
   }
   const aspectError = validateFileAspectRatio(id, data);
   if (aspectError) return aspectError;

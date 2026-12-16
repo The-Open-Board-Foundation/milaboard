@@ -6,7 +6,6 @@ export default function BoardExportMenu({ onExport, busy = false, error = '', on
   const triggerRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [includeSubboards, setIncludeSubboards] = useState(false);
-  const [quality, setQuality] = useState<'normal' | 'high'>('normal');
   const [notice, setNotice] = useState('');
   const exportTicket = useRef(0);
 
@@ -35,8 +34,6 @@ export default function BoardExportMenu({ onExport, busy = false, error = '', on
       <BoardExportMenuPanel
         onExport={runExport}
         notice={notice}
-        quality={quality}
-        onQualityChange={setQuality}
         busy={busy}
         error={error}
         onDismissError={onDismissError}

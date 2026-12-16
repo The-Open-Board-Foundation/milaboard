@@ -177,6 +177,7 @@ export const NoteParagraphStyle = Extension.create({
       'Mod-Shift-.': () => this.options.toggleCodeBlockShortcuts
         ? this.editor.commands.toggleCodeBlock()
         : this.editor.commands.setNoteTextStyle('codeBlock'),
+      "Mod-'": () => this.options.toggleCodeBlockShortcuts && this.editor.commands.setNoteTextStyle('blockquote'),
       'Mod-Shift-"': () => this.editor.commands.setNoteTextStyle('blockquote'),
       'Mod-j': () => this.editor.commands.toggleMark('highlight', { color: 'yellow' }),
       'Mod-Shift-x': () => this.editor.commands.toggleStrike(),

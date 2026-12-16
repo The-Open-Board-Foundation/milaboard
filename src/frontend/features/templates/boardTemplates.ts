@@ -6,29 +6,59 @@ import { createTableContent, setTableCellContent } from '../../../shared/domain/
 import { createTodoTask } from '../../../shared/domain/todoContent';
 import { GRID_SIZE } from '../../lib/grid';
 
-const categories = [
-  { id: 'planning', name: 'Planning' },
-  { id: 'creative', name: 'Creative work' },
-  { id: 'writing', name: 'Writing and story' },
-  { id: 'research', name: 'Research and learning' },
-  { id: 'events', name: 'Events and travel' },
-  { id: 'personal', name: 'Personal' }
-];
+const categoryNames = {
+  planning: 'Planning', creative: 'Creative work', writing: 'Writing and story',
+  research: 'Research and learning', events: 'Events and travel', personal: 'Personal',
+  agency: 'Agency work', architecture: 'Architecture', art: 'Art', branding: 'Branding',
+  campaigns: 'Campaigns', content: 'Content', craft: 'Craft', direction: 'Creative direction',
+  fashion: 'Fashion', film: 'Film and TV', games: 'Game design', graphics: 'Graphic design',
+  illustration: 'Illustration', interiors: 'Interiors', lifestyle: 'Lifestyle', logos: 'Logo design',
+  marketing: 'Marketing', moodboards: 'Moodboards', motion: 'Motion design', photography: 'Photography',
+  podcasts: 'Podcasts', product: 'Product design', productivity: 'Productivity',
+  renovation: 'Renovation', software: 'Software', startups: 'Startups', strategy: 'Strategy',
+  students: 'Students and education', ux: 'UX and UI', websites: 'Websites'
+} as const;
 
-export const BOARD_TEMPLATE_CATEGORIES = Object.freeze(categories.map(category => Object.freeze(category)));
+export type TemplateCategoryId = keyof typeof categoryNames;
+export type TemplateCategory = { id: TemplateCategoryId | 'custom'; name: string; count: number; loading?: boolean };
+export type TemplateMetadata = {
+  id: string;
+  name: string;
+  description: string;
+  category: TemplateCategory['id'];
+  tags?: readonly TemplateCategoryId[];
+  quick: boolean;
+  topPick?: boolean;
+  customBoardId?: string;
+};
 
-const templateMetadata = [
-  { id: 'project-plan', name: 'Project Plan', description: 'Plan a neighborhood tool library with tasks, decisions, and a budget.', category: 'planning', quick: true },
-  { id: 'moodboard', name: 'Moodboard', description: 'Set the palette, typography, and materials for a coastal exhibition.', category: 'creative', quick: true },
-  { id: 'creative-brief', name: 'Creative Brief', description: 'Set the goal, audience, message, and deliverables.', category: 'creative', quick: true },
-  { id: 'character-profile', name: 'Character Profile', description: 'Develop a cartographer for a story about a changing harbor.', category: 'writing', quick: true },
-  { id: 'weekly-plan', name: 'Weekly Plan', description: 'Choose a focus and list the next actions for this week.', category: 'planning', quick: true },
+const categories = (Object.entries(categoryNames) as [TemplateCategoryId, string][])
+  .map(([id, name]) => ({ id, name }));
+export const BOARD_TEMPLATE_CATEGORIES = Object.freeze(categories);
+
+export function belongsToCategory(template: TemplateMetadata, category: TemplateCategory['id']) {
+  return template.category === category || (category !== 'custom' && Boolean(template.tags?.includes(category)));
+}
+
+export function countTemplateCategories(templates: readonly TemplateMetadata[]): TemplateCategory[] {
+  return BOARD_TEMPLATE_CATEGORIES.flatMap(category => {
+    const count = templates.filter(template => belongsToCategory(template, category.id)).length;
+    return count ? [{ ...category, count }] : [];
+  });
+}
+
+const templateMetadata: TemplateMetadata[] = [
+  { id: 'project-plan', name: 'Project Plan', description: 'Plan a neighborhood tool library with tasks, decisions, and a budget.', category: 'planning', quick: true, topPick: true, tags: ['productivity', 'strategy'] },
+  { id: 'moodboard', name: 'Moodboard', description: 'Set the palette, typography, and materials for a coastal exhibition.', category: 'creative', quick: true, tags: ['moodboards', 'direction', 'art'] },
+  { id: 'creative-brief', name: 'Creative Brief', description: 'Set the goal, audience, message, and deliverables.', category: 'creative', quick: true, tags: ['agency', 'direction', 'campaigns'] },
+  { id: 'character-profile', name: 'Character Profile', description: 'Develop a cartographer for a story about a changing harbor.', category: 'writing', quick: true, tags: ['film', 'games', 'illustration'] },
+  { id: 'weekly-plan', name: 'Weekly Plan', description: 'Choose a focus and list the next actions for this week.', category: 'planning', quick: true, tags: ['productivity', 'students'] },
   { id: 'meeting-notes', name: 'Meeting Notes', description: 'Keep the agenda, notes, decisions, and follow-up together.', category: 'planning', quick: false },
   { id: 'reading-list', name: 'Reading List', description: 'Track books and articles you want to read.', category: 'personal', quick: false },
   { id: 'story-outline', name: 'Story Outline', description: 'Outline a mystery about a radio signal from a closed lighthouse.', category: 'writing', quick: false },
   { id: 'trip-planner', name: 'Trip Planner', description: 'Plan a two-day rail trip with a weather fallback.', category: 'events', quick: false },
-  { id: 'user-research', name: 'User Research', description: 'Plan interviews, collect evidence, and test ideas for a repair service.', category: 'research', quick: false },
-  { id: 'study-plan', name: 'Study Plan', description: 'Practice introductory statistics with exercises and a review schedule.', category: 'research', quick: false },
+  { id: 'user-research', name: 'User Research', description: 'Plan interviews, collect evidence, and test ideas for a repair service.', category: 'research', quick: false, tags: ['product', 'ux'] },
+  { id: 'study-plan', name: 'Study Plan', description: 'Practice introductory statistics with exercises and a review schedule.', category: 'research', quick: false, tags: ['students', 'productivity'] },
   { id: 'event-runbook', name: 'Event Runbook', description: 'Prepare and run a community seed swap.', category: 'events', quick: false },
   { id: 'home-project', name: 'Home Project', description: 'Plan a small balcony garden from measurements to maintenance.', category: 'personal', quick: false }
 ];
@@ -49,8 +79,8 @@ const MAX_TEMPLATE_TASKS = 12;
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 
 interface ExampleColumn { title: string; examples: string[] }
-type TemplateDefinition = { kind: 'columns'; columns: ExampleColumn[] } | { kind: 'todo'; title: string; examples: string[] };
-const columns = (...entries: [string, ...string[]][]): TemplateDefinition => ({
+export type TemplateDefinition = { kind: 'columns'; columns: ExampleColumn[] } | { kind: 'todo'; title: string; examples: string[] };
+export const columns = (...entries: [string, ...string[]][]): TemplateDefinition => ({
   kind: 'columns', columns: entries.map(([title, ...examples]) => ({ title, examples }))
 });
 
@@ -210,7 +240,7 @@ const makeTodo = (id: any, definition: any, taskId: any, keepExampleContent: any
  * Create fresh board items from a built-in, text-only template.
  * The caller must apply the returned array as one guarded board operation.
 */
-export const createBoardTemplateItems = (templateId: string, options: {keepExampleContent?: boolean, idFactory?: () => string} = {}): Array<Record<string, any>> => {
+export const createBoardTemplateItems = (templateId: string, options: {keepExampleContent?: boolean, idFactory?: () => string} = {}, extraDefinition?: TemplateDefinition): Array<Record<string, any>> => {
   if (options === null || typeof options !== 'object' || Array.isArray(options)) {
     throw new TypeError('Template options are invalid.');
   }
@@ -219,7 +249,7 @@ export const createBoardTemplateItems = (templateId: string, options: {keepExamp
   }
   const keepExampleContent = options.keepExampleContent === true;
   const allocateId = makeIdFactory(options.idFactory === undefined ? createId : options.idFactory);
-  const definition = Object.hasOwn(definitions, templateId) ? definitions[templateId] : undefined;
+  const definition = Object.hasOwn(definitions, templateId) ? definitions[templateId] : extraDefinition;
   if (!definition) throw new RangeError('Unknown board template.');
 
   let items;

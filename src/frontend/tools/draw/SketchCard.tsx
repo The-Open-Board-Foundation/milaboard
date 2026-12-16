@@ -148,7 +148,7 @@ export default function SketchCard({ item, ctx }: CardProps) {
       {strokes.map((stroke, index) => <DrawingStroke key={stroke.id || index} stroke={stroke} />)}
       {editing && preview && <DrawingStroke stroke={preview} />}
     </svg>
-    {strokes.length === 0 && !editing && <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm opacity-60">Sketch</div>}
+    {strokes.length === 0 && !editing && <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm opacity-60">Double click to start drawing</div>}
     {!ctx.readOnly && !item.data.locked && ctx.isSelected && !editing && <button ref={editTriggerRef} type="button" aria-label="Edit sketch" title="Edit sketch"
       className="absolute left-2 top-2 rounded bg-[var(--mila-card-bg)] p-1.5 hover:bg-hover-soft"
       onPointerDown={event => event.stopPropagation()}

@@ -1,8 +1,9 @@
+import { getFileImageFrameRatio, isValidImageAspectRatio } from '../../../shared/domain/fileImageFrame';
 import { getBoardTitle, getColumnTitle } from '../../../shared/domain/containerContent';
 import { getDocumentPreviewContent, isDocumentDetailView } from '../../../shared/domain/documentContent';
 import { getColorSwatchHex } from '../../../shared/domain/colorSwatch';
 import { getCommentText } from '../../../shared/domain/commentContent';
-import { getItemDimensions, COLUMN_HEADER_HEIGHT } from '../../../shared/domain/itemGeometry';
+import { getColumnCardContentWidth, getItemDimensions, COLUMN_HEADER_HEIGHT } from '../../../shared/domain/itemGeometry';
 import { getColorSwatchDisplayText, getItemDisplayText } from '../../../shared/domain/itemText';
 import { itemSection, SECTION_CANVAS } from '../../../shared/domain/itemSections';
 import { getLineControlPoint } from '../../../shared/domain/lineCurve';
@@ -39,6 +40,7 @@ export interface LayoutCard extends Box {
   body: LayoutText[];
   media: LayoutMedia | null;
   mediaHeight: number;
+  cropMedia: boolean;
   children: LayoutCard[];
   table: LayoutTable | null;
   swatch: string | null;
@@ -181,7 +183,10 @@ export async function createLayoutScene(ctx: CanvasRenderingContext2D, items: It
     const tableHeight = table?.rows.reduce((sum, row) => sum + row.height, 0) || 0;
     const swatch = item.type === 'color' ? getColorSwatchHex(item.data.color) : null;
     const nodeKind = item.type === 'board' || item.type === 'shortcut' || (item.type === 'document' && !isDocumentDetailView(item.data));
+    const fileFrameRatio = item.type === 'file' && media ? getFileImageFrameRatio(item.data) : undefined;
+    const cropMedia = Boolean(fileFrameRatio && isValidImageAspectRatio(item.data.imageFrameAspectRatio));
     const mediaHeight = nodeKind ? Math.min(width, 98) : swatch ? Math.max(32, dimensions.height - textHeight - 20)
+      : fileFrameRatio ? width / fileFrameRatio
       : media && item.type === 'file' ? dimensions.height * (width / dimensions.width)
       : media ? Math.max(55, dimensions.height - textHeight - 20) : 0;
     const contentHeight = (textHeight ? textHeight + CARD_PADDING * (table ? 1 : 2) : 0) + tableHeight + mediaHeight;
@@ -190,13 +195,13 @@ export async function createLayoutScene(ctx: CanvasRenderingContext2D, items: It
     if (item.type === 'column' && item.data.collapsed !== true) {
       let offset = COLUMN_HEADER_HEIGHT;
       for (const child of item.data.cards || []) {
-        const card = await layoutCard(child, x + 8, y + offset, Math.max(1, width - 16));
+        const card = await layoutCard(child, x + 8, y + offset, getColumnCardContentWidth(width));
         children.push(card);
         offset += card.height + 7;
       }
       height = Math.max(height, offset + 8);
     }
-    const card = { item, x, y, width, height, title, body, media, mediaHeight, children, table, swatch };
+    const card = { item, x, y, width, height, title, body, media, mediaHeight, cropMedia, children, table, swatch };
     indexed.set(item.id, card);
     return card;
   };

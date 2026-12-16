@@ -68,6 +68,7 @@ interface RasterImagePreviewProps {
   onImageLoad?: ((element: HTMLImageElement) => void) | null;
   variant?: 'dialog' | 'card';
   fallbackHeight?: number;
+  cropToFrame?: boolean;
 }
 
 /** The load state of one image. Which fields are set depends on the status. */
@@ -78,7 +79,7 @@ interface ImageState {
   error?: string;
 }
 
-export default function RasterImagePreview({ url, mimeType, identity, alt, onPasswordRequired = null, onImageLoad = null, variant = 'dialog', fallbackHeight = 0 }: RasterImagePreviewProps) {
+export default function RasterImagePreview({ url, mimeType, identity, alt, onPasswordRequired = null, onImageLoad = null, variant = 'dialog', fallbackHeight = 0, cropToFrame = false }: RasterImagePreviewProps) {
   const [imageState, setImageState] = useState<ImageState | null>(null);
   const passwordHandlerRef = useRef(onPasswordRequired);
   useEffect(() => { passwordHandlerRef.current = onPasswordRequired; }, [onPasswordRequired]);
@@ -153,7 +154,7 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
       src={currentState.src}
       alt={alt || 'Image preview'}
       draggable={false}
-      className={variant === 'card' ? 'block h-auto w-full' : 'block max-h-full max-w-full object-contain'}
+      className={variant === 'card' ? (cropToFrame ? 'block h-full w-full object-cover' : 'block h-auto w-full') : 'block max-h-full max-w-full object-contain'}
       style={variant === 'card' ? undefined : { maxHeight: '100%' }}
       onLoad={event => {
         setImageState((state: ImageState | null) => state?.identity === requestIdentity
@@ -174,5 +175,5 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
     />;
   };
   return <div className={variant === 'card' ? 'flex w-full items-center justify-center' : 'flex h-full min-h-0 w-full items-center justify-center'}
-    style={variant === 'card' && currentState?.status !== 'loaded' ? { minHeight: fallbackHeight } : undefined}>{renderImage()}</div>;
+    style={cropToFrame ? { height: fallbackHeight, overflow: 'hidden' } : variant === 'card' && currentState?.status !== 'loaded' ? { minHeight: fallbackHeight } : undefined}>{renderImage()}</div>;
 }

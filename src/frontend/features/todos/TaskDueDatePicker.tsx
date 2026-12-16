@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button, Select } from '@the-open-board-foundation/milaboard-design/react';
@@ -97,12 +97,20 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
     };
   }, [anchor, error, timed, utcFallback, displayMonth?.month, displayMonth?.year]);
 
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (anchor?.isConnected && (!anchor.isContentEditable || anchor.contains(active))) {
+      firstDayRef.current?.focus({ preventScroll: true });
+    }
+  }, [anchor]);
+
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && (surfaceRef.current?.contains(event.target) || anchor?.contains(event.target))) return;
       onClose(false);
     };
     const keydown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -125,7 +133,6 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
     };
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', keydown, true);
-    requestAnimationFrame(() => firstDayRef.current?.focus({ preventScroll: true }));
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('keydown', keydown, true);

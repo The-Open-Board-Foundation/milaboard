@@ -358,7 +358,7 @@ function splitTaskAtSelection(editor: Editor): [NoteNode, NoteNode] | null {
 }
 
 
-interface NoteRichEditorProps {data?: unknown, content?: NoteNode | string | null, value?: unknown, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, focusOnMount?: boolean, shouldFocusOnMount?: () => boolean, itemPresentationKey?: string | null, activeRecoveryScopeKey?: string|null, recoveryTaskId?: string|null, recoveryRowId?: string|null, recoveryColumnId?: string|null, recoverySourceData?: ItemData, searchQuery?: string|null, searchMode?: 'phrase'|'word', onChange?(content: NoteNode | string, height?: number, reason?: 'document'|'measure'): void, onCompositionDraft?: (snapshot:{content:object,domText:string}) => boolean, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?(before: NoteNode, after: NoteNode): void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, todoTaskClipboard?: TodoClipboardTask|null, todoTaskCutPending?: boolean, createTodoTaskCutReference?: (details:{content:object,completed:boolean})=>CutReference|null, onTodoTaskCut?: (request: {taskId:string,expectedTask:object,mutationId?:string,isCurrentEditor:()=>boolean}) => Promise<boolean>|boolean, onTodoTaskCutFailure?: (taskId:string,message:string)=>void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}
+interface NoteRichEditorProps {data?: unknown, content?: NoteNode | string | null, value?: unknown, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, focusOnMount?: boolean, shouldFocusOnMount?: () => boolean, itemPresentationKey?: string | null, activeRecoveryScopeKey?: string|null, recoveryTaskId?: string|null, recoveryRowId?: string|null, recoveryColumnId?: string|null, recoverySourceData?: ItemData, searchQuery?: string|null, searchMode?: 'phrase'|'word', onChange?(content: NoteNode | string, height?: number, reason?: 'document'|'measure'): void, onCompositionDraft?: (snapshot:{content:object,domText:string}) => boolean, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?(before: NoteNode, after: NoteNode): void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, onAddTitle?: () => void, onAssignTask?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, todoTaskClipboard?: TodoClipboardTask|null, todoTaskCutPending?: boolean, createTodoTaskCutReference?: (details:{content:object,completed:boolean})=>CutReference|null, onTodoTaskCut?: (request: {taskId:string,expectedTask:object,mutationId?:string,isCurrentEditor:()=>boolean}) => Promise<boolean>|boolean, onTodoTaskCutFailure?: (taskId:string,message:string)=>void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}
 
 const EDITOR_PROP_DEFAULTS = {
   mode: 'note',
@@ -394,7 +394,7 @@ function resolveEditorProps(props: NoteRichEditorProps): ResolvedEditorProps {
 type EditorMode = NonNullable<NoteRichEditorProps['mode']>;
 
 /** The newest props that editor callbacks read without re-creating the editor. */
-type EditorLatest = Pick<NoteRichEditorProps, 'onChange' | 'onCompositionDraft' | 'onFinish' | 'onEscape' | 'onSubmit' | 'onNavigateCell' | 'onEmptyBackspace' | 'onInitialInputConsumed' | 'onEmptyEnter' | 'onSplit' | 'onIndent' | 'onOutdent' | 'onSetTitle' | 'onSetDueDate' | 'todoTaskClipboard' | 'todoTaskCutPending' | 'createTodoTaskCutReference' | 'onTodoTaskCut' | 'onTodoTaskCutFailure' | 'onEmptyTextStyleChange' | 'onCalloutPickerRequestHandled' | 'editable'>;
+type EditorLatest = Pick<NoteRichEditorProps, 'onChange' | 'onCompositionDraft' | 'onFinish' | 'onEscape' | 'onSubmit' | 'onNavigateCell' | 'onEmptyBackspace' | 'onInitialInputConsumed' | 'onEmptyEnter' | 'onSplit' | 'onIndent' | 'onOutdent' | 'onSetTitle' | 'onAddTitle' | 'onAssignTask' | 'onSetDueDate' | 'todoTaskClipboard' | 'todoTaskCutPending' | 'createTodoTaskCutReference' | 'onTodoTaskCut' | 'onTodoTaskCutFailure' | 'onEmptyTextStyleChange' | 'onCalloutPickerRequestHandled' | 'editable'>;
 
 interface ClipboardContext {
   mode: EditorMode;
@@ -664,6 +664,25 @@ function splitTodoTask({ editor, latest }: KeyDownContext) {
 function handleTodoKey(context: KeyDownContext, event: KeyboardEvent): KeyResult {
   const { editor, mode, latest } = context;
   if (mode !== 'todo') return undefined;
+  const { onAddTitle, onSetDueDate, onAssignTask, editable } = latest.current;
+  const command = event.ctrlKey || event.metaKey;
+  if (editable && event.altKey && !command && !event.shiftKey && event.key === 'Enter' && onAddTitle) {
+    consumeKey(event);
+    if (!event.repeat) onAddTitle();
+    return true;
+  }
+  if (editable && command && !event.altKey && event.shiftKey) {
+    const dueDateKey = event.code === 'Digit1' || event.key === '1' || event.key === '!';
+    const assignmentKey = event.code === 'Digit2' || event.key === '2' || event.key === '@';
+    if (dueDateKey || assignmentKey) {
+      consumeKey(event);
+      if (!event.repeat) {
+        if (dueDateKey) onSetDueDate?.(editor.view.dom);
+        else onAssignTask?.();
+      }
+      return true;
+    }
+  }
   if (event.key === 'Tab') {
     event.preventDefault();
     (event.shiftKey ? latest.current.onOutdent : latest.current.onIndent)?.();
@@ -711,7 +730,7 @@ const KEY_DOWN_HANDLERS = [
 ];
 
 function handleEditorKeyDown(context: KeyDownContext, view: EditorView, event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229 || view.composing) return false;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || view.composing) return false;
   if (context.mentionKeyHandlerRef.current?.(event)) return true;
   for (const handler of KEY_DOWN_HANDLERS) {
     const result = handler(context, event);
@@ -748,7 +767,7 @@ function captureCommentComposition(editor: Editor, dom: HTMLElement, domText: st
 
 
 export default function NoteRichEditor(props: NoteRichEditorProps) {
-  const { data, content: suppliedContent, value, placeholder, mode, editable, focusOnMount, shouldFocusOnMount, itemPresentationKey, activeRecoveryScopeKey, recoveryTaskId, recoveryRowId, recoveryColumnId, recoverySourceData, searchQuery, searchMode, onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, calloutPickerRequest, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange } = resolveEditorProps(props);
+  const { data, content: suppliedContent, value, placeholder, mode, editable, focusOnMount, shouldFocusOnMount, itemPresentationKey, activeRecoveryScopeKey, recoveryTaskId, recoveryRowId, recoveryColumnId, recoverySourceData, searchQuery, searchMode, onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onAddTitle, onAssignTask, titleVisible, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, calloutPickerRequest, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange } = resolveEditorProps(props);
   const { registerEditor, unregisterEditor, trackEditorFinish } = useNoteEditing();
   const editorDraftRecovery: { saveDraft?: (draft: {
     boardScope: string; containerId: string | null; itemId: string; baseContent: object;
@@ -765,11 +784,11 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
   const reportValidationError = useCallback((error: unknown) => {
     setHasValidationError(Boolean(error));
   }, []);
-  const latest = useRef<EditorLatest>({ onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled, editable });
+  const latest = useRef<EditorLatest>({ onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onAddTitle, onAssignTask, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled, editable });
   const sourceDataRef = useRef(data);
   useLayoutEffect(() => {
-    latest.current = { onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled, editable };
-  }, [editable, onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled]);
+    latest.current = { onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onAddTitle, onAssignTask, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled, editable };
+  }, [editable, onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onAddTitle, onAssignTask, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled]);
   useLayoutEffect(() => { sourceDataRef.current = recoverySourceData ?? data; }, [data, recoverySourceData]);
   const [initialContent] = useState(() => mode === 'table-title'
     ? createPlainTitleContent(value)
@@ -1098,14 +1117,17 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
     const isCommentTrigger = activeElement instanceof Element
       && Boolean(activeElement.closest('[data-attached-comment-request], [data-comment-editor-focus-trigger]'));
     const isEditorFocused = activeElement === view.dom || view.dom.contains(activeElement);
-    if (activeElement !== document.body && activeElement !== document.documentElement
-        && !isCommentTrigger && !isEditorFocused) {
+    if (shouldFocusOnMount?.() === false || (activeElement !== document.body && activeElement !== document.documentElement
+        && !isCommentTrigger && !isEditorFocused)) {
       focusRequestHandledRef.current = true;
       return;
     }
     focusRequestHandledRef.current = true;
-    editor.commands.focus('end');
-  }, [editable, editor, focusOnMount]);
+    if (!isEditorFocused) {
+      view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
+      view.focus();
+    }
+  }, [editable, editor, focusOnMount, shouldFocusOnMount]);
 
   useLayoutEffect(() => {
     if (!editor || !itemPresentationKey) return undefined;

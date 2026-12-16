@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlignCenter, Bold, CalendarDays, Code2, Ellipsis, Italic, Link2, List, ListOrdered, Minus, Plus, Strikethrough, Type, Underline } from 'lucide-react';
 import { isSafeNoteLink } from '../../../shared/domain/noteContent';
@@ -12,6 +12,11 @@ import { uiPx } from '../../lib/uiScale';
 import { ICON_SIZE } from '../../lib/uiScale';
 import DocumentInsertMenu from '../documents/DocumentInsertMenu';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
+
+import NoteToolbarMore from './NoteToolbarMore';
+import { useDismissNoteToolbarPopup, useNoteToolbarPopup } from './noteToolbarPopups';
+
+import { NoteToolbarPopupScope } from './NoteToolbarPopupScope';
 
 const styleOptions = [
   ['Large heading', 'heading', 1],
@@ -113,12 +118,13 @@ function TodoToolbarButtons({ titleVisible, onSetTitle, onSetDueDate }: any) {
   </>;
 }
 
-function ToolbarActionGroup({ editor, onOpen, openMenu, menuId }: any) {
+function ToolbarActionGroup({ editor, onOpen, openMenu, menuId, showMore }: any) {
+  const dismissPopup = useDismissNoteToolbarPopup();
   return <>
     <div className="mila-editor-marks" role="group" aria-label="Text marks">
       {actions.slice(0, 4).map(({ label, icon: Icon, run, active }) => (
         <button key={label} type="button" aria-label={label} aria-pressed={active(editor)} title={label}
-          className="mila-editor-tool" onPointerDown={event => event.preventDefault()} onClick={() => run(editor)}>
+          className="mila-editor-tool" onPointerDown={event => event.preventDefault()} onClick={() => { if (dismissPopup?.() !== false) run(editor); }}>
           <Icon size={ICON_SIZE.md} strokeWidth={1.8} />
         </button>
       ))}
@@ -129,19 +135,28 @@ function ToolbarActionGroup({ editor, onOpen, openMenu, menuId }: any) {
       onPointerDown={event => event.preventDefault()} onClick={event => onOpen('link', event)}>
       <Link2 size={ICON_SIZE.md} strokeWidth={1.8} /><span>Link</span>
     </button>
-    <button type="button" aria-label="More formatting" aria-haspopup="menu" aria-expanded={openMenu === 'more'}
+    {showMore && <button type="button" aria-label="More formatting" aria-haspopup="menu" aria-expanded={openMenu === 'more'}
       aria-controls={openMenu === 'more' ? menuId : undefined} title="More formatting"
       className="mila-editor-tool mila-editor-tool-labeled"
       onPointerDown={event => event.preventDefault()} onClick={event => onOpen('more', event)}>
       <Ellipsis size={ICON_SIZE.md} strokeWidth={1.8} /><span>More</span>
-    </button>
+    </button>}
   </>;
 }
 
-export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitle = undefined, titleVisible = false, onSetDueDate = undefined, portalZIndex = 100, shortcutPriority = false, showInsert = false }: any) {
+export default function NoteFormattingToolbar(props: any) {
+  const hasScope = Boolean(useDismissNoteToolbarPopup());
+  return !hasScope && props.showInsert
+    ? <NoteToolbarPopupScope><FormattingControls {...props} /></NoteToolbarPopupScope>
+    : <FormattingControls {...props} />;
+}
+
+function FormattingControls({ editor, mode = 'note', onSetTitle = undefined, titleVisible = false, onSetDueDate = undefined, portalZIndex = 100, shortcutPriority = false, showInsert = false, moreActions }: any) {
   useEditorRevision(editor);
   const menuId = useId();
-  const [openMenu, setOpenMenu] = useState(null);
+  const [openMenu, setOpenMenu] = useState<'style' | 'link' | 'more' | null>(null);
+  const { open: claimPopup, close: releasePopup } = useNoteToolbarPopup();
+  const dismissPopup = useDismissNoteToolbarPopup();
   const [linkValue, setLinkValue] = useState('');
   const [linkError, setLinkError] = useState('');
   const anchorRef = useRef<any>(null);
@@ -152,16 +167,18 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
 
   const closeMenu = useCallback((restore = 'none') => {
     setOpenMenu(null);
-    if (restore === 'trigger') requestAnimationFrame(() => restoreRef.current?.focus({ preventScroll: true }));
-    if (restore === 'editor') requestAnimationFrame(() => editor.commands.focus());
-  }, [editor]);
-  const open = (name: any, event: any) => {
+    releasePopup();
+    if (restore === 'trigger') restoreRef.current?.focus({ preventScroll: true });
+    if (restore === 'editor' && !editor.isDestroyed && editor.view.dom.isConnected) editor.view.focus();
+  }, [editor, releasePopup]);
+  const open = (name: 'style' | 'link' | 'more', event: any) => {
     event.preventDefault();
     event.stopPropagation();
     if (openMenu === name) {
       closeMenu('trigger');
       return;
     }
+    if (!claimPopup(() => closeMenu())) return;
     restoreRef.current = event.currentTarget;
     anchorRef.current = event.currentTarget;
     if (name === 'link') {
@@ -170,13 +187,13 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
       setLinkError('');
     }
     setOpenMenu(name);
-    requestAnimationFrame(() => {
-      if (name === 'link') linkInputRef.current?.focus();
-      else focusFirstMenuControl(menuRef.current);
-    });
   };
 
   usePopupPosition({ open: Boolean(openMenu), anchorRef, popupRef: menuRef, narrowPlacement: 'bottom-start', positionKey: openMenu ?? undefined });
+  useLayoutEffect(() => {
+    if (openMenu === 'link') linkInputRef.current?.focus();
+    else if (openMenu) focusFirstMenuControl(menuRef.current);
+  }, [openMenu]);
   useEffect(() => {
     if (!openMenu) return undefined;
     const onPointerDown = (event: any) => {
@@ -184,7 +201,7 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
       closeMenu();
     };
     const onKeyDown = (event: any) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
         event.preventDefault();
         event.stopPropagation();
         closeMenu('trigger');
@@ -238,6 +255,8 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
   const currentStyle = getCurrentStyleLabel(editor);
   const isTodo = mode === 'todo';
   const isLinkMenu = openMenu === 'link';
+  const ownsEditorFocus = useCallback((target: EventTarget | null) => !editor.isDestroyed
+    && target instanceof Node && editor.view.dom.contains(target), [editor]);
 
   return (
     <>
@@ -246,7 +265,15 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
       <StyleTriggerButton isTodo={isTodo} currentStyle={currentStyle} expanded={openMenu === 'style'} menuId={menuId} onOpen={open} />
       {isTodo && <TodoToolbarButtons titleVisible={titleVisible} onSetTitle={onSetTitle} onSetDueDate={onSetDueDate} />}
       {showInsert && <DocumentInsertMenu editor={editor} variant="note" disabled={!editor.isEditable} />}
-      <ToolbarActionGroup editor={editor} openMenu={openMenu} menuId={menuId} onOpen={open} />
+      <ToolbarActionGroup editor={editor} openMenu={openMenu} menuId={menuId} onOpen={open} showMore={!moreActions} />
+      {moreActions && <NoteToolbarMore ownsEditorFocus={ownsEditorFocus}>
+        <div className="mila-editor-marks" role="group" aria-label="Additional formatting">
+          {actions.slice(4).map(({ label, icon: Icon, run, active }) => <button key={label} type="button" aria-label={label}
+            aria-pressed={active(editor)} title={label} className="mila-editor-tool"
+            onClick={() => { if (dismissPopup?.() !== false) run(editor); }}><Icon size={ICON_SIZE.md} aria-hidden="true" /></button>)}
+        </div>
+        {moreActions}
+      </NoteToolbarMore>}
     </div>
       {openMenu && createPortal(
         <ContextMenuSurface

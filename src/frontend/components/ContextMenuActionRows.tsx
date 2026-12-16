@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { ContextMenuDivider, ContextMenuRow } from './ContextMenuPrimitives';
 import { ICON_SIZE, uiPx } from '../lib/uiScale';
@@ -16,7 +17,7 @@ export const PasteStylesRow = ({ available, onPasteStyles }: any) => {
   );
 };
 
-export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSyncedCopy = null, onMoveToBoard = undefined, onDelete, canPasteStyles, onPasteStyles }: any) => (
+export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSyncedCopy = null, onMoveToBoard = undefined, onDelete, showTrashShortcut = false, canPasteStyles, onPasteStyles }: any) => (
   <>
     <ContextMenuRow onClick={onCut}><span>Cut</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>X</Kbd></span></ContextMenuRow>
     <ContextMenuRow onClick={onCopy}><span>Copy</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>C</Kbd></span></ContextMenuRow>
@@ -24,7 +25,7 @@ export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSynced
     <ContextMenuRow onClick={onDuplicate}><span>Duplicate</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>D</Kbd></span></ContextMenuRow>
     {onCreateSyncedCopy && <ContextMenuRow onClick={onCreateSyncedCopy}>Create Synced Copy</ContextMenuRow>}
     {onMoveToBoard && <ContextMenuRow onClick={onMoveToBoard}>Move to Board</ContextMenuRow>}
-    <ContextMenuRow onClick={onDelete}><span>Move to Trash</span></ContextMenuRow>
+    <ContextMenuRow onClick={onDelete}><span>Move to Trash</span>{showTrashShortcut && onDelete && <span className="ml-auto text-xs"><Kbd>Backspace</Kbd></span>}</ContextMenuRow>
   </>
 );
 
@@ -48,23 +49,34 @@ export const FlatLayerActionRows = ({ selectionHasUnsorted, onSendToFront, onSen
 };
 
 
-const formatFooterDate = (value: number) => new Date(value)
-  .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const exactTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'long' });
+const timeUnits = [
+  ['year', 365 * 86400], ['month', 30 * 86400], ['day', 86400],
+  ['hour', 3600], ['minute', 60], ['second', 1]
+] as const;
 
-/** Footer lines match the reference menu: 12px text, 18px lines, muted ink. */
-export const ItemMetadataFooter = ({ data = {} }: {data?: Record<string, unknown>}) => {
-  const validTimestamp = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
-  const createdLabel = validTimestamp(data.createdAt) ? `Created ${formatFooterDate(data.createdAt)}` : null;
-  const modifiedLabel = validTimestamp(data.modifiedAt) ? `modified ${formatFooterDate(data.modifiedAt)}` : null;
-  if (!createdLabel && !modifiedLabel) return null;
-  return (
-    <>
-      <ContextMenuDivider margin={4} />
-      <div className="px-3 py-2 text-ui-xs" style={{ color: 'var(--mila-text-muted-ink)', lineHeight: uiPx(18) }}>
-        {createdLabel && <div className="truncate">{createdLabel}</div>}
-        {modifiedLabel && <div className="truncate">{modifiedLabel}</div>}
-      </div>
-    </>
-  );
+function MetadataTime({ label, value, now }: { label: string; value: unknown; now: number }) {
+  if (typeof value !== 'number' || value <= 0) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  const seconds = (value - now) / 1000;
+  const [unit, divisor] = timeUnits.find(([, size]) => Math.abs(seconds) >= size) ?? timeUnits[5];
+  return <div className="truncate">{label} <time dateTime={date.toISOString()} title={exactTime.format(date)}>
+    {relativeTime.format(Math.trunc(seconds / divisor) || 0, unit)}
+  </time></div>;
+}
+
+export const ItemMetadataFooter = ({ data = {} }: { data?: Record<string, unknown> }) => {
+  const [now] = useState(Date.now);
+  const hasTimestamp = [data.createdAt, data.modifiedAt].some(value =>
+    typeof value === 'number' && value > 0 && Number.isFinite(new Date(value).getTime()));
+  if (!hasTimestamp) return null;
+  return <>
+    <ContextMenuDivider margin={4} />
+    <div className="px-3 py-2 text-ui-xs" style={{ color: 'var(--mila-text-muted-ink)', lineHeight: uiPx(18) }}>
+      <MetadataTime label="Created" value={data.createdAt} now={now} />
+      <MetadataTime label="Modified" value={data.modifiedAt} now={now} />
+    </div>
+  </>;
 };
-

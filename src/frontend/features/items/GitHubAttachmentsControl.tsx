@@ -1,3 +1,4 @@
+import { useNoteToolbarPopup } from '../notes/noteToolbarPopups';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Input } from '@the-open-board-foundation/milaboard-design/react';
@@ -41,6 +42,11 @@ function sameUrl(first: string, second: string) {
 
 export default function GitHubAttachmentsControl(props: Props) {
   const [open, setOpen] = useState(false);
+  const { open: claimPopup, close: releasePopup } = useNoteToolbarPopup();
+  const close = useCallback(() => {
+    setOpen(false);
+    releasePopup();
+  }, [releasePopup]);
   const anchor = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const visible = open && !props.disabled;
@@ -52,12 +58,12 @@ export default function GitHubAttachmentsControl(props: Props) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
-      setOpen(false);
+      close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
     const onPointer = (event: PointerEvent) => {
       if (!(event.target instanceof Node) || anchor.current?.contains(event.target) || popup.current?.contains(event.target)) return;
-      setOpen(false);
+      close();
     };
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('pointerdown', onPointer, true);
@@ -65,11 +71,14 @@ export default function GitHubAttachmentsControl(props: Props) {
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('pointerdown', onPointer, true);
     };
-  }, [visible]);
+  }, [close, visible]);
 
   return <div ref={anchor} className="w-full">
     <SidebarActionControl label={props.attachments.length ? `GitHub (${props.attachments.length})` : 'GitHub'}
-      Icon={GitBranch} active={visible} disabled={props.disabled} onToggle={() => setOpen(current => !current)} />
+      Icon={GitBranch} active={visible} disabled={props.disabled} onToggle={() => {
+        if (open) close();
+        else if (claimPopup(close)) setOpen(true);
+      }} />
     {visible && createPortal(<div ref={popup} tabIndex={-1} data-note-toolbar role="dialog" aria-label="GitHub attachments"
       className="fixed z-sidebar-popup max-h-[calc(100dvh-16px)] w-112 max-w-[calc(100vw-16px)] select-text overflow-y-auto overscroll-contain rounded-ui-md bg-menu p-4 text-menu-text shadow-xl outline-none"
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}

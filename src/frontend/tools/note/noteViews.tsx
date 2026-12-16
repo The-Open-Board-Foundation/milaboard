@@ -1,16 +1,28 @@
-import type { MouseEventHandler } from 'react';
-import { ArrowLeft, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, Ellipsis } from 'lucide-react';
+import NoteToolbarMore from '../../features/notes/NoteToolbarMore';
+import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
+import { useDismissNoteToolbarPopup } from '../../features/notes/noteToolbarPopups';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { FlatLayerActionRows, ItemMetadataFooter, LockActionRow } from '../../components/ContextMenuActionRows';
 import type { ItemMenuProps, CardSidebarSlots } from '../cardConfiguration';
 
-function NoteBackButton({ onClick }: { onClick: () => void }) {
-  return <button type="button" aria-label="Back to tools" className="w-full py-2 text-ui-sm" onClick={onClick}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>;
+function NoteCardActions({ onClick }: { onClick: CardSidebarSlots['onMore'] }) {
+  const dismissPopup = useDismissNoteToolbarPopup();
+  return <button type="button" className="mila-editor-tool mila-editor-tool-labeled" aria-haspopup="menu" title="Card actions"
+    onPointerDown={event => event.preventDefault()} onClick={event => {
+      if (dismissPopup?.() !== false) onClick(event);
+    }}><Ellipsis size={ICON_SIZE.md} aria-hidden="true" /><span>Card actions</span></button>;
 }
 
-function NoteMoreButton({ onClick, preserveFocus = false }: { onClick: MouseEventHandler<HTMLButtonElement>; preserveFocus?: boolean }) {
-  return <button type="button" aria-label="More note actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onPointerDown={preserveFocus ? event => event.preventDefault() : undefined} onClick={onClick}><MoreHorizontal size={ICON_SIZE.md} /></button>;
+export function NoteExtraActions({ slots, editing = false }: { slots: CardSidebarSlots; editing?: boolean }) {
+  return <>
+    {editing && <>{slots.color}{slots.noteActions?.labels}{slots.reaction}{slots.noteActions?.comment}</>}
+    {slots.noteActions?.github}
+    {!slots.presentation.containerId && <NoteCardActions onClick={slots.onMore} />}
+    {!slots.presentation.containerId && !editing && <button type="button" className="mila-editor-tool mila-editor-tool-labeled"
+      title="Back to tools" onClick={slots.onBack}><ArrowLeft size={ICON_SIZE.sm} aria-hidden="true" /><span>Back</span></button>}
+  </>;
 }
 
 export function NoteSidebarMenu({ item, onConvert, onToggleLock, selectionHasUnsorted, onSendToFront, onSendToBack }: ItemMenuProps) {
@@ -24,9 +36,14 @@ export function NoteSidebarMenu({ item, onConvert, onToggleLock, selectionHasUns
 }
 
 export function NoteSelectedSidebar(slots: CardSidebarSlots) {
-  return <>{!slots.presentation.containerId && <NoteBackButton onClick={slots.onBack} />}{slots.color}{slots.shared}{!slots.presentation.containerId && <NoteMoreButton onClick={slots.onMore} />}</>;
+  return <NoteToolbarPopupScope>
+    <div className="mila-note-actions">
+      {slots.color}{slots.noteActions?.labels}{slots.reaction}{slots.noteActions?.comment}
+      {(slots.noteActions?.github || !slots.presentation.containerId) && <NoteToolbarMore><NoteExtraActions slots={slots} /></NoteToolbarMore>}
+    </div>
+  </NoteToolbarPopupScope>;
 }
 
 export function NoteEditingSidebar(slots: CardSidebarSlots) {
-  return <>{slots.shared}{slots.color}{!slots.presentation.containerId && <NoteMoreButton preserveFocus onClick={slots.onMore} />}{slots.formatting}</>;
+  return <NoteToolbarPopupScope>{slots.formatting}</NoteToolbarPopupScope>;
 }

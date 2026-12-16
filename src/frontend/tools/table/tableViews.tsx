@@ -11,7 +11,7 @@ export function TableCardView({ item, ctx }: CardProps) {
 }
 
 export function TableSelectedSidebar(slots: CardSidebarSlots) {
-  return slots.presentation.cellSelected ? <>{slots.reaction}<TableCellToolbar presentation={slots.presentation} /></> : <>{slots.shared}<TableMetadataToolbar presentation={slots.presentation} /></>;
+  return slots.presentation.cellSelected ? <>{slots.shared}<TableCellToolbar presentation={slots.presentation} /></> : <>{slots.shared}<TableMetadataToolbar presentation={slots.presentation} /></>;
 }
 
 export function TableEditingSidebar(slots: CardSidebarSlots) {
