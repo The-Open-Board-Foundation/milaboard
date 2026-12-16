@@ -71,6 +71,7 @@ import { useLiveDrawing } from './hooks/useLiveDrawing';
 import { useDrawingBrushSettings } from './hooks/useDrawingBrushSettings';
 import { useItemActions } from './hooks/useItemActions';
 import { useBoardKeyboardShortcuts } from './hooks/useBoardKeyboardShortcuts';
+import { useKeyboardRowReorder } from './features/columns/useKeyboardRowReorder';
 import { useAddAnotherItem } from './hooks/useAddAnotherItem';
 import { useAppearanceKeyboardShortcuts } from './hooks/useAppearanceKeyboardShortcuts';
 import { useKeyboardShortcutsHelp } from './hooks/useKeyboardShortcutsHelp';
@@ -1542,21 +1543,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   useEffect(() => {
     document.title = isHomeBoard || !currentBoardLoaded ? 'Milaboard' : `${visibleBoardTitle} - Milaboard`;
   }, [currentBoardLoaded, isHomeBoard, visibleBoardTitle]);
-
-  const handleUndo = useCallback(() => {
-    if (drawingMode) return false;
-    if (!undo()) return;
-    setSelectedItemIds([]);
-    setAttachedThreadSelection(null);
-    setEditingItemId(null);
-  }, [drawingMode, undo]);
-  const handleRedo = useCallback(() => {
-    if (drawingMode) return false;
-    if (!redo()) return;
-    setSelectedItemIds([]);
-    setAttachedThreadSelection(null);
-    setEditingItemId(null);
-  }, [drawingMode, redo]);
 
   const gridSize = canvasSettings.gridSize;
 
@@ -4312,6 +4298,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   function getBoardKeyboardShortcutsDisabled(ignoreContextMenu = false) {
     return (isReadOnly && !canSelectItems && historyReadOnly) || !boardLoaded || isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen || isKeyboardShortcutsOpen || filePreviewOverlayOpen || isMoreToolbarOpen || isAccountMenuOpen || (!ignoreContextMenu && contextMenu.visible) || Boolean(presentationFocusItem);
   }
+  const { reorderRows, runHistory: runRowHistory } = useKeyboardRowReorder({
+    items: allItems, stateRef, boardRef, updateItems: updateAllItemsForCurrentScope,
+    editingItemId, enabled: !getBoardKeyboardShortcutsDisabled() && !boardTemplates.open, setSelectedItemIds,
+    isCollapsed: columnDisplay.getCollapsed, panBy, coordinator: operationCoordinator
+  });
+  const applyBoardHistory = useCallback((start: () => boolean) => {
+    if (drawingMode) return false;
+    if (!runRowHistory(start)) return;
+    setSelectedItemIds([]);
+    setAttachedThreadSelection(null);
+    setEditingItemId(null);
+  }, [drawingMode, runRowHistory]);
+  const handleUndo = useCallback(() => applyBoardHistory(undo), [applyBoardHistory, undo]);
+  const handleRedo = useCallback(() => applyBoardHistory(redo), [applyBoardHistory, redo]);
   useBoardKeyboardShortcuts({
     stateRef: keyboardStateRef,
     clipboardRef,
@@ -4328,6 +4328,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     moveSelectionForward,
     moveSelectionBackward,
     nudgeSelection,
+    reorderRows,
     dragState,
     undo: handleUndo,
     redo: handleRedo,

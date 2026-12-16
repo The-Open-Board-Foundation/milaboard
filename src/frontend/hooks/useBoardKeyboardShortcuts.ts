@@ -130,6 +130,7 @@ export function useBoardKeyboardShortcuts({
   moveSelectionForward,
   moveSelectionBackward,
   nudgeSelection,
+  reorderRows,
   dragState,
   undo,
   redo,
@@ -292,6 +293,19 @@ export function useBoardKeyboardShortcuts({
       return true;
     };
 
+    const handleRowArrow = (event: KeyboardEvent, isUnsortedFocus: boolean, state: any) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229
+          || dragState?.current || state.editingItemId || isOverlayOwnedEvent(event)
+          || isCanvasNavigationTargetExcluded(event.target) || isCanvasNavigationTargetExcluded(document.activeElement)
+          || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return false;
+      if (!state.nestedSelection && (!isUnsortedFocus || !state.selectedItemIds.length
+          || !state.selectedItemIds.every((id: string) => state.allItems.some((item: any) =>
+            item.id === id && itemSection(item) === SECTION_UNSORTED)))) return false;
+      event.preventDefault();
+      reorderRows?.(event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1, event.shiftKey, event.repeat);
+      return true;
+    };
+
     const handleSelectionDelete = (event: any, { nestedSelection, selectedItemIds, allItems }: any) => {
       if (copyOnly) return;
       event.preventDefault();
@@ -401,7 +415,7 @@ export function useBoardKeyboardShortcuts({
         return;
       }
 
-      if (handleCanvasArrow(event, hasCommandModifier, activeElement, isUnsortedFocus, state)) return;
+      if (handleRowArrow(event, isUnsortedFocus, state) || handleCanvasArrow(event, hasCommandModifier, activeElement, isUnsortedFocus, state)) return;
       if (isDeleteKey(event)) return handleSelectionDelete(event, state);
       if (isOpenEditorShortcut(event, hasCommandModifier)) handleOpenEditor(event, state);
       if (hasCommandModifier) handleCommandShortcut(event, key, isUnsortedFocus, state);
@@ -436,5 +450,5 @@ export function useBoardKeyboardShortcuts({
       document.removeEventListener('paste', handlePaste);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [clipboardRef, closeContextMenu, copyCommands, deleteAttachedThread, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, onNotice, redo, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, tryPasteTrash, undo, copyOnly, allowHistory, historyOnly, disabled]);
+  }, [clipboardRef, closeContextMenu, copyCommands, deleteAttachedThread, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, onNotice, redo, reorderRows, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, tryPasteTrash, undo, copyOnly, allowHistory, historyOnly, disabled]);
 }

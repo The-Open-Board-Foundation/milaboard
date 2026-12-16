@@ -25,6 +25,7 @@ import { isBoardReferenceType } from '../cardCapabilities';
 import { getSelectionTargets, makeNestedSelection, type SelectionTarget } from '../../features/boards/nestedSelection';
 import { useCollapsedColumnSelection } from '../../features/columns/useCollapsedColumnSelection';
 import { deferCanvasTouchTap } from '../../features/canvas/canvasTouchGestures';
+import { getColumnListDropSlot, insertAtColumnDropSlot } from '../../features/canvas/interactions/geometry';
 import { useSelectedNoteClick } from '../../features/notes/useSelectedNoteClick';
 import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
 import { useDismissNoteToolbarPopup } from '../../features/notes/noteToolbarPopups';
@@ -168,6 +169,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   const itemActions = useOptionalItemPresentationActions();
   const callbacksRef = useRef<{ setBackground: (value: unknown) => void; setAccent: (value: unknown) => void } | null>(null);
   const columnRootRef = useRef<HTMLDivElement>(null);
+  const cardListRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const canClickRename = Boolean(isSelected && !isEditing && !readOnly && !ctx.nestedSelection
     && !ctx.isPreview && !ctx.isTrashPreview && !ctx.presentationActive && !ctx.drawingMode && !ctx.isBeingDragged);
@@ -256,15 +258,18 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     return nextCards === previousCards ? prevData : { ...prevData, cards: nextCards };
   });
 
-  const handleEmptyBodyDoubleClick = (event: MouseEvent) => {
+  const handleColumnGapDoubleClick = (event: MouseEvent) => {
     // Keep the board-surface handler from creating a note behind this column,
     // even when this target is not eligible for nested-note creation.
     event.stopPropagation();
-    if (event.button !== 0 || readOnly || ctx.isPreview || ctx.isTrashPreview || ctx.isSpacePressed?.()
-      || item.data?.locked === true || ctx.drawingMode || ctx.doubleClickNotes === false) return;
+    const list = cardListRef.current;
+    if (!list || event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+      || readOnly || ctx.isPreview || ctx.isTrashPreview || ctx.isSpacePressed?.()
+      || item.data?.locked === true || ctx.drawingMode || ctx.doubleClickNotes === false || isCollapsed) return;
     const target = event.target instanceof Element ? event.target : null;
     if (!target || target.closest('[data-column-card-id]') || isReferenceControlTarget(target)) return;
-    if (target !== event.currentTarget && !target.closest('.EmptyListPlaceholder')) return;
+    const isCountRow = event.currentTarget.classList.contains('mila-column-header-count');
+    if (!isCountRow && target !== list && target !== columnRootRef.current && !target.closest('.EmptyListPlaceholder')) return;
 
     const noteTool = ctx.toolRegistry?.note;
     if (!noteTool || typeof noteTool.getInitialData !== 'function') return;
@@ -274,7 +279,13 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       type: 'note',
       data: { ...noteTool.getInitialData(), createdAt: Date.now() }
     };
-    updateCards((currentCards: ToolItem[]) => [...currentCards, card]);
+    const slot = isCountRow ? undefined : getColumnListDropSlot(list, event.clientY);
+    const updated: unknown = updateItemData(item.id, current => {
+      if (current.locked) return current;
+      const cards = Array.isArray(current.cards) ? current.cards : EMPTY_CARDS;
+      return { ...current, cards: isCountRow ? [card, ...cards] : insertAtColumnDropSlot(cards, [card], slot) };
+    });
+    if (updated === false) return;
     setNestedSelection?.({ columnId: item.id, cardId: id });
     setEditingItem?.(noteTool.editOnCreate ? id : null);
   };
@@ -551,7 +562,8 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           </span>
         </h3>
       )}
-      <p className="mila-column-header-count select-none" style={{ color: 'var(--mila-column-subtitle)' }}>
+      <p className="mila-column-header-count select-none" onDoubleClick={handleColumnGapDoubleClick}
+        style={{ color: 'var(--mila-column-subtitle)' }}>
         {formatContentCounts(getColumnContentCounts(layoutCards))}
       </p>
     </div>
@@ -561,6 +573,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     let cardIndex = 0;
     return (
     <div
+      ref={cardListRef}
       id={`column-cards-${item.id}`}
       data-column-comment-drop-area={item.id}
       className={`ListContainer flex flex-col transition-all ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : ''} ${isDropTarget && dropCardCount === 0 ? 'ring-2 ring-white/50' : ''}`}
@@ -572,7 +585,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       }}
       data-long-press-delay="500"
       data-allow-double-click-creates="true"
-      onDoubleClick={handleEmptyBodyDoubleClick}
+      onDoubleClick={handleColumnGapDoubleClick}
     >
       {layoutCards.length === 0 && (
         <>
@@ -652,6 +665,9 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     return (
       <div
         ref={columnRootRef}
+        onDoubleClick={isCollapsed ? undefined : event => {
+          if (event.target === event.currentTarget) handleColumnGapDoubleClick(event);
+        }}
         data-column-render-id={item.id}
         data-column-selected={isSelected ? 'true' : undefined}
         data-column-collapsed={isCollapsed ? 'true' : undefined}

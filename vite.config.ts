@@ -143,6 +143,7 @@ export default defineConfig(({ mode }) => {
               assign('board-copy', staticModules('/features/boards/useBoardCopyCommands.ts'));
               assign('workspace-keyboard', staticModules('/frontend/hooks/useBoardKeyboardShortcuts.ts'));
               assign('workspace-keyboard', staticModules('/frontend/hooks/useBoardUtilityShortcuts.ts'));
+              assign('workspace-keyboard', staticModules('/features/columns/useKeyboardRowReorder.ts'));
               assign('workspace-selection', staticModules('/features/boards/useWorkspaceSelectionActions.ts'));
               assign('workspace-draft-recovery', staticModules('/features/notes/EditorDraftRecoveryContext.tsx'));
               assign('workspace-board-state', staticModules('/frontend/hooks/useBoardData.ts'));

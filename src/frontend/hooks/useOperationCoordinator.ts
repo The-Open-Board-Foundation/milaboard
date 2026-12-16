@@ -341,6 +341,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   let active = false;
   let version = 0;
   let historyActionVersion = 0;
+  let lastHistoryAction: { version: number; sourceMutationId: string; mutationId: string } | null = null;
   let quickNotesVersion = 0;
   let labelCatalogVersion = 0;
   let historyBusy = false;
@@ -1712,7 +1713,11 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     historyCommentScopeProofs.set(history, scopeProof);
     if (Array.isArray(result.changedLabelIds) && result.changedLabelIds.length > 0) labelCatalogVersion += 1;
     const isHistoryAction = sent.kind === 'undo' || sent.kind === 'redo';
-    if (isHistoryAction) historyActionVersion += 1;
+    if (isHistoryAction) {
+      historyActionVersion += 1;
+      const source = (sent.kind === 'undo' ? past : future).at(-1);
+      lastHistoryAction = source ? { version: historyActionVersion, sourceMutationId: source.mutationId, mutationId: history.mutationId } : null;
+    }
     if (sent.kind === 'undo') { past.pop(); future.push(history); }
     else if (sent.kind === 'redo') { future.pop(); past.push(history); }
     else if (sent.positionFollowup) {
@@ -2919,6 +2924,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     get hasPending() { return Boolean(interactionTokens.size || flight || running || historyBusy || recovering || dirty()); },
     get changeVersion() { return version; },
     get historyActionVersion() { return historyActionVersion; },
+    get lastHistoryAction() { return lastHistoryAction; },
+    get pendingEditMutationId() { return flight?.kind === 'edit' ? flight.body.mutationId : null; },
     get labelCatalogVersion() { return labelCatalogVersion; },
     get canApplyPositionChanges() {
       return Boolean(active && actor && status !== 'conflict' && status !== 'error' && !flight && !running && !historyBusy

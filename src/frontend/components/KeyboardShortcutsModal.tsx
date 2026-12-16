@@ -21,7 +21,9 @@ const SECTIONS = [
       ['Open board in new window', 'Ctrl/Cmd + Alt + Click'],
       ['Delete selected objects without note content', 'Delete or Backspace'],
       ['Nudge an object', 'Arrow keys'],
-      ['Nudge an object further', 'Shift + Arrow keys']
+      ['Nudge an object further', 'Shift + Arrow keys'],
+      ['Move selected rows in a column or Unsorted', 'Arrow keys'],
+      ['Move selected rows to the start or end', 'Shift + Arrow keys']
     ]
   },
   {

@@ -51,7 +51,11 @@ export function getTodoDropSlot(board: HTMLElement | null, todoId: string, clien
 }
 
 export function getColumnDropSlot(board: HTMLElement | null, columnId: string, clientY: number, excludedIds?: ReadonlySet<string>) {
-  const list = board?.querySelector(`#column-cards-${CSS.escape(columnId)}`);
+  const list = board?.querySelector(`#column-cards-${CSS.escape(columnId)}`) ?? null;
+  return getColumnListDropSlot(list, clientY, excludedIds);
+}
+
+export function getColumnListDropSlot(list: Element | null, clientY: number, excludedIds?: ReadonlySet<string>) {
   const rows = list
     ? [...list.querySelectorAll(':scope > [data-column-card-id]')]
       .filter(row => !excludedIds?.has(row.getAttribute('data-column-card-id') || ''))
