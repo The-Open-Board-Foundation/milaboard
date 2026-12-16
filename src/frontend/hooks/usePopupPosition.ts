@@ -39,7 +39,9 @@ export function usePopupPosition({
       const bottom = minTop + (viewport?.height ?? window.innerHeight) - margin * 2;
       popup.style.setProperty('--mila-popup-max-width', `${Math.max(1, right - minLeft)}px`);
       popup.style.setProperty('--mila-popup-max-height', `${Math.max(1, bottom - minTop)}px`);
-      const bounds = popup.getBoundingClientRect();
+      // Opening animations can scale the popup before it reaches its layout size.
+      const width = popup.offsetWidth;
+      const height = popup.offsetHeight;
       let left = x;
       let top = y;
       let above = false;
@@ -49,31 +51,31 @@ export function usePopupPosition({
       if (anchor) {
         if (side.startsWith('bottom-')) {
           left = anchor.left;
-          if (side === 'bottom-end') left = anchor.right - bounds.width;
-          if (side === 'bottom-center') left += (anchor.width - bounds.width) / 2;
+          if (side === 'bottom-end') left = anchor.right - width;
+          if (side === 'bottom-center') left += (anchor.width - width) / 2;
           const belowTop = anchor.bottom + distance;
-          above = belowTop + bounds.height > bottom && anchor.top - minTop > bottom - anchor.bottom;
-          top = above ? anchor.top - distance - bounds.height : belowTop;
+          above = belowTop + height > bottom && anchor.top - minTop > bottom - anchor.bottom;
+          top = above ? anchor.top - distance - height : belowTop;
         } else {
           left = anchor.right + distance;
           top = anchor.top + topOffset;
-          if (side === 'right-center') top += (anchor.height - bounds.height) / 2;
-          leftSide = left + bounds.width > right && anchor.left - minLeft > right - anchor.right;
-          if (leftSide) left = anchor.left - distance - bounds.width;
+          if (side === 'right-center') top += (anchor.height - height) / 2;
+          leftSide = left + width > right && anchor.left - minLeft > right - anchor.right;
+          if (leftSide) left = anchor.left - distance - width;
         }
       }
-      left = Math.max(minLeft, Math.min(left, right - bounds.width));
+      left = Math.max(minLeft, Math.min(left, right - width));
       popup.style.left = `${left}px`;
-      top = Math.max(minTop, Math.min(top, bottom - bounds.height));
+      top = Math.max(minTop, Math.min(top, bottom - height));
       popup.style.top = `${top}px`;
       if (anchor && arrow) {
         if (side === 'right-center') {
           const center = anchor.top + anchor.height / 2 - top;
-          popup.style.setProperty('--mila-popup-arrow-top', `${Math.max(14, Math.min(center, bounds.height - 14))}px`);
+          popup.style.setProperty('--mila-popup-arrow-top', `${Math.max(14, Math.min(center, height - 14))}px`);
           popup.dataset.popupLeft = String(leftSide);
         }
         const center = anchor.left + anchor.width / 2 - left;
-        popup.style.setProperty('--mila-popup-arrow-left', `${Math.max(8, Math.min(center - 6.5, bounds.width - 21))}px`);
+        popup.style.setProperty('--mila-popup-arrow-left', `${Math.max(8, Math.min(center - 6.5, width - 21))}px`);
         popup.dataset.popupAbove = String(above);
       }
     };

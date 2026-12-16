@@ -63,3 +63,71 @@ export function placeItemsAtPoint(items: any, point: any, snapPoint = (value: an
     };
   });
 }
+type PlacementAxis = { first: number; fitSteps: number; start: number };
+type PlacementBounds = { x: number; y: number; width: number; height: number };
+
+export function findClearCanvasPosition(
+  horizontal: PlacementAxis, vertical: PlacementAxis, step: number,
+  width: number, height: number, obstacles: Iterable<PlacementBounds>
+) {
+  const columns = horizontal.fitSteps + 1;
+  const rows = vertical.fitSteps + 1;
+  const events: Array<{ x: number; top: number; bottom: number; delta: number }> = [];
+  for (const obstacle of obstacles) {
+    // Block the origins for which the new card would intersect this obstacle.
+    const left = Math.max(0, Math.floor((obstacle.x - width - horizontal.first) / step) + 1);
+    const right = Math.min(columns, Math.ceil((obstacle.x + obstacle.width - horizontal.first) / step));
+    const top = Math.max(0, Math.floor((obstacle.y - height - vertical.first) / step) + 1);
+    const bottom = Math.min(rows, Math.ceil((obstacle.y + obstacle.height - vertical.first) / step));
+    if (left < right && top < bottom) {
+      events.push({ x: left, top, bottom, delta: 1 }, { x: right, top, bottom, delta: -1 });
+    }
+  }
+  events.sort((a, b) => a.x - b.x);
+
+  // Sweep column bands with identical obstacles. Track the minimum overlap
+  // count for each row range so a blocked band needs no per-slot checks.
+  const coverage = new Int32Array(rows * 4);
+  const minimum = new Int32Array(rows * 4);
+  const update = (node: number, low: number, high: number, from: number, to: number, delta: number) => {
+    if (from <= low && high <= to) coverage[node] += delta;
+    else {
+      const mid = Math.floor((low + high) / 2);
+      if (from < mid) update(node * 2, low, mid, from, to, delta);
+      if (to > mid) update(node * 2 + 1, mid, high, from, to, delta);
+    }
+    minimum[node] = coverage[node] + (high - low === 1 ? 0 : Math.min(minimum[node * 2], minimum[node * 2 + 1]));
+  };
+  const findFreeRow = (node: number, low: number, high: number): number => {
+    if (minimum[node] > 0) return -1;
+    if (high - low === 1) return low;
+    const mid = Math.floor((low + high) / 2);
+    if (vertical.start < mid) {
+      const row = findFreeRow(node * 2, low, mid);
+      return row >= 0 ? row : findFreeRow(node * 2 + 1, mid, high);
+    }
+    const row = findFreeRow(node * 2 + 1, mid, high);
+    return row >= 0 ? row : findFreeRow(node * 2, low, mid);
+  };
+
+  let best: { x: number; y: number } | null = null;
+  let bestDistance = Infinity;
+  let index = 0;
+  for (let column = 0; column < columns;) {
+    while (index < events.length && events[index].x === column) {
+      const { top, bottom, delta } = events[index++];
+      update(1, 0, rows, top, bottom, delta);
+    }
+    const next = events[index]?.x ?? columns;
+    const x = Math.max(column, Math.min(next - 1, horizontal.start));
+    const y = findFreeRow(1, 0, rows);
+    const distance = (x - horizontal.start) ** 2 + (y - vertical.start) ** 2;
+    if (y >= 0 && distance < bestDistance) {
+      best = { x: horizontal.first + x * step, y: vertical.first + y * step };
+      bestDistance = distance;
+      if (distance === 0) break;
+    }
+    column = next;
+  }
+  return best;
+}

@@ -11,7 +11,7 @@ const ToolbarTile = ({ item, selected, onToggle }: any) => {
       type="button"
       disabled={!item.available}
       onClick={onToggle}
-      className={`flex h-18 w-18 flex-col items-center justify-center rounded-ui-lg border text-center transition-colors ${selected
+      className={`flex h-auto min-h-18 min-w-0 flex-col items-center justify-center gap-1.5 whitespace-normal rounded-ui-lg border px-1.5 py-2 text-center transition-colors ${selected
           ? 'border-[calc(2px*var(--mila-ui-scale))] border-outline-strong bg-surface text-heading'
           : 'border-transparent bg-raised text-icon hover:border-edge-hover'
         }`}
@@ -20,11 +20,11 @@ const ToolbarTile = ({ item, selected, onToggle }: any) => {
       title={item.available ? undefined : 'Not available'}
     >
       <span
-        className={`mb-1.5 flex h-7.75 w-7.75 items-center justify-center rounded-ui-xs ${item.iconBg || 'bg-chip'} ${item.iconColor || 'text-icon'}`}
+        className={`flex h-7.75 w-7.75 shrink-0 items-center justify-center rounded-ui-xs ${item.iconBg || 'bg-chip'} ${item.iconColor || 'text-icon'}`}
       >
         {item.customIcon || <Icon size={ICON_SIZE.xl} strokeWidth={1.8} />}
       </span>
-      <span className="max-w-full truncate px-1 text-ui-xs leading-none text-heading">{item.label}{!item.available && <span className="block text-ui-2xs">Not available</span>}</span>
+      <span className="max-w-full text-ui-xs leading-tight text-heading [overflow-wrap:anywhere]">{item.label}{!item.available && <span className="block text-ui-2xs">Not available</span>}</span>
     </Button>
   );
 };
@@ -39,6 +39,11 @@ const TOOLBAR_TILE_STYLE: Record<string, any> = {
 const TOOLBAR_MAIN_ITEMS = toolbarSettingsItems.filter((item) => item.settingsGroup !== 'actions').map((item) => ({ ...item, ...TOOLBAR_TILE_STYLE[item.id] }));
 const TOOLBAR_ACTION_ITEMS = toolbarSettingsItems.filter((item) => item.settingsGroup === 'actions').map((item) => ({ ...item, ...TOOLBAR_TILE_STYLE[item.id] }));
 
+const toolbarGridStyle = {
+  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${uiPx(80)}), 1fr))`,
+  gap: uiPx(16)
+};
+
 export default function ToolbarTab({ visibleToolbarItems, toggleToolbarItem, updateToolbarItems }: any) {
   return (
       <div style={{ maxWidth: uiPx(532) }}>
@@ -49,7 +54,7 @@ export default function ToolbarTab({ visibleToolbarItems, toggleToolbarItem, upd
           Show these items in the main toolbar (if there's enough room)
         </div>
 
-        <div className="grid" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${uiPx(72)}), 1fr))`, columnGap: uiPx(16), rowGap: uiPx(16) }}>
+        <div className="grid" style={toolbarGridStyle}>
           {TOOLBAR_MAIN_ITEMS.map((item) => (
             <ToolbarTile
               key={item.id}
@@ -62,7 +67,7 @@ export default function ToolbarTab({ visibleToolbarItems, toggleToolbarItem, upd
 
         <Divider style={{ margin: `${uiPx(31)} 0 ${uiPx(32)}` }} />
 
-        <div className="flex gap-4">
+        <div className="grid" style={toolbarGridStyle}>
           {TOOLBAR_ACTION_ITEMS.map((item) => (
             <ToolbarTile
               key={item.id}

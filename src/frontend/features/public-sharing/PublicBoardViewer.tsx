@@ -606,13 +606,32 @@ function BoardReadOnlyStatus({ isPreview, recoveryToolbar, canWrite }: any) {
   </>;
 }
 
-function BoardHeader({ parentBoard, currentTitle, navigateParent, toolbar, canWrite }: any) {
-  return <header className="relative z-raised flex h-12 shrink-0 items-center justify-between border-b px-3" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-heading)', borderColor: 'var(--mila-card-border)' }}>
-      {parentBoard ? <Button type="button" variant="ghost" size="small" aria-label={`Open ${parentBoard.title}`} onClick={navigateParent} className="flex h-7 w-10 items-center justify-center rounded hover:bg-black/10"><Grid2X2 size={ICON_SIZE.md} /></Button> : <span className="h-7 w-10" />}
-      <h1 className="absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-center font-semibold" style={{ fontFamily: 'var(--mila-heading-font, Georgia, "Times New Roman", serif)', fontSize: '17.6px', lineHeight: '24px' }}>{currentTitle}</h1>
-      {toolbar}
-      <span className={`${canWrite ? 'shrink-0' : 'ml-auto shrink-0'} text-xs`} style={{ color: 'var(--mila-text-secondary)' }}>Made with Milaboard</span>
-    </header>;
+function BoardHeader({ parentBoard, currentTitle, navigateParent, toolbar }: any) {
+  return (
+    <header
+      className="relative z-raised grid min-h-12 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 border-b px-3 py-2 sm:grid-cols-[minmax(max-content,1fr)_minmax(0,3fr)_minmax(max-content,1fr)]"
+      style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-heading)', borderColor: 'var(--mila-card-border)' }}
+    >
+      {parentBoard ? (
+        <Button type="button" variant="ghost" size="small" aria-label={`Open ${parentBoard.title}`} onClick={navigateParent} className="flex h-7 w-10 items-center justify-center justify-self-start rounded hover:bg-black/10">
+          <Grid2X2 size={ICON_SIZE.md} />
+        </Button>
+      ) : <span aria-hidden="true" className="w-10" />}
+      <h1
+        className="min-w-0 truncate text-center font-semibold"
+        title={currentTitle}
+        style={{ fontFamily: 'var(--mila-heading-font, Georgia, "Times New Roman", serif)', fontSize: '17.6px', lineHeight: '24px' }}
+      >
+        {currentTitle}
+      </h1>
+      <div className="contents sm:flex sm:items-center sm:justify-end sm:gap-3">
+        {toolbar && <div className="col-span-full row-start-2 min-w-0">{toolbar}</div>}
+        <span className="col-start-3 row-start-1 shrink-0 text-right text-xs" style={{ color: 'var(--mila-text-secondary)' }}>
+          Made with Milaboard
+        </span>
+      </div>
+    </header>
+  );
 }
 
 const loadedBoardMode = (route: any, boardId: string) => ({
@@ -718,7 +737,7 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
   const parentBoard = payload.breadcrumbs?.at(-2);
   return <NoteEditingProvider><BoardLinkPresentationContext.Provider value={publicPresentation}><FileCardActionsContext.Provider value={{ onPasswordRequired }}><main className="relative flex h-screen min-h-[480px] flex-col" style={{ backgroundColor: 'var(--mila-board-bg)', color: 'var(--mila-note-text)' }} data-public-board-viewer="true">
     <BoardHeader parentBoard={parentBoard} currentTitle={currentTitle} navigateParent={navigateParent}
-      toolbar={ownerPreviewFeedback.toolbar} canWrite={ownerPreviewFeedback.canWrite} />
+      toolbar={ownerPreviewFeedback.toolbar} />
     <LinkLabelProvider value={{ labels: Array.isArray(payload?.labels) ? payload.labels : [], canEdit: false }}>
     <div className="relative flex min-h-0 min-w-0 flex-1">
       <BoardCanvas {...boardCanvasProps} />

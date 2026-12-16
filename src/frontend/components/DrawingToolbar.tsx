@@ -61,7 +61,6 @@ function DrawingOptionPopover({ id, label, disabled, className = '', children, s
       >
         {summary}
       </button>
-      <div className="absolute bottom-full left-0 h-4 w-full bg-transparent" />
       <div
         id={id}
         role="group"

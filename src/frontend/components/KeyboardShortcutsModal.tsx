@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ModalHeader, NavList, NavListItem, useScrollSpy } from '@the-open-board-foundation/milaboard-design/react';
+import { ModalHeader, NavList, NavListItem, Select, useScrollSpy } from '@the-open-board-foundation/milaboard-design/react';
 import { uiPx } from '../lib/uiScale';
 import ModalShell from './ModalShell';
 
@@ -139,12 +139,11 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
   const activeSection = useScrollSpy(SECTION_IDS, { root: scrollRef, offset: 24 }) ?? SECTIONS[0].id;
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
 
-  const jumpToSection = (event: any, id: any) => {
-    event.preventDefault();
-    const scroll: any = scrollRef.current;
+  const jumpToSection = (id: string) => {
+    const scroll = scrollRef.current;
     const heading = scroll?.querySelector(`#${id}`);
     if (!scroll || !heading) return;
-    scroll.scrollTo({ top: scroll.scrollTop + heading.getBoundingClientRect().top - scroll.getBoundingClientRect().top, behavior: 'smooth' });
+    scroll.scrollTo({ top: scroll.scrollTop + heading.getBoundingClientRect().top - scroll.getBoundingClientRect().top });
   };
 
   return (
@@ -157,7 +156,7 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
       onClose={onClose}
       style={{
         width: `min(${uiPx(650)}, calc(100vw - 24px))`,
-        height: `min(${uiPx(700)}, calc(100vh - 24px))`,
+        height: `min(${uiPx(700)}, calc(100dvh - 24px))`,
         borderRadius: uiPx(5),
         backgroundColor: 'var(--mila-ctx-bg)',
         borderColor: 'var(--mila-ctx-border)',
@@ -170,13 +169,19 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
           titleId="keyboard-shortcuts-title"
           closeLabel="Close keyboard shortcuts"
           onClose={requestClose}
-          className="shrink-0 px-5"
-          style={{ height: uiPx(72.5), borderColor: 'var(--mila-ctx-divider)' }}
+          className="mila-responsive-dialog-header"
+          style={{ borderColor: 'var(--mila-ctx-divider)' }}
         />
-        <div className="flex min-h-0 flex-1 max-[600px]:flex-col">
+        <div className="mila-section-dialog-body flex min-h-0 min-w-0 flex-1">
+          <label className="mila-section-dialog-picker shrink-0 gap-1 px-3 pt-3 text-ui-sm font-medium">
+            Shortcut section
+            <Select value={activeSection} onChange={event => jumpToSection(event.target.value)} className="min-w-0">
+              {SECTIONS.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
+            </Select>
+          </label>
           <NavList
             aria-label="Shortcut sections"
-            className="w-55.625 shrink-0 overflow-y-auto border-r p-2 max-[600px]:grid max-[600px]:w-full max-[600px]:grid-cols-2 max-[600px]:border-r-0 max-[600px]:border-b"
+            className="mila-section-dialog-nav w-55.625 shrink-0 overflow-y-auto border-r p-2"
             style={{ borderColor: 'var(--mila-ctx-divider)' }}
           >
             {SECTIONS.map(section => (
@@ -184,15 +189,15 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
                 key={section.id}
                 href={`#${section.id}`}
                 current={activeSection === section.id ? 'location' : false}
-                onClick={event => jumpToSection(event, section.id)}
+                onClick={event => { event.preventDefault(); jumpToSection(section.id); }}
               >
                 {section.label}
               </NavListItem>
             ))}
           </NavList>
-          <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4 max-[600px]:px-3">
+          <div ref={scrollRef} role="region" aria-label="Shortcut list" tabIndex={0} className="mila-shortcuts-content min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4">
             {SECTIONS.map(section => (
-              <section key={section.id} className="mb-8 scroll-mt-4" aria-labelledby={section.id}>
+              <section key={section.id} className="mb-8 last-of-type:min-h-full" aria-labelledby={section.id}>
                 <h3 id={section.id} className="mb-3 text-ui-xl font-semibold">{section.label}</h3>
                 {section.note && <p className="mb-3 text-sm opacity-70">{section.note}</p>}
                 {section.rows.length > 0 && <dl className="space-y-2.5">

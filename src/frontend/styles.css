@@ -49,6 +49,8 @@
   z-index: var(--z-float);
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: calc(4px * var(--mila-ui-scale));
   width: max-content;
   max-width: calc(100vw - 16px);
@@ -186,6 +188,24 @@
   height: 0;
   padding: 0;
   border: 0;
+}
+
+@media (width < 480px) {
+  .mila-drawing-toolbar-divider,
+  .mila-drawing-toolbar-exit-gap {
+    display: none;
+  }
+
+  .mila-drawing-toolbar-option {
+    position: static;
+  }
+
+  .mila-drawing-color-popup,
+  .mila-drawing-weight-popup {
+    max-width: 100%;
+    max-height: min(50dvh, calc(100dvh - 148px));
+    overflow: auto;
+  }
 }
 
 .mila-drawing-selection-outline {
@@ -1561,21 +1581,6 @@ body {
 
 /* Component defaults stay below utilities so dialog/form layouts can override them. */
 @layer components {
-  .mila-topbar-secondary-actions {
-    max-width: max(0px, calc(100vw - 294px));
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    scrollbar-width: thin;
-  }
-
-  .mila-topbar-secondary-actions > * {
-    flex: 0 0 auto;
-  }
-
-  .mila-topbar-secondary-actions::-webkit-scrollbar {
-    height: 4px;
-  }
-
   .mila-context-menu {
     border-radius: var(--mila-radius-2xl);
     padding: calc(6px * var(--mila-ui-scale));
@@ -1641,45 +1646,36 @@ body {
   scrollbar-color: var(--mila-scrollbar-thumb) var(--mila-scrollbar-track);
 }
 
-.mila-settings-close {
-  top: calc(27px * var(--mila-ui-scale));
-  right: calc(28px * var(--mila-ui-scale));
-  width: calc(24px * var(--mila-ui-scale));
-  height: calc(24px * var(--mila-ui-scale));
+.mila-responsive-dialog-header {
+  padding: 6px 16px;
 }
 
-@media (max-width: 699px) {
-  .mila-topbar-breadcrumbs {
-    flex: 0 1 auto;
-  }
+.mila-responsive-dialog-header .mila-modal-close {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  color: var(--mila-text-primary);
+}
 
-  .mila-settings-dialog {
+.mila-section-dialog-picker {
+  display: none;
+}
+
+@media (width < 700px) {
+  .mila-section-dialog-body {
     flex-direction: column;
   }
 
-  .mila-settings-tabs-nav {
-    width: calc(100% - calc(48px * var(--mila-ui-scale)));
-    padding: calc(10px * var(--mila-ui-scale)) calc(10px * var(--mila-ui-scale)) 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
+  .mila-section-dialog-picker {
+    display: grid;
   }
 
-  .mila-settings-tabs-nav::-webkit-scrollbar {
+  .mila-section-dialog-nav {
     display: none;
   }
 
-  .mila-settings-tabs {
-    display: flex;
-    width: max-content;
-    min-width: max-content;
-    gap: calc(4px * var(--mila-ui-scale));
-  }
-
-  .mila-settings-tabs > button {
-    width: auto;
-    flex: 0 0 auto;
+  .mila-shortcuts-content {
+    padding-inline: 12px;
   }
 
   .mila-settings-main {
@@ -1703,11 +1699,6 @@ body {
 
   .mila-settings-appearance-toggle > button {
     flex: 0 0 auto;
-  }
-
-  .mila-settings-close {
-    top: calc(10px * var(--mila-ui-scale));
-    right: calc(12px * var(--mila-ui-scale));
   }
 }
 
@@ -1745,6 +1736,20 @@ body {
 
 .mila-drag-visual-over-board {
   transform: scale(0.84);
+}
+
+.mila-topbar-breadcrumbs {
+  container: board-breadcrumbs / inline-size;
+}
+
+.mila-current-breadcrumb {
+  max-width: calc(100% - 8px);
+}
+
+@container board-breadcrumbs (width < 96px) {
+  .mila-current-breadcrumb .mila-breadcrumb-icon {
+    display: none;
+  }
 }
 
 .mila-breadcrumb-drop-candidate {

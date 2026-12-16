@@ -103,7 +103,6 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
                 }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') resetPassword();
-                  if (event.key === 'Escape') cancelPasswordReset();
                 }}
                 className="mt-2 h-9.75 w-full rounded-ui-xs border border-edge bg-input px-3.75 text-ui-lg font-normal text-heading outline-none focus:border-edge-focus"
               />

@@ -105,6 +105,7 @@ import { DEFAULT_COLOR_SWATCH_HEX, FALLBACK_PICKER_HEX, getDrawingColor, getDraw
 import { keepSectionRenderableArrows, removeItems } from '../shared/domain/boardItems';
 import { getLineStyle } from '../shared/domain/lineStyle';
 import { createDefaultLineGeometry } from './features/lines/defaultLineGeometry';
+import { findClearCanvasPosition } from './features/boards/itemPlacement';
 import { matchesDrawingTargetSnapshot, translateDrawingStrokes } from './tools/draw/drawingTargetSnapshot';
 import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteBackgroundColor, isItemAccentColor } from '../shared/domain/itemColor';
 import { canBeColumnCard, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
@@ -822,6 +823,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const [searchLaunch, setSearchLaunch] = useState<any>(null);
   const searchLabelFilterClearedRef = useRef(false);
   const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
+  const closeKeyboardShortcuts = useCallback(() => setIsKeyboardShortcutsOpen(false), []);
   const searchTriggerRef = useRef<any>(null);
   const notificationTriggerRef = useRef<any>(null);
   const quickNotesTriggerRef = useRef<any>(null);
@@ -3674,10 +3676,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     recordCommittedLocation();
     setRefreshMessage('');
     setSettingsTab(tab);
+    if (isAccountMenuOpen) accountTriggerRef.current?.focus({ preventScroll: true });
     setIsSettingsOpen(true);
     setIsAccountMenuOpen(false);
     return true;
-  }, [breadcrumbs, currentBoardId, dismissFilePreviewForNavigation, filePreviewReturnPath, homeBoardId, isEditorNavigationCurrent, prepareEditorNavigationTicket, recordCommittedLocation, setRefreshMessage, sharedBoardMode]);
+  }, [breadcrumbs, currentBoardId, dismissFilePreviewForNavigation, filePreviewReturnPath, homeBoardId, isAccountMenuOpen, isEditorNavigationCurrent, prepareEditorNavigationTicket, recordCommittedLocation, setRefreshMessage, sharedBoardMode]);
 
   const changeSettingsTab = useCallback(async (tab: any) => {
     const ticket = await prepareEditorNavigationTicket();
@@ -4516,8 +4519,58 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return !isReadOnly && boardLoaded && Boolean(current?.boardLoaded)
       && current.loadedBoardKey === current.boardKey && !current.isReadOnly;
   }
-  function placeDefaultArrow(worldX: any, worldY: any) {
-    const { x, y, startPoint, endPoint } = createDefaultLineGeometry({ x: worldX, y: worldY }, 10, snapToGrid);
+  type ToolbarViewport = { minX: number; minY: number; maxX: number; maxY: number };
+
+  function getToolbarClickPosition(origin: { x: number; y: number }, width: number, height: number, viewport: ToolbarViewport) {
+    const minVisible = 48 / transform.scale;
+    const step = canvasSettings.snapToGrid ? gridSize : 16 / transform.scale;
+    const axis = (desired: number, size: number, lower: number, upper: number, spacing: number) => {
+      const firstGridPoint = Math.ceil(lower / spacing) * spacing;
+      const first = canvasSettings.snapToGrid && firstGridPoint <= upper ? firstGridPoint : lower;
+      const fitSteps = Math.floor((upper - size - first) / spacing);
+      const slots = Math.max(1, Math.floor((upper - Math.min(size, minVisible) - first) / spacing) + 1);
+      const start = Math.max(0, Math.min(fitSteps, Math.round((desired - first) / spacing)));
+      return { first, fitSteps, slots, start };
+    };
+    const searchStep = canvasSettings.snapToGrid ? step : 1 / transform.scale;
+    const fitHorizontal = axis(origin.x, width, viewport.minX, viewport.maxX, searchStep);
+    const fitVertical = axis(origin.y, height, viewport.minY, viewport.maxY, searchStep);
+
+    if (fitHorizontal.fitSteps >= 0 && fitVertical.fitSteps >= 0) {
+      function* measuredObstacles() {
+        for (const item of items) {
+          if (item.x >= viewport.maxX || item.y >= viewport.maxY) continue;
+          const { w, h } = getItemSize(item);
+          if (item.x + w <= viewport.minX || item.y + h <= viewport.minY) continue;
+          yield { x: item.x, y: item.y, width: w, height: h };
+        }
+      }
+      const clearPosition = findClearCanvasPosition(fitHorizontal, fitVertical, searchStep, width, height, measuredObstacles());
+      if (clearPosition) return clearPosition;
+    }
+
+    const horizontal = axis(origin.x, width, viewport.minX, viewport.maxX, step);
+    const vertical = axis(origin.y, height, viewport.minY, viewport.maxY, step);
+    const occupied = new Set(items.map((item: any) => `${item.x}:${item.y}`));
+    const start = horizontal.start * vertical.slots + vertical.start;
+    const total = horizontal.slots * vertical.slots;
+    const slotPosition = (slot: number) => ({
+      x: horizontal.first + Math.floor(slot / vertical.slots) * step,
+      y: vertical.first + (slot % vertical.slots) * step
+    });
+    for (let offset = 0; offset < Math.min(total, occupied.size + 1); offset += 1) {
+      const point = slotPosition((start + offset) % total);
+      if (!occupied.has(`${point.x}:${point.y}`)) return point;
+    }
+    return slotPosition(start);
+  }
+
+  function placeDefaultArrow(worldX: any, worldY: any, viewport?: ToolbarViewport) {
+    const line = createDefaultLineGeometry({ x: worldX, y: worldY }, 10, snapToGrid);
+    const position = viewport ? getToolbarClickPosition(line, line.endPoint.x - line.startPoint.x,
+      line.startPoint.y - line.endPoint.y, viewport) : line;
+    const { x, y } = position;
+    const movePoint = (point: { x: number; y: number }) => ({ x: point.x + (x - line.x), y: point.y + (y - line.y) });
     const arrowId = createId();
     setDrawingMode(null);
     setItems((prev: any) => [...prev, {
@@ -4527,15 +4580,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       y,
       data: {
         startId: null,
-        startPoint,
+        startPoint: movePoint(line.startPoint),
         endId: null,
-        endPoint,
+        endPoint: movePoint(line.endPoint),
         cpOffset: { x: 0, y: 0 }
       }
     }]);
     setSelectedItemIds([arrowId]);
   }
-  const placeCanvasToolbarItem = (dragType: any, worldX: any, worldY: any, clientY: number, createdAt: any, suppliedColorData: any = null) => {
+  const placeCanvasToolbarItem = (dragType: any, worldX: any, worldY: any, clientY: number | null, createdAt: any, suppliedColorData: any = null, viewport?: ToolbarViewport) => {
     const current: any = stateRef.current;
     if (!canPlaceToolbarItem(current)) return;
     const dropSpec = resolveDropSpec(dragType);
@@ -4559,18 +4612,19 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const { w: itemWidth, h: itemHeight } = getItemSize({ type, data: initialData });
 
     if (type === 'arrow') {
-      placeDefaultArrow(worldX, worldY);
+      placeDefaultArrow(worldX, worldY, viewport);
       return;
     }
 
-    const targetColumn = type === 'column' ? null : findItemAt(worldX, worldY, (item: any) => item.type === 'column');
-    if (targetColumn) {
-      insertIntoColumn(targetColumn);
+    const targetColumn = clientY === null || type === 'column' ? null
+      : findItemAt(worldX, worldY, (item: any) => item.type === 'column');
+    if (targetColumn && clientY !== null) {
+      insertIntoColumn(targetColumn, clientY);
       return;
     }
 
-    function insertIntoColumn(targetColumn: any) {
-      const slot = getColumnDropSlot(boardRef.current, targetColumn.id, clientY);
+    function insertIntoColumn(targetColumn: any, dropClientY: number) {
+      const slot = getColumnDropSlot(boardRef.current, targetColumn.id, dropClientY);
       const newCard = { id: createId(), type, data: { ...initialData, createdAt } };
       setItems((prev: any) => prev.map((item: any) => item.id === targetColumn.id
         ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], [newCard], slot) } }
@@ -4589,12 +4643,36 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       }
     }
 
-    const rawX = snapToGrid(worldX - itemWidth / 2);
-    const rawY = snapToGrid(worldY - itemHeight / 2);
-    const newItem = { id: createId(), type, x: rawX, y: rawY, data: { ...initialData, createdAt } };
+    const origin = { x: worldX - itemWidth / 2, y: worldY - itemHeight / 2 };
+    const position = viewport ? getToolbarClickPosition(origin, itemWidth, itemHeight, viewport)
+      : { x: snapToGrid(origin.x), y: snapToGrid(origin.y) };
+    const newItem = { id: createId(), type, ...position, data: { ...initialData, createdAt } };
     setItems((prev: any) => [...prev, newItem]);
     setSelectedItemIds(tool.selectOnCreate ? [newItem.id] : []);
     setEditingItemId(tool.selectOnCreate && tool.editOnCreate ? newItem.id : null);
+  };
+
+  const getToolbarColor = () => {
+    const cycleKey = `${stateRef.current?.actorIdentity || ''}\u0000${coordinatorBoardKey || ''}`;
+    if (colorPaletteCycleRef.current.boardKey !== cycleKey) colorPaletteCycleRef.current = { boardKey: cycleKey, index: 0 };
+    const palette = getDrawingPalette(coordinatorBoard?.payload?.createdAt, coordinatorBoard?.payload?.defaultColorPalette);
+    const hex = palette[colorPaletteCycleRef.current.index % palette.length] || DEFAULT_COLOR_SWATCH_HEX;
+    return { cycleKey, data: createColorSwatchData(hex, userSettings.preferredColorDisplay) };
+  };
+
+  const createCardFromSidebar = (type: string, createdAt: number) => {
+    if (!canPlaceToolbarItem(stateRef.current) || !boardRef.current || toolbarDragStateRef.current) return;
+    const bounds = boardRef.current.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const { x, y } = toWorld({ clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 });
+    const padding = Math.min(8, bounds.width / 4, bounds.height / 4);
+    const start = toWorld({ clientX: bounds.left + padding, clientY: bounds.top + padding });
+    const end = toWorld({ clientX: bounds.right - padding, clientY: bounds.bottom - padding });
+    const viewport = { minX: start.x, minY: start.y, maxX: end.x, maxY: end.y };
+    const color = type === 'color' ? getToolbarColor() : null;
+    if (isUnsortedOpen) setIsUnsortedOpen(false);
+    placeCanvasToolbarItem(type, x, y, null, createdAt, color?.data, viewport);
+    if (color) colorPaletteCycleRef.current.index += 1;
   };
 
   // --- DRAG & DROP FROM SIDEBAR ---
@@ -4604,23 +4682,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     e.dataTransfer.setData('application/board-item', type);
     e.dataTransfer.effectAllowed = 'copy';
     const sourceBoardKey = coordinatorBoardKey;
-    const palette = type === 'color' ? getDrawingPalette(coordinatorBoard?.payload?.createdAt,
-      coordinatorBoard?.payload?.defaultColorPalette) : [];
-    function createToolbarColorData(cycleKey: string) {
-      const currentCycle = colorPaletteCycleRef.current;
-      if (type === 'color' && currentCycle.boardKey !== cycleKey) colorPaletteCycleRef.current = { boardKey: cycleKey, index: 0 };
-      const selectedPalette = type === 'color' ? (palette.length ? palette : [DEFAULT_COLOR_SWATCH_HEX]) : [];
-      const paletteIndex = type === 'color' ? colorPaletteCycleRef.current.index % selectedPalette.length : 0;
-      return type === 'color'
-        ? createColorSwatchData(selectedPalette[paletteIndex], userSettings.preferredColorDisplay)
-        : null;
-    }
-
-    const cycleKey = `${stateRef.current?.actorIdentity || ''}\u0000${sourceBoardKey || ''}`;
-    const creationData = createToolbarColorData(cycleKey);
+    const color = type === 'color' ? getToolbarColor() : null;
+    const creationData = color?.data ?? null;
     if (creationData) e.dataTransfer.setData(COLOR_SWATCH_DRAG_MIME, JSON.stringify(creationData));
     setToolbarDragSession(isSupportedUnsortedToolbarDrop(type)
-      ? { type, boardKey: coordinatorBoardKey, sourceBoardKey, colorCycleKey: cycleKey, token: createId(), actorIdentity: stateRef.current?.actorIdentity, authUserId: authState?.userId || null, hasNavigated: false, creationData }
+      ? { type, boardKey: coordinatorBoardKey, sourceBoardKey, colorCycleKey: color?.cycleKey, token: createId(), actorIdentity: stateRef.current?.actorIdentity, authUserId: authState?.userId || null, hasNavigated: false, creationData }
       : null);
     function setToolbarDragImage() {
       const spec = resolveDropSpec(type);
@@ -5551,6 +5617,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 preserveToolbarDragType={preserveToolbarDragSource ? toolbarDragState?.type : null}
                 onToolDragStart={handleDragStart}
                 onToolDragEnd={handleToolbarDragEnd}
+                onCreateCard={createCardFromSidebar}
                 onCreateDocument={createDocumentFromSidebar}
                 onUploadFiles={(files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
                 onAddImageFiles={addImageFilesToCanvas}
@@ -5831,7 +5898,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             />
           </Suspense>
         )}
-        {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={() => setIsKeyboardShortcutsOpen(false)} />}
+        {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={closeKeyboardShortcuts} />}
         {searchNavigation.searchContext?.query && <div role="status" className="fixed bottom-4 left-1/2 z-overlay flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl"><span className="truncate">Showing results for “{searchNavigation.searchContext.query}”</span><button type="button" className="shrink-0 underline" onClick={clearSearchUrl}>Clear</button></div>}
         {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-overlay -translate-x-1/2 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
 

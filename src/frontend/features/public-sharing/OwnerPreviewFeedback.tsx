@@ -859,7 +859,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
   const renderDrawControls = () => {
     const drawingBusy = busyKind === 'draw';
     const hasRequest = Boolean(drawFlight?.request);
-    return <div className="ml-auto flex items-center gap-1">
+    return <div className="flex flex-wrap items-center justify-center gap-1 sm:justify-end">
       <Button type="button" variant="secondary" size="small" draggable={!commentStorageError} onDragStart={onCommentDragStart} onDragEnd={clearCommentDrag}
         onClick={onCommentClick} className="flex h-7 items-center gap-1 rounded border px-2 text-xs hover:bg-black/5" style={{ borderColor: 'var(--mila-edge)' }}><MessageCircle size={ICON_SIZE.sm} />Comment</Button>
       <Button type="button" variant={drawActive ? 'primary' : 'secondary'} size="small" disabled={Boolean(drawStorageError)} onClick={() => { setDrawActive((value: any) => !value); setNotice(''); }} aria-pressed={drawActive} className="flex h-7 items-center gap-1 rounded border px-2 text-xs hover:bg-black/5 disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Pen size={ICON_SIZE.sm} />Draw</Button>

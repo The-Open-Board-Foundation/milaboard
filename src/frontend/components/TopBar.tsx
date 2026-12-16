@@ -1,12 +1,12 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Bell, CircleHelp, Smartphone, RefreshCw, RotateCcw, RotateCw, Search, Settings
+  Bell, CircleHelp, Ellipsis, Smartphone, RefreshCw, RotateCcw, RotateCw, Search, Settings
 } from 'lucide-react';
 import { DEFAULT_BOARD_COLOR } from '../../shared/domain/containerContent';
 import { getBoardIcon } from '../lib/boardOptions';
 import { useNoteEditing, useEditorRevision } from '../features/notes/useNoteEditing';
 import { ICON_SIZE } from '../lib/uiScale';
-import { Badge, Button, TopBarButton } from '@the-open-board-foundation/milaboard-design/react';
+import { Badge, Popover, TopBarButton } from '@the-open-board-foundation/milaboard-design/react';
 
 const isHomeBreadcrumb = (crumb: any, homeBoardId: any) => Boolean(crumb && (crumb.id === 'home' || (homeBoardId && crumb.id === homeBoardId)));
 
@@ -58,32 +58,62 @@ export default function TopBar({
   dropTargetBreadcrumbBoardId = null,
   sharedBoardMode = false
 }: any) {
-  const renderStatusActions = () => (
-    <div className="mila-topbar-secondary-actions ml-auto flex shrink-0 items-center gap-2" style={{ color: 'var(--mila-topbar-icon)' }}>
-      {onOpenShared && <Button variant="ghost" size="small" onClick={onOpenShared} className="shrink-0 rounded px-2 py-1 text-xs font-normal text-topbar-icon hover:bg-white/10">Shared</Button>}
-      {(saveStatus === 'error' || saveStatus === 'conflict') && (
-        <span
-          className="shrink-0 text-ui-xs font-medium text-danger-text"
-          role="status"
-        >
-          {saveStatus === 'conflict' ? 'Unsaved changes: conflict' : 'Save failed, retrying'}
-        </span>
+  const actionTriggerRef = useRef<HTMLButtonElement>(null);
+  const actionPanelRef = useRef<HTMLDivElement>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 640px)');
+    const closeOnWide = () => { if (wide.matches) setActionsOpen(false); };
+    wide.addEventListener('change', closeOnWide);
+    return () => wide.removeEventListener('change', closeOnWide);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!actionsOpen) return;
+    const panel = actionPanelRef.current;
+    (panel?.querySelector<HTMLButtonElement>('button:enabled') ?? panel)?.focus({ preventScroll: true });
+  }, [actionsOpen]);
+
+  const runAction = (action: () => void, compact: boolean) => {
+    if (compact) {
+      setActionsOpen(false);
+      actionTriggerRef.current?.focus({ preventScroll: true });
+    }
+    action();
+  };
+
+  const renderBoardActions = (compact: boolean) => (
+    <>
+      {onOpenShared && (
+        <TopBarButton onClick={() => runAction(onOpenShared, compact)} className={actionClass(compact)}>
+          Shared
+        </TopBarButton>
       )}
-      {onRefresh && <TopBarButton type="button" onClick={onRefresh} disabled={refreshBusy} className="shrink-0 rounded p-0.5 text-topbar-icon enabled:hover:bg-white/10 disabled:opacity-30" aria-label="Refresh saved board"><RefreshCw size={ICON_SIZE.lg} className={refreshBusy ? 'animate-spin' : ''} /></TopBarButton>}
-      {refreshMessage && <span className="shrink-0 text-ui-xs text-danger-text" role="status">{refreshMessage}</span>}
+      {onRefresh && (
+        <TopBarButton onClick={() => runAction(onRefresh, compact)} disabled={refreshBusy} className={actionClass(compact)} aria-label="Refresh saved board">
+          <RefreshCw size={ICON_SIZE.lg} className={refreshBusy ? 'animate-spin' : ''} />
+          {compact && 'Refresh saved board'}
+        </TopBarButton>
+      )}
       {showUndoRedo && (
-        <span data-note-toolbar className="flex h-[44px] items-center">
-          <TopBarButton type="button" onPointerDown={event => { if (activeEditor) event.preventDefault(); }} onClick={handleUndo} disabled={!undoAvailable} className="flex h-[44px] w-[34px] items-center justify-center rounded text-topbar-icon enabled:hover:bg-white/10 disabled:opacity-30" aria-label="Undo">
+        <span data-note-toolbar className={compact ? 'grid' : 'flex'}>
+          <TopBarButton onPointerDown={preserveEditorFocus} onClick={() => runAction(handleUndo, compact)} disabled={!undoAvailable} className={actionClass(compact)} aria-label="Undo">
             <RotateCcw size={ICON_SIZE.lg} />
+            {compact && 'Undo'}
           </TopBarButton>
-          <TopBarButton type="button" onPointerDown={event => { if (activeEditor) event.preventDefault(); }} onClick={handleRedo} disabled={!redoAvailable} className="flex h-[44px] w-[34px] items-center justify-center rounded text-topbar-icon enabled:hover:bg-white/10 disabled:opacity-30" aria-label="Redo">
+          <TopBarButton onPointerDown={preserveEditorFocus} onClick={() => runAction(handleRedo, compact)} disabled={!redoAvailable} className={actionClass(compact)} aria-label="Redo">
             <RotateCw size={ICON_SIZE.lg} />
+            {compact && 'Redo'}
           </TopBarButton>
-          <span className="flex h-[44px] w-[11px] items-center justify-center" aria-hidden="true"><span className="h-5 w-px" style={{ backgroundColor: 'var(--mila-topbar-divider)' }} /></span>
         </span>
       )}
-    </div>
+    </>
   );
+  const actionClass = (compact: boolean) => compact
+    ? 'h-10 w-full justify-start gap-2 text-label disabled:opacity-40'
+    : 'h-10 shrink-0 px-2 text-topbar-icon';
+
   const renderNavigationActions = () => (
     <div className="flex shrink-0 items-center gap-0" style={{ color: 'var(--mila-topbar-icon)' }}>
         <TopBarButton
@@ -100,7 +130,7 @@ export default function TopBar({
         </TopBarButton>
         <TopBarButton
           type="button"
-          onClick={onOpenKeyboardShortcuts}
+          onClick={event => { event.currentTarget.focus({ preventScroll: true }); onOpenKeyboardShortcuts(); }}
           className="flex h-[44px] w-[40px] items-center justify-center rounded text-topbar-icon hover:bg-white/10"
           aria-label="Keyboard shortcuts"
         >
@@ -140,6 +170,9 @@ export default function TopBar({
   );
 
   const { activeEditor }: any = useNoteEditing();
+  const preserveEditorFocus = (event: React.PointerEvent) => { if (activeEditor) event.preventDefault(); };
+  const hasBoardActions = Boolean(onOpenShared || onRefresh || showUndoRedo);
+  const saveMessage = saveStatus === 'conflict' ? 'Unsaved changes: conflict' : saveStatus === 'error' ? 'Save failed, retrying' : '';
   const firstCrumb = breadcrumbs?.[0];
   const breadcrumbTrail = getBreadcrumbTrail(breadcrumbs, firstCrumb, homeBoardId);
   const breadcrumbsRef = useRef(null);
@@ -169,57 +202,103 @@ export default function TopBar({
   return (
     <div
       data-presentation-topbar
-      className="relative z-bar flex h-[40px] w-full shrink-0 select-none items-center justify-between pl-[5px] pr-[14px]"
+      className="relative z-bar w-full min-w-0 shrink-0 select-none"
       style={{
         backgroundColor: 'var(--mila-topbar-bg)',
         color: 'var(--mila-topbar-text)',
         boxShadow: showBottomBorder ? '0 1px 0 var(--mila-topbar-shadow)' : 'none'
       }}
     >
-      <div
-        ref={breadcrumbsRef}
-        role="navigation"
-        aria-label="Board breadcrumbs"
-        className="mila-topbar-breadcrumbs flex min-w-[40px] max-w-[45vw] flex-1 items-center overflow-x-auto overflow-y-hidden overscroll-x-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-current [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {breadcrumbTrail.map((crumb: any, index: any) => {
-          const renderBreadcrumbButton = () => (
-            <TopBarButton
-              type="button"
-              data-breadcrumb-board-id={isDropEligibleCrumb ? resolvedBoardId : undefined}
-              data-breadcrumb-board-title={isDropEligibleCrumb ? crumb.title : undefined}
-              className={`mx-[4px] flex h-[28px] shrink-0 items-center gap-2 rounded px-[6px] py-[5px] text-ui-sm font-semibold transition-[background-color,box-shadow] duration-fast hover:opacity-80 ${getBreadcrumbDropClass(isDropHoveredCrumb, isDraggingItems && isDropEligibleCrumb)}`}
-              style={{ color: 'var(--mila-topbar-crumb)' }}
-              onClick={() => onOpenBoard(isHomeCrumb ? 'home' : crumb.id)}
-            >
-              <span
-                className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded ${isHomeCrumb ? 'bg-n-150 text-n-800' : 'text-black/70'}`}
-                style={isHomeCrumb ? undefined : { backgroundColor: crumb.color || DEFAULT_BOARD_COLOR }}
+      <div className="flex h-11 min-w-0 items-center pl-[5px] pr-[8px] sm:pr-[14px]">
+        <div
+          ref={breadcrumbsRef}
+          role="navigation"
+          aria-label="Board breadcrumbs"
+          className="mila-topbar-breadcrumbs mr-auto flex min-w-0 max-w-[45vw] flex-1 items-center overflow-x-auto overflow-y-hidden overscroll-x-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-current [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {breadcrumbTrail.map((crumb: any, index: any) => {
+            const renderBreadcrumbButton = () => (
+              <TopBarButton
+                type="button"
+                aria-current={isCurrentCrumb ? 'page' : undefined}
+                title={isCurrentCrumb ? crumb.title : undefined}
+                data-breadcrumb-board-id={isDropEligibleCrumb ? resolvedBoardId : undefined}
+                data-breadcrumb-board-title={isDropEligibleCrumb ? crumb.title : undefined}
+                className={`mx-[4px] flex h-[28px] shrink-0 items-center gap-2 rounded px-[6px] focus-visible:outline-offset-[-2px] py-[5px] text-ui-sm font-semibold transition-[background-color,box-shadow] duration-fast hover:opacity-80 ${isCurrentCrumb ? 'mila-current-breadcrumb' : ''} ${getBreadcrumbDropClass(isDropHoveredCrumb, isDraggingItems && isDropEligibleCrumb)}`}
+                style={{ color: 'var(--mila-topbar-crumb)' }}
+                onClick={() => onOpenBoard(isHomeCrumb ? 'home' : crumb.id)}
               >
-                <Icon size={ICON_SIZE.sm} fill="currentColor" />
-              </span>
-              <span className="truncate max-w-[calc(11rem*var(--mila-ui-scale))]">{crumb.title}</span>
-            </TopBarButton>
-          );
+                <span
+                  className={`mila-breadcrumb-icon flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded ${isHomeCrumb ? 'bg-n-150 text-n-800' : 'text-black/70'}`}
+                  style={isHomeCrumb ? undefined : { backgroundColor: crumb.color || DEFAULT_BOARD_COLOR }}
+                >
+                  <Icon size={ICON_SIZE.sm} fill="currentColor" />
+                </span>
+                <span className="min-w-0 max-w-[calc(11rem*var(--mila-ui-scale))] truncate">{crumb.title}</span>
+              </TopBarButton>
+            );
 
-          const isHomeCrumb = isHomeBreadcrumb(crumb, homeBoardId);
-          const resolvedBoardId = isHomeCrumb && homeBoardId ? homeBoardId : crumb.id;
-          const isCurrentCrumb = index === breadcrumbTrail.length - 1;
-          const isSyntheticSharedHome = sharedBoardMode && isHomeCrumb && crumb.id === 'home' && isSyntheticHomeTrail(firstCrumb, homeBoardId);
-          const isDropEligibleCrumb = !isCurrentCrumb && !isSyntheticSharedHome && Boolean(resolvedBoardId) && resolvedBoardId !== 'home';
-          const isDropHoveredCrumb = isDropEligibleCrumb && dropTargetBreadcrumbBoardId === resolvedBoardId;
-          const Icon = getBoardIcon(isHomeCrumb ? 'home' : crumb.icon);
-          return (
-            <React.Fragment key={crumb.id}>
-              {index > 0 && <span className="text-sm shrink-0" style={{ opacity: 0.25, color: 'var(--mila-topbar-crumb)' }}>/</span>}
-              {renderBreadcrumbButton()}
-            </React.Fragment>
-          );
-        })}
+            const isHomeCrumb = isHomeBreadcrumb(crumb, homeBoardId);
+            const resolvedBoardId = isHomeCrumb && homeBoardId ? homeBoardId : crumb.id;
+            const isCurrentCrumb = index === breadcrumbTrail.length - 1;
+            const isSyntheticSharedHome = sharedBoardMode && isHomeCrumb && crumb.id === 'home' && isSyntheticHomeTrail(firstCrumb, homeBoardId);
+            const isDropEligibleCrumb = !isCurrentCrumb && !isSyntheticSharedHome && Boolean(resolvedBoardId) && resolvedBoardId !== 'home';
+            const isDropHoveredCrumb = isDropEligibleCrumb && dropTargetBreadcrumbBoardId === resolvedBoardId;
+            const Icon = getBoardIcon(isHomeCrumb ? 'home' : crumb.icon);
+            return (
+              <React.Fragment key={crumb.id}>
+                {index > 0 && <span className="text-sm shrink-0" style={{ opacity: 0.25, color: 'var(--mila-topbar-crumb)' }}>/</span>}
+                {renderBreadcrumbButton()}
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        {hasBoardActions && (
+          <>
+            <div className="hidden shrink-0 items-center sm:flex">{renderBoardActions(false)}</div>
+            <div
+              className="shrink-0 sm:hidden"
+              data-note-toolbar
+              onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setActionsOpen(false);
+              }}
+            >
+              <TopBarButton
+                ref={actionTriggerRef}
+                className="h-11 w-10 px-0 text-label"
+                aria-label="More board actions"
+                aria-haspopup="dialog"
+                aria-expanded={actionsOpen}
+                onClick={event => { event.currentTarget.focus({ preventScroll: true }); setActionsOpen(open => !open); }}
+              >
+                <Ellipsis size={ICON_SIZE.xl} />
+              </TopBarButton>
+              <Popover
+                open={actionsOpen}
+                anchorRef={actionTriggerRef}
+                ariaLabel="Board actions"
+                placement="bottom-center"
+                portal={false}
+                onClose={() => {
+                  if (actionPanelRef.current?.contains(document.activeElement)) {
+                    actionTriggerRef.current?.focus({ preventScroll: true });
+                  }
+                  setActionsOpen(false);
+                }}
+              >
+                <div ref={actionPanelRef} tabIndex={-1} className="grid p-1">{renderBoardActions(true)}</div>
+              </Popover>
+            </div>
+          </>
+        )}
+        {renderNavigationActions()}
       </div>
-
-      {renderStatusActions()}
-      {renderNavigationActions()}
+      {(saveMessage || refreshMessage) && (
+        <div className="px-3 pb-1 text-ui-xs text-danger-text" role="status">
+          {[saveMessage, refreshMessage].filter(Boolean).join(' · ')}
+        </div>
+      )}
     </div>
   );
 }
