@@ -48,8 +48,15 @@ export function useCanvasTouchNavigation(boardRef: RefObject<HTMLElement | null>
       } else if (claimed) {
         pair = null;
         if (event.cancelable) event.preventDefault();
-      } else if (event.touches.length === 2 && Array.from(event.touches).some(touch => touch.identifier === firstTouch) && event.cancelable
-          && Array.from(event.touches).every(touch => permitsCanvasTouch(board, touch.target))) {
+      } else if (event.touches.length === 2 && event.cancelable) {
+        const touches = Array.from(event.touches);
+        const changedIds = new Set(Array.from(event.changedTouches, touch => touch.identifier));
+        // A scope change can leave fingers on the screen. Only take over
+        // when both contacts are new here, or the second joins our first.
+        const newPair = touches.every(touch => changedIds.has(touch.identifier));
+        const joinsFirst = changedIds.size === 1 && touches.some(touch => touch.identifier === firstTouch
+          && !changedIds.has(touch.identifier)) && touches.some(touch => changedIds.has(touch.identifier));
+        if ((!newPair && !joinsFirst) || !touches.every(touch => permitsCanvasTouch(board, touch.target))) return;
         event.preventDefault();
         claimed = true;
         pinching = false;

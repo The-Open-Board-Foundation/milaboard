@@ -601,7 +601,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
   const headingStyle = { color: 'var(--mila-text-heading)', fontSize: uiPx(20), lineHeight: 1.25, letterSpacing: '-0.01em' };
   const bodyStyle = { color: 'var(--mila-text-muted-ink)', fontSize: uiPx(13.5), lineHeight: uiPx(20) };
   const hasOwnerRow = hasOwnerIdentity(ownerUser);
-  const currentEditorCount = Number(hasOwnerRow) + members.length + inheritedMembers.length;
+  const peopleWithAccessCount = Number(hasOwnerRow) + members.length + inheritedMembers.length;
   const { visibleMessage, isAlertMessage } = getSharingMessageState(message, notice, messageKind);
   const rosterLoaded = memberRosterLoadedForBoardId === boardId;
   const showRoster = hasOwnerRow || (rosterLoaded && hasRosterEntries(members, pendingInvites, inheritedMembers));
@@ -729,7 +729,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
           showRoster && (
             <div className="mt-6">
               <h3 className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
-                Current editors ({currentEditorCount})
+                People with access ({peopleWithAccessCount})
               </h3>
               <div className="mt-3 space-y-3">
                 {hasOwnerRow && <OwnerRow ownerUser={ownerUser} photoUrl={ownerPhoto.photoUrl} />}
