@@ -88,7 +88,7 @@ import { useBoardReferenceToolbarDrop } from './features/boards/useBoardReferenc
 import { useToolbarBoardDwell } from './features/boards/useToolbarBoardDwell';
 import { useCrossBoardDrag, useCrossBoardDragListeners, useCrossBoardDwellEnter } from './features/boards/useCrossBoardDrag';
 import { useBoardNodeDwellHighlight } from './features/boards/useBoardNodeDwellHighlight';
-import { getColumnDropSlot, insertAtColumnDropSlot } from './features/canvas/interactions/geometry';
+import { getColumnDropSlot, insertAtColumnDropSlot, type ColumnDropSlot } from './features/canvas/interactions/geometry';
 import { getBoardReferenceDropTarget } from './features/boards/boardReferenceDropTarget';
 import { useUnsortedPanelVisibility } from './hooks/useUnsortedPanelVisibility';
 import { useBoardSections } from './hooks/useBoardSections';
@@ -1065,11 +1065,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return () => window.clearTimeout(timer);
   }, [boardLoaded, coordinatorBoardKey, loadedBoardKey, transform, viewportStorageKey]);
   function getToolbarDragScope() {
-    const activeToolbarDragType = boardLoaded && loadedBoardKey === coordinatorBoardKey
+    const rawType: unknown = toolbarDragState?.type;
+    const activeToolbarDragType = typeof rawType === 'string' && boardLoaded && loadedBoardKey === coordinatorBoardKey
       && toolbarDragState?.actorIdentity === workspaceActorIdentity
       && toolbarDragState?.authUserId === toolbarAuthUserId
       && (toolbarDragState?.boardKey === coordinatorBoardKey || toolbarDragState?.authorizedTargetKey === coordinatorBoardKey)
-      ? toolbarDragState.type
+      ? rawType
       : null;
     const activeToolbarDragToken = activeToolbarDragType ? toolbarDragState.token : null;
     const preserveToolbarDragSource = toolbarDragState?.actorIdentity === workspaceActorIdentity
@@ -1079,6 +1080,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }
 
   const { activeToolbarDragType, activeToolbarDragToken, preserveToolbarDragSource } = getToolbarDragScope();
+  const activeToolbarDropType = activeToolbarDragType ? resolveDropSpec(activeToolbarDragType).type : null;
   const clearBoardDropHover = useCallback(() => {
     toolbarDwellCancelRef.current?.();
     boardDropHoverRef.current = { request: boardDropHoverRef.current.request + 1, itemId: null, containerId: null, targetId: null, token: null };
@@ -4625,7 +4627,27 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return true;
   }, [boardLoaded, clearToolbarDrag, isReadOnly, setAllItems, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, stateRef]);
 
-  const handleUnsortedBoardToolbarDrop = useCallback((itemId: any, rawType: any, beforeId: any = null, containerId: any = null, suppliedColorData: any = null) => {
+  type UnsortedToolbarColumn = { id: string; slot: ColumnDropSlot; createdAt: number };
+
+  function createUnsortedColumnToolbarItem(rawType: string, target: UnsortedToolbarColumn, suppliedColorData: unknown) {
+    const current: any = stateRef.current;
+    if (!canPlaceToolbarItem(current) || !isSupportedUnsortedToolbarDrop(rawType)) return;
+    const { type, dataOverrides } = resolveDropSpec(rawType);
+    if (!canBeColumnCard({ type })) return;
+    const destination = current.allItems.find((item: any) => item.id === target.id && item.type === 'column'
+      && itemSection(item) === SECTION_UNSORTED && !item.data?.locked && !columnDisplay.getCollapsed(item));
+    if (!destination) return;
+    const colorData = rawType === 'color' && typeof suppliedColorData === 'object'
+      && isValidColorSwatchData(suppliedColorData) ? suppliedColorData : null;
+    const data = { ...toolRegistry[type].getInitialData(), ...dataOverrides, ...colorData };
+    if (type === 'board' && data.label?.trim()) Object.assign(data, selectBoardAutoColor({ title: data.label,
+      locale: current.locale, createdAt: current.createdAt, palette: current.defaultColorPalette,
+      items: current.allItems }));
+    insertToolbarCardIntoColumn(destination, target.slot, type, data, target.createdAt);
+  }
+
+  const handleUnsortedBoardToolbarDrop = (itemId: any, rawType: any, beforeId: any = null, containerId: any = null,
+    suppliedColorData: any = null, columnTarget: UnsortedToolbarColumn | null = null) => {
     const initial: any = stateRef.current;
     const creationData = rawType === 'color' && isValidColorSwatchData(suppliedColorData)
       ? suppliedColorData
@@ -4635,7 +4657,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const targetId = getBoardReferenceId(reference);
     clearBoardDropHover();
     const fallback = () => {
-      if (isDropSourceScopeCurrent(stateRef.current, scope)) createUnsortedItemFromToolbar(rawType, beforeId, creationData);
+      if (!isDropSourceScopeCurrent(stateRef.current, scope)) return;
+      if (columnTarget) createUnsortedColumnToolbarItem(rawType, columnTarget, creationData);
+      else createUnsortedItemFromToolbar(rawType, beforeId, creationData);
     };
     void (async () => {
       const result = await boardReferenceToolbarDrop.prepareDrop({ itemId, boardId: targetId, rawType, containerId });
@@ -4644,11 +4668,37 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       if (result !== 'eligible') return;
       await boardReferenceToolbarDrop.createOnBoard({ itemId, boardId: targetId, rawType, containerId, creationData });
     })();
-  }, [boardReferenceToolbarDrop, clearBoardDropHover, createUnsortedItemFromToolbar, stateRef]);
+  };
 
   function canPlaceToolbarItem(current: any) {
     return !isReadOnly && boardLoaded && Boolean(current?.boardLoaded)
       && current.loadedBoardKey === current.boardKey && !current.isReadOnly;
+  }
+
+  function findToolbarDropColumn(type: string | null, worldX: number, worldY: number) {
+    if (!type || !toolRegistry[type] || !canBeColumnCard({ type })) return null;
+    return findItemAt(worldX, worldY, (item: any) => item.type === 'column' && !item.data?.locked);
+  }
+
+  function insertToolbarCardIntoColumn(targetColumn: any, slot: ColumnDropSlot, type: string, initialData: Record<string, unknown>, createdAt: number) {
+    const tool = toolRegistry[type];
+    const section = itemSection(targetColumn);
+    const newCard = { id: createId(), type, data: { ...initialData, createdAt } };
+    const added = setAllItems((prev: any[]) => {
+      const destination = prev.find(item => item.id === targetColumn.id && item.type === 'column'
+        && itemSection(item) === section && !item.data?.locked);
+      if (!destination) return prev;
+      return prev.map(item => item === destination
+        ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], [newCard], slot) } }
+        : item);
+    });
+    if (!added) return;
+    const editOnCreate = tool.selectOnCreate && tool.editOnCreate;
+    if (editOnCreate) columnDisplay.revealColumn(targetColumn.id);
+    const selectCard = tool.selectOnCreate && (editOnCreate || !columnDisplay.getCollapsed(targetColumn));
+    setSelectedItemIds(tool.selectOnCreate && !selectCard ? [targetColumn.id] : []);
+    setNestedSelection(selectCard ? { columnId: targetColumn.id, cardId: newCard.id } : null);
+    setEditingItemId(editOnCreate ? newCard.id : null);
   }
   type ToolbarViewport = { minX: number; minY: number; maxX: number; maxY: number };
 
@@ -4747,31 +4797,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       return;
     }
 
-    const targetColumn = clientY === null || !canBeColumnCard({ type }) ? null
-      : findItemAt(worldX, worldY, (item: any) => item.type === 'column' && !item.data?.locked);
+    const targetColumn = clientY === null ? null : findToolbarDropColumn(type, worldX, worldY);
     if (targetColumn && clientY !== null) {
-      insertIntoColumn(targetColumn, clientY);
+      insertToolbarCardIntoColumn(targetColumn, getColumnDropSlot(boardRef.current, targetColumn.id, clientY), type, initialData, createdAt);
       return;
-    }
-
-    function insertIntoColumn(targetColumn: any, dropClientY: number) {
-      const slot = getColumnDropSlot(boardRef.current, targetColumn.id, dropClientY);
-      const newCard = { id: createId(), type, data: { ...initialData, createdAt } };
-      const added = setAllItems((prev: any) => {
-        const destination = prev.find((item: any) => item.id === targetColumn.id && item.type === 'column'
-          && itemSection(item) === SECTION_CANVAS && !item.data?.locked);
-        if (!destination) return prev;
-        return prev.map((item: any) => item === destination
-          ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], [newCard], slot) } }
-          : item);
-      });
-      if (!added) return;
-      const editOnCreate = tool.selectOnCreate && tool.editOnCreate;
-      if (editOnCreate) columnDisplay.revealColumn(targetColumn.id);
-      const selectCard = tool.selectOnCreate && (editOnCreate || !columnDisplay.getCollapsed(targetColumn));
-      setSelectedItemIds(tool.selectOnCreate && !selectCard ? [targetColumn.id] : []);
-      setNestedSelection(selectCard ? { columnId: targetColumn.id, cardId: newCard.id } : null);
-      setEditingItemId(editOnCreate ? newCard.id : null);
     }
 
     const scale = current.transform.scale;
@@ -4953,7 +4982,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     event.preventDefault();
     const { x: worldX, y: worldY } = toWorld(event);
     const hasToolbarItem = Array.from(event.dataTransfer.types || []).includes('application/board-item')
-      && Boolean(activeToolbarDragType);
+      && Boolean(activeToolbarDragType) && canPlaceToolbarItem(stateRef.current);
     if (hasToolbarItem && activeToolbarDragType === 'comment') {
       if (commentToolbarDrop.hover(event, activeToolbarDragToken)) {
         setDropTargetColumnId(null);
@@ -4961,11 +4990,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         return;
       }
     } else commentToolbarDrop.clear();
+    const hoverColumn = hasToolbarItem ? findToolbarDropColumn(activeToolbarDropType, worldX, worldY) : null;
     const hoverBoardReference = hasToolbarItem ? getBoardReferenceDropTarget(allItems, event.target) : null;
     if (hoverBoardReference) {
       setDropTargetColumnId(null);
       const { itemId, containerId } = hoverBoardReference;
-      const columnIndex = containerId
+      const columnIndex = containerId && hoverColumn?.id === containerId
         ? getColumnDropSlot(boardRef.current, containerId, event.clientY).index
         : null;
       updateBoardDropHover(itemId, activeToolbarDragType, activeToolbarDragToken, containerId, columnIndex);
@@ -4973,9 +5003,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     }
     function updateCanvasColumnHover() {
       clearBoardDropHover();
-      const hoverColumn = hasToolbarItem && activeToolbarDragType !== 'column' && !isReadOnly
-        ? findItemAt(worldX, worldY, (item: any) => item.type === 'column' && !item.data?.locked)
-        : null;
       if (hoverColumn) {
         setDropTargetColumnId(hoverColumn.id, getColumnDropSlot(boardRef.current, hoverColumn.id, event.clientY).index);
       } else {
@@ -5024,7 +5051,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       type: 'note',
       x: snapToGrid(worldX),
       y: snapToGrid(worldY),
-      data: { ...initialData, createdAt: Date.now() }
+      data: { ...initialData, createdAt: performance.timeOrigin + e.timeStamp }
     };
 
     if (!setItems((prev: any) => [...prev, newNote])) return;
@@ -6163,6 +6190,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onFilesDrop={isReadOnly ? undefined : (files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
                 onTrashRestoreDrop={isReadOnly ? undefined : (event: any) => { void handleTrashRestoreDrop(event, SECTION_UNSORTED); }}
                 onToolDrop={isReadOnly ? undefined : createUnsortedItemFromToolbar}
+                onColumnToolDrop={isReadOnly ? undefined : createUnsortedColumnToolbarItem}
+                onColumnToolHover={setDropTargetColumnId}
+                dropTargetColumnId={dropTargetColumnId}
+                dropTargetColumnIndex={dropTargetColumnIndex}
                 onBoardToolbarDrop={isReadOnly ? undefined : handleUnsortedBoardToolbarDrop}
                 onBoardToolbarDragHover={isReadOnly ? undefined : updateBoardDropHover}
                 onClearBoardToolbarDragHover={clearBoardDropHover}
@@ -6170,6 +6201,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onCommentToolbarDrop={commentToolbarDrop.drop}
                 onClearCommentToolbarDragHover={commentToolbarDrop.clear}
                 activeToolbarDragType={activeToolbarDragType}
+                activeToolbarDropType={activeToolbarDropType}
                 activeToolbarDragToken={activeToolbarDragToken}
                 toolbarDropTargetItemId={dropTargetBoardItemId}
                 onShowContextMenu={showItemContextMenu}

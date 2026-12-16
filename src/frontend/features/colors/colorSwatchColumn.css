@@ -1,0 +1,18 @@
+.color-swatch-column-slot {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.color-swatch-column-slot::after {
+  display: none;
+}
+
+.color-swatch-column-slot .color-swatch-card__caption :is(.note-rich-content, .note-rich-editor),
+.color-swatch-column-slot .color-swatch-card__caption :is(.note-rich-content, .note-rich-editor) p {
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.color-swatch-column-slot .color-swatch-card__caption :is(.note-rich-content, .note-rich-editor) p {
+  min-height: 20px;
+}

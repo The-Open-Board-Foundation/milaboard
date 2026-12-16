@@ -32,7 +32,7 @@ import { isValidLinkImageSize } from '../../shared/domain/linkImage';
 import { measureNoteResizeContent } from '../tools/note/noteResize';
 import { getColorResizeData } from '../tools/color/colorResize';
 import { getLinkImageResizeData, getRichMediaNonMediaHeight, getRichMediaResizeData, hasSameLinkImageResizeIdentity, isImageResizeUnlockModifierDown } from '../tools/link/linkResize';
-import { getUnsortedDropPosition } from '../features/unsorted/dropPosition';
+import { getUnsortedColumnIdAt, getUnsortedDropPosition } from '../features/unsorted/dropPosition';
 import { createAttachedCommentReplyDraftScope, enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../features/comments/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../features/notes/editorDraftRecovery';
 
@@ -65,11 +65,20 @@ const hasCurrentInteractionScope = (latestState: any, interaction: any, requireE
     && (!requireEdit || !state.isReadOnly);
 };
 
-const resolveDraggedItems = (itemById: ReadonlyMap<string, any>, activeDrag: any) => (
+const resolveDraggedItems = (itemById: ReadonlyMap<string, any>, activeDrag: any): any[] => (
   (activeDrag.items || [])
     .map(({ id }: any) => itemById.get(id) ?? activeDrag.itemSnapshots?.find((item: any) => item.id === id))
     .filter(Boolean)
 );
+
+function findUnsortedDragColumn(root: HTMLElement | null, point: { clientX: number; clientY: number },
+  draggedItems: any[], draggedCount: number, itemById: ReadonlyMap<string, any>) {
+  if (!root || !draggedCount || draggedItems.length !== draggedCount
+      || !draggedItems.every(item => canBeColumnCard(item) && !item.data?.locked)) return null;
+  const id = getUnsortedColumnIdAt(root, point.clientX, point.clientY);
+  const column = id ? itemById.get(id) : null;
+  return column?.type === 'column' && itemSection(column) === SECTION_UNSORTED && !column.data?.locked ? column : null;
+}
 
 const avoidTaskIdCollisions = (existingTasks: any, incomingTasks: any) => {
   const usedIds = new Set<any>((existingTasks || []).map((task: any) => task?.id).filter((id: any): boolean => typeof id === 'string'));
@@ -1367,6 +1376,10 @@ export function usePointerInteractions({
     }
 
     function moveDraggedItems() {
+      const draggedIds = new Set<string>(activeDrag.items.map((item: any) => item.id));
+      const draggedTopItems = resolveDraggedItems(latest.current.itemById, activeDrag);
+      const unsortedEl = activeDrag.unsortedEl?.isConnected ? activeDrag.unsortedEl : document.getElementById('unsorted-dropzone');
+      const unsortedColumn = findUnsortedDragColumn(unsortedEl, move, draggedTopItems, draggedIds.size, latest.current.itemById);
       function hoverTrash() {
         const trashRect = activeDrag.trashRect ?? document.getElementById('sidebar-trash')?.getBoundingClientRect() ?? null;
         if (trashRect) {
@@ -1383,11 +1396,9 @@ export function usePointerInteractions({
 
       function hoverUnsorted() {
         // The unsorted pill (closed) or panel (open), whichever is rendered
-        const unsortedEl = activeDrag.unsortedEl?.isConnected ? activeDrag.unsortedEl : document.getElementById('unsorted-dropzone');
         const unsortedRect = unsortedEl?.getBoundingClientRect();
         if (unsortedEl && unsortedRect) {
-          const canMoveDraggedToUnsorted = activeDrag.items.some((dragItem: any) => {
-            const item = latest.current.itemById.get(dragItem.id);
+          const canMoveDraggedToUnsorted = !unsortedColumn && draggedTopItems.some(item => {
             return item && item.type !== 'arrow' && !item.data?.locked
               && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
           });
@@ -1399,7 +1410,7 @@ export function usePointerInteractions({
             setIsDraggingOverUnsorted(isOver);
           }
           const unsortedPosition = isOver
-            ? getUnsortedDropPosition(unsortedEl, move.clientY, new Set<any>(activeDrag.items.map((item: any) => item.id)))
+            ? getUnsortedDropPosition(unsortedEl, move.clientY, draggedIds)
             : null;
           if (isOver || activeDrag.hadUnsortedPreview) {
             activeDrag.hadUnsortedPreview = Boolean(unsortedPosition);
@@ -1419,8 +1430,6 @@ export function usePointerInteractions({
 
       function hoverBoardItems() {
         // Highlight the column under the pointer that would absorb the dragged cards
-        const draggedIds = new Set<string>(activeDrag.items.map((d: any) => d.id));
-        const draggedTopItems = resolveDraggedItems(latest.current.itemById, activeDrag);
         const completeDraggedGroup = draggedTopItems.length === draggedIds.size;
         function hoverSpecialDropTargets() {
           const imageTargetReady = completeDraggedGroup && draggedTopItems.length === 1 && draggedTopItems[0].type === 'file'
@@ -1448,15 +1457,15 @@ export function usePointerInteractions({
         const { imageTargetReady, commentTargetReady, boardTargetReady } = hoverSpecialDropTargets();
         function hoverColumnOrTodo() {
           const canHoverCard = () => !activeDrag.lastOverTrash && !activeDrag.lastOverUnsorted && !boardTargetReady;
-          const hoverColumn = canHoverCard() && completeDraggedGroup && draggedTopItems.every(canBeColumnCard)
-            && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !draggedIds.has(i.id));
+          const hoverColumn = canHoverCard() && (unsortedColumn || (completeDraggedGroup && draggedTopItems.every(canBeColumnCard)
+            && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !i.data?.locked && !draggedIds.has(i.id))));
           const isDraggingTodo = completeDraggedGroup && draggedTopItems.every((i: any) => i.type === 'todo');
-          const nestedTodo = hoverColumn && isDraggingTodo && activeDrag.todoTaskRow && findNestedTodoAt(hoverColumn, move);
+          const nestedTodo = hoverColumn && !unsortedColumn && isDraggingTodo && activeDrag.todoTaskRow && findNestedTodoAt(hoverColumn, move);
           const hoverTodo = nestedTodo || (canHoverCard() && !hoverColumn && isDraggingTodo
             && findItemAt(worldX, worldY, (i: any) => i.type === 'todo' && !draggedIds.has(i.id)));
           const nextDropTargetId = commentTargetReady || imageTargetReady || boardTargetReady ? null : (nestedTodo ? null : hoverColumn?.id) || hoverTodo?.id || null;
           const columnIndex = hoverColumn && nextDropTargetId === hoverColumn.id
-            ? getColumnDropSlot(boardRef.current, hoverColumn.id, move.clientY, draggedIds).index
+            ? getColumnDropSlot(unsortedColumn ? unsortedEl : boardRef.current, hoverColumn.id, move.clientY, draggedIds).index
             : null;
           setDropTargetColumnId(nextDropTargetId, columnIndex);
           if (hoverTodo?.id || activeDrag.hadTodoIndicator) {
@@ -2115,6 +2124,9 @@ export function usePointerInteractions({
     }
 
     finishWidthResize();
+    const unsortedRoot = activeDrag?.type === 'drag' ? document.getElementById('unsorted-dropzone') : null;
+    const draggedTopItems = activeDrag?.type === 'drag' ? resolveDraggedItems(latest.current.itemById, activeDrag) : [];
+    const unsortedColumn = findUnsortedDragColumn(unsortedRoot, e, draggedTopItems, activeDrag?.items?.length, latest.current.itemById);
     function dropOnWorkspaceTarget() {
       function finishItemTargetDrop(clearSelection: boolean) {
         latest.current.boardItemDrop?.clear?.();
@@ -2135,7 +2147,7 @@ export function usePointerInteractions({
       }
 
       const droppedOnTrash = activeDrag?.type === 'drag' && isPointerOverElement('sidebar-trash', e);
-      const droppedOnUnsorted = activeDrag?.type === 'drag' && isPointerOverElement('unsorted-dropzone', e);
+      const droppedOnUnsorted = activeDrag?.type === 'drag' && !unsortedColumn && isPointerOverElement('unsorted-dropzone', e);
 
       if (droppedOnTrash) {
         latest.current.boardItemDrop?.clear?.();
@@ -2165,7 +2177,7 @@ export function usePointerInteractions({
 
       // Dropping onto a board card, shortcut, or breadcrumb moves the dragged items into that board's Unsorted section.
       const boardDrop = activeDrag?.type === 'drag'
-        ? latest.current.boardItemDrop?.drop?.(activeDrag, resolveDraggedItems(latest.current.itemById, activeDrag), e.clientX, e.clientY)
+        ? latest.current.boardItemDrop?.drop?.(activeDrag, draggedTopItems, e.clientX, e.clientY)
         : null;
       if (boardDrop) {
         clearPendingDirectDragMotion();
@@ -2209,11 +2221,12 @@ export function usePointerInteractions({
         const { x: worldX, y: worldY } = toWorld(e);
 
         const draggedIds = new Set<string>(activeDrag.items.map((i: any) => i.id));
-        const draggedTopItems = resolveDraggedItems(latest.current.itemById, activeDrag);
-        const canAbsorbGroup = draggedTopItems.length > 0 && draggedTopItems.every(canBeColumnCard);
-        const targetColumn = canAbsorbGroup && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !draggedIds.has(i.id));
+        const canAbsorbGroup = draggedTopItems.length === draggedIds.size && draggedTopItems.length > 0
+          && draggedTopItems.every(canBeColumnCard);
+        const targetColumn = unsortedColumn || (canAbsorbGroup && findItemAt(worldX, worldY,
+          (i: any) => i.type === 'column' && !i.data?.locked && !draggedIds.has(i.id)));
 
-        const nestedTodo = targetColumn && activeDrag.todoTaskRow && draggedTopItems.every((item: any) => item.type === 'todo')
+        const nestedTodo = targetColumn && !unsortedColumn && activeDrag.todoTaskRow && draggedTopItems.every((item: any) => item.type === 'todo')
           && findNestedTodoAt(targetColumn, e);
         if (targetColumn && !nestedTodo) {
           function absorbIntoColumnTarget() {
@@ -2229,15 +2242,18 @@ export function usePointerInteractions({
               handlePointerCancelRef.current?.();
               return true;
             }
-            const slot = getColumnDropSlot(boardRef.current, targetColumn.id, e.clientY, draggedIds);
+            const slot = getColumnDropSlot(unsortedColumn ? unsortedRoot : boardRef.current, targetColumn.id, e.clientY, draggedIds);
+            const useAllSections = Boolean(unsortedColumn || activeDrag.promoted
+              || draggedTopItems.some(item => itemSection(item) === SECTION_UNSORTED));
             let columnGuardFailure = null;
             const absorbIntoColumn = (prev: any) => {
               const absorbable = prev.filter((item: any) => draggedIds.has(item.id));
               const destination = prev.find((item: any) => item.id === targetColumn.id && item.type === 'column');
               const liveById = new Map<any, any>(absorbable.map((item: any) => [item.id, item]));
               const orderedLiveItems = draggedTopItems.map((item: any) => liveById.get(item.id));
-              if (!destination || absorbable.length !== draggedIds.size
-                  || orderedLiveItems.some((item: any) => !item || !canBeColumnCard(item))) {
+              if (!destination || destination.data?.locked || itemSection(destination) !== itemSection(targetColumn)
+                  || absorbable.length !== draggedIds.size
+                  || orderedLiveItems.some((item: any) => !item || item.data?.locked || !canBeColumnCard(item))) {
                 columnGuardFailure = 'stale';
                 return prev;
               }
@@ -2257,9 +2273,14 @@ export function usePointerInteractions({
                 return prev;
               }
               const absorbedIds = new Set<any>(absorbable.map((item: any) => item.id));
+              const isColumnReorder = activeDrag.columnCardRow && activeDrag.containerId === destination.id;
+              const originalCards = isColumnReorder
+                ? (activeDrag.allItemsBefore || activeDrag.itemsBefore)?.find((item: any) => item.id === destination.id)?.data?.cards
+                : undefined;
               // Keep the original ids so nested boards retain their children.
               const absorbableById = new Map<any, any>(absorbable.map((item: any) => [item.id, item]));
               const newCards = activeDrag.items.map((dragItem: any) => absorbableById.get(dragItem.id)).filter(Boolean).map((item: any) => {
+                if (isColumnReorder && activeDrag.card.id === item.id) return activeDrag.card;
                 const card = { ...item };
                 delete card.x;
                 delete card.y;
@@ -2267,14 +2288,18 @@ export function usePointerInteractions({
                 return card;
               });
               const cards = insertAtColumnDropSlot(destination.data.cards || [], newCards, slot);
+              if (originalCards?.length === cards.length && cards.every((card, index) => card.id === originalCards[index].id)) {
+                return restoreCancelledInteraction(prev, useAllSections
+                  ? { ...activeDrag, itemsBefore: activeDrag.allItemsBefore } : activeDrag);
+              }
               const next = prev
                 .filter((item: any) => !absorbedIds.has(item.id))
                 .map((item: any) => item.id === destination.id
                   ? { ...item, data: { ...item.data, cards } }
                   : item);
-              return activeDrag.promoted ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
+              return useAllSections ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
             };
-            if (activeDrag.promoted) setAllItems(absorbIntoColumn);
+            if (useAllSections) setAllItems(absorbIntoColumn);
             else setItems(absorbIntoColumn);
             if (columnGuardFailure) {
               notifyTaskMoveBlocked(columnGuardFailure);
@@ -2285,6 +2310,7 @@ export function usePointerInteractions({
           }
 
           if (absorbIntoColumnTarget()) return true;
+          return false;
         } else {
           function isOriginalTodo(targetTodo: any) {
             return nestedTodo
@@ -2752,7 +2778,15 @@ export function usePointerInteractions({
       const rect = root.getBoundingClientRect();
       const { pointerClientX: clientX, pointerClientY: clientY } = activeDrag;
       if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
-      const position = getUnsortedDropPosition(root, clientY, new Set<any>(activeDrag.items.map((item: any) => item.id)));
+      const draggedIds = new Set<string>(activeDrag.items.map((item: any) => item.id));
+      const draggedItems = resolveDraggedItems(latest.current.itemById, activeDrag);
+      const column = findUnsortedDragColumn(root, { clientX, clientY }, draggedItems, draggedIds.size, latest.current.itemById);
+      setDropTargetColumnId(column?.id ?? null, column ? getColumnDropSlot(root, column.id, clientY, draggedIds).index : null);
+      activeDrag.lastOverUnsorted = !column;
+      setIsDraggingOverUnsorted(!column);
+      const position = column ? null : getUnsortedDropPosition(root, clientY, draggedIds);
+      activeDrag.hadUnsortedPreview = Boolean(position);
+      if (column) setUnsortedItemDropPreview?.(null);
       if (!position) return;
       setUnsortedItemDropPreview?.(position.empty
         ? { empty: true }
@@ -2760,7 +2794,7 @@ export function usePointerInteractions({
     };
     window.addEventListener('scroll', refreshPreviewAfterScroll, true);
     return () => window.removeEventListener('scroll', refreshPreviewAfterScroll, true);
-  }, [dragStateRef, setUnsortedItemDropPreview]);
+  }, [dragStateRef, setDropTargetColumnId, setIsDraggingOverUnsorted, setUnsortedItemDropPreview]);
 
   useEffect(() => () => {
     cancelAnimationFrame(rafRef.current);

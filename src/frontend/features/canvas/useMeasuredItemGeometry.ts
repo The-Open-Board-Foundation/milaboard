@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { getItemDimensions as getSavedItemDimensions } from '../../../shared/domain/itemGeometry';
+import { getColumnCardContentWidth, getItemDimensions as getSavedItemDimensions } from '../../../shared/domain/itemGeometry';
+import { getColumnContentHeight, getColumnRowGeometry } from '../../../shared/domain/columnCardGeometry';
 import { getNoteContent } from '../../../shared/domain/noteContent';
 import { getDocumentContent, isDocumentDetailView } from '../../../shared/domain/documentContent';
 import { getTodoTaskText } from '../../../shared/domain/todoContent';
@@ -20,7 +21,7 @@ const linkLayout = (type: any, data: any) => [type, data.linkType, data.width, d
 const SHARED_LAYOUTS: Record<string, (type: any, data: any, interfaceScale: number) => any[]> = {
   todo: (type, data) => [type, data.width, data.title, data.showTitle, data.titlePromptDismissed, todoTaskLayout(data)],
   link: linkLayout,
-  draw: (type, data) => [type, data.width, data.height, data.originalWidth, data.originalHeight],
+  draw: (type, data) => [type, data.width, data.height, data.originalWidth, data.originalHeight, data.scaleStrokes, data.sketch],
   file: (type, data) => [type, data.width, data.height, data.imageAspectRatio, data.imageFrameAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename, data.labels, data.reactions],
   color: (type, data, interfaceScale) => [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, data.labels, data.reactions, interfaceScale],
   table: (type, data) => [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption, data.labels, data.reactions],
@@ -298,6 +299,24 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
   };
 };
 
+function createUnmeasuredDimensionResolver(interfaceScale: number) {
+  const columnSizes = new WeakMap<object, ReturnType<typeof getSavedItemDimensions>>();
+  return (item: any, fallbackSize: number) => {
+    const size = getSavedItemDimensions(item, fallbackSize, interfaceScale);
+    const data = item?.data;
+    if (item?.type !== 'column' || data?.collapsed || !Array.isArray(data?.cards) || !data.cards.length) return size;
+
+    const cached = columnSizes.get(data);
+    if (cached) return cached;
+    const rowWidth = getColumnCardContentWidth(size.width);
+    const rowsHeight = data.cards.reduce((sum: number, card: any) => sum + getColumnRowGeometry(card, rowWidth, interfaceScale).height, 0);
+    const height = Math.max(size.height, getColumnContentHeight(rowsHeight, data.cards.length));
+    const estimate = { ...size, height };
+    columnSizes.set(data, estimate);
+    return estimate;
+  };
+}
+
 /**
  * Keep observed content bounds in a store scoped to one board identity.
  * Coordinates and non-layout data do not invalidate a measurement.
@@ -311,14 +330,15 @@ export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interf
     store.retainItems(items);
   }, [items, store]);
 
+  const getUnmeasuredDimensions = useMemo(() => createUnmeasuredDimensionResolver(interfaceScale), [interfaceScale]);
   const resolveDimensions = useMemo(() => (item: any, measured: ReturnType<typeof buildMeasurement> | undefined, fallbackSize = 120) => {
     if (!measured || measured.type !== item?.type || measured.signature !== getMeasuredItemLayoutSignature(item, interfaceScale)) {
-      return getSavedItemDimensions(item, fallbackSize, interfaceScale);
+      return getUnmeasuredDimensions(item, fallbackSize);
     }
     return item.type === 'table'
       ? { width: getSavedItemDimensions(item, fallbackSize, interfaceScale).width, height: measured.height }
       : { width: measured.width, height: measured.height };
-  }, [interfaceScale]);
+  }, [getUnmeasuredDimensions, interfaceScale]);
 
   const getItemDimensions = useMemo(() => (item: any, fallbackSize?: number) =>
     resolveDimensions(item, item?.id ? store.getSize(item.id) : null, fallbackSize), [resolveDimensions, store]);

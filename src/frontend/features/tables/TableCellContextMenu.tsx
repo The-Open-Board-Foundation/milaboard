@@ -100,7 +100,7 @@ export default function TableCellContextMenu({ x, y, sessionKey, pointerOpened, 
     try {
       const result = await actionOf(name)?.(...args);
       if (!mountedRef.current || sessionRef.current !== session) return;
-      if (result !== false) closeMenu({ restoreFocus: true });
+      if (result !== false) closeMenu({ restoreFocus: name !== 'focusGridResize' });
     } catch {
       // Keep the menu open when the requested action fails.
     }
@@ -135,6 +135,14 @@ export default function TableCellContextMenu({ x, y, sessionKey, pointerOpened, 
       {row('clearCells', rowLabel === 'Row' && columnLabel === 'Column' ? 'Clear Cell' : 'Clear Cells', Trash2)}
       {row('deleteRow', `Delete ${rowLabel}`, Trash2, !presentation.canDeleteRow)}
       {row('deleteColumn', `Delete ${columnLabel}`, Trash2, !presentation.canDeleteColumn)}
+      {actionOf('selectRow') && <>
+        <ContextMenuDivider margin={6} />
+        {row('selectRow', 'Select Row', null)}
+        {row('selectColumn', 'Select Column', null)}
+        {actionOf('narrowColumn') && row('narrowColumn', 'Narrow Column', null)}
+        {actionOf('widenColumn') && row('widenColumn', 'Widen Column', null)}
+        {actionOf('focusGridResize') && row('focusGridResize', 'Resize Table with Arrow Keys', null)}
+      </>}
     </ContextMenuSurface>,
     document.body
   );

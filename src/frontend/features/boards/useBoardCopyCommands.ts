@@ -1291,10 +1291,24 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       if (sourceEntries.length !== 1) throw new Error('Duplicate nested cards one at a time.');
       const { item: source, containerId } = sourceEntries[0];
       const copy = addSyncPromptMarker(stripSyncedNoteMetadata(cloneColumnCard(source)), source);
-      registerClones([source], [copy], current, containerId);
-      const updated = setAllItems((previous: any) => previous.map((item: any) => item.id === containerId && item.type === 'column'
-        ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), copy] } } : item));
-      if (forceSync && !updated) throw new Error('The board changed before the synced copy could be prepared.');
+      const updated = setAllItems((previous: any[]) => {
+        const columnIndex = previous.findIndex(item => item.id === containerId && item.type === 'column');
+        const column = previous[columnIndex];
+        const cards = column?.data?.cards;
+        if (!Array.isArray(cards)) return previous;
+        const sourceIndex = cards.findIndex(card => card.id === source.id);
+        const liveSource = cards[sourceIndex];
+        if (!liveSource || (liveSource !== source && !same(liveSource, source))) return previous;
+
+        registerClones([liveSource], [copy], current, containerId);
+        const insertIndex = sourceIndex + 1;
+        const next = previous.slice();
+        next[columnIndex] = { ...column, data: { ...column.data,
+          cards: [...cards.slice(0, insertIndex), copy, ...cards.slice(insertIndex)]
+        } };
+        return next;
+      });
+      if (!updated) throw new Error('The source card or board changed before the copy could be added.');
       if (forceSync && isNoteType(source.type)) {
         operationCoordinator.registerSyncedNoteCopies(current.boardKey, [syncedCopyIntent(copy, source, current, containerId)]);
       }

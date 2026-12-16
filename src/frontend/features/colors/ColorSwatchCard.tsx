@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Keyb
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getAvailableWidth, getInterfaceScale, getUpdateItemData } from '../../tools/toolContext';
 import { COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU, createColorSwatchCaption, getColorSwatchDisplayValue, getColorSwatchHex, normalizeColorSwatchColor, parseColorSwatchValue } from '../../../shared/domain/colorSwatch';
+import { COLUMN_CARD_FRAME, COLUMN_SWATCH_CAPTION_HEIGHT, COLUMN_SWATCH_PADDING, getColumnSwatchGeometry } from '../../../shared/domain/columnCardGeometry';
+import './colorSwatchColumn.css';
 import { ResizeGrabber } from '../../tools/shared';
 import NoteContentView from '../notes/NoteContentView';
 import CardReactionControl from '../items/CardReactionControl';
@@ -114,7 +116,7 @@ function SwatchCaption({ ctx, caption, renderCaption, editing, readOnly, padding
         event.stopPropagation();
         ctx.setEditing?.(true);
       }}
-      style={{ padding, boxSizing: 'border-box', fontSize: 12, lineHeight: '20px', color: 'var(--mila-text-primary)' }}
+      style={{ padding, boxSizing: 'border-box', minHeight: ctx.isColumnCard ? COLUMN_SWATCH_CAPTION_HEIGHT : undefined, fontSize: 12, lineHeight: '20px', color: 'var(--mila-text-primary)' }}
     >
       {editing ? (
         <NoteRichEditor loading={<NoteContentView data={{ content: caption }} searchQuery={searchQuery} />}
@@ -160,7 +162,12 @@ export default function ColorSwatchCard({ item, ctx }: CardProps) {
   const color = data.color;
   const globalPreview = getGlobalPreview(ctx, selectionPreview.previewHex, color);
   const interfaceScale = getInterfaceScale(ctx);
-  const { constrainedWidth, mediaHeight } = getSwatchMediaSize(data, ctx, interfaceScale);
+  const availableWidth = getAvailableWidth(ctx);
+  const columnGeometry = ctx.isColumnCard && availableWidth !== null
+    ? getColumnSwatchGeometry(data.media, availableWidth, interfaceScale) : null;
+  const { constrainedWidth, mediaHeight } = columnGeometry
+    ? { constrainedWidth: columnGeometry.width, mediaHeight: columnGeometry.mediaHeight }
+    : getSwatchMediaSize(data, ctx, interfaceScale);
   const [editingValue, setEditingValue] = useState(false);
   const [draftValue, setDraftValue] = useState('');
   const [pickerPreview, setPickerPreview] = useState<SwatchColor | null>(null);
@@ -256,11 +263,12 @@ export default function ColorSwatchCard({ item, ctx }: CardProps) {
   };
   const valueLabelVisible = valueVisible && !editingValue;
   const valueEditorVisible = canEditSwatchValue(valueVisible, editingValue, readOnly);
-  const mediaStyle = swatchMediaStyle(constrainedWidth, mediaHeight, hex, globalPreview, pickerPreview);
-  const captionPadding = swatchCaptionPadding(interfaceScale);
+  const mediaStyle = swatchMediaStyle(columnGeometry?.mediaWidth ?? constrainedWidth, mediaHeight, hex, globalPreview, pickerPreview);
+  const captionPadding = columnGeometry ? '20px min(24px, 12%)' : swatchCaptionPadding(interfaceScale);
+  const rootStyle = swatchRootStyle(ctx, constrainedWidth);
 
-  return (
-    <div data-color-swatch-card={item.id} className={`color-swatch-card ${ctx.isSelected ? 'mila-card-selected' : ''}`} style={swatchRootStyle(ctx, constrainedWidth)}>
+  const swatch = (
+    <div data-color-swatch-card={item.id} className={`color-swatch-card ${ctx.isSelected ? 'mila-card-selected' : ''}`} style={columnGeometry ? { ...rootStyle, width: '100%', backgroundColor: 'var(--mila-card-bg)', border: `${COLUMN_CARD_FRAME}px solid var(--mila-card-border)` } : rootStyle}>
       <div
         className="color-swatch-card__media"
         style={mediaStyle}
@@ -337,4 +345,7 @@ export default function ColorSwatchCard({ item, ctx }: CardProps) {
       )}
     </div>
   );
+  return columnGeometry ? <div className="color-swatch-column-slot" style={{ padding: `${COLUMN_SWATCH_PADDING}px ${columnGeometry.padding}px` }}>
+    {swatch}
+  </div> : swatch;
 }

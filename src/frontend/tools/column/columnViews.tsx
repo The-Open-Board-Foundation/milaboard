@@ -1,10 +1,11 @@
 import SidebarActionControl from '../../components/SidebarActionControl';
+import SidebarMoreIcon from '../../components/SidebarMoreIcon';
 import { DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent';
 import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteForegroundColor, isLightItemForeground } from '../../../shared/domain/itemColor';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type MouseEventHandler, type PointerEvent, type SyntheticEvent } from 'react';
-import { Minus, MoreHorizontal, Plus, TextCursorInput } from 'lucide-react';
-import { getColumnCardContentWidth, getItemDimensions } from '../../../shared/domain/itemGeometry';
-import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react';
+import { Minus, Plus, TextCursorInput } from 'lucide-react';
+import { COLUMN_CARD_GAP, COLUMN_CARD_INSET, getColumnCardContentWidth, getItemDimensions } from '../../../shared/domain/itemGeometry';
+import { EMPTY_CONTENT_COUNTS, formatContentCounts, getColumnContentCounts } from '../../../shared/domain/contentCounts';
 import { normalizeNoteData } from '../../../shared/domain/noteContent';
 import { createId } from '../../../shared/id';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
@@ -21,10 +22,9 @@ import { createColumnSearchMatcher } from '../../features/labels/labelSearch';
 import AttachedComments from '../../features/comments/AttachedComments';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { isBoardReferenceType } from '../cardCapabilities';
-
-function ColumnMoreButton({ onClick, preserveFocus = false }: { onClick: MouseEventHandler<HTMLButtonElement>; preserveFocus?: boolean }) {
-  return <button type="button" aria-label="More column actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onPointerDown={preserveFocus ? event => event.preventDefault() : undefined} onClick={onClick}><MoreHorizontal size={ICON_SIZE.md} /></button>;
-}
+import { useSelectedNoteClick } from '../../features/notes/useSelectedNoteClick';
+import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
+import { useDismissNoteToolbarPopup } from '../../features/notes/noteToolbarPopups';
 
 const EMPTY_CARDS: ToolItem[] = [];
 
@@ -156,6 +156,12 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   const itemActions = useOptionalItemPresentationActions();
   const callbacksRef = useRef<{ setBackground: (value: unknown) => void; setAccent: (value: unknown) => void } | null>(null);
   const columnRootRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const canClickRename = Boolean(isSelected && !isEditing && !readOnly && !ctx.nestedSelection
+    && !ctx.isPreview && !ctx.isTrashPreview && !ctx.presentationActive && !ctx.drawingMode && !ctx.isBeingDragged);
+  const { onClick: onTitleClick } = useSelectedNoteClick(canClickRename, item.id, () => {
+    if (!ctx.isSpacePressed?.()) setEditing(true);
+  }, titleRef);
   const setBackground = useCallback((value: unknown) => {
     if (!readOnly) updateItemData(item.id, (currentData: ItemData) => {
       if (areItemColorsEqual(currentData.backgroundColor, value)) return currentData;
@@ -399,14 +405,16 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
   };
 
-  const cardGap = ctx.isUnsorted ? 7 : 8;
   const renderColumnCard = (card: ToolItem, index: number) => {
     const renderInsertionLine = () => (
       (lineAtTop || lineAtBottom) && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2"
-          style={{ backgroundColor: 'var(--mila-column-title)', top: lineAtBottom ? '100%' : index === 0 ? 0 : -cardGap / 2 }}
+          style={{
+            backgroundColor: 'var(--mila-column-title)',
+            top: lineAtBottom ? `calc(100% + ${COLUMN_CARD_GAP / 2}px)` : -COLUMN_CARD_GAP / 2
+          }}
         />
       )
     );
@@ -439,7 +447,9 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   };
 
   const renderColumnHeader = () => (
-    <div className="mila-column-header">
+    <div className="mila-column-header" onDoubleClick={event => {
+      if (!ctx.presentationActive) event.stopPropagation();
+    }}>
       {isEditing && !readOnly ? (
         <ItemTitleEditor
           value={item.data.title}
@@ -450,16 +460,21 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           multiline
           className="mila-column-header-title-input bg-transparent outline-none select-text text-center"
           style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}
-          onCommit={title => updateItemData(item.id, (data: ItemData) => ({ ...data, title }))}
+          onCommit={title => {
+            if (getColumnTitle(item.data.title) === title) return;
+            updateItemData(item.id, data => getColumnTitle(data.title) === title ? data : { ...data, title });
+          }}
           onFinish={() => setEditing(false)}
         />
       ) : (
-        <h3 className="mila-column-header-title cursor-pointer select-none text-center" style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }} onDoubleClick={event => { event.stopPropagation(); if (!readOnly) setEditing(true); }}>
-          {getColumnTitle(item.data.title)}
+        <h3 className="mila-column-header-title select-none text-center" style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}>
+          <span ref={titleRef} className={canClickRename ? 'cursor-pointer' : undefined} onClick={onTitleClick}>
+            {getColumnTitle(item.data.title)}
+          </span>
         </h3>
       )}
       <p className="mila-column-header-count select-none" style={{ color: 'var(--mila-column-subtitle)' }}>
-        {formatContentCounts(getContentCounts(layoutCards))}
+        {formatContentCounts(getColumnContentCounts(layoutCards))}
       </p>
     </div>
   );
@@ -468,10 +483,12 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     <div
       id={`column-cards-${item.id}`}
       data-column-comment-drop-area={item.id}
-      className={`ListContainer flex flex-col mx-[8px] mb-[8px] transition-all ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : ''} ${isDropTarget && dropCardCount === 0 ? 'ring-2 ring-white/50' : ''}`}
+      className={`ListContainer flex flex-col transition-all ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : ''} ${isDropTarget && dropCardCount === 0 ? 'ring-2 ring-white/50' : ''}`}
       style={{
         backgroundColor: layoutCards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent',
-        rowGap: cardGap
+        marginInline: COLUMN_CARD_INSET,
+        marginBottom: COLUMN_CARD_INSET,
+        rowGap: COLUMN_CARD_GAP
       }}
       data-long-press-delay="500"
       data-allow-double-click-creates="true"
@@ -612,20 +629,25 @@ export function ColumnNodeMenu({
   );
 }
 
-export function ColumnSelectedSidebar(slots: CardSidebarSlots) {
-  return <>
-    {slots.color}
+function ColumnSidebar({ preserveFocus, ...slots }: CardSidebarSlots & { preserveFocus?: boolean }) {
+  const dismissPopup = useDismissNoteToolbarPopup();
+  return <div className="mila-column-selected-rail" role="group" aria-label="Column tools">
+    {slots.color && <div className="mila-card-rail-color">{slots.color}</div>}
     {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
     {slots.shared}
-    <ColumnMoreButton onClick={slots.onMore} />
-  </>;
+    <button type="button" aria-label="More column actions" title="More column actions" aria-haspopup="menu" data-note-toolbar
+      className="mila-sidebar-more-button" disabled={slots.disabled}
+      onPointerDown={preserveFocus ? event => event.preventDefault() : undefined}
+      onClick={event => { if (dismissPopup?.() !== false) slots.onMore(event, true); }}>
+      <SidebarMoreIcon />
+    </button>
+  </div>;
+}
+
+export function ColumnSelectedSidebar(slots: CardSidebarSlots) {
+  return <NoteToolbarPopupScope><ColumnSidebar {...slots} /></NoteToolbarPopupScope>;
 }
 
 export function ColumnEditingSidebar(slots: CardSidebarSlots) {
-  return <>
-    {slots.color}
-    {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
-    {slots.shared}
-    <ColumnMoreButton preserveFocus onClick={slots.onMore} />
-  </>;
+  return <NoteToolbarPopupScope><ColumnSidebar {...slots} preserveFocus /></NoteToolbarPopupScope>;
 }

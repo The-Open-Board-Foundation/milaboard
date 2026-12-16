@@ -1,6 +1,8 @@
 import { isDocumentDetailView } from '../../../shared/domain/documentContent';
 import { DEFAULT_BOARD_COLOR } from '../../../shared/domain/containerContent';
 import { getItemAccentColor, getNoteBackgroundColor, getNoteForegroundColor } from '../../../shared/domain/itemColor';
+import { COLUMN_CARD_FRAME, COLUMN_SKETCH_PADDING, COLUMN_SWATCH_PADDING } from '../../../shared/domain/columnCardGeometry';
+import { getColorSwatchValueText } from '../../../shared/domain/itemText';
 import { strokeCenterlinePath, strokePathData } from '../../lib/strokes';
 import { CARD_PADDING, createLayoutScene, font, type Box, type LayoutCard, type LayoutLine, type LayoutText, type Point } from './boardLayoutScene';
 import { fetchLayoutImage } from './boardLayoutMedia';
@@ -95,10 +97,19 @@ function drawLine(ctx: CanvasRenderingContext2D, { geometry, style, label }: Lay
 
 function drawStrokes(ctx: CanvasRenderingContext2D, card: LayoutCard, background: string) {
   const { width, height, item: { data } } = card;
-  const scaleX = width / (data.originalWidth || width);
-  const scaleY = height / (data.originalHeight || height);
+  const framedSketch = data.sketch === true && card.columnRow;
+  const innerWidth = framedSketch ? Math.max(1, width - 2 * COLUMN_CARD_FRAME) : width;
+  const innerHeight = framedSketch ? Math.max(1, height - 2 * (COLUMN_SKETCH_PADDING + COLUMN_CARD_FRAME)) : height;
+  const originalWidth = data.originalWidth || innerWidth;
+  const originalHeight = data.originalHeight || innerHeight;
+  const scaleX = innerWidth / originalWidth;
+  const scaleY = innerHeight / originalHeight;
   const compensation = data.scaleStrokes ? 1 : 1 / Math.max(scaleX, scaleY);
-  ctx.scale(scaleX, scaleY);
+  if (framedSketch) {
+    const scale = Math.min(scaleX, scaleY);
+    ctx.translate((width - originalWidth * scale) / 2, (height - originalHeight * scale) / 2);
+    ctx.scale(scale, scale);
+  } else ctx.scale(scaleX, scaleY);
   ctx.lineJoin = ctx.lineCap = 'round';
   for (const stroke of data.strokes || []) {
     if (!stroke.points?.length) continue;
@@ -121,8 +132,10 @@ function drawStrokes(ctx: CanvasRenderingContext2D, card: LayoutCard, background
 function drawTable(ctx: CanvasRenderingContext2D, card: LayoutCard, y: number) {
   if (!card.table) return y;
   const { widths, rows } = card.table;
+  const frame = card.columnRow ? COLUMN_CARD_FRAME : 0;
+  y += frame;
   for (const row of rows) {
-    let x = 0;
+    let x = frame;
     row.cells.forEach(({ cell, text }, index) => {
       const width = widths[index];
       const background = getItemAccentColor(cell.backgroundColor) || '#ffffff';
@@ -136,7 +149,7 @@ function drawTable(ctx: CanvasRenderingContext2D, card: LayoutCard, y: number) {
     });
     y += row.height;
   }
-  return y;
+  return y + frame;
 }
 
 function placeholder(ctx: CanvasRenderingContext2D, width: number, height: number, label: string) {
@@ -144,6 +157,31 @@ function placeholder(ctx: CanvasRenderingContext2D, width: number, height: numbe
   ctx.fillRect(0, 0, width, height);
   if (height < 16 || width < 18) return;
   drawText(ctx, { fontSize: 11, height: 15, lines: [label], alignment: 'center' }, 4, (height - 13) / 2, width - 8);
+}
+
+function drawColumnSwatch(ctx: CanvasRenderingContext2D, card: LayoutCard, color: string) {
+  const frame = card.columnRow?.swatch;
+  if (!frame) return;
+  const { padding, width, mediaWidth, mediaHeight } = frame;
+  const mediaX = padding + COLUMN_CARD_FRAME;
+  const mediaY = COLUMN_SWATCH_PADDING + COLUMN_CARD_FRAME;
+  const height = card.height - 2 * COLUMN_SWATCH_PADDING;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#d7dbe0';
+  ctx.lineWidth = COLUMN_CARD_FRAME;
+  ctx.fillRect(padding, COLUMN_SWATCH_PADDING, width, height);
+  ctx.strokeRect(padding + 0.5, COLUMN_SWATCH_PADDING + 0.5, width - 1, height - 1);
+  ctx.fillStyle = color;
+  ctx.fillRect(mediaX, mediaY, mediaWidth, mediaHeight);
+  const inset = Math.min(COLUMN_SWATCH_PADDING, mediaWidth * 0.12);
+  const textWidth = Math.max(1, mediaWidth - 2 * inset);
+  const value = getColorSwatchValueText(card.item.data);
+  if (value) drawText(ctx, { fontSize: 12, height: 20, lines: [value] }, mediaX + inset, mediaY + 12, textWidth, getNoteForegroundColor(color) || INK);
+  let captionY = mediaY + mediaHeight + 20;
+  for (const block of card.body) {
+    drawText(ctx, block, mediaX + inset, captionY, textWidth);
+    captionY += block.height;
+  }
 }
 
 async function drawCard(ctx: CanvasRenderingContext2D, card: LayoutCard, background: string, signal: AbortSignal, checkpoint: () => Promise<void>): Promise<number> {
@@ -163,6 +201,8 @@ async function drawCard(ctx: CanvasRenderingContext2D, card: LayoutCard, backgro
       ctx.translate(card.x, card.y);
       if (type === 'comment' && data.collapsed) {
         placeholder(ctx, width, height, '…');
+      } else if (card.columnRow?.swatch) {
+        drawColumnSwatch(ctx, card, swatch || '#ffffff');
       } else if (type === 'draw') {
         if (data.sketch === true) {
           ctx.fillStyle = '#ffffff';

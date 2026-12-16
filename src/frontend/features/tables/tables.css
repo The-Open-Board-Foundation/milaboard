@@ -19,6 +19,14 @@
   pointer-events: none;
 }
 
+.table-card-column {
+  border: 1px solid var(--mila-table-frame);
+}
+
+.table-card-column::after {
+  content: none;
+}
+
 .table-card.mila-card-selected {
   outline-color: var(--mila-table-selection);
 }
@@ -46,6 +54,12 @@
   width: 100%;
   margin: 0;
   padding: 34px 8px 8px 34px;
+}
+
+.table-viewport-shell:has(> .table-card-column):is(.table-viewport-shell-active, :has(.table-card-selected), :has(.table-cell:focus)) {
+  width: 100%;
+  margin: 0;
+  padding: 0;
 }
 
 .table-grid {
@@ -244,6 +258,19 @@
 .table-grid-resize-handle:focus-visible {
   outline: 2px solid var(--mila-card-text, var(--mila-ink));
   outline-offset: 2px;
+}
+
+.table-card-column .table-grid-resize-handle {
+  right: 0;
+  bottom: 0;
+}
+
+.table-card-column .table-grid-resize-handle::after {
+  inset: auto 2px 2px auto;
+}
+
+.table-card-column .table-grid-resize-handle:focus-visible {
+  outline-offset: -2px;
 }
 
 .table-grid-row {

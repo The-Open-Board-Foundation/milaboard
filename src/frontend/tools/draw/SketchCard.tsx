@@ -3,6 +3,7 @@ import { Pencil, Undo2 } from 'lucide-react';
 import { createId } from '../../../shared/id';
 import { appendDrawingPoint, createDrawingStroke, getDrawingPressure } from '../../../shared/domain/drawingStrokes';
 import { getItemDimensions, getSafeItemDimension } from '../../../shared/domain/itemGeometry';
+import { COLUMN_SKETCH_PADDING, getColumnSketchDimensions } from '../../../shared/domain/columnCardGeometry';
 import { MAX_ITEM_DATA_BYTES } from '../../../shared/domain/limits';
 import { validateItemData } from '../../../shared/domain/itemValidation';
 import DrawingStroke from '../../components/DrawingStroke';
@@ -28,6 +29,8 @@ export default function SketchCard({ item, ctx }: CardProps) {
   const [busy, setBusy] = useState(false);
   const editing = Boolean(ctx.isEditing && !ctx.readOnly && !item.data.locked);
   const dimensions = ctx.getItemDimensions?.(item) || getItemDimensions(item);
+  const columnDimensions = ctx.isColumnCard && ctx.availableWidth
+    ? getColumnSketchDimensions(item.data, ctx.availableWidth) : null;
   const originalWidth = getSafeItemDimension(item.data.originalWidth, dimensions.width);
   const originalHeight = getSafeItemDimension(item.data.originalHeight, dimensions.height);
   const strokes = readStrokes(item.data);
@@ -70,11 +73,18 @@ export default function SketchCard({ item, ctx }: CardProps) {
 
   const locate = (event: PointerEvent<SVGSVGElement> | globalThis.PointerEvent, svg: SVGSVGElement) => {
     const rect = svg.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width * originalWidth;
-    const y = (event.clientY - rect.top) / rect.height * originalHeight;
+    const scaleX = rect.width / originalWidth;
+    const scaleY = rect.height / originalHeight;
+    const fitScale = Math.min(scaleX, scaleY);
+    const x = columnDimensions
+      ? (event.clientX - rect.left - (rect.width - originalWidth * fitScale) / 2) / fitScale
+      : (event.clientX - rect.left) / scaleX;
+    const y = columnDimensions
+      ? (event.clientY - rect.top - (rect.height - originalHeight * fitScale) / 2) / fitScale
+      : (event.clientY - rect.top) / scaleY;
     return {
       point: { x: Math.min(originalWidth, Math.max(0, x)), y: Math.min(originalHeight, Math.max(0, y)), pressure: getDrawingPressure(event) },
-      outside: x < 0 || y < 0 || x > originalWidth || y > originalHeight
+      outside: !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > originalWidth || y > originalHeight
     };
   };
 
@@ -83,7 +93,8 @@ export default function SketchCard({ item, ctx }: CardProps) {
     event.preventDefault();
     event.stopPropagation();
     if (busyRef.current || gestureRef.current) return;
-    const { point } = locate(event, event.currentTarget);
+    const { point, outside } = locate(event, event.currentTarget);
+    if (outside) return;
     const stroke = createDrawingStroke({ id: createId(), point, color: DEFAULT_INK_COLOR, strokeSize: 4 });
     if (!stroke) return;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -125,7 +136,9 @@ export default function SketchCard({ item, ctx }: CardProps) {
 
   return <div
     className={`relative rounded border border-edge ${ctx.isPreview ? 'pointer-events-none' : 'pointer-events-auto'} bg-[var(--mila-card-bg)] text-[var(--mila-card-text)] ${ctx.isSelected ? 'mila-card-selected' : ''}`}
-    style={{ width: dimensions.width, maxWidth: '100%', aspectRatio: `${dimensions.width} / ${dimensions.height}` }}
+    style={columnDimensions
+      ? { ...columnDimensions, maxWidth: '100%', paddingBlock: COLUMN_SKETCH_PADDING }
+      : { width: dimensions.width, maxWidth: '100%', aspectRatio: `${dimensions.width} / ${dimensions.height}` }}
     onDoubleClick={event => {
       if (ctx.readOnly || ctx.isPreview || item.data.locked) return;
       event.stopPropagation();
@@ -138,7 +151,7 @@ export default function SketchCard({ item, ctx }: CardProps) {
         finishEditing();
       }
     }}>
-    <svg ref={viewRef} viewBox={`0 0 ${originalWidth} ${originalHeight}`} preserveAspectRatio="none"
+    <svg ref={viewRef} viewBox={`0 0 ${originalWidth} ${originalHeight}`} preserveAspectRatio={columnDimensions ? 'xMidYMid meet' : 'none'}
       className={`block h-full w-full overflow-hidden rounded ${editing ? 'touch-none cursor-crosshair' : ''}`}
       tabIndex={editing ? 0 : -1} aria-label="Sketch drawing area"
       onPointerDown={startStroke} onPointerMove={moveStroke}

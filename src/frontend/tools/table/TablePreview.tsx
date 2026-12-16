@@ -2,7 +2,7 @@ import type { ToolContext, ToolItem } from '../cardConfiguration';
 import type { TableColumn, TableRow } from '../../features/tables/tableTypes';
 import { lazy, Suspense } from 'react';
 import { getTableDimensions } from '../../../shared/domain/tableContent';
-import { getTableDisplayWidth } from '../../features/tables/tableDisplayGeometry';
+import { getTableColumnScale, getTableFrameInset } from '../../features/tables/tableDisplayGeometry';
 import '../../features/tables/tables.css';
 
 
@@ -12,13 +12,14 @@ const TrashTableContentPreview = lazy(() => import('./TrashTableContentPreview')
 function TableShapePreview({ item, ctx, ghost }: { item: ToolItem; ctx: ToolContext; ghost?: boolean }) {
   const data = item?.data || {};
   const dimensions = getTableDimensions(data);
-  const displayWidth = getTableDisplayWidth(dimensions.width, ctx);
-  const columnScale = dimensions.width > 0 ? displayWidth / dimensions.width : 1;
+  const columnScale = getTableColumnScale(dimensions.width, ctx);
+  const frameInset = getTableFrameInset(ctx);
+  const displayWidth = dimensions.width * columnScale + 2 * frameInset;
   const rows = ghost && Array.isArray(data.rows) ? data.rows : [];
   const columns = ghost && Array.isArray(data.columns) ? data.columns : [];
 
   return <div aria-hidden={ghost ? 'true' : undefined} role={ghost ? undefined : 'status'} aria-label={ghost ? undefined : 'Loading table'} aria-busy={ghost ? undefined : true}
-    className="table-card table-preview" style={{ width: displayWidth, minHeight: dimensions.height, pointerEvents: 'none' }}>
+    className={`table-card table-preview ${frameInset ? 'table-card-column' : ''}`} style={{ width: displayWidth, minHeight: dimensions.height + 2 * frameInset, pointerEvents: 'none' }}>
     {ghost && rows.length > 0 && columns.length > 0 && <div className="table-grid" style={{
       gridTemplateColumns: columns.map((column: TableColumn) => `${column.width * columnScale}px`).join(' '),
       gridTemplateRows: rows.map((row: TableRow) => `${row.height}px`).join(' ')

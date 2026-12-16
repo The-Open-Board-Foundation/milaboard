@@ -3,8 +3,12 @@ import { getBoardTitle, getColumnTitle } from '../../../shared/domain/containerC
 import { getDocumentPreviewContent, isDocumentDetailView } from '../../../shared/domain/documentContent';
 import { getColorSwatchHex } from '../../../shared/domain/colorSwatch';
 import { getCommentText } from '../../../shared/domain/commentContent';
-import { getColumnCardContentWidth, getItemDimensions, COLUMN_HEADER_HEIGHT } from '../../../shared/domain/itemGeometry';
-import { getColorSwatchDisplayText, getItemDisplayText } from '../../../shared/domain/itemText';
+import { COLUMN_CARD_INSET, getColumnCardContentWidth, getItemDimensions } from '../../../shared/domain/itemGeometry';
+import {
+  COLUMN_CARD_FRAME, COLUMN_SWATCH_CAPTION_HEIGHT, COLUMN_SWATCH_PADDING,
+  getColumnContentHeight, getColumnRowGeometry, getColumnRowOffset, type ColumnRowGeometry
+} from '../../../shared/domain/columnCardGeometry';
+import { getColorSwatchCaptionText, getColorSwatchDisplayText, getItemDisplayText } from '../../../shared/domain/itemText';
 import { itemSection, SECTION_CANVAS } from '../../../shared/domain/itemSections';
 import { getLineControlPoint } from '../../../shared/domain/lineCurve';
 import { resolveLineEndpoint } from '../../../shared/domain/lineEndpoints';
@@ -44,6 +48,7 @@ export interface LayoutCard extends Box {
   children: LayoutCard[];
   table: LayoutTable | null;
   swatch: string | null;
+  columnRow?: ColumnRowGeometry;
 }
 
 export interface LayoutLine {
@@ -169,39 +174,59 @@ function layoutTable(ctx: CanvasRenderingContext2D, table: TableData, width: num
 
 export async function createLayoutScene(ctx: CanvasRenderingContext2D, items: Item[], attachments: Record<string, Attachment>, attachmentPath: string, checkpoint: () => Promise<void>) {
   const indexed = new Map<string, LayoutCard>();
-  const layoutCard = async (item: Item, x: number, y: number, maxWidth?: number): Promise<LayoutCard> => {
+  const layoutCard = async (item: Item, x: number, y: number, rowWidth?: number): Promise<LayoutCard> => {
     await checkpoint();
-    const dimensions = getItemDimensions(item);
-    const width = Math.min(maxWidth ?? dimensions.width, dimensions.width);
-    const innerWidth = Math.max(1, width - CARD_PADDING * 2);
+    const columnRow = rowWidth === undefined ? undefined : getColumnRowGeometry(item, rowWidth);
+    const dimensions = columnRow ?? getItemDimensions(item);
+    const { width } = dimensions;
+    const swatchFrame = columnRow?.swatch;
+    const textPadding = swatchFrame ? Math.min(COLUMN_SWATCH_PADDING, swatchFrame.mediaWidth * 0.12) : CARD_PADDING;
+    const innerWidth = Math.max(1, (swatchFrame?.mediaWidth ?? width) - textPadding * 2);
     const content = contentOf(item, attachments);
     const title = content.title ? wrapText(ctx, { ...plain(content.title, 14), bold: true }, innerWidth) : null;
-    const body = content.body.filter(block => block.text || block.divider).map(block => wrapText(ctx, block, innerWidth));
-    const textHeight = (title?.height || 0) + body.reduce((sum, block) => sum + block.height, 0);
+    const blocks = swatchFrame ? item.data.showCaption === false ? [] : [plain(getColorSwatchCaptionText(item.data), 12)] : content.body;
+    const body = blocks.filter(block => block.text || block.divider).map(block => {
+      const wrapped = wrapText(ctx, block, innerWidth);
+      return swatchFrame ? { ...wrapped, height: wrapped.lines.length * 20 } : wrapped;
+    });
+    const bodyHeight = body.reduce((sum, block) => sum + block.height, 0);
+    const textHeight = (title?.height || 0) + bodyHeight;
     const media = getLayoutMedia(item.type, item.data, attachments, attachmentPath);
-    const table = item.type === 'table' && !validateTableContent(item.data) ? layoutTable(ctx, item.data as TableData, width) : null;
+    const tableFrame = columnRow && item.type === 'table' ? COLUMN_CARD_FRAME : 0;
+    const table = item.type === 'table' && !validateTableContent(item.data)
+      ? layoutTable(ctx, item.data as TableData, Math.max(1, width - 2 * tableFrame)) : null;
     const tableHeight = table?.rows.reduce((sum, row) => sum + row.height, 0) || 0;
     const swatch = item.type === 'color' ? getColorSwatchHex(item.data.color) : null;
     const nodeKind = item.type === 'board' || item.type === 'shortcut' || (item.type === 'document' && !isDocumentDetailView(item.data));
     const fileFrameRatio = item.type === 'file' && media ? getFileImageFrameRatio(item.data) : undefined;
     const cropMedia = Boolean(fileFrameRatio && isValidImageAspectRatio(item.data.imageFrameAspectRatio));
-    const mediaHeight = nodeKind ? Math.min(width, 98) : swatch ? Math.max(32, dimensions.height - textHeight - 20)
-      : fileFrameRatio ? width / fileFrameRatio
-      : media && item.type === 'file' ? dimensions.height * (width / dimensions.width)
-      : media ? Math.max(55, dimensions.height - textHeight - 20) : 0;
-    const contentHeight = (textHeight ? textHeight + CARD_PADDING * (table ? 1 : 2) : 0) + tableHeight + mediaHeight;
-    let height = Math.max(maxWidth && media ? MIN_CARD_HEIGHT : dimensions.height, contentHeight);
+    const mediaHeight = swatchFrame?.mediaHeight ?? (
+      nodeKind ? Math.min(width, columnRow ? 44 : 98) : swatch ? Math.max(32, dimensions.height - textHeight - 20)
+        : fileFrameRatio ? width / fileFrameRatio
+        : media && item.type === 'file' ? dimensions.height * (width / getItemDimensions(item).width)
+        : media ? Math.max(55, dimensions.height - textHeight - 20) : 0
+    );
+    let contentHeight = (textHeight ? textHeight + CARD_PADDING * 2 : 0) + mediaHeight;
+    if (table) {
+      contentHeight = 2 * tableFrame + tableHeight + (title ? CARD_PADDING + title.height + 2 : 0)
+        + (body.length ? bodyHeight + 6 + CARD_PADDING : 0);
+    } else if (swatchFrame) {
+      const captionHeight = item.data.showCaption === false ? 0 : Math.max(COLUMN_SWATCH_CAPTION_HEIGHT, bodyHeight + 40);
+      contentHeight = mediaHeight + captionHeight + 2 * (COLUMN_SWATCH_PADDING + COLUMN_CARD_FRAME);
+    }
+    let height = Math.max(columnRow && media && item.type === 'file' ? MIN_CARD_HEIGHT : dimensions.height, contentHeight);
     const children: LayoutCard[] = [];
     if (item.type === 'column' && item.data.collapsed !== true) {
-      let offset = COLUMN_HEADER_HEIGHT;
+      const childRowWidth = getColumnCardContentWidth(width);
+      let rowsHeight = 0;
       for (const child of item.data.cards || []) {
-        const card = await layoutCard(child, x + 8, y + offset, getColumnCardContentWidth(width));
+        const card = await layoutCard(child, x + COLUMN_CARD_INSET, y + getColumnRowOffset(rowsHeight, children.length), childRowWidth);
         children.push(card);
-        offset += card.height + 7;
+        rowsHeight += card.height;
       }
-      height = Math.max(height, offset + 8);
+      height = Math.max(height, getColumnContentHeight(rowsHeight, children.length));
     }
-    const card = { item, x, y, width, height, title, body, media, mediaHeight, cropMedia, children, table, swatch };
+    const card = { item, x, y, width, height, title, body, media, mediaHeight, cropMedia, children, table, swatch, columnRow };
     indexed.set(item.id, card);
     return card;
   };

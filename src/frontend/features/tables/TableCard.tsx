@@ -30,7 +30,7 @@ import TableCellContextMenu from './TableCellContextMenu';
 import NoteContentView from '../notes/NoteContentView';
 import AttachedComments from '../comments/AttachedComments';
 import TableMetadata from './TableMetadata';
-import { getTableColumnScale } from './tableDisplayGeometry';
+import { getTableColumnScale, getTableFrameInset } from './tableDisplayGeometry';
 import {
   applyCellDraft, cellJustifyContent, getTableCellAt, hasTableCellPosition, initialCellEditContent,
   isAxisIndexSelected, isBoldShortcut, isEditingOtherCell, isSameTableScope, selectedCellFields, snapshotCell, stepGridIndex,
@@ -184,6 +184,7 @@ export function TableCard({ item, ctx }: CardProps) {
   const { rows, columns } = resolvePreviewGrid(resize.preview, baseRows, baseColumns);
   const layoutDimensions = getTableDimensions({ rows, columns });
   const columnScale = getTableColumnScale(layoutDimensions.width, ctx);
+  const frameInset = getTableFrameInset(ctx);
   const displayColumnWidths = useMemo(() => columns.map((column: TableColumn) => column.width * columnScale), [columnScale, columns]);
   const displayWidth = displayColumnWidths.reduce((total: number, width: number) => total + width, 0);
 
@@ -641,7 +642,8 @@ export function TableCard({ item, ctx }: CardProps) {
   }, [activeDateIdentity]);
 
   const visibleEditing = readOnly ? null : editing;
-  const showAxisLabels = Boolean(isSelected || visibleEditing || activeDateEditing);
+  const showAxisLabels = !ctx.isColumnCard && Boolean(isSelected || visibleEditing || activeDateEditing);
+  const columnResizeStep = ctx.resizeContext?.snapEnabled ? Number(ctx.resizeContext.gridSize) : 8;
   const discardRichDraft = () => {
     if (!rootRef.current?.isConnected) return;
     const current = latestRef.current;
@@ -896,8 +898,7 @@ export function TableCard({ item, ctx }: CardProps) {
               if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
               event.preventDefault();
               event.stopPropagation();
-              const step = ctx.resizeContext?.snapEnabled ? Number(ctx.resizeContext.gridSize) : 8;
-              void resize.resizeColumnBy(column.id, event.key === 'ArrowLeft' ? -step : step);
+              void resize.resizeColumnBy(column.id, event.key === 'ArrowLeft' ? -columnResizeStep : columnResizeStep);
             }} />}
         </div>;
       })}
@@ -906,6 +907,7 @@ export function TableCard({ item, ctx }: CardProps) {
 
   const renderGridResize = () => !readOnly && isSelected && (
     <button type="button" className="table-grid-resize-handle" aria-label="Resize table rows and columns"
+      aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
       title="Resize table rows and columns" onPointerDown={resize.startGridResize}
       onKeyDown={event => {
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
@@ -918,6 +920,26 @@ export function TableCard({ item, ctx }: CardProps) {
       }} />
   );
 
+  const getContextMenuPresentation = () => {
+    if (!ctx.isColumnCard || !selectedBounds) return cellPresentation;
+    const row = rows[selectedBounds.focusRow];
+    const column = columns[selectedBounds.focusColumn];
+    if (!row || !column) return cellPresentation;
+    return {
+      ...cellPresentation,
+      selectRow: () => selectHeaderAxis('row', row.id),
+      selectColumn: () => selectHeaderAxis('column', column.id),
+      narrowColumn: readOnly || !isSelected ? null : () => resize.resizeColumnBy(column.id, -columnResizeStep),
+      widenColumn: readOnly || !isSelected ? null : () => resize.resizeColumnBy(column.id, columnResizeStep),
+      focusGridResize: readOnly || !isSelected ? null : () => {
+        const handle = rootRef.current?.querySelector<HTMLButtonElement>('.table-grid-resize-handle');
+        if (!handle) return false;
+        handle.focus();
+        return true;
+      }
+    };
+  };
+
   const renderFeedback = () => <>
     {formulas.error && <div className="table-formula-error" role="status">Some formulas could not be calculated.</div>}
     {error && <div className="table-formula-error" role="alert">
@@ -928,7 +950,7 @@ export function TableCard({ item, ctx }: CardProps) {
         Discard draft
       </button>}
     </div>}
-    {menuPoint && <TableCellContextMenu x={menuPoint.x} y={menuPoint.y} sessionKey={menuPoint} pointerOpened={menuPoint.pointerOpened} presentation={cellPresentation} onClose={closeContextMenu} />}
+    {menuPoint && <TableCellContextMenu x={menuPoint.x} y={menuPoint.y} sessionKey={menuPoint} pointerOpened={menuPoint.pointerOpened} presentation={getContextMenuPresentation()} onClose={closeContextMenu} />}
   </>;
 
   const renderGrid = () => (
@@ -985,7 +1007,7 @@ export function TableCard({ item, ctx }: CardProps) {
       }}
       data-item-presentation-owner-id={item.id} onFocusCapture={() => {
       if (!readOnly) itemPresentationActions?.setActiveItemPresentation(itemPresentationKey);
-    }} className={`table-card ${isSelected ? 'table-card-selected' : ''} ${isSelected && !selectedBounds ? 'mila-card-selected' : ''}`} data-table-owner-id={item.id} style={{ width: displayWidth, minHeight: layoutDimensions.height }}>
+    }} className={`table-card ${frameInset ? 'table-card-column' : ''} ${isSelected ? 'table-card-selected' : ''} ${isSelected && !selectedBounds ? 'mila-card-selected' : ''}`} data-table-owner-id={item.id} style={{ width: displayWidth + 2 * frameInset, minHeight: layoutDimensions.height + 2 * frameInset }}>
       <TableMetadata key={`${item.id}:title`} field="title" searchQuery={searchQuery} item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
         setItemEditing={setItemEditing} updateItemData={updateItemData} onEditingChange={setEditingMetadata}
         onBeginEditReady={onMetadataBeginEditReady} />

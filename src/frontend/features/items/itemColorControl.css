@@ -1,0 +1,61 @@
+.mila-context-menu.mila-item-color-picker {
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.mila-context-menu.mila-item-color-picker[data-color-modes] {
+  padding-top: max(0px, calc(8px * var(--mila-ui-scale, 1) - 1px));
+}
+
+.mila-item-color-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(8px * var(--mila-ui-scale, 1));
+  margin-inline: calc(-16px * var(--mila-ui-scale, 1));
+  margin-bottom: calc(24px * var(--mila-ui-scale, 1));
+}
+
+.mila-item-color-mode {
+  display: flex;
+  height: calc(56px * var(--mila-ui-scale, 1));
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: calc(6px * var(--mila-ui-scale, 1));
+  border-radius: var(--mila-radius-sm);
+  color: inherit;
+  font-size: calc(11px * var(--mila-ui-scale, 1));
+  font-weight: 600;
+  line-height: 1;
+}
+
+.mila-item-color-mode:is(:hover, [aria-pressed='true']) {
+  background: var(--mila-ctx-hover);
+}
+
+.mila-item-color-mode:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.mila-item-color-mode-icon {
+  width: calc(20px * var(--mila-ui-scale, 1));
+  height: calc(16px * var(--mila-ui-scale, 1));
+  flex: none;
+  border-radius: var(--mila-radius-xs);
+  background: currentColor;
+}
+
+.mila-item-color-mode-icon[data-mode='accent'] {
+  border: 1px solid currentColor;
+  background: linear-gradient(currentColor 0 28%, transparent 28%);
+}
+
+.mila-item-custom-color {
+  height: calc(32px * var(--mila-ui-scale, 1));
+}
+
+.mila-item-suggested-colors + .mila-item-custom-color {
+  margin-top: calc(20px * var(--mila-ui-scale, 1));
+}

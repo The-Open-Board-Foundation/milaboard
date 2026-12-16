@@ -834,8 +834,10 @@ export function TodoCard({ item, ctx }: CardProps) {
   );
 
   const renderTaskCheckbox = (task: TodoTask, taskReadOnly: boolean) => (
-    taskReadOnly ? <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'transparent', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
-      : <div className="mt-0.5"><TaskCheckbox checked={task.completed} onChange={(completed: boolean) => handleTaskCompletionChange(task, completed)} /></div>
+    <div className={ctx.isColumnCard ? undefined : 'mt-0.5'}>
+      {taskReadOnly ? <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'transparent', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
+        : <TaskCheckbox checked={task.completed} onChange={(completed: boolean) => handleTaskCompletionChange(task, completed)} />}
+    </div>
   );
 
   const renderTask = (task: TodoTask) => {
@@ -887,9 +889,12 @@ export function TodoCard({ item, ctx }: CardProps) {
   );
 
   const classes = getTodoCardClass(isBeingDragged, isOverValidDropTarget, isSelected);
+  const taskListPadding = ctx.isColumnCard
+    ? (todoData.showTitle ? 'px-6 pb-5' : 'px-6 py-5')
+    : (todoData.showTitle ? 'px-5.75 pb-4.5' : 'px-5.75 py-4.5');
 
   return (
-    <div ref={todoRootRef} className={classes} data-item-presentation-owner-id={item.id}
+    <div ref={todoRootRef} className={`${classes}${ctx.isColumnCard ? ' border border-[var(--mila-card-border)]' : ''}`} data-item-presentation-owner-id={item.id}
       onPointerDown={event => {
         if (event.target instanceof Element && !event.target.closest('[data-todo-task-id]')) setActiveTaskId(null);
       }}
@@ -898,7 +903,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       {renderTitle()}
 
       <div data-todo-drop-list={ctx.isPreview || ctx.isTrashPreview ? undefined : item.id}
-        className={`${todoData.showTitle ? 'px-5.75 pb-4.5 pt-0' : 'px-5.75 py-4.5'} flex flex-col`}>
+        className={`${taskListPadding} flex flex-col`}>
         {layoutTasks.map(renderTask)}
 
         {taskDeleteError && <p role="alert" className="mt-2 text-xs text-danger-text">{taskDeleteError}</p>}

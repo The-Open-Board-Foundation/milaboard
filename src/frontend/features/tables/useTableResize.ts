@@ -3,6 +3,7 @@ import type { ItemData, ResizeContext, UpdateItemData } from '../../tools/cardCo
 import { asTableData, errorMessage, type TableColumn, type TableData, type TableRow } from './tableTypes';
 import { getTableResizeCounts, resizeTableGrid, getTableResizedColumnWidth } from '../../../shared/domain/tableResize';
 import { getTableDimensions, TABLE_DEFAULT_ROW_HEIGHT, TABLE_NEW_COLUMN_WIDTH, TABLE_NEW_ROW_HEIGHT } from '../../../shared/domain/tableContent';
+import { getTableColumnScale } from './tableDisplayGeometry';
 import { resizeTableColumn } from '../../../shared/domain/tableStructure';
 
 const axisSignature = (data: TableData) => JSON.stringify({
@@ -118,9 +119,7 @@ export function useTableResize({
   const getScreenScales = useCallback((session: ResizeSession) => {
     const viewportScale = session.resizeContext?.viewportScale;
     const totalWidth = getTableDimensions(session.data).width;
-    const fitScale = session.isColumnCard && session.availableWidth !== undefined && Number.isFinite(session.availableWidth) && totalWidth > session.availableWidth
-      ? Math.max(1, session.availableWidth) / totalWidth
-      : 1;
+    const fitScale = getTableColumnScale(totalWidth, session);
     const vertical = viewportScale !== undefined && Number.isFinite(viewportScale) && viewportScale > 0 ? viewportScale : 1;
     return { horizontal: vertical * fitScale, vertical };
   }, []);

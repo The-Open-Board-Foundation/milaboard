@@ -1,5 +1,6 @@
 import NoteRichEditor from '../../features/notes/OnDemandNoteRichEditor';
 import { useBufferedNoteEditorFocusIntent } from '../../features/notes/useNoteEditorFocusIntent';
+import { useNestedBlankLinkEntry } from './useNestedBlankLinkEntry';
 import type { NoteClickPoint } from '../../features/notes/useSelectedNoteClick';
 import { isCanvasNavigationTargetExcluded } from '../../features/canvas/navigationGuards';
 import { CARD_PICKUP_THRESHOLD } from '../../features/canvas/interactions/constants';
@@ -614,8 +615,26 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     event.target === event.currentTarget && !event.nativeEvent.isComposing && event.keyCode !== 229
   );
 
+  const isEmptyColumnLink = Boolean(isColumnCard && !item.data.url);
+  const canEditBlankColumnLink = isEmptyColumnLink && canEditAtPointer && !item.data.locked;
+  const isColumnUrlEditing = canEditBlankColumnLink && Boolean(isSelected && isEditing);
+  const columnUrlEntryRef = useRef<HTMLDivElement>(null);
+  const columnUrlEntry = useNestedBlankLinkEntry(columnUrlEntryRef, canEditBlankColumnLink && !isColumnUrlEditing, Boolean(isSelected), scopeKey, () => {
+    focusRequestedRef.current = true;
+    setLocalIsEditing(true);
+  });
+
+  if (isEmptyColumnLink && !isSelected && localIsEditing) setEditingTarget(null);
+
+  const { isEditing: workspaceEditing, setEditing: setWorkspaceEditing } = ctx;
+  useEffect(() => {
+    if (isEmptyColumnLink && !isSelected && workspaceEditing) setWorkspaceEditing?.(false);
+  }, [isEmptyColumnLink, isSelected, setWorkspaceEditing, workspaceEditing]);
+
   const handleLinkContainerKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (!isCaptionKeyEvent(event) || event.defaultPrevented) return;
+    columnUrlEntry.onKeyDown(event);
+    if (event.defaultPrevented) return;
     if (event.key === 'Escape' && editingField === 'caption') {
       event.preventDefault();
       event.stopPropagation();
@@ -769,11 +788,12 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   useEffect(() => {
     if (!canEdit) return;
     if (editingField === 'caption' || editingField === 'title') return;
+    if (isEmptyColumnLink && !isColumnUrlEditing) return;
     if (ctx.isEditing || focusRequestedRef.current) {
       inputRef.current?.focus();
       focusRequestedRef.current = false;
     }
-  }, [canEdit, ctx.isEditing, editingField, isEditing, localIsEditing]);
+  }, [canEdit, ctx.isEditing, editingField, isColumnUrlEditing, isEditing, isEmptyColumnLink, localIsEditing]);
 
   const onUrlChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (!canEditRef.current) return;
@@ -822,12 +842,16 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   }
 
   const itemReactionControl = renderReactionControl();
+  const urlCardFrameClass = isEmptyColumnLink ? ' border border-[var(--mila-card-border)]' : '';
+  const urlPlaceholder = isEmptyColumnLink && isMediaLink
+    ? (isVideo ? 'Paste a link from YouTube or Vimeo' : 'Paste a link from Spotify or Soundcloud')
+    : isMediaLink ? mediaLinkPrompt : 'Enter a link URL';
 
   function renderUrlEditor() {
     return (
-      <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
+      <div {...linkContainerAttributes} className={`relative flex flex-col gap-0${urlCardFrameClass}`} style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
         {colorBar}
-        <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
+        <div className="mila-link-entry-row min-h-0" ref={isEmptyColumnLink ? columnUrlEntryRef : undefined} {...(isEmptyColumnLink ? columnUrlEntry : {})}>
           <LinkTypeIcon size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} />
           <input
           ref={inputRef}
@@ -836,13 +860,13 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
           autoCorrect={isMediaLink ? 'off' : undefined}
           autoCapitalize={isMediaLink ? 'off' : undefined}
           value={urlDraft}
-          placeholder={isMediaLink ? mediaLinkPrompt : 'Enter a link URL'}
+          placeholder={urlPlaceholder}
           aria-label={isAudio ? 'Audio URL' : isVideo ? 'Video URL' : 'Link URL'}
-          disabled={isMediaLink && !isEditing}
+          disabled={isEmptyColumnLink ? !isColumnUrlEditing : isMediaLink && !isEditing}
           readOnly={isLoading}
           aria-busy={isLoading || undefined}
-          className="min-w-0 flex-1 bg-transparent outline-none select-text placeholder:text-[var(--mila-card-placeholder)]"
-          style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-note-text)' }}
+          className={`mila-link-entry-value bg-transparent outline-none select-text placeholder:text-[var(--mila-card-placeholder)] ${isEmptyColumnLink && !isColumnUrlEditing ? 'pointer-events-none' : ''}`}
+          style={{ color: 'var(--mila-note-text)' }}
           onFocus={() => {
             skipUrlBlurRef.current = null;
             if (canEditRef.current && !isEditing) setLocalIsEditing(true);
@@ -873,11 +897,11 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
 
   function renderEmptyMediaLink() {
     return (
-      <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
+      <div {...linkContainerAttributes} className={`relative flex flex-col gap-0${urlCardFrameClass}`} style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
         {colorBar}
-        <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
+        <div className="mila-link-entry-row min-h-0">
         <LinkTypeIcon size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>{mediaLinkPrompt}</span>
+        <span className="mila-link-entry-value truncate" style={{ color: 'var(--mila-card-placeholder)' }}>{urlPlaceholder}</span>
         </div>
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         {labelChips}
@@ -1136,11 +1160,11 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   function renderTextLink() {
     if (!item.data.url) {
       return (
-        <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
+        <div {...linkContainerAttributes} className={`relative flex flex-col gap-0${urlCardFrameClass}`} style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
           {colorBar}
-          <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
+          <div className="mila-link-entry-row min-h-0">
           <Link2 size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>Enter a link URL</span>
+          <span className="mila-link-entry-value truncate" style={{ color: 'var(--mila-card-placeholder)' }}>{isEmptyColumnLink ? urlPlaceholder : 'Enter a link URL'}</span>
           </div>
           {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
           {labelChips}

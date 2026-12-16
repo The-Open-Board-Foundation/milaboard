@@ -27,7 +27,9 @@ export const COMMENT_COLLAPSED_DIMENSIONS = Object.freeze({ width: 19, height: 2
 
 export const COLUMN_HEADER_HEIGHT = 78;
 export const COLUMN_BORDER_WIDTH = 0;
-export const getColumnCardContentWidth = (width: number) => Math.max(1, width - 16);
+export const COLUMN_CARD_INSET = 8;
+export const COLUMN_CARD_GAP = 8;
+export const getColumnCardContentWidth = (width: number) => Math.max(1, width - 2 * COLUMN_CARD_INSET);
 export const COLUMN_COLLAPSED_HEIGHT = COLUMN_HEADER_HEIGHT + COLUMN_BORDER_WIDTH * 2;
 
 // These are renderer minimums, not limits on saved data. Keep hit testing and

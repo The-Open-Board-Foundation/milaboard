@@ -688,7 +688,7 @@
 
 .mila-table-rail,
 .mila-todo-rail,
-.mila-link-selected-rail {
+:is(.mila-link-selected-rail, .mila-column-selected-rail) {
   display: flex;
   width: 100%;
   flex-direction: column;
@@ -697,14 +697,14 @@
 
 .mila-table-rail .mila-link-toolbar-control,
 .mila-todo-rail .mila-link-toolbar-control,
-.mila-link-selected-rail .mila-link-toolbar-control {
+:is(.mila-link-selected-rail, .mila-column-selected-rail) .mila-link-toolbar-control {
   height: 64px;
   justify-content: center;
   padding: 0;
   background: transparent;
 }
 
-.mila-responsive-sidebar[data-toolbar-size='small'] :is(.mila-table-rail, .mila-todo-rail, .mila-link-selected-rail) .mila-link-toolbar-control {
+.mila-responsive-sidebar[data-toolbar-size='small'] :is(.mila-table-rail, .mila-todo-rail, .mila-link-selected-rail, .mila-column-selected-rail) .mila-link-toolbar-control {
   height: 55px;
 }
 
@@ -712,28 +712,28 @@
   width: calc(100% - 12px);
 }
 
-.mila-sidebar-pane:has(.mila-link-selected-rail) {
+.mila-sidebar-pane:has(.mila-link-selected-rail, .mila-column-selected-rail) {
   scrollbar-width: none;
 }
 
-.mila-link-selected-rail {
-  --mila-link-color-height: 60px;
+:is(.mila-link-selected-rail, .mila-column-selected-rail) {
+  --mila-card-rail-color-height: 60px;
   box-sizing: border-box;
   padding-inline: 6px;
   margin-block-start: 12px;
 }
 
-.mila-responsive-sidebar[data-toolbar-size='small'] .mila-link-selected-rail {
-  --mila-link-color-height: 52px;
+.mila-responsive-sidebar[data-toolbar-size='small'] :is(.mila-link-selected-rail, .mila-column-selected-rail) {
+  --mila-card-rail-color-height: 52px;
   margin-block-start: 10px;
 }
 
-.mila-link-selected-color {
+:is(.mila-link-selected-color, .mila-card-rail-color) {
   width: 100%;
 }
 
-.mila-responsive-sidebar .mila-link-selected-rail .mila-link-selected-color > .mila-link-toolbar-control {
-  height: var(--mila-link-color-height);
+.mila-responsive-sidebar :is(.mila-link-selected-rail, .mila-column-selected-rail) :is(.mila-link-selected-color, .mila-card-rail-color) > .mila-link-toolbar-control {
+  height: var(--mila-card-rail-color-height);
 }
 
 .mila-context-menu.mila-item-accent-picker {
@@ -2484,7 +2484,7 @@ body {
 }
 
 .mila-board-node-column-card {
-  padding: 16px 24px;
+  padding: 15px 23px;
   background-color: var(--mila-column-card-bg);
   border: 1px solid var(--mila-column-card-border);
   border-radius: 2px;
@@ -2493,7 +2493,21 @@ body {
 
 .mila-board-node-column-details {
   padding-top: 8px;
-  padding-bottom: 7px;
+  padding-bottom: 11px;
+}
+
+.mila-link-entry-row {
+  display: flex;
+  align-items: center;
+  padding-inline-start: 24px;
+}
+
+.mila-link-entry-value {
+  min-width: 0;
+  flex: 1;
+  padding: 24px 24px 24px 12px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .mila-board-node-column-title,
