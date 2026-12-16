@@ -1,4 +1,6 @@
 import { preloadNoteRichEditor } from '../features/notes/loadNoteRichEditor';
+import { trackCardPress } from '../features/notes/useSelectedNoteClick';
+import { canvasTouchTaps } from '../features/canvas/canvasTouchGestures';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getItemDisplayText } from '../../shared/domain/itemText';
 import { itemPresentationKey } from '../features/items/itemPresentationKeys';
@@ -469,6 +471,46 @@ export default function UnsortedPanel({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeButtonUsedRef = useRef(false);
   const unsortedListRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!isOpen || !panel || !canSelectItems || drawingMode || presentationActive) return;
+    let pending: { pointerId: number; tracking: AbortController; actions: (() => void)[] } | null = null;
+    canvasTouchTaps.set(panel, (event, onTap) => {
+      if (!(event.target instanceof Element) || !panel.contains(event.target)) return false;
+      if ('isPrimary' in event && event.isPrimary === false) {
+        pending?.tracking.abort();
+        pending = null;
+        return true;
+      }
+      // Row focus and selection can both register against the same contact.
+      if (pending?.pointerId === event.pointerId && !pending.tracking.signal.aborted) {
+        pending.actions.push(onTap);
+        return true;
+      }
+      pending?.tracking.abort();
+      const target = event.target.closest<HTMLElement>('[data-column-card-id], [data-unsorted-item-id]') ?? panel;
+      const actions = [onTap];
+      const { pointerId, pointerType, clientX, clientY } = event;
+      const timeStamp = 'timeStamp' in event && typeof event.timeStamp === 'number' ? event.timeStamp : performance.now();
+      const tracking = trackCardPress({ pointerId, pointerType, clientX, clientY, timeStamp }, target, () => {
+        pending = null;
+        if (target.isConnected) actions.forEach(action => action());
+      });
+      pending = { pointerId: event.pointerId, tracking, actions };
+      return true;
+    });
+    return () => {
+      pending?.tracking.abort();
+      canvasTouchTaps.delete(panel);
+    };
+  }, [canSelectItems, drawingMode, isOpen, itemPresentationScope, presentationActive]);
+
+  const afterTouchTap = (event: React.PointerEvent<HTMLElement>, action: (target: HTMLElement) => void) => {
+    if (!event.isPrimary || event.defaultPrevented || event.button !== 0 || !panelRef.current) return;
+    const target = event.currentTarget;
+    canvasTouchTaps.get(panelRef.current)?.(event.nativeEvent, () => action(target));
+  };
   useLayoutEffect(() => {
     if (isOpen || !closeButtonUsedRef.current) return;
     closeButtonUsedRef.current = false;
@@ -752,6 +794,7 @@ export default function UnsortedPanel({
 
   return (
     <div
+      ref={panelRef}
       id="unsorted-dropzone"
       data-reserve-canvas-space={reserveCanvasSpace || undefined}
       tabIndex={-1}
@@ -765,7 +808,11 @@ export default function UnsortedPanel({
       onPointerDownCapture={event => {
         const target = event.target instanceof Element ? event.target : null;
         if ((event.button === 2 && onShowBlankContextMenu) || isUnsortedControlOrCard(target)) return;
-        if (onClearUnsortedSelection?.() !== false) event.currentTarget.focus({ preventScroll: true });
+        const clearSelection = (panel: HTMLElement) => {
+          if (onClearUnsortedSelection?.() !== false) panel.focus({ preventScroll: true });
+        };
+        if (event.pointerType === 'touch') afterTouchTap(event, clearSelection);
+        else clearSelection(event.currentTarget);
       }}
       onDragEnter={handleDragOver}
       onDragOver={handleDragOver}
@@ -816,6 +863,13 @@ export default function UnsortedPanel({
               if (event.button !== 0 || !canSelectItems || editingItemId === item.id
                   || (boardReferenceTarget && isBoardReference && (event.ctrlKey || event.metaKey))
                   || (controlTarget && !(boardReferenceTarget && isBoardReference && controlTarget === boardReferenceTarget))) return;
+              if (event.pointerType === 'touch') {
+                afterTouchTap(event, row => {
+                  if (onPrepareUnsortedItemPointerDown?.(event.nativeEvent, item) !== false) row.focus({ preventScroll: true });
+                });
+                onItemPointerDown?.(event, item);
+                return;
+              }
               if (onPrepareUnsortedItemPointerDown?.(event, item) === false) return;
               onItemPointerDown?.(event, item);
               event.currentTarget.focus({ preventScroll: true });

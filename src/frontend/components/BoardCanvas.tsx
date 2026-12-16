@@ -106,6 +106,7 @@ export default function BoardCanvas({
   onWheel,
   onTouchViewportMove,
   onTouchViewportStart,
+  isTouchDragActive,
   onPointerCancel,
   documentSize = null,
   documentOrigin,
@@ -667,8 +668,10 @@ export default function BoardCanvas({
 
     return focusRenderItem || focusLoadingOverlay;
   };
-  useCanvasTouchNavigation(boardRef, Boolean(onTouchViewportMove && !drawingMode && !ownerPreviewDrawing && !isPreview && !focusKey),
-    itemPresentationScope, onTouchViewportMove, onTouchViewportStart);
+  const managesTouchNavigation = Boolean(onTouchViewportMove && !drawingMode && !ownerPreviewDrawing && !isPreview && !focusKey);
+  // Keep the first small move from committing a browser scroll before the canvas claims the gesture.
+  useCanvasTouchNavigation(boardRef, managesTouchNavigation, itemPresentationScope,
+    onTouchViewportMove, onTouchViewportStart, isTouchDragActive);
 
   // The first click can replace a raster note with its real card. Track
   // the two releases across that target change so editing still opens.
@@ -908,7 +911,8 @@ export default function BoardCanvas({
       data-geometry-version={geometryVersion}
       tabIndex={-1}
       className="flex-1 min-w-0 relative overflow-hidden outline-none"
-      style={{ cursor: drawingMode ? drawingMode.tool === 'select' ? 'default' : 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
+      style={{ cursor: drawingMode ? drawingMode.tool === 'select' ? 'default' : 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor,
+        touchAction: managesTouchNavigation ? 'none' : undefined }}
       {...getSurfaceHandlers()}
       onPointerDownCapture={isPreview || focusKey ? undefined : ownerPreviewDrawing ? onPreviewDrawPointerDown : captureRasterPointerDown}
       onPointerUpCapture={isPreview || focusKey ? undefined : captureRasterPointerUp}

@@ -1,3 +1,4 @@
+import { deferCanvasTouchTap } from '../canvas/canvasTouchGestures';
 import { getItemSize } from '../canvas/interactions/geometry';
 import PublicBoardReport from './PublicBoardReport';
 import { createElement, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -661,7 +662,8 @@ function PublicBoardViewerContent({ mode = 'public', authState = false, embed = 
     } else setTransform((current: any) => ({ ...current, x: current.x - event.deltaX * unit, y: current.y - event.deltaY * unit }));
   };
   const onPointerDown = (event: any) => {
-    if (event.button !== 0 || event.target.closest('a, button, input, textarea, [contenteditable="true"], [data-board-item-id]')) return;
+    if (event.pointerType === 'touch' || event.button !== 0
+        || event.target.closest('a, button, input, textarea, [contenteditable="true"], [data-board-item-id]')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     draggingRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
@@ -870,14 +872,18 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
     rememberPreviewFocus(event);
     setPreviewItem({ item, attachment: attachments[item.data?.attachmentId] || null, path: route.path });
   };
-  const selectFileItem = (_event: any, item: any) => {
-    if (item?.type === 'file') {
-      setSelectedFileId(item.id);
-      setNestedSelection(item.columnId ? { columnId: item.columnId, cardId: item.id } : null);
-      return;
-    }
-    setSelectedFileId(null);
-    setNestedSelection(null);
+  const selectFileItem = (event: any, item: any) => {
+    const select = () => {
+      if (item?.type === 'file') {
+        setSelectedFileId(item.id);
+        setNestedSelection(item.columnId ? { columnId: item.columnId, cardId: item.id } : null);
+      } else {
+        setSelectedFileId(null);
+        setNestedSelection(null);
+      }
+    };
+    if (deferCanvasTouchTap(event, select)) event.stopPropagation();
+    else select();
   };
   const filePath = boardFilesPath(route);
   const getFileDownloadUrl = (item: any) => `${filePath}/${encodeURIComponent(item.id)}`;

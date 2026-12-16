@@ -37,6 +37,7 @@ import { createAttachedCommentReplyDraftScope, enumerateCommentReplyDraftScopesF
 import { useEditorDraftRecovery } from '../features/notes/editorDraftRecovery';
 import { getSelectionTargets, makeNestedSelection, type SelectionTarget } from '../features/boards/nestedSelection';
 import { getMixedDragGeometry, resolveMixedCardDrag } from '../features/canvas/interactions/mixedCardDrag';
+import { CANVAS_TOUCH_HOLD_MS, deferCanvasTouchTap, movedCanvasTouch } from '../features/canvas/canvasTouchGestures';
 import type { DraggedColumnCard } from '../tools/toolContext';
 
 const SAVE_GESTURES = new Set<any>(['drag', 'drag_pickup', 'card_pickup', 'resize', 'linking', 'curve_arrow', 'anchor_arrow', 'move_arrow', 'drawing']);
@@ -710,8 +711,7 @@ export function usePointerInteractions({
         return;
       }
       if (!candidate.activated) {
-        if (Math.abs(touch.clientX - candidate.startX) > 10
-            || Math.abs(touch.clientY - candidate.startY) > 10) {
+        if (movedCanvasTouch(candidate.startX, candidate.startY, touch.clientX, touch.clientY)) {
           if (performance.now() < candidate.deadlineAt) {
             clearTouchCandidate(candidate.pointerId);
             return;
@@ -903,14 +903,18 @@ export function usePointerInteractions({
       return;
     }
 
-    if (selectedItemIds.length > 0) setSelectedItemIds([]);
-    setEditingItemId(null);
-    if (contextMenuVisible) closeContextMenu();
-    setNestedSelection?.(null);
+    const clearSelection = () => {
+      if (selectedItemIds.length > 0) setSelectedItemIds([]);
+      setEditingItemId(null);
+      if (contextMenuVisible) closeContextMenu();
+      setNestedSelection?.(null);
+    };
+    if (deferCanvasTouchTap(e, clearSelection)) return;
+    clearSelection();
 
     // A viewer click on empty canvas only clears selection. Do not leave a
     // marquee visible when content interaction is disabled.
-    if (!latest.current.canInteract) {
+    if (!latest.current.canInteract || e.pointerType === 'touch') {
       setSelectionBox(null);
       return;
     }
@@ -966,7 +970,7 @@ export function usePointerInteractions({
         startX: event.clientX, startY: event.clientY, pointerId: event.pointerId, pointerType: event.pointerType
       });
     };
-    if (event.pointerType === 'touch') scheduleTouchCandidate(pointerEventSnapshot(event), 300, start);
+    if (event.pointerType === 'touch') scheduleTouchCandidate(pointerEventSnapshot(event), CANVAS_TOUCH_HOLD_MS, start);
     else start();
     return true;
   }, [beginInteraction, scheduleTouchCandidate]);
@@ -974,6 +978,12 @@ export function usePointerInteractions({
   const { handleItemPointerDown, handleUnsortedItemPointerDown } = useDragItemsGesture({ latest, boardRef, closeContextMenu, commentActions, setNestedSelection, setSelectionTargets, setSelectedItemIds, scheduleTouchCandidate, handleItemPointerDownRef, toWorld, getItemSize, beginInteraction, beginMixedGroup });
 
   const handleCardPointerDown = useColumnCardGesture({ latest, closeContextMenu, beginInteraction, beginMixedGroup, scheduleTouchCandidate, handleCardPointerDownRef });
+  const isTouchDragActive = useCallback((claimIfHeld = false) => {
+    const candidate: any = touchCandidateRef.current;
+    return Boolean(candidate?.activated
+      || (claimIfHeld && candidate && performance.now() >= candidate.deadlineAt && candidate.activateWhenReady())
+      || dragStateRef.current?.pointerType === 'touch');
+  }, [dragStateRef]);
 
   useLayoutEffect(() => {
     handleItemPointerDownRef.current = handleItemPointerDown;
@@ -1877,9 +1887,7 @@ export function usePointerInteractions({
     const handleTouchCandidateMove = () => {
       const touchCandidate: any = touchCandidateRef.current;
       if (touchCandidate?.pointerId !== e.pointerId) return false;
-      if (!touchCandidate.activated
-          && (Math.abs(e.clientX - touchCandidate.startX) > 10
-            || Math.abs(e.clientY - touchCandidate.startY) > 10)) {
+      if (!touchCandidate.activated && movedCanvasTouch(touchCandidate.startX, touchCandidate.startY, e.clientX, e.clientY)) {
         if (performance.now() < touchCandidate.deadlineAt) {
           clearTouchCandidate(e.pointerId);
           return true;
@@ -3034,6 +3042,7 @@ export function usePointerInteractions({
     handlePointerMove,
     handlePointerUp,
     handlePointerCancel,
+    isTouchDragActive,
     cancelCurrentDrawingPath,
     handlePointerLeave,
     handleSpacePanPointerDown,

@@ -20,6 +20,7 @@ import { EMPTY_CONTENT_COUNTS, formatContentCounts } from '../../../shared/domai
 import ItemTitleEditor from '../../features/items/ItemTitleEditor';
 import { LinkButton } from '../shared';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { deferCanvasTouchTap } from '../../features/canvas/canvasTouchGestures';
 import type { CardProps, ItemMenuProps, ToolItem, ItemData } from '../cardConfiguration';
 
 export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?: ReactNode }) {
@@ -78,8 +79,9 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
           style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
           onPointerDown={event => {
             if (!isSelected || readOnly || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
             event.stopPropagation();
+            if (deferCanvasTouchTap(event, () => setEditing?.(true))) return;
+            event.preventDefault();
             setEditing?.(true);
           }}
           onClick={event => {

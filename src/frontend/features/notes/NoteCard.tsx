@@ -211,7 +211,7 @@ function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, s
     setWasEditing(isEditing);
     if (!isEditing) setClickPoint(null);
   }
-  const clickHandlers = useSelectedNoteClick(
+  const { isTouchDoubleClick, ...clickHandlers } = useSelectedNoteClick(
     ctx.allowSelectedNoteClick && ctx.isSelected && !isEditing && !readOnly && !ctx.drawingMode
       && !ctx.presentationActive && !ctx.isBeingDragged && (ctx.isColumnCard || !ctx.nestedSelection),
     scope,
@@ -240,6 +240,10 @@ function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, s
   return <div className="w-full min-w-0 flex items-center cursor-pointer overflow-hidden select-none"
     {...clickHandlers}
     onDoubleClick={event => {
+      if (isTouchDoubleClick(event)) {
+        event.stopPropagation();
+        return;
+      }
       if (!isUnsorted) return;
       event.stopPropagation();
       if (event.defaultPrevented || readOnly || ctx.drawingMode || ctx.presentationActive || ctx.isBeingDragged

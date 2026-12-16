@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../../shared/domain/itemSections';
 import { clientToWorld, pointerEventSnapshot } from './geometry';
 import { getSelectionTargets } from '../../boards/nestedSelection';
+import { CANVAS_TOUCH_HOLD_MS, deferCanvasTouchTap } from '../canvasTouchGestures';
 
 /** Apply the pointer-down selection rules. Returns null when the gesture ends after the selection change. */
 const applyPickupSelection = (e: any, item: any, preparedDragIds: any, deferSelection: boolean, latest: any, setSelectedItemIds: any) => {
@@ -88,10 +89,31 @@ export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commen
   const handleItemPointerDown = useCallback((e: any, item: any, sourceSection = SECTION_CANVAS, preparedDragIds: any = null) => {
     const { allItems } = latest.current;
     if (!canStartItemPointerDown(e, latest.current)) return;
-    prepareItemPointerDown(e, sourceSection, preparedDragIds, { boardRef, latest, closeContextMenu, commentActions });
-
     const nestedSelection = latest.current.nestedSelection;
     const target = { columnId: null, cardId: item.id };
+    if (!preparedDragIds && deferCanvasTouchTap(e, () => {
+      if (!latest.current.canSelectItems || !latest.current.itemById.has(item.id)) return;
+      if (latest.current.contextMenuVisible) closeContextMenu();
+      commentActions?.clearAttachedThreadSelection?.();
+      setNestedSelection?.(null);
+      setSelectedItemIds([item.id]);
+    })) {
+      e.stopPropagation();
+      if (!latest.current.canInteract || item.data?.locked) return;
+      if (getSelectionTargets(nestedSelection).some(entry => entry.columnId === null && entry.cardId === item.id)
+          && beginMixedGroup(e, target)) return;
+      const eventSnapshot = pointerEventSnapshot(e, { shiftKey: false });
+      scheduleTouchCandidate(e, CANVAS_TOUCH_HOLD_MS, () => {
+        const liveItem = latest.current.itemById.get(item.id);
+        if (!isLiveTouchItem(liveItem, latest.current, sourceSection)) return;
+        const selected: string[] = latest.current.selectedItemIds;
+        const ids = selected.includes(item.id) ? selected : [item.id];
+        setSelectedItemIds(ids);
+        handleItemPointerDownRef.current?.(eventSnapshot, liveItem, sourceSection, ids);
+      });
+      return;
+    }
+    prepareItemPointerDown(e, sourceSection, preparedDragIds, { boardRef, latest, closeContextMenu, commentActions });
     if (nestedSelection && !preparedDragIds) {
       const targets = getSelectionTargets(nestedSelection);
       const isSelected = targets.some(entry => entry.columnId === null && entry.cardId === item.id);
@@ -116,7 +138,7 @@ export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commen
 
     if (e.pointerType === 'touch' && !preparedDragIds) {
       const eventSnapshot = pointerEventSnapshot(e, { shiftKey: false });
-      scheduleTouchCandidate(e, 300, () => {
+      scheduleTouchCandidate(e, CANVAS_TOUCH_HOLD_MS, () => {
         const liveItem = latest.current.itemById.get(item.id);
         if (!isLiveTouchItem(liveItem, latest.current, sourceSection)) return;
         handleItemPointerDownRef.current?.(eventSnapshot, liveItem, sourceSection, dragIds);

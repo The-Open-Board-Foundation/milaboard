@@ -1,9 +1,8 @@
 import NoteRichEditor from '../../features/notes/OnDemandNoteRichEditor';
 import { useBufferedNoteEditorFocusIntent } from '../../features/notes/useNoteEditorFocusIntent';
 import { useNestedBlankLinkEntry } from './useNestedBlankLinkEntry';
-import type { NoteClickPoint } from '../../features/notes/useSelectedNoteClick';
+import { matchesReleasedCardPress, trackCardPress, type NoteClickPoint } from '../../features/notes/useSelectedNoteClick';
 import { isCanvasNavigationTargetExcluded } from '../../features/canvas/navigationGuards';
-import { CARD_PICKUP_THRESHOLD } from '../../features/canvas/interactions/constants';
 import ContextMenuDisclosure from '../../components/ContextMenuDisclosure';
 import type { BoardImage } from '../../components/ImagePicker';
 import { isValidGitCardData } from '../../../shared/domain/gitCard';
@@ -164,18 +163,11 @@ const CAPTION_REGION = '.link-video-caption-region, .link-caption-region';
 type LinkPress = {
   target: HTMLElement;
   intent: 'edit' | 'open';
-  pointerId: number;
-  x: number;
-  y: number;
-  released: boolean;
+  release: Parameters<typeof matchesReleasedCardPress>[0];
 };
 
 const hasClickModifier = (event: MouseEvent | ReactMouseEvent) =>
   event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-
-function withinClickDistance(press: LinkPress, event: MouseEvent | ReactMouseEvent) {
-  return Math.abs(event.clientX - press.x) + Math.abs(event.clientY - press.y) < CARD_PICKUP_THRESHOLD;
-}
 
 const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const { isSelected, onResizeStart, onLinkStart, isColumnCard, readOnly, isPreview } = ctx;
@@ -261,26 +253,9 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     pressTracking.current?.abort();
     pressRef.current = null;
     if (event.defaultPrevented || !event.isPrimary || event.button !== 0 || hasClickModifier(event)) return;
-    const controller = new AbortController();
-    pressTracking.current = controller;
-    const press = { target, intent, pointerId: event.pointerId, x: event.clientX, y: event.clientY, released: false };
-    pressRef.current = press;
-    const options = { capture: true, signal: controller.signal };
-    const stop = () => controller.abort();
-    const doc = target.ownerDocument;
-    doc.addEventListener('pointermove', move => {
-      if (move.pointerId === press.pointerId && !withinClickDistance(press, move)) stop();
-    }, options);
-    doc.addEventListener('pointerup', up => {
-      if (up.pointerId !== press.pointerId) return;
-      press.released = up.target instanceof Node && target.contains(up.target) && withinClickDistance(press, up);
-      stop();
-    }, options);
-    doc.addEventListener('pointerdown', stop, options);
-    doc.addEventListener('pointercancel', stop, options);
-    doc.addEventListener('dragstart', stop, options);
-    doc.addEventListener('contextmenu', stop, options);
-    doc.defaultView?.addEventListener('blur', stop, { signal: controller.signal });
+    pressTracking.current = trackCardPress(event, target, release => {
+      pressRef.current = { target, intent, release };
+    });
   }, []);
 
   useLayoutEffect(() => () => {
@@ -306,8 +281,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const consumePress = (event: ReactMouseEvent) => {
     const press = pressRef.current;
     pressRef.current = null;
-    return press?.released && press.target === event.currentTarget && withinClickDistance(press, event)
-      && (!('pointerId' in event.nativeEvent) || event.nativeEvent.pointerId === press.pointerId) ? press.intent : null;
+    return press?.target === event.currentTarget && matchesReleasedCardPress(press.release, event) ? press.intent : null;
   };
 
   const focusRequestedRef = useRef(false);

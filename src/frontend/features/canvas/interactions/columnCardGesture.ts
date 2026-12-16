@@ -5,6 +5,7 @@ import { itemSection } from '../../../../shared/domain/itemSections';
 import { pointerEventSnapshot } from './geometry';
 import { getNestedCardIds } from '../../boards/nestedSelection';
 import { canBeColumnCard } from '../../../../shared/domain/itemTypes';
+import { CANVAS_TOUCH_HOLD_MS } from '../canvasTouchGestures';
 
 /** Find the current card and dragged task for a delayed touch pickup. Returns null when either is gone or locked. */
 const resolveLiveCard = (liveContainer: any, card: any, draggedPart: any) => {
@@ -66,7 +67,7 @@ export function useColumnCardGesture({ latest, closeContextMenu, beginInteractio
     if (e.pointerType === 'touch' && !preparedTouch) {
       const eventSnapshot = pointerEventSnapshot(e);
       const taskPart = Boolean(draggedPart) || containerItem.type === 'todo';
-      scheduleTouchCandidate(e, taskPart ? 100 : 300, () => {
+      scheduleTouchCandidate(e, taskPart ? 100 : CANVAS_TOUCH_HOLD_MS, () => {
         const liveContainer = latest.current.itemById.get(containerItem.id);
         if (!liveContainer || liveContainer.data?.locked || !latest.current.canInteract) return;
         const live = resolveLiveCard(liveContainer, card, draggedPart);

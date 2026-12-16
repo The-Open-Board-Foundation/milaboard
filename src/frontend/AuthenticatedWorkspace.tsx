@@ -4121,6 +4121,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     handlePointerMove,
     handlePointerUp,
     handlePointerCancel,
+    isTouchDragActive,
     cancelCurrentDrawingPath,
     handlePointerLeave,
     handleSpacePanPointerDown,
@@ -6150,6 +6151,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                   setTransform((current: any) => current);
                 }}
                 onTouchViewportMove={canNavigateCanvas ? (from: TouchPoint, to: TouchPoint, factor: number) => moveTouchViewport(from, to, factor, manualZoomMinScale) : undefined}
+                isTouchDragActive={isTouchDragActive}
                 documentSize={documentSize}
                 documentOrigin={documentOrigin}
                 onPanBy={panBy}

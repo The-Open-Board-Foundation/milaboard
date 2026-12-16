@@ -20,6 +20,9 @@ export function useNestedBlankLinkEntry(
   return {
     tabIndex: canEdit ? 0 : undefined,
     onKeyDown,
+    onDoubleClick: (event: MouseEvent<HTMLDivElement>) => {
+      if (clickIntent.isTouchDoubleClick(event)) event.stopPropagation();
+    },
     onClick: (event: MouseEvent<HTMLDivElement>) => {
       clickIntent.onClick(event);
       if (canEdit && !event.defaultPrevented && event.button === 0

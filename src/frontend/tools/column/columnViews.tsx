@@ -24,6 +24,7 @@ import { ICON_SIZE } from '../../lib/uiScale';
 import { isBoardReferenceType } from '../cardCapabilities';
 import { getSelectionTargets, makeNestedSelection, type SelectionTarget } from '../../features/boards/nestedSelection';
 import { useCollapsedColumnSelection } from '../../features/columns/useCollapsedColumnSelection';
+import { deferCanvasTouchTap } from '../../features/canvas/canvasTouchGestures';
 import { useSelectedNoteClick } from '../../features/notes/useSelectedNoteClick';
 import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
 import { useDismissNoteToolbarPopup } from '../../features/notes/noteToolbarPopups';
@@ -417,6 +418,14 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     if (e.button !== 0 || ctx.drawingMode) return;
     if (isBoardReferenceType(card.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
       e.stopPropagation();
+      return;
+    }
+    if (deferCanvasTouchTap(e, () => {
+      ctx.commentActions?.clearAttachedThreadSelection?.();
+      setNestedSelection?.({ columnId: item.id, cardId: card.id });
+    })) {
+      e.stopPropagation();
+      if (!readOnly) onCardDragStart?.(e, item, card);
       return;
     }
     ctx.commentActions?.clearAttachedThreadSelection?.();
