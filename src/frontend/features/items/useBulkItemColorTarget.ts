@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { getNestedCardIds } from '../boards/nestedSelection';
-import { resolveNestedCommandSelection, sameNestedCommandSelection } from '../boards/nestedSelectionCommands';
+import { mapNestedCommandSelection, resolveNestedCommandSelection, sameNestedCommandSelection } from '../boards/nestedSelectionCommands';
 import { areItemColorsEqual, isItemAccentColor, isNoteBackgroundColor } from '../../../shared/domain/itemColor';
 
 const sameSelection = (left: any, right: any) => {
@@ -20,7 +20,7 @@ export function useBulkItemColorTarget({ selectedIds, nestedSelection, items, se
     if (nestedSelection) {
       if (getNestedCardIds(nestedSelection).length < 2) return null;
       const selection = resolveNestedCommandSelection(items, nestedSelection);
-      return selection?.cards.every(item => item.type === 'note') ? selection.cards : null;
+      return selection?.cards.every(item => ['note', 'todo', 'link'].includes(item.type)) ? selection.cards : null;
     }
     if (!Array.isArray(selectedIds) || selectedIds.length < 2 || new Set<any>(selectedIds).size !== selectedIds.length) return null;
     const byId = new Map<any, any>((Array.isArray(items) ? items : []).map(item => [item.id, item]));
@@ -50,10 +50,8 @@ export function useBulkItemColorTarget({ selectedIds, nestedSelection, items, se
       if (nestedSelection) {
         if (!sameNestedCommandSelection(nestedSelection, current.nestedSelection)) return currentItems;
         const selection = resolveNestedCommandSelection(currentItems, nestedSelection);
-        if (!selection || selection.cards.some(item => item.type !== 'note')) return currentItems;
-        const cards = selection.column.data!.cards!.map(patchColor);
-        if (cards.every((card, index) => card === selection.column.data!.cards![index])) return currentItems;
-        return currentItems.map(item => item === selection.column ? { ...item, data: { ...item.data, cards } } : item);
+        if (!selection || selection.cards.some(item => field === 'backgroundColor' ? item.type !== 'note' : !['note', 'todo', 'link'].includes(item.type))) return currentItems;
+        return mapNestedCommandSelection(currentItems, selection, patchColor);
       }
       if (current.nestedSelection || !sameSelection(current.selectedItemIds, expectedIds)) return currentItems;
       const byId = new Map<any, any>(currentItems.map(item => [item.id, item]));

@@ -1,7 +1,7 @@
 import type { MouseEvent, PointerEvent, RefObject, SyntheticEvent } from 'react';
 import type { TodoTask } from '../../shared/domain/todoContent';
 import type { CardTool } from './cardConfiguration';
-import type { NestedSelection } from '../features/boards/nestedSelection';
+import type { NestedSelection, SelectionTarget } from '../features/boards/nestedSelection';
 export type { NestedSelection } from '../features/boards/nestedSelection';
 
 /**
@@ -23,7 +23,11 @@ export interface DraggedTodoTask {
 export interface DraggedColumnCard {
   columnId: string;
   slots: Array<{ card: ToolItem; index: number; height: number }>;
+  otherColumns?: DraggedColumnCard[];
 }
+
+export const getDraggedColumnCard = (drag: DraggedColumnCard | null | undefined, columnId: string) =>
+  drag?.columnId === columnId ? drag : drag?.otherColumns?.find(column => column.columnId === columnId) ?? null;
 
 /** A board item as a tool sees it. */
 export interface ToolItem {
@@ -125,7 +129,8 @@ export interface OwnerPreviewActions {
 export interface ColumnDisplay {
   getCollapsed?: (item: ToolItem) => boolean;
   setCollapsed?: (item: ToolItem, collapsed: boolean) => boolean;
-  hasTopLevelSelection?: boolean;
+  selectedTopLevelIds?: string[];
+  setSelectionTargets?: (targets: SelectionTarget[], includeTopLevel?: boolean) => void;
 }
 
 export interface ResizeContext {

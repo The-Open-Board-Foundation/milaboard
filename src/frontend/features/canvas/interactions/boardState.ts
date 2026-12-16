@@ -1,3 +1,5 @@
+import type { SelectionTarget } from '../../boards/nestedSelection';
+
 const CURVE_FIELDS = ['cpOffset', 'lineCurve'];
 const RESIZE_FIELDS = ['width', 'widthGU', 'height', 'minHeight', 'autoHeight', 'minHeightGU', 'maxHeightGU', 'media', 'imageFrameSize', 'mediaOnlyDisplay'];
 
@@ -156,6 +158,13 @@ export const restoreCancelledInteraction = (items: any, interaction: any) => {
   if (!['drag', 'resize', 'curve_arrow', 'anchor_arrow', 'move_arrow'].includes(interaction?.type)) return items;
   const before = new Map<any, any>((interaction?.itemsBefore || []).map((item: any) => [item.id, item]));
   const draggedIds = new Set<any>([...(interaction?.cancelDraggedIds || []), ...(interaction?.items || []).map((item: any) => item.id)]);
+  const mixedColumns = new Map<string, string[]>();
+  for (const target of (interaction.mixedTargets ?? []) as SelectionTarget[]) {
+    if (!target.columnId) continue;
+    const ids = mixedColumns.get(target.columnId);
+    if (ids) ids.push(target.cardId);
+    else mixedColumns.set(target.columnId, [target.cardId]);
+  }
   const extractedItem = interaction?.rollbackDraggedItemId
     ? items.find((item: any) => item.id === interaction.rollbackDraggedItemId) : null;
   const restoreTodo = (currentHost: any, originalHost: any) => (
@@ -167,6 +176,10 @@ export const restoreCancelledInteraction = (items: any, interaction: any) => {
       item = { ...item, data: restoreDataFields({ ...item.data }, original.data, CURVE_FIELDS) };
     }
     if (interaction.type === 'drag' && draggedIds.has(item.id)) return restoreDraggedItem(item, original);
+    const movedCards = mixedColumns.get(item.id);
+    if (original && movedCards && item.type === 'column') {
+      return restoreColumnCards(item, original, { columnCardIds: movedCards }, restoreTodo);
+    }
     return (original && restoreTargetedItem(item, original, interaction, restoreTodo)) || [item];
   });
 };

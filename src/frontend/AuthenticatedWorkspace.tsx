@@ -95,7 +95,7 @@ import { useBoardSections } from './hooks/useBoardSections';
 import { useSearchNavigation } from './features/search/useSearchNavigation';
 import { useColumnDisplay } from './features/columns/useColumnDisplay';
 import { useColumnConversion } from './features/columns/useColumnConversion';
-import { getNestedCardIds, makeNestedSelection } from './features/boards/nestedSelection';
+import { getNestedCardIds, getSelectionTargets, makeNestedSelection, makeTargetSelection, normalizeSelectionTargets, type SelectionTarget } from './features/boards/nestedSelection';
 import { sameNestedCommandSelection } from './features/boards/nestedSelectionCommands';
 import { useNestedCardActions } from './features/columns/useNestedCardActions';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection, selectSectionItems } from '../shared/domain/itemSections';
@@ -790,6 +790,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (selection) setSelectedItemIds((previous: string[]) => previous.length ? [] : previous);
     setNestedSelection(selection);
   }, []);
+  const setSelectionTargets = useCallback((targets: SelectionTarget[], includeTopLevel = false) => {
+    const topTargets = includeTopLevel ? selectedItemIds.map((cardId: string) => ({ columnId: null, cardId })) : [];
+    const normalized = normalizeSelectionTargets([...topTargets, ...targets]);
+    const selection = makeTargetSelection(normalized);
+    setNestedSelection(selection);
+    setSelectedItemIds(selection ? [] : normalized.map(target => target.cardId));
+  }, [selectedItemIds]);
   const [attachedThreadSelection, setAttachedThreadSelection] = useState<any>(null);
   const [pendingTaskNotification, setPendingTaskNotification] = useState<any>(null);
   const [pendingMentionNotification, setPendingMentionNotification] = useState(null);
@@ -2402,8 +2409,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     e.stopPropagation();
     clearAttachedThreadSelection();
     const selection = stateRef.current?.nestedSelection;
-    const ids = getNestedCardIds(selection);
-    const nestedGroup = selection?.columnId === column.id && ids.length > 1 && ids.includes(card.id) ? selection : null;
+    const targets = getSelectionTargets(selection);
+    const nestedGroup = targets.length > 1 && targets.some(target => target.columnId === column.id && target.cardId === card.id) ? selection : null;
     if (!nestedGroup) setColumnCardSelection(makeNestedSelection(column.id, [card.id]));
     setContextMenu({
       visible: true,
@@ -2423,7 +2430,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   // Moves the given board items into the unsorted area (arrows are positional
   // links, so they stay behind and get cleaned up if left dangling).
-  const moveItemsToUnsorted = useCallback((ids: any, beforeId: any = undefined) => {
+  const moveItemsToUnsorted = useCallback((ids: string[], beforeId: any = undefined, preserveGroup = false) => {
     if (isReadOnly || !boardLoaded) return;
     const idSet = new Set<any>(ids);
     const expectedBoardKey = coordinatorBoardKey;
@@ -2433,9 +2440,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return;
     const moved = current.allItems.filter((i: any) => idSet.has(i.id) && i.type !== 'arrow'
       && !i.data?.locked && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(i)));
-    if (moved.length === 0) return;
-    const movedIds = new Set<any>(moved.map((i: any) => i.id));
-    setAllItems((prev: any) => {
+    if (!preserveGroup && moved.length === 0) return;
+    const movedIds = preserveGroup ? idSet : new Set<any>(moved.map((i: any) => i.id));
+    const updated = setAllItems((prev: any[]) => {
       const live: any = stateRef.current;
       if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded) return prev;
@@ -2448,9 +2455,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           ? itemSection(item) === SECTION_UNSORTED ? item : { ...item, section: SECTION_UNSORTED }
           : item));
       }
-      return insertUnsortedItems(prev, liveMoved, movedIds, beforeId);
+      if (!preserveGroup) return insertUnsortedItems(prev, liveMoved, movedIds, beforeId);
+      const byId = new Map(liveMoved.map(item => [item.id, item]));
+      return insertUnsortedItems(prev, ids.map(id => byId.get(id)), movedIds, beforeId);
     });
-    setSelectedItemIds([]);
+    if (!preserveGroup || updated) setSelectedItemIds(preserveGroup ? ids : []);
+    return updated;
   }, [boardLoaded, coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, setAllItems]);
 
   const updateItemData = useCallback((id: any, newData: any) => {
@@ -2877,7 +2887,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       editingItemId,
       setEditingItemId,
       nestedSelection,
-      hasTopLevelSelection: selectedItemIds.length > 0,
+      selectedTopLevelIds: selectedItemIds,
+      setSelectionTargets,
       setNestedSelection
     };
   }
@@ -2976,7 +2987,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     finishActiveEditor?.();
     setEditingItemId(null);
     clearAttachedThreadSelection();
-    setNestedSelection(null);
     if (contextMenu.visible) closeContextMenu();
     return true;
   }, [canSelectItems, clearAttachedThreadSelection, closeContextMenu, contextMenu.visible, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity]);
@@ -3034,10 +3044,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (current.selectedItemIds.some((id: string) => unsortedIds.has(id))) {
       setSelectedItemIds((ids: string[]) => ids.filter(id => !unsortedIds.has(id)));
     }
-    if (unsortedIds.has(current.nestedSelection?.columnId)) setNestedSelection(null);
+    if (current.nestedSelection) {
+      const targets = getSelectionTargets(current.nestedSelection);
+      const remaining = targets.filter(target => !unsortedIds.has(target.cardId));
+      if (remaining.length !== targets.length) setSelectionTargets(remaining);
+    }
     if (unsortedIds.has(current.attachedThreadSelection?.rootItemId)) clearAttachedThreadSelection();
     if (presentationInPanel(itemPresentationActions.getActiveItemPresentationKey())) itemPresentationActions.setActiveItemPresentation(null);
-    if (contextMenu.unsorted || unsortedIds.has(contextMenu.columnId || contextMenu.itemId)) closeContextMenu();
+    if (contextMenu.unsorted || unsortedIds.has(contextMenu.columnId || contextMenu.itemId)
+        || getSelectionTargets(contextMenu.nestedGroup).some(target => unsortedIds.has(target.cardId))) closeContextMenu();
     const focus = document.activeElement;
     if (focus?.closest('#unsorted-dropzone') && !focus.closest('[data-unsorted-close]')) {
       boardRef.current?.focus({ preventScroll: true });
@@ -4152,6 +4167,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     nestedSelection,
     setSelectedItemIds,
     setNestedSelection,
+    setSelectionTargets,
     setSelectionBox,
     transform,
     setTransform,
@@ -4221,9 +4237,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     e.preventDefault();
     e.stopPropagation();
     clearAttachedThreadSelection();
-    setNestedSelection(null);
-    if (!isSelected) setSelectedItemIds([item.id]);
-    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, fromPoint: true, pointerOpened: e.button === 2, itemId: item.id, columnId: null });
+    const selection = stateRef.current?.nestedSelection;
+    const targets = getSelectionTargets(selection);
+    const nestedGroup = targets.length > 1 && targets.some(target => target.columnId === null && target.cardId === item.id) ? selection : null;
+    if (!nestedGroup) {
+      setNestedSelection(null);
+      if (!isSelected || selection) setSelectedItemIds([item.id]);
+    }
+    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, fromPoint: true, pointerOpened: e.button === 2, itemId: item.id, columnId: null, nestedGroup });
   }, [clearAttachedThreadSelection, isReadOnly]);
 
   // --- CONTEXT MENU ACTIONS ---
@@ -5126,7 +5147,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const resetBoardBackground = () => queueBoardBackground((): any => null);
 
   const {
-    contextItem, contextSelectionCanGroup, contextSelectionAllLocked, contextSelectionHasUnsorted,
+    contextItem, contextSelectionCanGroup, contextSelectionAllLocked, contextSelectionHasUnsorted, nestedGroupHasLockedContainer,
     contextSelection, contextSelectionCanStack, canConnect, canAlign, selectedNotes, align, react, copyToDocument,
     movePicker, openMovePicker, closeMovePicker, chooseMoveBoard
   } = useWorkspaceSelectionActions({
@@ -5578,6 +5599,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 selectionCanConnectWithLines={canConnect}
                 selectionCanStack={contextSelectionCanStack}
                 selectionAllLocked={contextSelectionAllLocked}
+                nestedGroupHasLockedContainer={nestedGroupHasLockedContainer}
                 boardBackgroundColor={boardBackgroundColor}
                 gridStyle={boardBackground.gridStyle}
                 gridSize={gridSize}
@@ -5614,7 +5636,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onCreateSyncedCopy={cardMenus[contextItem?.type]?.syncedCopy
                   ? () => copyCommands.run(copyCommands.createSyncedCopy(contextItem, contextMenu.columnId))
                   : undefined}
-                onDelete={contextMenu.columnId
+                onDelete={contextMenu.nestedGroup || contextMenu.columnId
                   ? () => { deleteNestedCard(contextMenu.nestedGroup ?? { columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
                   : deleteSelection}
                 onSelectAll={selectAllItems}
@@ -5645,7 +5667,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onConvertNoteOrDocument={convertNoteOrDocument}
                 onCopyToDocument={copyToDocument}
                 onMoveToBoard={!sharedBoardMode && accessRole === 'owner' ? openMovePicker : undefined}
-                onToggleLock={contextMenu.columnId
+                onToggleLock={contextMenu.nestedGroup || contextMenu.columnId
                   ? () => { toggleNestedCardLock(contextMenu.nestedGroup ?? { columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
                   : toggleLockSelection}
                 onGroupIntoColumn={groupSelectionIntoColumn}
@@ -5658,7 +5680,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 canPaste={canPasteContextMenu}
                 onPaste={() => {
                   const options = contextMenu.itemId
-                    ? { fromContextMenu: true }
+                    ? { fromContextMenu: true, columnId: contextMenu.columnId }
                     : { section: SECTION_CANVAS, point: toWorld({ clientX: contextMenu.x, clientY: contextMenu.y }), forceCanvas: true } as const;
                   if (contextMenu.itemId || !trashClipboard.tryPaste(options)) copyCommands.run(copyCommands.paste(options));
                   closeContextMenu();

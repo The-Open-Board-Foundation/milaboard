@@ -8,7 +8,7 @@ import { captureLegacyLineCurves, applyLegacyLineCurves } from '../features/line
 import { lineCurveFromPoint } from '../../shared/domain/lineCurve';
 import { snapLineEndpoint } from '../features/lines/lineSnap';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { clearPendingDirectDragMotion, notifyDirectDragMotion } from '../features/canvas/useDragVisualMotion';
+import { clearPendingDirectDragMotion, getDragMotionAnchor, notifyDirectDragMotion } from '../features/canvas/useDragVisualMotion';
 import { flushSync } from 'react-dom';
 import { getCardTool, toolRegistry } from '../tools/registry';
 import { keepRenderableArrows } from '../lib/items';
@@ -19,7 +19,7 @@ import { appendDrawingPoint, createDrawingStroke, getDrawingPressure } from '../
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections';
 import { canBeColumnCard } from '../../shared/domain/itemTypes';
 import { keepSectionRenderableArrows } from '../../shared/domain/boardItems';
-import { clientToWorld, findTopItemAt, getItemSize as measureItem, getColumnDropSlot, getTodoDropSlot, insertAtColumnDropSlot } from '../features/canvas/interactions/geometry';
+import { clientToWorld, findTopItemAt, getItemSize as measureItem, getColumnDropSlot, getTodoDropSlot, insertAtColumnDropSlot, pointerEventSnapshot } from '../features/canvas/interactions/geometry';
 import { restoreCancelledInteraction } from '../features/canvas/interactions/boardState';
 import { isPointerOverElement as pointerOverElement } from '../features/canvas/interactions/dropZones';
 import { CARD_PICKUP_THRESHOLD } from '../features/canvas/interactions/constants';
@@ -35,7 +35,9 @@ import { getLinkImageResizeData, getRichMediaNonMediaHeight, getRichMediaResizeD
 import { getUnsortedColumnIdAt, getUnsortedDropPosition } from '../features/unsorted/dropPosition';
 import { createAttachedCommentReplyDraftScope, enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../features/comments/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../features/notes/editorDraftRecovery';
-import { makeNestedSelection } from '../features/boards/nestedSelection';
+import { getSelectionTargets, makeNestedSelection, type SelectionTarget } from '../features/boards/nestedSelection';
+import { getMixedDragGeometry, resolveMixedCardDrag } from '../features/canvas/interactions/mixedCardDrag';
+import type { DraggedColumnCard } from '../tools/toolContext';
 
 const SAVE_GESTURES = new Set<any>(['drag', 'drag_pickup', 'card_pickup', 'resize', 'linking', 'curve_arrow', 'anchor_arrow', 'move_arrow', 'drawing']);
 
@@ -79,6 +81,12 @@ function findUnsortedDragColumn(root: HTMLElement | null, point: { clientX: numb
   const id = getUnsortedColumnIdAt(root, point.clientX, point.clientY);
   const column = id ? itemById.get(id) : null;
   return column?.type === 'column' && itemSection(column) === SECTION_UNSORTED && !column.data?.locked ? column : null;
+}
+
+function canDropAtUnsortedRoot(items: any[], drag: { mixedTargets?: SelectionTarget[]; items: any[] }) {
+  const canMove = (item: any) => item && item.type !== 'arrow' && !item.data?.locked
+    && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
+  return drag.mixedTargets ? items.length === drag.items.length && items.every(canMove) : items.some(canMove);
 }
 
 const avoidTaskIdCollisions = (existingTasks: any, incomingTasks: any) => {
@@ -274,7 +282,8 @@ const canBeginInteraction = (type: any, current: any) => {
 };
 
 const buildRollbackInteraction = (type: any, details: Record<string, any>, rollbackDetails: Record<string, any>, allItems: any) => {
-  const fallbackIds = details.columnCardIds ?? (details.rollbackDraggedItemId ? [details.rollbackDraggedItemId] : []);
+  const fallbackIds = details.mixedTargets?.map((target: SelectionTarget) => target.cardId)
+    ?? details.columnCardIds ?? (details.rollbackDraggedItemId ? [details.rollbackDraggedItemId] : []);
   return {
     ...rollbackDetails,
     type: type === 'drag_pickup' || type === 'card_pickup' ? 'drag' : type,
@@ -345,6 +354,7 @@ export function usePointerInteractions({
   nestedSelection,
   setSelectedItemIds,
   setNestedSelection,
+  setSelectionTargets,
   setSelectionBox,
   transform,
   setTransform,
@@ -476,6 +486,10 @@ export function usePointerInteractions({
         ...activeDrag,
         itemsBefore: activeDrag.allItemsBefore ?? activeDrag.itemsBefore
       }));
+      if (activeDrag.mixedTargets) {
+        const byId = new Map<string, SelectionTarget>(activeDrag.mixedTargets.map((target: SelectionTarget) => [target.cardId, target]));
+        return activeDrag.items.map(({ id }: any) => ({ itemId: id, containerId: byId.get(id)?.columnId ?? null }));
+      }
       return activeDrag.containerType === 'column' && !activeDrag.sourceCardId && activeDrag.card?.id
         ? activeDrag.items.map((item: any) => ({ itemId: item.id, containerId: activeDrag.containerId }))
         : activeDrag.items.map((item: any) => ({ itemId: item.id, containerId: null }));
@@ -549,7 +563,7 @@ export function usePointerInteractions({
     if (activeDrag?.type === 'drag') {
       clearPendingDirectDragMotion();
       clearTodoDropIndicator();
-      if (activeDrag.columnCardRow) setDraggedColumnCard(null);
+      if (activeDrag.columnCardRow || activeDrag.mixedTargets) setDraggedColumnCard(null);
       if (activeDrag.todoTaskRow) setDraggedTodoTask(null);
     }
     if (activeDrag?.interactionToken == null) return;
@@ -941,9 +955,25 @@ export function usePointerInteractions({
     event.stopPropagation();
   }, []);
 
-  const { handleItemPointerDown, handleUnsortedItemPointerDown } = useDragItemsGesture({ latest, boardRef, closeContextMenu, commentActions, setNestedSelection, setSelectedItemIds, scheduleTouchCandidate, handleItemPointerDownRef, toWorld, getItemSize, beginInteraction });
+  const beginMixedGroup = useCallback((event: any, anchor: SelectionTarget) => {
+    const selection = latest.current.nestedSelection;
+    if (!selection?.targets || !latest.current.canInteract || event.button !== 0
+        || !getSelectionTargets(selection).some(target => target.cardId === anchor.cardId && target.columnId === anchor.columnId)) return false;
+    const start = () => {
+      if (latest.current.nestedSelection !== selection) return;
+      beginInteraction('card_pickup', {
+        mixedTargets: selection.targets, mixedAnchor: anchor,
+        startX: event.clientX, startY: event.clientY, pointerId: event.pointerId, pointerType: event.pointerType
+      });
+    };
+    if (event.pointerType === 'touch') scheduleTouchCandidate(pointerEventSnapshot(event), 300, start);
+    else start();
+    return true;
+  }, [beginInteraction, scheduleTouchCandidate]);
 
-  const handleCardPointerDown = useColumnCardGesture({ latest, closeContextMenu, beginInteraction, scheduleTouchCandidate, handleCardPointerDownRef });
+  const { handleItemPointerDown, handleUnsortedItemPointerDown } = useDragItemsGesture({ latest, boardRef, closeContextMenu, commentActions, setNestedSelection, setSelectionTargets, setSelectedItemIds, scheduleTouchCandidate, handleItemPointerDownRef, toWorld, getItemSize, beginInteraction, beginMixedGroup });
+
+  const handleCardPointerDown = useColumnCardGesture({ latest, closeContextMenu, beginInteraction, beginMixedGroup, scheduleTouchCandidate, handleCardPointerDownRef });
 
   useLayoutEffect(() => {
     handleItemPointerDownRef.current = handleItemPointerDown;
@@ -1028,6 +1058,86 @@ export function usePointerInteractions({
     }
 
     trackLinkMediaResize();
+
+    function pickUpMixedGroup() {
+      if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < CARD_PICKUP_THRESHOLD) return;
+      const current = latest.current;
+      const entries = resolveMixedCardDrag(current.allItems, activeDrag.mixedTargets);
+      if (!entries) {
+        handlePointerCancelRef.current?.();
+        return;
+      }
+      const boardScope = current.commentActions?.scopeKey;
+      const scopes = entries.flatMap(({ card, target }) => target.columnId ? [
+        ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope, rootItemId: target.columnId, container: target.columnId }) || [null]),
+        ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope }) || [null])
+      ] : []);
+      const block = commentScopeChangeBlock(scopes);
+      if (block) {
+        notifyTaskMoveBlocked(block);
+        handlePointerCancelRef.current?.();
+        return;
+      }
+      const { entriesByPoint, rows } = getMixedDragGeometry(entries, boardRef.current, current.transform, current.interfaceScale);
+      const { x, y } = toWorld(move);
+      const draggedItems = entriesByPoint.map(({ card, point }) => ({
+        ...card,
+        x: x + (point.left - activeDrag.startX) / current.transform.scale,
+        y: y + (point.top - activeDrag.startY) / current.transform.scale,
+        section: SECTION_CANVAS
+      }));
+      const draggedIds = new Set(draggedItems.map(item => item.id));
+      const draggedById = new Map(draggedItems.map(item => [item.id, item]));
+      const nestedByHost = new Map<string, DraggedColumnCard>();
+      const topIds = new Set<string>();
+      for (const { host, card, target, rowIndex } of entries) {
+        if (!target.columnId) {
+          topIds.add(card.id);
+          continue;
+        }
+        let column = nestedByHost.get(host.id);
+        if (!column) {
+          column = { columnId: host.id, slots: [] };
+          nestedByHost.set(host.id, column);
+        }
+        const row = rows.get(card.id);
+        const height = row ? parseFloat(getComputedStyle(row).height) : 0;
+        if (height > 0) column.slots.push({ card, index: rowIndex, height });
+      }
+      const updated = setAllItems((prev: any[]) => {
+        const live = resolveMixedCardDrag(prev, activeDrag.mixedTargets);
+        if (!live || live.some((entry, index) => entry.card !== entries[index].card || entry.host !== entries[index].host)) return prev;
+        return prev.map(item => topIds.has(item.id) ? draggedById.get(item.id)
+          : nestedByHost.has(item.id)
+            ? { ...item, data: { ...item.data, cards: item.data.cards.filter((card: any) => !draggedIds.has(card.id)) } }
+            : item).concat(draggedItems.filter(item => !topIds.has(item.id)));
+      });
+      if (!updated) {
+        handlePointerCancelRef.current?.();
+        return;
+      }
+      const [first, ...otherColumns] = nestedByHost.values();
+      if (first) setDraggedColumnCard({ ...first, otherColumns });
+      setSelectedItemIds([]);
+      setNestedSelection?.(null);
+      dragStateRef.current = {
+        ...activeDrag, type: 'drag', startX: move.clientX, startY: move.clientY, startWorld: { x, y },
+        items: draggedItems.map(item => {
+          const { w, h } = getItemSize(item);
+          return { id: item.id, startX: item.x, startY: item.y, width: w, height: h, section: SECTION_CANVAS };
+        }),
+        itemSnapshots: draggedItems,
+        originalMixedCards: new Map(entries.filter(entry => entry.target.columnId).map(entry => [entry.card.id, entry.card])),
+        directDomDrag: !hasConnectedArrows(current.allItems, draggedIds),
+        livePositions: new Map(),
+        anchorId: getDragMotionAnchor(draggedItems)?.id ?? null,
+        promoted: true,
+        unsortedIds: [],
+        hasDuplicated: false
+      };
+      setDragVisualInput?.(getDragVisualInput(dragStateRef.current));
+      setDraggedIds(draggedIds);
+    }
 
     function pickUpNestedCard() {
       // Small threshold so a click (to edit) doesn't yank the card out
@@ -1256,7 +1366,7 @@ export function usePointerInteractions({
         itemSnapshots: draggedItems.map(({ item }) => item),
         directDomDrag: isTodoTask || !hasConnectedArrows(latest.current.allItems, new Set(draggedItems.map(({ item }) => item.id))),
         livePositions: new Map<string, { x: number; y: number }>(),
-        anchorId: draggedItemId,
+        anchorId: getDragMotionAnchor(draggedItems.map(({ item }) => item))?.id ?? null,
         promoted: activeDrag.sourceSection === SECTION_UNSORTED,
         unsortedIds: [],
         hasDuplicated: false
@@ -1266,7 +1376,7 @@ export function usePointerInteractions({
       return;
     }
 
-    if (activeDrag.type === 'card_pickup') return pickUpNestedCard();
+    if (activeDrag.type === 'card_pickup') return activeDrag.mixedTargets ? pickUpMixedGroup() : pickUpNestedCard();
 
     function activateItemDrag() {
       if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < 6) return;
@@ -1277,9 +1387,7 @@ export function usePointerInteractions({
       const draggedIdSet = new Set<any>(activeDrag.items.map((item: any) => item.id));
       activeDrag.directDomDrag = !hasConnectedArrows(latest.current.allItems, draggedIdSet);
       activeDrag.livePositions = new Map<string, { x: number; y: number }>();
-      activeDrag.anchorId = activeDrag.items.reduce((cur: string | null, item: any) => (
-        !cur || item.id.localeCompare(cur) < 0 ? item.id : cur
-      ), null);
+      activeDrag.anchorId = getDragMotionAnchor(activeDrag.items)?.id ?? null;
       if (activeDrag.deselectOnDrag && latest.current.selectedItemIds.length > 0) {
         setSelectedItemIds([]);
       }
@@ -1436,10 +1544,7 @@ export function usePointerInteractions({
         // The unsorted pill (closed) or panel (open), whichever is rendered
         const unsortedRect = unsortedEl?.getBoundingClientRect();
         if (unsortedEl && unsortedRect) {
-          const canMoveDraggedToUnsorted = !unsortedColumn && draggedTopItems.some(item => {
-            return item && item.type !== 'arrow' && !item.data?.locked
-              && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
-          });
+          const canMoveDraggedToUnsorted = !unsortedColumn && canDropAtUnsortedRoot(draggedTopItems, activeDrag);
           const isOver = canMoveDraggedToUnsorted
             && move.clientX >= unsortedRect.left && move.clientX <= unsortedRect.right
             && move.clientY >= unsortedRect.top && move.clientY <= unsortedRect.bottom;
@@ -1497,7 +1602,7 @@ export function usePointerInteractions({
           const canHoverCard = () => !activeDrag.lastOverTrash && !activeDrag.lastOverUnsorted && !boardTargetReady;
           const hoverColumn = canHoverCard() && (unsortedColumn || (completeDraggedGroup && draggedTopItems.every(canBeColumnCard)
             && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !i.data?.locked && !draggedIds.has(i.id))));
-          const isDraggingTodo = completeDraggedGroup && draggedTopItems.every((i: any) => i.type === 'todo');
+          const isDraggingTodo = !activeDrag.mixedTargets && completeDraggedGroup && draggedTopItems.every((i: any) => i.type === 'todo');
           const nestedTodo = hoverColumn && !unsortedColumn && isDraggingTodo && activeDrag.todoTaskRow && findNestedTodoAt(hoverColumn, move);
           const hoverTodo = nestedTodo || (canHoverCard() && !hoverColumn && isDraggingTodo
             && findItemAt(worldX, worldY, (i: any) => i.type === 'todo' && !draggedIds.has(i.id)));
@@ -1520,7 +1625,7 @@ export function usePointerInteractions({
       // Alt-drag duplicates the selection once, then keeps dragging the copies.
       // All dragStateRef mutation and follow-up setState happens OUTSIDE the items
       // updater so the updater stays pure (StrictMode double-invokes updaters).
-      if (move.altKey && !activeDrag.hasDuplicated && !activeDrag.columnCardIds) {
+      if (move.altKey && !activeDrag.hasDuplicated && !activeDrag.columnCardIds && !activeDrag.mixedTargets) {
         activeDrag.hasDuplicated = true;
         const sources = activeDrag.items
           .map((dragItemInfo: any) => ({ dragItemInfo, item: latest.current.itemById.get(dragItemInfo.id) }))
@@ -1545,9 +1650,7 @@ export function usePointerInteractions({
         activeDrag.unsortedIds = [];
         activeDrag.promoted = true;
         activeDrag.livePositions?.clear();
-        activeDrag.anchorId = activeDrag.items.reduce((cur: string | null, item: any) => (
-          !cur || item.id.localeCompare(cur) < 0 ? item.id : cur
-        ), null);
+        activeDrag.anchorId = getDragMotionAnchor(activeDrag.items)?.id ?? null;
         setDraggedIds(new Set<any>(duplicates.map((item: any) => item.id)));
         setSelectedItemIds(duplicates.map((item: any) => item.id));
         setAllItems((prev: any) => [...prev, ...canvasDuplicates]);
@@ -1590,7 +1693,7 @@ export function usePointerInteractions({
             activeDrag.baseOffsetX = dragX;
             activeDrag.baseOffsetY = dragY;
           }
-          if (!activeDrag.legacyCurvePromotions) {
+          if (!activeDrag.legacyCurvePromotions && !activeDrag.mixedTargets) {
             activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, activeDrag.items.map((item: any) => item.id), {
               board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
               cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
@@ -2028,7 +2131,8 @@ export function usePointerInteractions({
 
     finishNoteHeightResize();
     function finishPendingDragPickup() {
-      if (activeDrag?.type === 'drag_pickup') {
+      if (activeDrag?.type === 'drag_pickup' || (activeDrag?.type === 'card_pickup' && activeDrag.mixedTargets)) {
+        if (activeDrag.mixedAnchor) setSelectionTargets([activeDrag.mixedAnchor]);
         if (activeDrag.pendingSelectId) {
           setSelectedItemIds([activeDrag.pendingSelectId]);
         }
@@ -2229,13 +2333,20 @@ export function usePointerInteractions({
       function dropOnUnsorted() {
         // Dropping onto the Unsorted pill/panel moves the dragged items there
         if (droppedOnUnsorted) {
-          clearTodoDropIndicator();
-          dragStateRef.current = null;
+          if (activeDrag.mixedTargets && !canDropAtUnsortedRoot(draggedTopItems, activeDrag)) {
+            handlePointerCancelRef.current?.();
+            return true;
+          }
           const ids = activeDrag.items.map((item: any) => item.id);
           const unsortedRoot = document.getElementById('unsorted-dropzone');
           const insertion = getUnsortedDropPosition(unsortedRoot, e.clientY, new Set<any>(ids));
-          if (insertion) moveItemsToUnsorted?.(ids, insertion.beforeId);
-          else moveItemsToUnsorted?.(ids);
+          if (activeDrag.mixedTargets && !moveItemsToUnsorted?.(ids, insertion?.beforeId ?? null, true)) {
+            handlePointerCancelRef.current?.();
+            return true;
+          }
+          clearTodoDropIndicator();
+          dragStateRef.current = null;
+          if (!activeDrag.mixedTargets) moveItemsToUnsorted?.(ids, insertion?.beforeId);
           setUnsortedItemDropPreview?.(null);
           finishInteraction(activeDrag);
           onDragEnd?.();
@@ -2319,7 +2430,7 @@ export function usePointerInteractions({
               // Keep the original ids so nested boards retain their children.
               const absorbableById = new Map<any, any>(absorbable.map((item: any) => [item.id, item]));
               const newCards = activeDrag.items.map((dragItem: any) => absorbableById.get(dragItem.id)).filter(Boolean).map((item: any) => {
-                const original = originalsById.get(item.id);
+                const original = originalsById.get(item.id) ?? activeDrag.originalMixedCards?.get(item.id);
                 if (original) return original;
                 const card = { ...item };
                 delete card.x;
@@ -2345,11 +2456,12 @@ export function usePointerInteractions({
               handlePointerCancelRef.current?.();
               return true;
             }
-            if (activeDrag.columnCardIds) {
-              const selection = makeNestedSelection(targetColumn.id, activeDrag.columnCardIds);
+            const groupIds = activeDrag.mixedTargets ? activeDrag.items.map((item: any) => item.id) : activeDrag.columnCardIds;
+            if (groupIds) {
+              const selection = makeNestedSelection(targetColumn.id, groupIds);
               const primaryId = activeDrag.nestedSelectionBefore?.cardId;
               setSelectedItemIds([]);
-              setNestedSelection?.(selection && activeDrag.columnCardIds.includes(primaryId)
+              setNestedSelection?.(selection && groupIds.includes(primaryId)
                 ? { ...selection, cardId: primaryId } : selection);
             } else {
               setSelectedItemIds([targetColumn.id]);
@@ -2377,7 +2489,7 @@ export function usePointerInteractions({
             // To-do cards absorb tasks from another to-do card. This is also how
             // a task pulled out of a list is returned to that list or moved into a
             // different one.
-            const draggedTodos = draggedTopItems.length > 0 && draggedTopItems.every((item: any) => item.type === 'todo')
+            const draggedTodos = !activeDrag.mixedTargets && draggedTopItems.length > 0 && draggedTopItems.every((item: any) => item.type === 'todo')
               ? draggedTopItems
               : [];
             const targetTodo = nestedTodo || (draggedTodos.length > 0 && findItemAt(
@@ -2481,17 +2593,23 @@ export function usePointerInteractions({
 
         // Items followed the pointer freely during the drag; settle them onto the grid now.
         const { snapToGrid } = latest.current;
-        const groupIds: string[] | undefined = activeDrag.columnCardIds;
+        const groupIds: string[] | undefined = activeDrag.mixedTargets ? activeDrag.items.map((item: any) => item.id) : activeDrag.columnCardIds;
         let settledGroup = false;
         const settleDraggedItems = (prev: any) => {
+          const anchor = groupIds && prev.find((item: any) => item.id === activeDrag.anchorId && itemSection(item) === SECTION_CANVAS);
+          const anchorPosition = anchor && (activeDrag.livePositions?.get(anchor.id) ?? anchor);
+          const groupSnap = anchorPosition && {
+            x: activeDrag.axisLock === 'y' ? 0 : snapToGrid(anchorPosition.x) - anchorPosition.x,
+            y: activeDrag.axisLock === 'x' ? 0 : snapToGrid(anchorPosition.y) - anchorPosition.y
+          };
           const snapped = prev.map((i: any) => {
             if (!draggedIds.has(i.id) || itemSection(i) !== SECTION_CANVAS) return i;
             const live = activeDrag.livePositions?.get(i.id);
             const { x, y } = live ?? i;
             return {
               ...i,
-              x: activeDrag.axisLock === 'y' ? x : snapToGrid(x),
-              y: activeDrag.axisLock === 'x' ? y : snapToGrid(y)
+              x: groupSnap ? x + groupSnap.x : activeDrag.axisLock === 'y' ? x : snapToGrid(x),
+              y: groupSnap ? y + groupSnap.y : activeDrag.axisLock === 'x' ? y : snapToGrid(y)
             };
           });
           // Array order is stacking order: bump dragged items to the end so they
@@ -2499,6 +2617,10 @@ export function usePointerInteractions({
           // above cards.
           const stay = snapped.filter((i: any) => !draggedIds.has(i.id) || i.type === 'arrow');
           const raised = snapped.filter((i: any) => draggedIds.has(i.id) && i.type !== 'arrow');
+          if (activeDrag.mixedTargets) {
+            const order = new Map<string, number>(activeDrag.items.map(({ id }: any, index: number) => [id, index]));
+            raised.sort((left: any, right: any) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
+          }
           settledGroup = !!groupIds && groupIds.length > 1 && raised.length === groupIds.length
             && raised.every((item: any) => itemSection(item) === SECTION_CANVAS);
           return [...stay, ...raised];
@@ -2641,7 +2763,7 @@ export function usePointerInteractions({
     setUnsortedItemDropPreview?.(null);
     setDropTargetColumnId(null);
     clearTodoDropIndicator();
-  }, [flushPendingMove, processPointerMove, isPointerOverElement, toWorld, findItemAt, findNestedTodoAt, clearTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setCursorMode, setEditingItemId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke, commentScopeChangeBlock, notifyTaskMoveBlocked, takeDragForTransfer, resetDragUi]);
+  }, [flushPendingMove, processPointerMove, isPointerOverElement, toWorld, findItemAt, findNestedTodoAt, clearTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setCursorMode, setEditingItemId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, setDrawingMode, onDragEnd, setSelectionTargets, boardRef, liveLinkRef, liveStrokeRef, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke, commentScopeChangeBlock, notifyTaskMoveBlocked, takeDragForTransfer, resetDragUi]);
 
   const handlePointerCancel = useCallback((event?: any) => {
     const isCurrentWriteScope = (activeDrag: any) => activeDrag.boardIdentity === latest.current.boardIdentity
@@ -2820,17 +2942,12 @@ export function usePointerInteractions({
       const activeDrag = dragStateRef.current;
       const root = document.getElementById('unsorted-dropzone');
       if (activeDrag?.type !== 'drag' || !root) return;
-      const canMoveDraggedToUnsorted = activeDrag.items.some((dragItem: any) => {
-        const item = latest.current.itemById.get(dragItem.id);
-        return item && item.type !== 'arrow' && !item.data?.locked
-          && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
-      });
-      if (!canMoveDraggedToUnsorted) return;
       const rect = root.getBoundingClientRect();
       const { pointerClientX: clientX, pointerClientY: clientY } = activeDrag;
       if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
       const draggedIds = new Set<string>(activeDrag.items.map((item: any) => item.id));
       const draggedItems = resolveDraggedItems(latest.current.itemById, activeDrag);
+      if (!canDropAtUnsortedRoot(draggedItems, activeDrag)) return;
       const column = findUnsortedDragColumn(root, { clientX, clientY }, draggedItems, draggedIds.size, latest.current.itemById);
       setDropTargetColumnId(column?.id ?? null, column ? getColumnDropSlot(root, column.id, clientY, draggedIds).index : null);
       activeDrag.lastOverUnsorted = !column;

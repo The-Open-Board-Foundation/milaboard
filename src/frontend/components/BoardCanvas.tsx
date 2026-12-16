@@ -25,6 +25,8 @@ import { CanvasItemLayer } from '../features/canvas/CanvasItemLayer';
 import { canRenderOverviewCard, createRasterPreviewReader, COMPACT_OVERVIEW_MAX_ZOOM, OVERVIEW_MAX_ZOOM } from '../features/canvas/overviewCardAppearance';
 import { resolveOverviewPointerTarget } from '../features/canvas/overviewPointerTargets';
 import { preloadNoteRichEditor } from '../features/notes/loadNoteRichEditor';
+import { getSelectionTargets } from '../features/boards/nestedSelection';
+import { getDraggedColumnCard } from '../tools/toolContext';
 
 const PresentationFocusLayer = lazy(() => import('../features/presentation/PresentationFocusLayer'));
 const PRESENTATION_FOCUS_TRANSFORM = Object.freeze({ x: 0, y: 0, scale: 1 });
@@ -460,12 +462,14 @@ export default function BoardCanvas({
       : null;
   }, [editingItemId, isPreview]);
 
+  const mixedTopIds = useMemo(() => new Set(getSelectionTargets(nestedSelection)
+    .filter(target => target.columnId === null).map(target => target.cardId)), [nestedSelection]);
   const renderItem = useCallback((item: any, focusOptions: Record<string, any> = {}) => {
     const focused = focusOptions.isPresentationFocus;
     const interactive = isLive && !focused;
     if (focusOptions.overview) {
       return <BoardItem key={item.id} item={item} overview compactOverview={focusOptions.compactOverview} rasterTarget={focusOptions.rasterTarget}
-        getItemDimensions={getRenderItemDimensions} isSelected={interactive && selectedIdSet.has(item.id)}
+        getItemDimensions={getRenderItemDimensions} isSelected={interactive && (selectedIdSet.has(item.id) || mixedTopIds.has(item.id))}
         readOnly={readOnly} isDrawingActive={interactive && Boolean(drawingMode)}
         onItemPointerDown={interactive ? onItemPointerDown : undefined}
         onShowContextMenu={interactive ? onShowContextMenu : undefined}
@@ -475,7 +479,7 @@ export default function BoardCanvas({
     const getDragProps = () => ({
       draggedItemCount: draggedIds?.size || 0,
       draggedTodoTask: interactive && draggedTodoTask?.containerId === item.id ? draggedTodoTask : null,
-      draggedColumnCard: interactive && draggedColumnCard?.columnId === item.id ? draggedColumnCard : null,
+      draggedColumnCard: interactive ? getDraggedColumnCard(draggedColumnCard, item.id) : null,
       ...getDropProps()
     });
     const getDropProps = () => ({
@@ -540,6 +544,7 @@ export default function BoardCanvas({
         dragEffects3d={dragEffects3d}
         dragMotionMode={dragMotionMode}
         isSelected={isLive && selectedIdSet.has(item.id)}
+        isMixedSelected={interactive && mixedTopIds.has(item.id)}
         isEditing={isLive && editingItemId === item.id}
         allowSelectedNoteClick={allowSelectedNoteClick}
         editingCardId={getEditingCardId(item)}
@@ -588,7 +593,7 @@ export default function BoardCanvas({
     draggedIds, draggedTodoTask, dragMotionMode, drawingMode, dropTargetBoardItemId, dropTargetColumnId,
     dropTargetColumnIndex, editingItemId, endContentInteraction, expandedSearchColumns, geometryVersion,
     getEditingCardId, getFileDownloadUrl, getRenderItemDimensions, interfaceScale, isLive, isOverBoardDropTarget,
-    isPreview, itemById, itemPresentationScope, liveDrawingTargetCardKeys, nestedSelection, onArrowAnchorStart,
+    isPreview, itemById, itemPresentationScope, liveDrawingTargetCardKeys, mixedTopIds, nestedSelection, onArrowAnchorStart,
     onArrowCurveStart, onArrowMoveStart, onBoardReferenceGesture, onCardDragStart, onDeleteItem,
     onFocusPresentationItem, onItemPointerDown, onLinkStart, onOpenFilePreview, onResizeStart,
     onShowCardContextMenu, onShowContextMenu, onSelectOverviewItem, openBoard, ownerPreviewEdit, ownerPreviewReaction, ownerPreviewReply,

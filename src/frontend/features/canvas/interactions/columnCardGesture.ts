@@ -49,7 +49,7 @@ const cardPickupDetails = (e: any, containerItem: any, card: any, draggedPart: a
   };
 };
 
-export function useColumnCardGesture({ latest, closeContextMenu, beginInteraction, scheduleTouchCandidate, handleCardPointerDownRef }: any) {
+export function useColumnCardGesture({ latest, closeContextMenu, beginInteraction, beginMixedGroup, scheduleTouchCandidate, handleCardPointerDownRef }: any) {
   // Picking up a card inside a column: becomes a real drag once the pointer moves
   const handleCardPointerDown = useCallback((e: any, containerItem: any, card: any, draggedPart: any, preparedTouch = false) => {
     if (e.button !== 0 || latest.current.drawingMode) return;
@@ -62,6 +62,7 @@ export function useColumnCardGesture({ latest, closeContextMenu, beginInteractio
     if (e.pointerType !== 'touch' || preparedTouch) e.preventDefault();
     e.stopPropagation();
     if (latest.current.contextMenuVisible) closeContextMenu();
+    if (!draggedPart && containerItem.type === 'column' && beginMixedGroup(e, { columnId: containerItem.id, cardId: card.id })) return;
     if (e.pointerType === 'touch' && !preparedTouch) {
       const eventSnapshot = pointerEventSnapshot(e);
       const taskPart = Boolean(draggedPart) || containerItem.type === 'todo';
@@ -76,7 +77,7 @@ export function useColumnCardGesture({ latest, closeContextMenu, beginInteractio
     }
     const selection = latest.current.nestedSelection;
     let columnCardIds: string[] | undefined;
-    if (!draggedPart && containerItem.type === 'column' && selection?.columnId === containerItem.id) {
+    if (!draggedPart && containerItem.type === 'column' && !selection?.targets && selection?.columnId === containerItem.id) {
       const selectedIds = getNestedCardIds(selection);
       if (selectedIds.length > 1 && selectedIds.includes(card.id)) {
         const selected = new Set(selectedIds);
@@ -88,7 +89,7 @@ export function useColumnCardGesture({ latest, closeContextMenu, beginInteractio
       }
     }
     beginInteraction('card_pickup', cardPickupDetails(e, containerItem, card, draggedPart, columnCardIds));
-  }, [closeContextMenu, beginInteraction, scheduleTouchCandidate, handleCardPointerDownRef, latest]);
+  }, [closeContextMenu, beginInteraction, beginMixedGroup, scheduleTouchCandidate, handleCardPointerDownRef, latest]);
 
   return handleCardPointerDown;
 }

@@ -3202,7 +3202,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     runTodoTaskDeleteCommand(id: any, command: any, options: any) {
       return runTodoTaskDeleteCommand(id, { ...command, ...options });
     },
-    async runSelectionReaction(id: string, itemIds: string[], emoji: string, actorId: string, isCurrent: () => boolean, columnId?: string) {
+    async runSelectionReaction(id: string, itemIds: string[], emoji: string, actorId: string, isCurrent: () => boolean, placements?: ReadonlyMap<string, string | null>) {
       if (!actorId || !itemIds.length || itemIds.length > MAX_OPERATIONS || new Set(itemIds).size !== itemIds.length
           || commandEditingBlocked(true) || !isCurrent()) {
         throw new Error('Reactions are unavailable for this selection.');
@@ -3216,16 +3216,25 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           throw new Error('The board or selection changed before reactions could be saved.');
         }
         assertCommandSettled('Finish saving this board before adding reactions.');
-        const column = columnId ? board.desired.find((item: any) => item.id === columnId && item.type === 'column') : null;
-        if (columnId && !column) throw new Error('The selected column is no longer available.');
-        const candidates = column ? column.data?.cards || [] : board.desired;
-        const byId = new Map<string, any>(candidates.map((item: any) => [item.id, item]));
-        const notes = itemIds.map(itemId => byId.get(itemId));
-        if (notes.some(note => note?.type !== 'note')) throw new Error('Some selected notes are no longer available.');
-        const alreadyReacted = (note: any) => note.data?.reactions?.some((reaction: any) =>
+        const topById = new Map<string, any>(board.desired.map((item: any) => [item.id, item]));
+        const childrenByColumn = new Map<string, Map<string, any>>();
+        const notes = itemIds.map(itemId => {
+          const columnId = placements?.get(itemId);
+          const column = columnId ? topById.get(columnId) : null;
+          if (!columnId) return { note: topById.get(itemId), column: null };
+          if (column?.type !== 'column') return { note: null, column: null };
+          let children = childrenByColumn.get(columnId);
+          if (!children) {
+            children = new Map((column.data?.cards ?? []).map((card: any) => [card.id, card]));
+            childrenByColumn.set(columnId, children);
+          }
+          return { note: children.get(itemId), column };
+        });
+        if (notes.some(({ note }) => note?.type !== 'note')) throw new Error('Some selected notes are no longer available.');
+        const alreadyReacted = ({ note }: { note: any }) => note.data?.reactions?.some((reaction: any) =>
           reaction.emoji === emoji && reaction.userIds?.includes(actorId)) === true;
         const remove = notes.every(alreadyReacted);
-        const operations = notes.filter(note => remove || !alreadyReacted(note)).map(note => ({
+        const operations = notes.filter(entry => remove || !alreadyReacted(entry)).map(({ note, column }) => ({
           type: 'item.react', boardId: board.stableId, itemId: column?.id ?? note.id,
           ...(column ? { cardId: note.id } : {}), expectedItemRevision: column ? column.revision : note.revision, emoji
         }));

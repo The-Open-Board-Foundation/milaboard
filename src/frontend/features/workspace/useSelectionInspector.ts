@@ -49,7 +49,8 @@ const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: 
   if (nestedSelection) {
     const selection = resolveNestedCommandSelection(items, nestedSelection);
     return selection?.cards.every(canLabel)
-      ? selection.cards.map(card => ({ type: 'nested', columnId: selection.column.id, itemId: card.id })) : [];
+      ? selection.entries.map(({ item, containerId }) => containerId === null
+        ? { type: 'top-level', itemId: item.id } : { type: 'nested', columnId: containerId, itemId: item.id }) : [];
   }
   if (selectedIds.length === 0 && activePresentation) {
     if (activePresentation.containerId) {

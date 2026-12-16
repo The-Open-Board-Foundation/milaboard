@@ -1,11 +1,12 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { deepEqual } from '../../../shared/domain/deepEqual';
 import type { ToolItem } from '../../tools/toolContext';
-import { getNestedCardIds, type NestedSelection } from '../boards/nestedSelection';
+import { getSelectionTargets, type NestedSelection, type SelectionTarget } from '../boards/nestedSelection';
 
 type Snapshot = {
   selection: NestedSelection;
   cards: ToolItem[];
+  visibleTargets: SelectionTarget[];
   controller: AbortController;
 };
 
@@ -14,7 +15,7 @@ export function useCollapsedColumnSelection(
   scope: string | undefined,
   isCollapsed: boolean,
   currentSelection: NestedSelection | null | undefined,
-  hasTopLevelSelection: boolean,
+  selectedTopLevelIds: string[] | undefined,
   canRestore: boolean,
 ) {
   const snapshot = useRef<Snapshot | null>(null);
@@ -27,22 +28,24 @@ export function useCollapsedColumnSelection(
   useLayoutEffect(() => {
     const saved = snapshot.current;
     if (!saved) return;
-    if (!isCollapsed || !canRestore || currentSelection || hasTopLevelSelection
+    if (!isCollapsed || !canRestore || !matchesVisibleSelection(saved, currentSelection, selectedTopLevelIds)
         || !deepEqual(saved.cards, cards)) {
       clear();
     } else {
       saved.cards = cards;
     }
-  }, [canRestore, cards, clear, currentSelection, hasTopLevelSelection, isCollapsed]);
+  }, [canRestore, cards, clear, currentSelection, selectedTopLevelIds, isCollapsed]);
 
-  const remember = (button: HTMLButtonElement, selection: NestedSelection) => {
+  const remember = (button: HTMLButtonElement, columnId: string, selection: NestedSelection, visibleTargets: SelectionTarget[]) => {
     clear();
     const rowIds = new Set(cards.map(card => card.id));
-    if (!canRestore || hasTopLevelSelection || !getNestedCardIds(selection).every(id => rowIds.has(id))) return;
+    const hidden = getSelectionTargets(selection).filter(target => target.columnId === columnId);
+    if (!canRestore || !hidden.length || hidden.some(target => !rowIds.has(target.cardId))) return;
     const controller = new AbortController();
     snapshot.current = {
-      selection: { ...selection, ...(selection.cardIds && { cardIds: [...selection.cardIds] }) },
+      selection,
       cards,
+      visibleTargets,
       controller
     };
 
@@ -66,9 +69,14 @@ export function useCollapsedColumnSelection(
   const take = () => {
     const saved = snapshot.current;
     clear();
-    return saved && canRestore && !currentSelection && !hasTopLevelSelection
+    return saved && canRestore && matchesVisibleSelection(saved, currentSelection, selectedTopLevelIds)
       && deepEqual(saved.cards, cards) ? saved.selection : null;
   };
 
   return { remember, take };
+}
+
+function matchesVisibleSelection(saved: Snapshot, selection: NestedSelection | null | undefined, topIds: string[] | undefined) {
+  return deepEqual(saved.visibleTargets, selection ? getSelectionTargets(selection)
+    : (topIds ?? []).map(cardId => ({ columnId: null, cardId })));
 }

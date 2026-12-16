@@ -24,6 +24,10 @@ export const clearPendingDirectDragMotion = () => {
   pendingDirectDragPayload = null;
 };
 
+export function getDragMotionAnchor<T extends { id: string }>(items: readonly T[]): T | null {
+  return items.reduce<T | null>((anchor, item) => !anchor || item.id.localeCompare(anchor.id) < 0 ? item : anchor, null);
+}
+
 export const getDragMotionMode = (items: any, dragEffects3d: any) => {
   if (!items.length) return 'none';
   if (items.some((item: any) => item?.type === 'comment' && item.data?.collapsed === true)) return 'none';
@@ -100,9 +104,7 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
   const directModeRef = useRef(false);
   const syncRef = useRef<(() => void) | null>(null);
   const membershipKey = items.map((item: any) => item.id).sort().join('\u0000');
-  const anchor = items.reduce((current: any, item: any) => (
-    !current || item.id.localeCompare(current.id) < 0 ? item : current
-  ), null);
+  const anchor = getDragMotionAnchor<{ id: string; x?: number; y?: number }>(items);
   const anchorId = anchor?.id || null;
   const zoom = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const nextInput = {

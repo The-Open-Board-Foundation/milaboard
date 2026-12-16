@@ -48,7 +48,8 @@ export function useColumnDisplay({
   items,
   updateItemData,
   editingItemId,
-  hasTopLevelSelection,
+  selectedTopLevelIds,
+  setSelectionTargets,
   setEditingItemId,
   nestedSelection,
   setNestedSelection
@@ -102,6 +103,6 @@ export function useColumnDisplay({
     setLocalCollapsed(id, false);
   }, [setLocalCollapsed]);
 
-  return useMemo(() => ({ getCollapsed, setCollapsed, revealColumn, hasTopLevelSelection }),
-    [getCollapsed, revealColumn, setCollapsed, hasTopLevelSelection]);
+  return useMemo(() => ({ getCollapsed, setCollapsed, revealColumn, selectedTopLevelIds, setSelectionTargets }),
+    [getCollapsed, revealColumn, setCollapsed, selectedTopLevelIds, setSelectionTargets]);
 }

@@ -60,7 +60,7 @@ const getMenuAriaLabel = (isNestedMenu: boolean, isItemMenu: boolean) => {
 
 export default function BoardContextMenu({
   contextMenu, contextItem, boardBackgroundColor, gridStyle, onClose, onUndo, canUndo, onRedo, canRedo,
-  selectedItems = [], selectionHasUnsorted = false, selectionCanStack = true, selectionCanGroup = false, selectionCanConnectWithLines = false, selectionAllLocked = false,
+  selectedItems = [], selectionHasUnsorted = false, selectionCanStack = true, selectionCanGroup = false, selectionCanConnectWithLines = false, selectionAllLocked = false, nestedGroupHasLockedContainer = false,
   onUpdateItemData, onSendToFront, onSendToBack, onDuplicate, onCreateSyncedCopy, onDelete, onSelectAll,
   onCreateItem, doubleClickNotes = true, onSetBoardBackground, onToggleDotGrid, onResetBoardBackground, canResetBoardBackground = false, onOpenInNewTab, onCopy,
   onCut, onRename, onConvertColumn, onToggleLock, onGroupIntoColumn, onConnectWithLines, onCreateShortcut, readOnly = false,
@@ -114,7 +114,7 @@ export default function BoardContextMenu({
         && selectedItems.every((item: ToolItem) => item.type === 'note')) return (
       <>
         {onCopyToDocument && <ContextMenuRow onClick={onCopyToDocument}>Copy Notes to New Document</ContextMenuRow>}
-        <LockActionRow locked={selectionAllLocked} disabled={contextContainerLocked}
+        <LockActionRow locked={selectionAllLocked} disabled={nestedGroupHasLockedContainer}
           lockedLabel="Unlock Position" onToggleLock={onToggleLock} />
       </>
     );
@@ -123,8 +123,8 @@ export default function BoardContextMenu({
         onMoveToBoard={onMoveToBoard} onCopyToDocument={onCopyToDocument}
         showTrashShortcut={showTrashShortcut && !selectedItems.some(hasProtectedNoteContent)}
         selectionAllLocked={selectionAllLocked} onToggleLock={onToggleLock}
-        lockDisabled={contextContainerLocked} lockedLabel="Unlock Position"
-        cutDisabled={contextContainerLocked || selectedItems.some((item: ToolItem) => item.data?.locked)} selectionHasUnsorted />
+        lockDisabled={nestedGroupHasLockedContainer} lockedLabel="Unlock Position"
+        cutDisabled={nestedGroupHasLockedContainer || selectedItems.some((item: ToolItem) => item.data?.locked)} selectionHasUnsorted />
     ) : null;
     if (readOnly && isBoardItemMenu) return (
       <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} />

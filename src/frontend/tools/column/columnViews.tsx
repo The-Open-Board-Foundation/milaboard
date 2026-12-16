@@ -22,7 +22,7 @@ import { createColumnSearchMatcher } from '../../features/labels/labelSearch';
 import AttachedComments from '../../features/comments/AttachedComments';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { isBoardReferenceType } from '../cardCapabilities';
-import { getNestedCardIds, makeNestedSelection } from '../../features/boards/nestedSelection';
+import { getSelectionTargets, makeNestedSelection, type SelectionTarget } from '../../features/boards/nestedSelection';
 import { useCollapsedColumnSelection } from '../../features/columns/useCollapsedColumnSelection';
 import { useSelectedNoteClick } from '../../features/notes/useSelectedNoteClick';
 import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
@@ -219,11 +219,14 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   const isCollapsed = !hasDirectSearchMatch && resolveColumnCollapsed(ctx.columnDisplay, item);
   const { slotsById, layoutCards, visibleCards, dropCardCount } = getColumnCardLayout(cards, ctx.draggedColumnCard, item.id, ctx.presentationHideComments);
   const selection = ctx.nestedSelection?.columnId === item.id ? ctx.nestedSelection : null;
+  const targets = getSelectionTargets(ctx.nestedSelection);
   const collapsedSelection = useCollapsedColumnSelection(cards, ctx.itemPresentationScope, isCollapsed, ctx.nestedSelection,
-    Boolean(ctx.columnDisplay?.hasTopLevelSelection),
-    !hasDirectSearchMatch && !ctx.presentationActive && !ctx.drawingMode && !ctx.isPreview && !ctx.isTrashPreview);
-  const selectedIds = new Set(getNestedCardIds(selection));
-  const isMultiSelection = selectedIds.size > 1;
+    ctx.columnDisplay?.selectedTopLevelIds,
+    !isEditing && !editingCardId && !hasDirectSearchMatch && !ctx.presentationActive
+      && !ctx.drawingMode && !ctx.isPreview && !ctx.isTrashPreview);
+  const selectedIds = new Set(targets.filter(target => target.columnId === item.id).map(target => target.cardId));
+  const isMultiSelection = targets.length > 1;
+  const hasSelectedChildren = selectedIds.size > 0;
   const activeEditingCardId = isMultiSelection ? null : getActiveEditingCardId(isCollapsed, editingCardId, cards);
   const displayItem = getCollapsedDisplayItem(item, isCollapsed);
   const dimensions = ctx.getItemDimensions?.(displayItem) || getItemDimensions(displayItem);
@@ -238,8 +241,11 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     }
   });
   useEffect(() => {
-    if (isCollapsed && ctx.nestedSelection?.columnId === item.id) setNestedSelection?.(null);
-  }, [ctx.nestedSelection?.columnId, isCollapsed, item.id, setNestedSelection]);
+    if (!isCollapsed || !hasSelectedChildren) return;
+    const remaining = getSelectionTargets(ctx.nestedSelection).filter(target => target.columnId !== item.id);
+    if (ctx.columnDisplay?.setSelectionTargets) ctx.columnDisplay.setSelectionTargets(remaining);
+    else setNestedSelection?.(null);
+  }, [ctx.columnDisplay, ctx.nestedSelection, hasSelectedChildren, isCollapsed, item.id, setNestedSelection]);
   useEffect(() => {
     if (isCollapsed && editingCardId) setEditingItem?.(null);
   }, [editingCardId, isCollapsed, setEditingItem]);
@@ -425,15 +431,22 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       const clickedIndex = selectableCards.findIndex(candidate => candidate.id === card.id);
       if (e.shiftKey && anchorIndex >= 0 && clickedIndex >= 0 && !e.ctrlKey && !e.metaKey) {
         const range = selectableCards.slice(Math.min(anchorIndex, clickedIndex), Math.max(anchorIndex, clickedIndex) + 1);
-        const next = makeNestedSelection(item.id, range.map(candidate => candidate.id));
-        if (next && selection) setNestedSelection?.({ ...next, cardId: selection.cardId });
+        if (ctx.nestedSelection?.targets && ctx.columnDisplay?.setSelectionTargets) {
+          ctx.columnDisplay.setSelectionTargets([
+            ...range.map(candidate => ({ columnId: item.id, cardId: candidate.id })),
+            ...targets.filter(target => target.columnId !== item.id)
+          ]);
+        } else {
+          const next = makeNestedSelection(item.id, range.map(candidate => candidate.id));
+          if (next && selection) setNestedSelection?.({ ...next, cardId: selection.cardId });
+        }
       } else {
-        const nextIds = new Set(selectedIds);
-        if (nextIds.has(card.id)) nextIds.delete(card.id);
-        else nextIds.add(card.id);
-        const next = makeNestedSelection(item.id, selectableCards.filter(candidate => nextIds.has(candidate.id)).map(candidate => candidate.id));
-        const primaryId = nextIds.has(card.id) ? card.id : selection?.cardId;
-        setNestedSelection?.(next && primaryId && nextIds.has(primaryId) ? { ...next, cardId: primaryId } : next);
+        const toggle = e.ctrlKey || e.metaKey;
+        const target: SelectionTarget = { columnId: item.id, cardId: card.id };
+        const next = selectedIds.has(card.id)
+          ? targets.filter(candidate => !toggle || candidate.columnId !== item.id || candidate.cardId !== card.id)
+          : [...targets, target];
+        ctx.columnDisplay?.setSelectionTargets?.(next, true);
       }
       return;
     }
@@ -591,9 +604,11 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
               activeElement.blur();
             }
             if (activeEditingCardId) setEditingItem?.(null);
-            setNestedSelection?.(null);
-            if (ctx.columnDisplay?.setCollapsed?.(item, true) && selection) {
-              collapsedSelection.remember(event.currentTarget, selection);
+            if (ctx.columnDisplay?.setCollapsed?.(item, true) && hasSelectedChildren && ctx.nestedSelection) {
+              const remaining = targets.filter(target => target.columnId !== item.id);
+              collapsedSelection.remember(event.currentTarget, item.id, ctx.nestedSelection, remaining);
+              if (ctx.columnDisplay.setSelectionTargets) ctx.columnDisplay.setSelectionTargets(remaining);
+              else setNestedSelection?.(null);
             }
           }
         }}

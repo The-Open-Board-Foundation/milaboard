@@ -149,13 +149,16 @@ export function useWorkspaceSelectionActions({
       };
       if (!selectionIsCurrent() || await finishActiveEditor() === false || !selectionIsCurrent()) return false;
       return coordinator.runSelectionReaction(source.boardKey, nestedNotes.cards.map(card => card.id),
-        emoji, source.actorId, selectionIsCurrent, nestedNotes.column.id);
+        emoji, source.actorId, selectionIsCurrent, nestedNotes.placements);
     }
     if (!isCurrent() || await finishActiveEditor() === false || !isCurrent()) return false;
     return coordinator.runSelectionReaction(source.boardKey, ids, emoji, source.actorId, isCurrent);
   };
 
-  const movableItems = contextMenu.columnId
+  const movableItems = nestedGroup
+    ? resolvedGroup && !resolvedGroup.hasLockedContainer && contextSelection.every(isMovable)
+      ? resolvedGroup.entries.map(({ item, containerId }) => ({ itemId: item.id, containerId })) : []
+    : contextMenu.columnId
     ? !contextContainer?.data?.locked && contextSelection.every(isMovable)
       ? contextSelection.map(item => ({ itemId: item.id, containerId: contextMenu.columnId })) : []
     : contextItem && selected.length && selected.every(isMovable)
@@ -190,11 +193,12 @@ export function useWorkspaceSelectionActions({
 
   return {
     contextItem, contextSelection,
+    nestedGroupHasLockedContainer: resolvedGroup?.hasLockedContainer ?? false,
     contextSelectionHasUnsorted: contextSelection.some(item => itemSection(item) === SECTION_UNSORTED),
-    contextSelectionCanGroup: !contextMenu.columnId && contextSelection.length > 0
+    contextSelectionCanGroup: !nestedGroup && !contextMenu.columnId && contextSelection.length > 0
       && contextSelection.every(item => canBeColumnCard(item) && !item.data?.locked),
     contextSelectionAllLocked: contextSelection.length > 0 && contextSelection.every(item => item.data?.locked === true),
-    contextSelectionCanStack: !contextMenu.columnId && contextSelection.some(isMovable)
+    contextSelectionCanStack: !nestedGroup && !contextMenu.columnId && contextSelection.some(isMovable)
       && contextSelection.every(item => itemSection(item) === SECTION_CANVAS),
     selectedNotes, canAlign, canConnect, align, react,
     copyToDocument: canCopyToDocument ? copyToDocument : undefined,

@@ -155,6 +155,7 @@ function renderFullItem({
     draggedItemCount = 0,
     dragMotionMode = 'none',
     isSelected,
+    isMixedSelected = false,
     isEditing,
     allowSelectedNoteClick = false,
     measurementOnly = false,
@@ -345,7 +346,7 @@ function renderFullItem({
     const canSelectFromKeyboard = Boolean(onSelectOverviewItem && !isEditing && !isDrawingActive);
     const getPositionedItemProps = () => ({
       inert: isPreview || measurementOnly || undefined,
-      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
+      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isMixedSelected ? 'mila-card-selected' : ''} ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
       style: getPositionedItemStyle(),
       'data-board-item-id': isTrashPreview ? undefined : item.id,
       'data-trash-preview-item-id': isTrashPreview ? item.id : undefined,

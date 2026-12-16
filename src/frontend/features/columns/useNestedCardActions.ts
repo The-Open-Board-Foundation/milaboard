@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { getNestedCardIds } from '../boards/nestedSelection';
-import { resolveNestedCommandSelection, sameNestedCommandSelection } from '../boards/nestedSelectionCommands';
+import { mapNestedCommandSelection, resolveNestedCommandSelection, sameNestedCommandSelection } from '../boards/nestedSelectionCommands';
 import { hasProtectedNoteContent } from '../../lib/noteTrashProtection';
 import { keepSectionRenderableArrows } from '../../../shared/domain/boardItems';
 
@@ -23,9 +23,7 @@ export function useNestedCardActions({
         onNotice?.('This selection contains note content. To delete it, open the context menu and choose Move to Trash.');
         return prev;
       }
-      return keepSectionRenderableArrows(prev.map((item: any) => item === selection.column
-        ? { ...item, data: { ...item.data, cards: item.data.cards.filter((card: any) => !selection.ids.has(card.id)) } }
-        : item));
+      return keepSectionRenderableArrows(mapNestedCommandSelection(prev, selection, () => null));
     });
     if (!updated) return false;
     const removed = new Set(getNestedCardIds(target));
@@ -40,13 +38,10 @@ export function useNestedCardActions({
     return updateAllItemsForCurrentScope((prev: any) => {
       if (!sameNestedCommandSelection(target, stateRef.current?.nestedSelection)) return prev;
       const selection = resolveNestedCommandSelection(prev, target);
-      if (!selection || selection.column.data?.locked) return prev;
+      if (!selection || selection.hasLockedContainer) return prev;
       const locked = !selection.cards.every(card => card.data?.locked === true);
-      return prev.map((item: any) => item === selection.column ? {
-        ...item,
-        data: { ...item.data, cards: item.data.cards.map((card: any) =>
-          selection.ids.has(card.id) ? { ...card, data: { ...card.data, locked } } : card) }
-      } : item);
+      return mapNestedCommandSelection(prev, selection, item => Boolean(item.data?.locked) === locked
+        ? item : { ...item, data: { ...item.data, locked } });
     });
   }, [isReadOnly, stateRef, updateAllItemsForCurrentScope]);
 

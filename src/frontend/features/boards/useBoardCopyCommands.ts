@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getNestedCardIds, makeNestedSelection } from './nestedSelection';
+import { getNestedCardIds, getSelectionTargets, makeNestedSelection, makeTargetSelection } from './nestedSelection';
 import { resolveNestedCommandSelection } from './nestedSelectionCommands';
 import { cloneBoardItems, cloneColumnCard, keepSectionRenderableArrows } from '../../../shared/domain/boardItems';
 import { canBeColumnCard, supportsAttachedComments } from '../../../shared/domain/itemTypes';
@@ -289,11 +289,13 @@ function assertCopySourcePayload(payload: any, source: any) {
 }
 
 function assertCutEntriesCurrent(entries: any[], items: any[]) {
+  const hasNestedEntries = entries.some(entry => entry.containerId);
   for (const entry of entries) {
     const found = entry.containerId
       ? items.find(item => item.id === entry.containerId)?.data?.cards?.find((card: any) => card.id === entry.item.id)
       : items.find(item => item.id === entry.item.id);
     if (!found || !same(found, entry.item)) throw new Error('A cut item changed on its source board. Copy it again before moving.');
+    if (hasNestedEntries && found.data?.locked) throw new Error('Unlock the selected cards before moving.');
     if (entry.containerId) {
       const container = items.find(item => item.id === entry.containerId);
       if (found.data?.locked || container?.data?.locked) throw new Error('Unlock the selected cards and their column before moving.');
@@ -584,7 +586,7 @@ function pairBoardCards(sources: any, copies: any, pairs: any[] = []) {
 
 function topItemsWithNested(items: any, selection: any) {
   const resolved = resolveNestedCommandSelection(items, selection);
-  return resolved ? resolved.cards.map(item => ({ item, containerId: resolved.column.id })) : [];
+  return resolved?.entries ?? [];
 }
 
 const attachmentFrom = (attachments: any, id: any) => attachments instanceof Map
@@ -1278,8 +1280,8 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         ? getAllItems(current).filter((item: any) => current.selectedItemIds.includes(item.id)).map((item: any) => ({ item, containerId: null as any }))
         : []);
     if (readOnly || current.isReadOnly || !selectedEntries.length) return false;
-    if (selectedEntries.some((entry: any) => entry.containerId && (entry.item.data?.locked
-      || getAllItems(current).find((item: any) => item.id === entry.containerId)?.data?.locked))) {
+    if (selectedEntries.some((entry: any) => entry.containerId) && selectedEntries.some((entry: any) => entry.item.data?.locked
+      || (entry.containerId && getAllItems(current).find((item: any) => item.id === entry.containerId)?.data?.locked))) {
       fail(new Error('Unlock the selected cards and their column before cutting.'));
       return false;
     }
@@ -1304,38 +1306,61 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       } } }
       : copy;
     const duplicateNested = () => {
-      const containerId = sourceEntries[0].containerId;
-      if (!containerId || sourceEntries.some((entry: any) => entry.containerId !== containerId)
-          || (forceSync && sourceEntries.length !== 1)) throw new Error('Select cards in one column to duplicate them.');
-      const sourcesById = new Map<string, any>(sourceEntries.map((entry: any) => [entry.item.id, entry.item]));
-      if (sourcesById.size !== sourceEntries.length) throw new Error('The selection has duplicate cards.');
-      let copies: any[] = [];
+      if (forceSync && sourceEntries.length !== 1) throw new Error('Select one item to make a synced copy.');
+      const sources = sourceEntries.map((entry: any) => entry.item);
+      const placements = sourceEntries.map(({ item, containerId }: any) => ({ columnId: containerId, cardId: item.id }));
+      const selection = makeTargetSelection(placements);
+      if (!selection || getNestedCardIds(selection).length !== sources.length) throw new Error('The selected cards overlap.');
+      const singleNested = sources.length === 1;
+      const clones = singleNested ? [cloneColumnCard(sources[0])] : cloneBoardItems(sources, current.gridSize || 24);
+      const copies = keepUnsortedCopyPositions(sources, stripSyncedNoteMetadataFromItems(clones))
+        .map((copy: any, index: number) => {
+          if (placements[index].columnId === null) return addSyncPromptMarker(copy, sources[index]);
+          const { x: _x, y: _y, section: _section, ...child } = copy;
+          return addSyncPromptMarker(child, sources[index]);
+        });
+      const copiesBySource = new Map(placements.map(({ cardId }: any, index: number) => [cardId, copies[index]]));
       const updated = setAllItems((previous: any[]) => {
-        const columnIndex = previous.findIndex(item => item.id === containerId && item.type === 'column');
-        const column = previous[columnIndex];
-        const cards = Array.isArray(column?.data?.cards) ? column.data.cards : [];
-        const sources = cards.filter((card: any) => sourcesById.has(card.id));
-        if (sources.length !== sourcesById.size || sources.some((card: any) => !same(card, sourcesById.get(card.id)))) return previous;
-
-        const nextCopies = sources.map((source: any) => addSyncPromptMarker(stripSyncedNoteMetadata(cloneColumnCard(source)), source));
-        const copiesBySource = new Map(sources.map((source: any, index: number) => [source.id, nextCopies[index]]));
-        const next = previous.slice();
-        next[columnIndex] = { ...column, data: { ...column.data,
-          cards: cards.flatMap((card: any) => copiesBySource.has(card.id) ? [card, copiesBySource.get(card.id)] : [card])
-        } };
-        const error = validateItemData(next[columnIndex], { allowRedactedShortcut: true });
-        if (error) throw new Error(error);
-        registerClones(sources, nextCopies, current, containerId);
-        copies = nextCopies;
-        return next;
+        const resolved = resolveNestedCommandSelection(previous, selection);
+        const sourcesById = new Map(sources.map((source: any) => [source.id, source]));
+        if (!resolved || resolved.entries.some(({ item }) => !same(item, sourcesById.get(item.id)))) return previous;
+        const topSources = resolved.entries.filter(entry => entry.containerId === null).map(entry => entry.item);
+        const unsortedSources = topSources.filter(item => itemSection(item) === SECTION_UNSORTED);
+        const canvasCopies = topSources.filter(item => itemSection(item) === SECTION_CANVAS).map(item => copiesBySource.get(item.id));
+        if (previous.length + topSources.length > MAX_BOARD_ITEMS) {
+          throw new Error(`A board may contain at most ${MAX_BOARD_ITEMS} items.`);
+        }
+        const next = previous.map(item => {
+          const ids = resolved.childrenByColumn.get(item.id);
+          if (!ids) return item;
+          const column = { ...item, data: { ...item.data, cards: item.data.cards.flatMap((card: any) =>
+            ids.has(card.id) ? [card, copiesBySource.get(card.id)] : [card])
+          } };
+          const error = validateItemData(column, { allowRedactedShortcut: true });
+          if (error) throw new Error(error);
+          return column;
+        });
+        const byContainer = new Map<string | null, typeof resolved.entries>();
+        for (const entry of resolved.entries) {
+          const entries = byContainer.get(entry.containerId) ?? [];
+          entries.push(entry);
+          byContainer.set(entry.containerId, entries);
+        }
+        for (const [containerId, entries] of byContainer) {
+          registerClones(entries.map(entry => entry.item), entries.map(entry => copiesBySource.get(entry.item.id)), current, containerId);
+        }
+        return keepSectionRenderableArrows(insertCopiesAfterSources([...next, ...canvasCopies],
+          unsortedSources, unsortedSources.map(item => copiesBySource.get(item.id))));
       });
-      if (!updated || !copies.length) throw new Error('The source cards or board changed before the copies could be added.');
-      const source = sourceEntries[0].item;
+      if (!updated) throw new Error('The source cards or board changed before the copies could be added.');
+      const source = sources[0];
       if (forceSync && isNoteType(source.type)) {
-        operationCoordinator.registerSyncedNoteCopies(current.boardKey, [syncedCopyIntent(copies[0], source, current, containerId)]);
+        operationCoordinator.registerSyncedNoteCopies(current.boardKey, [syncedCopyIntent(copies[0], source, current, placements[0].columnId)]);
       }
       setSelectedItemIds([]);
-      setNestedSelection?.(makeNestedSelection(containerId, copies.map(copy => copy.id)));
+      setNestedSelection?.(makeTargetSelection(placements.map(({ columnId }: any, index: number) => ({
+        columnId, cardId: copies[index].id
+      }))));
     };
     const duplicateTopLevel = () => {
       const sources = sourceEntries.map((entry: any) => entry.item);
@@ -1435,14 +1460,18 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       const selectedColumn = current.selectedItemIds.length === 1
         ? destinationItems.find((item: any) => item.id === current.selectedItemIds[0] && item.type === 'column') : null;
       const selectedColumnCanReceive = selectedColumn && packet.entries.every((entry: any) => canBeColumnCard(entry.item));
-      const sourceColumnId = packet.entries[0].containerId;
-      const defaultNestedPaste = Boolean(sourceColumnId && packet.entries.every((entry: any) => entry.containerId === sourceColumnId)
-        && !options.fromContextMenu && !options.point && !forceCanvas
-        && (requestedSection == null || options.keyboard === true));
-      const prependToColumn = Boolean(defaultNestedPaste && !current.nestedSelection && selectedColumnCanReceive);
-      const explicitUnsorted = defaultNestedPaste ? !prependToColumn : requestedSection === SECTION_UNSORTED;
+      const defaultPaste = !options.fromContextMenu && !options.point && !forceCanvas
+        && (requestedSection == null || options.keyboard === true);
+      const allNested = packet.entries.every((entry: any) => entry.containerId !== null);
+      const allUnsorted = packet.entries.every((entry: any) => entry.containerId === null && itemSection(entry.item) === SECTION_UNSORTED);
+      const prependToColumn = Boolean(defaultPaste && !current.nestedSelection && selectedColumnCanReceive);
+      const explicitUnsorted = !prependToColumn && (defaultPaste ? allNested || allUnsorted : requestedSection === SECTION_UNSORTED);
+      const defaultCanvas = defaultPaste && !explicitUnsorted && !prependToColumn;
+      const nestedTargets = getSelectionTargets(current.nestedSelection);
+      const selectedNestedColumn = nestedTargets.length && nestedTargets.every(target => target.columnId === nestedTargets[0].columnId)
+        ? nestedTargets[0].columnId : null;
       const targetColumnId = forceCanvas || explicitUnsorted ? null
-        : current.nestedSelection?.columnId || (selectedColumnCanReceive ? selectedColumn.id : null);
+        : (defaultPaste ? null : options.columnId ?? selectedNestedColumn) || (selectedColumnCanReceive ? selectedColumn.id : null);
       if (targetColumnId) {
         const targetColumn = destinationItems.find((item: any) => item.id === targetColumnId && item.type === 'column');
         if (!targetColumn || targetColumn.data?.locked) throw new Error('The selected column is unavailable or locked.');
@@ -1450,11 +1479,11 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
           throw new Error('This selection contains items that cannot be placed in a column.');
         }
       }
-      return { explicitUnsorted, destinationItems, targetColumnId, prependToColumn };
+      return { explicitUnsorted, defaultCanvas, destinationItems, targetColumnId, prependToColumn };
     }
 
-    const { explicitUnsorted, destinationItems, targetColumnId, prependToColumn } = getPasteDestination();
-    const placementSection = explicitUnsorted ? SECTION_UNSORTED : requestedSection === SECTION_CANVAS ? SECTION_CANVAS : undefined;
+    const { explicitUnsorted, defaultCanvas, destinationItems, targetColumnId, prependToColumn } = getPasteDestination();
+    const placementSection = explicitUnsorted ? SECTION_UNSORTED : defaultCanvas || requestedSection === SECTION_CANVAS ? SECTION_CANVAS : undefined;
     const insertCards = (items: any[], cards: any[]) => items.map(item => {
       if (item.id !== targetColumnId) return item;
       const existing = item.data.cards || [];

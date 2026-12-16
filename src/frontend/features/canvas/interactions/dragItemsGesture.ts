@@ -1,13 +1,14 @@
 import { useCallback } from 'react';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../../shared/domain/itemSections';
 import { clientToWorld, pointerEventSnapshot } from './geometry';
+import { getSelectionTargets } from '../../boards/nestedSelection';
 
 /** Apply the pointer-down selection rules. Returns null when the gesture ends after the selection change. */
 const applyPickupSelection = (e: any, item: any, preparedDragIds: any, deferSelection: boolean, latest: any, setSelectedItemIds: any) => {
   let dragIds = preparedDragIds || latest.current.selectedItemIds;
   let pendingSelectId: string | null = null;
   if (preparedDragIds) return { dragIds, pendingSelectId };
-  if (e.shiftKey) {
+  if (e.shiftKey || e.ctrlKey || e.metaKey) {
     if (dragIds.includes(item.id)) {
       setSelectedItemIds(dragIds.filter((i: any) => i !== item.id));
       return null;
@@ -39,7 +40,7 @@ const canStartItemPointerDown = (e: any, current: any) => {
   return !(!current.canInteract && eventTarget?.closest('[data-column-card-id]'));
 };
 
-const shouldDeferSelection = (e: any, item: any, preparedDragIds: any, current: any) => !preparedDragIds && !e.shiftKey
+const shouldDeferSelection = (e: any, item: any, preparedDragIds: any, current: any) => !preparedDragIds && !e.shiftKey && !e.ctrlKey && !e.metaKey
   && current.canInteract
   && !item.data?.locked
   && e.pointerType !== 'touch';
@@ -72,7 +73,7 @@ const buildDraggedItemsData = (candidates: any[], context: any) => {
   });
 };
 
-const prepareItemPointerDown = (e: any, sourceSection: any, preparedDragIds: any, { boardRef, latest, closeContextMenu, commentActions, setNestedSelection }: any) => {
+const prepareItemPointerDown = (e: any, sourceSection: any, preparedDragIds: any, { boardRef, latest, closeContextMenu, commentActions }: any) => {
   // The item is draggable, so prevent the browser from selecting or
   // starting a native drag of text beneath the pointer. Editing controls
   // stop propagation before this handler and keep their normal behavior.
@@ -81,14 +82,28 @@ const prepareItemPointerDown = (e: any, sourceSection: any, preparedDragIds: any
   if (sourceSection === SECTION_CANVAS) boardRef.current?.focus({ preventScroll: true });
   if (latest.current.contextMenuVisible) closeContextMenu();
   commentActions?.clearAttachedThreadSelection?.();
-  setNestedSelection?.(null);
 };
 
-export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commentActions, setNestedSelection, setSelectedItemIds, scheduleTouchCandidate, handleItemPointerDownRef, toWorld, getItemSize, beginInteraction }: any) {
+export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commentActions, setNestedSelection, setSelectionTargets, setSelectedItemIds, scheduleTouchCandidate, handleItemPointerDownRef, toWorld, getItemSize, beginInteraction, beginMixedGroup }: any) {
   const handleItemPointerDown = useCallback((e: any, item: any, sourceSection = SECTION_CANVAS, preparedDragIds: any = null) => {
     const { allItems } = latest.current;
     if (!canStartItemPointerDown(e, latest.current)) return;
-    prepareItemPointerDown(e, sourceSection, preparedDragIds, { boardRef, latest, closeContextMenu, commentActions, setNestedSelection });
+    prepareItemPointerDown(e, sourceSection, preparedDragIds, { boardRef, latest, closeContextMenu, commentActions });
+
+    const nestedSelection = latest.current.nestedSelection;
+    const target = { columnId: null, cardId: item.id };
+    if (nestedSelection && !preparedDragIds) {
+      const targets = getSelectionTargets(nestedSelection);
+      const isSelected = targets.some(entry => entry.columnId === null && entry.cardId === item.id);
+      if (!e.altKey && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+        const toggle = e.ctrlKey || e.metaKey;
+        if (!isSelected) setSelectionTargets([...targets, target]);
+        else if (toggle) setSelectionTargets(targets.filter(entry => entry.columnId !== null || entry.cardId !== item.id));
+        return;
+      }
+      if (isSelected && beginMixedGroup(e, target)) return;
+    }
+    setNestedSelection?.(null);
 
     const deferSelection = shouldDeferSelection(e, item, preparedDragIds, latest.current);
     const selection = applyPickupSelection(e, item, preparedDragIds, deferSelection, latest, setSelectedItemIds);
@@ -132,7 +147,7 @@ export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commen
       pendingSelectId,
       deselectOnDrag: deferSelection && dragIds.length === 1 && dragIds[0] === item.id
     });
-  }, [closeContextMenu, commentActions, setSelectedItemIds, setNestedSelection, getItemSize, beginInteraction, toWorld, boardRef, scheduleTouchCandidate, handleItemPointerDownRef, latest]);
+  }, [closeContextMenu, commentActions, setSelectedItemIds, setNestedSelection, setSelectionTargets, getItemSize, beginInteraction, beginMixedGroup, toWorld, boardRef, scheduleTouchCandidate, handleItemPointerDownRef, latest]);
 
   const handleUnsortedItemPointerDown = useCallback((event: any, item: any) => (
     handleItemPointerDown(event, item, SECTION_UNSORTED)
