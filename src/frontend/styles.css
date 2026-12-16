@@ -673,6 +673,7 @@
 
 .mila-toolbar-tool {
   padding: var(--mila-toolbar-row-padding);
+  background: transparent;
 }
 
 .mila-link-toolbar-controls {
@@ -899,13 +900,34 @@
   outline-offset: -2px;
 }
 
-.mila-toolbar-tool:enabled:hover,
-.mila-toolbar-more-item:enabled:hover,
-.mila-toolbar-tool[aria-expanded='true'] {
+.mila-toolbar-tool.mila-toolbar-draggable > :is(.mila-toolbar-icon, .mila-toolbar-label) {
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .mila-toolbar-tool.mila-toolbar-draggable:enabled:hover > .mila-toolbar-icon {
+    filter: var(--mila-toolbar-icon-shadow) drop-shadow(-3px 2px 4px color-mix(in srgb, var(--mila-ink) 20%, transparent));
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mila-toolbar-tool.mila-toolbar-draggable > .mila-toolbar-label {
+    transition: translate 100ms ease-in-out;
+  }
+
+  .mila-toolbar-tool.mila-toolbar-draggable > .mila-toolbar-icon {
+    transition: translate 100ms ease-in-out, filter 100ms ease-in-out;
+  }
+
+  .mila-toolbar-tool.mila-toolbar-draggable:enabled:hover > :is(.mila-toolbar-icon, .mila-toolbar-label) {
+    translate: 5px 0;
+  }
+}
+
+.mila-toolbar-more-item:enabled:hover {
   background: var(--mila-ctx-hover);
 }
 
-.mila-toolbar-tool:enabled:active,
 .mila-toolbar-more-item:enabled:active {
   background: var(--mila-ctx-active, var(--mila-ctx-hover));
 }
