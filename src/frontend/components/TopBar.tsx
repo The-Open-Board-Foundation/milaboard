@@ -274,7 +274,10 @@ export default function TopBar({
           })}
         </div>
 
-        {hasBoardActions && <div className="flex shrink-0 items-center max-sm:hidden">{renderBoardActions(false)}</div>}
+        {hasBoardActions && <div className="flex shrink-0 items-center max-sm:hidden">
+          {renderBoardActions(false)}
+          <span aria-hidden="true" className="pointer-events-none mr-[3px] h-[24px] w-[8px] shrink-0 border-r" style={{ borderColor: 'var(--mila-topbar-divider)' }} />
+        </div>}
         {(hasBoardActions || ancestorBreadcrumbs.length > 0) && (
             <div
               className="shrink-0 sm:hidden"
