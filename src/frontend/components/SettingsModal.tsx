@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import ModalShell from './ModalShell';
 import { api } from '../lib/api';
@@ -10,17 +10,16 @@ import { accountAppleLinkStartPath, accountApplePath, accountGoogleLinkStartPath
 import { useBoardArchiveImport } from '../features/exports/useBoardArchiveImport';
 import { Banner, Button, NavList, NavListItem, Select } from '@the-open-board-foundation/milaboard-design/react';
 
-const IntegrationsTab = lazy(() => import('../features/settings/IntegrationsTab'));
-const EmailsTab = lazy(() => import('../features/settings/EmailsTab'));
-const AppearanceTab = lazy(() => import('../features/settings/AppearanceTab'));
-const PrivacyTab = lazy(() => import('../features/settings/PrivacyTab'));
 import AccountTab from '../features/settings/AccountTab';
+import AppearanceTab from '../features/settings/AppearanceTab';
 import DeleteAccountTab from '../features/settings/DeleteAccountTab';
+import EmailsTab from '../features/settings/EmailsTab';
+import IntegrationsTab from '../features/settings/IntegrationsTab';
+import LocalizationTab from '../features/settings/LocalizationTab';
+import PreferencesTab from '../features/settings/PreferencesTab';
+import PrivacyTab from '../features/settings/PrivacyTab';
+import ToolbarTab from '../features/settings/ToolbarTab';
 import '../features/settings/settingsDialog.css';
-
-const ToolbarTab = lazy(() => import('../features/settings/ToolbarTab'));
-const PreferencesTab = lazy(() => import('../features/settings/PreferencesTab'));
-const LocalizationTab = lazy(() => import('../features/settings/LocalizationTab'));
 
 // ── Persisted-settings defaults ─────────────────────────────────────────────
 // Every tab reads straight from `userSettings` merged over these defaults and
@@ -567,13 +566,13 @@ export default function SettingsModal({
               <div key={activeTab} className="mila-tab-enter">
                 {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}
                 {activeTab === 'delete' && <DeleteAccountTab deleteEmail={deleteEmail} displayEmail={displayEmail} setDeleteEmail={setDeleteEmail} setDeleteError={setDeleteError} deleteAccount={deleteAccount} cancelDeleteAccount={cancelDeleteAccount} deletePassword={deletePassword} setDeletePassword={setDeletePassword} deleteError={deleteError} isDeletingAccount={isDeletingAccount} />}
-                {activeTab === 'integrations' && <Suspense fallback={null}><IntegrationsTab callbackResult={githubResult} /></Suspense>}
-                {activeTab === 'emails' && <Suspense fallback={null}><EmailsTab key={notificationAccountKey} notifications={userSettings?.notifications} onSaveUserSettings={onSaveUserSettings} /></Suspense>}
-                {activeTab === 'appearance' && <Suspense fallback={null}><AppearanceTab themeMode={themeMode} appearance={appearance} updateUserSetting={updateUserSetting} onChangeThemeMode={onChangeThemeMode} /></Suspense>}
-                {activeTab === 'preferences' && <Suspense fallback={null}><PreferencesTab preferences={preferences} canvasSettings={canvasSettings} updateUserSetting={updateUserSetting} updateCanvasSetting={updateCanvasSetting} /></Suspense>}
-                {activeTab === 'localization' && <Suspense fallback={null}><LocalizationTab localization={localization} updateLocalization={updateLocalization} /></Suspense>}
-                {activeTab === 'toolbar' && <Suspense fallback={null}><ToolbarTab visibleToolbarItems={visibleToolbarItems} toggleToolbarItem={toggleToolbarItem} updateToolbarItems={updateToolbarItems} /></Suspense>}
-                {activeTab === 'privacy' && <Suspense fallback={null}><PrivacyTab handleExportJSON={handleExportJSON} exportBusy={exportBusy} exportDisabled={exportDisabled} exportError={exportError} onDismissExportError={onDismissExportError} fileInputRef={fileInputRef} handleImportJSON={handleImportJSON} isReadOnly={isReadOnly} importBusy={importBusy} importStatus={importStatus} importError={importError} boardId={boardId} clearConfirmBoardId={clearConfirmBoardId} setClearConfirmBoardId={setClearConfirmBoardId} clearBoard={clearBoard} /></Suspense>}
+                {activeTab === 'integrations' && <IntegrationsTab callbackResult={githubResult} />}
+                {activeTab === 'emails' && <EmailsTab key={notificationAccountKey} notifications={userSettings?.notifications} onSaveUserSettings={onSaveUserSettings} />}
+                {activeTab === 'appearance' && <AppearanceTab themeMode={themeMode} appearance={appearance} updateUserSetting={updateUserSetting} onChangeThemeMode={onChangeThemeMode} />}
+                {activeTab === 'preferences' && <PreferencesTab preferences={preferences} canvasSettings={canvasSettings} updateUserSetting={updateUserSetting} updateCanvasSetting={updateCanvasSetting} />}
+                {activeTab === 'localization' && <LocalizationTab localization={localization} updateLocalization={updateLocalization} />}
+                {activeTab === 'toolbar' && <ToolbarTab visibleToolbarItems={visibleToolbarItems} toggleToolbarItem={toggleToolbarItem} updateToolbarItems={updateToolbarItems} />}
+                {activeTab === 'privacy' && <PrivacyTab handleExportJSON={handleExportJSON} exportBusy={exportBusy} exportDisabled={exportDisabled} exportError={exportError} onDismissExportError={onDismissExportError} fileInputRef={fileInputRef} handleImportJSON={handleImportJSON} isReadOnly={isReadOnly} importBusy={importBusy} importStatus={importStatus} importError={importError} boardId={boardId} clearConfirmBoardId={clearConfirmBoardId} setClearConfirmBoardId={setClearConfirmBoardId} clearBoard={clearBoard} />}
               </div>
             </div>
           </div>
