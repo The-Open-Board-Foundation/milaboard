@@ -3005,9 +3005,9 @@ export function usePointerInteractions({
     dragStateRef.current = null;
   }, [dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke]);
 
-  const finishDragForBoardTransfer = useCallback((clientX: number, clientY: number) => {
+  const finishDragForBoardTransfer = useCallback((clientX: number, clientY: number, expectedDrag: unknown) => {
     const activeDrag = dragStateRef.current;
-    if (activeDrag?.type !== 'drag') return null;
+    if (activeDrag?.type !== 'drag' || activeDrag !== expectedDrag) return null;
     const draggedTopItems = resolveDraggedItems(latest.current.itemById, activeDrag);
     if (!draggedTopItems.length || draggedTopItems.some((item: any) => !item || item.type === 'arrow')) return null;
 
@@ -3045,6 +3045,8 @@ export function usePointerInteractions({
       moveRequests,
       itemIds: moveRequests.map(entry => entry.itemId),
       items: itemSnapshots,
+      anchorId: activeDrag.mixedAnchor?.cardId ?? activeDrag.heldItemId
+        ?? activeDrag.rollbackDraggedItemId ?? activeDrag.anchorId,
       offsets,
       itemSizes,
       pointerId: activeDrag.pointerId,

@@ -1704,7 +1704,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
 
   function getBoardTemplatesBlockedByOverlay() {
-    return presentationActive || isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen || filePreviewOverlayOpen;
+    return Boolean(crossBoardDrag) || presentationActive || isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen || filePreviewOverlayOpen;
   }
   const boardTemplates = useBoardTemplates({
     actorKey: itemPresentationActorIdentity,
@@ -4202,8 +4202,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     hoverBoardItemDrop,
     dropBoardItemDrop,
     moveToBoard,
-    getItemDimensions,
     setIsDraggingOverUnsorted,
+    setUnsortedItemDropPreview,
     setDropTargetColumnId
   });
   const isDraggingItems = useMemo(() => {

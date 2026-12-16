@@ -7,6 +7,7 @@ import { getBoardReferenceId } from '../../lib/boardReferences';
 import { getBoardReferenceDropTarget } from './boardReferenceDropTarget';
 import { canEditPayload, sourceCanSave } from './useBoardReferenceToolbarDrop';
 import { collectMovedBoardIds } from './useMoveToBoard';
+import { getBoardDropHit } from './boardDropHit';
 
 const DWELL_DELAY_MS = 1700;
 const DWELL_PULSE_MS = 300;
@@ -43,6 +44,8 @@ function breadcrumbDropTarget(node: Element, live: any, draggedBoardIds: Set<str
 }
 
 function referenceDropTarget(refTarget: any, live: any, draggedIds: Set<string>, draggedBoardIds: Set<string>): BoardItemDropTarget | null {
+  if (refTarget.item?.data?.locked || (refTarget.containerId
+      && live.allItems?.find((item: any) => item.id === refTarget.containerId)?.data?.locked)) return null;
   if (draggedIds.has(refTarget.itemId) || (refTarget.containerId && draggedIds.has(refTarget.containerId))) {
     return null;
   }
@@ -164,9 +167,14 @@ export function useBoardItemDrop({
   ): BoardItemDropTarget | null => {
     const live = stateRef.current;
     if (!sourceCanSave(live)) return null;
+    const hit = getBoardDropHit(clientX, clientY);
+    if (!hit) return null;
+    const breadcrumbNode = hit.closest('[data-breadcrumb-board-id]');
+    if (breadcrumbNode) return breadcrumbDropTarget(breadcrumbNode, live, draggedBoardIds);
+    const surface = hit.closest('[data-board-surface], #unsorted-dropzone');
+    if (!surface) return null;
     for (const element of elementsAtOverviewPoint(clientX, clientY)) {
-      const breadcrumbNode = element.closest('[data-breadcrumb-board-id]');
-      if (breadcrumbNode) return breadcrumbDropTarget(breadcrumbNode, live, draggedBoardIds);
+      if (!surface.contains(element)) return null;
       if (element.closest('[role="dialog"], [role="menu"], [data-toolbar-size]')) return null;
       if (element.matches('[data-overview-previews]')) return null;
       const owner = element.closest('[data-board-item-id], [data-unsorted-item-id]');
@@ -179,7 +187,8 @@ export function useBoardItemDrop({
     return null;
   }, [stateRef]);
 
-  const scheduleDwell = useCallback((request: number, drag: any, target: BoardItemDropTarget, accessRole: string | null) => {
+  const scheduleDwell = useCallback((request: number, drag: any, target: BoardItemDropTarget, accessRole: string | null,
+    draggedIds: Set<string>, draggedBoardIds: Set<string>) => {
     const hover = hoverRef.current;
     if (hover.request !== request || hover.drag !== drag) return;
     if (hover.delayTimer !== null || hover.pulseTimer !== null) return;
@@ -191,10 +200,17 @@ export function useBoardItemDrop({
         if (hoverRef.current.request !== request || hoverRef.current.drag !== drag) return;
         const { clientX, clientY } = hoverRef.current;
         clear();
-        void onDwellEnterRef.current?.({ drag, target, accessRole, clientX, clientY });
+        const isTargetCurrent = () => {
+          const current = findTarget(drag.clientX ?? drag.pointerClientX ?? clientX,
+            drag.clientY ?? drag.pointerClientY ?? clientY,
+            draggedIds, draggedBoardIds);
+          return current?.boardId === target.boardId && current.itemId === target.itemId
+            && current.containerId === target.containerId;
+        };
+        void onDwellEnterRef.current?.({ drag, target, accessRole, clientX, clientY, isTargetCurrent });
       }, DWELL_PULSE_MS);
     }, DWELL_DELAY_MS);
-  }, [clear]);
+  }, [clear, findTarget]);
 
   const hover = useCallback((drag: any, draggedTopItems: any[], clientX: number, clientY: number) => {
     if (!drag || !Array.isArray(draggedTopItems) || draggedTopItems.length === 0
@@ -225,7 +241,7 @@ export function useBoardItemDrop({
     if (current.drag === drag && current.key === targetKey) {
       current.clientX = clientX;
       current.clientY = clientY;
-      return permission.allowed === true;
+      return permission.allowed === true ? target : false;
     }
 
     clearTimers();
@@ -246,12 +262,12 @@ export function useBoardItemDrop({
       setDropTargetBoardItemId(target.kind === 'item' ? target.itemId : null);
       setDropTargetBreadcrumbBoardId(target.kind === 'breadcrumb' ? target.boardId : null);
       setDropTargetColumnId?.(null);
-      scheduleDwell(request, drag, target, accessRole);
+      scheduleDwell(request, drag, target, accessRole, draggedIds, draggedBoardIds);
     };
 
     if (permission.allowed === true) {
       activate(permission.accessRole ?? null);
-      return true;
+      return target;
     }
 
     setDropTargetBoardItemId(null);

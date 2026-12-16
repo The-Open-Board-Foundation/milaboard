@@ -1,12 +1,12 @@
 import { useCallback } from 'react';
 
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../shared/domain/itemSections';
-import { keepRenderableArrows, keepSectionRenderableArrows, removeItems } from '../../../shared/domain/boardItems';
+import { keepRenderableArrows, keepSectionRenderableArrows } from '../../../shared/domain/boardItems';
 import { canBeColumnCard } from '../../../shared/domain/itemTypes';
 import { sharedBoardPath } from '../../../shared/api/routes';
 import { insertAtColumnDropSlot, type ColumnDropSlot } from '../canvas/interactions/geometry';
 import { api } from '../../lib/api';
-import { canEditPayload, prependUnsorted, sourceCanSave } from './useBoardReferenceToolbarDrop';
+import { canEditPayload, sourceCanSave } from './useBoardReferenceToolbarDrop';
 
 export interface MoveItemEntry {
   itemId: string;
@@ -30,17 +30,27 @@ export interface MoveToBoardRequest {
   /** Optional target column ID when dropping directly onto a column on the target board. */
   targetColumnId?: string | null;
   columnDropSlot?: ColumnDropSlot;
+  /** Insert before this Unsorted row, or append when null. Omit to use the default position. */
+  unsortedBeforeId?: string | null;
 }
 
-/** Find the item on a board, either top level or inside a column. */
-function findMovable(items: any[], itemId: string, containerId: string | null | undefined) {
-  if (containerId) {
-    const column = items.find(item => item?.id === containerId && item.type === 'column');
-    const card = column?.data?.cards?.find((candidate: any) => candidate?.id === itemId);
-    return card && !column.data?.locked && !card.data?.locked ? { item: card, containerId } : null;
+type FoundItem = { item: any; containerId: string | null };
+
+/** Resolve all items in drag order. A missing or locked item invalidates the batch. */
+function resolveMovableEntries(items: any[], entries: MoveItemEntry[]): FoundItem[] | null {
+  const sources = new Map(entries.map(({ itemId, containerId }) => [itemId, containerId ?? null]));
+  const found = new Map<string, FoundItem>();
+  for (const item of items) {
+    if (item.data?.locked) continue;
+    if (sources.get(item.id) === null) {
+      found.set(item.id, { item, containerId: null });
+    } else if (item.type === 'column') {
+      for (const card of item.data?.cards || []) {
+        if (!card.data?.locked && sources.get(card.id) === item.id) found.set(card.id, { item: card, containerId: item.id });
+      }
+    }
   }
-  const item = items.find(candidate => candidate?.id === itemId);
-  return item && !item.data?.locked ? { item, containerId: null } : null;
+  return found.size === entries.length ? entries.map(({ itemId }) => found.get(itemId)!) : null;
 }
 
 /** Collect every board ID inside the moved items, including boards nested in columns. */
@@ -72,35 +82,23 @@ function normalizeEntries(request: MoveToBoardRequest): MoveItemEntry[] {
   return normalized;
 }
 
-function removeMovedFromSource(sourceItems: any[], liveFound: Array<{ item: any; containerId: string | null }>) {
-  const topLevelRemovedIds = new Set<string>(
-    liveFound.filter(entry => !entry.containerId).map(entry => entry.item.id)
-  );
-  const nestedRemovedByColumn = new Map<string, Set<string>>();
-  for (const entry of liveFound) {
-    if (!entry.containerId) continue;
-    let ids = nestedRemovedByColumn.get(entry.containerId);
-    if (!ids) {
-      ids = new Set<string>();
-      nestedRemovedByColumn.set(entry.containerId, ids);
+function removeMovedFromSource(sourceItems: any[], found: FoundItem[], pruneArrows = true) {
+  const topLevelIds = new Set<string>();
+  const nestedByColumn = new Map<string, Set<string>>();
+  for (const { item, containerId } of found) {
+    if (!containerId) {
+      topLevelIds.add(item.id);
+      continue;
     }
-    ids.add(entry.item.id);
+    const ids = nestedByColumn.get(containerId) ?? new Set<string>();
+    ids.add(item.id);
+    nestedByColumn.set(containerId, ids);
   }
-  let next = topLevelRemovedIds.size > 0 ? removeItems(sourceItems, topLevelRemovedIds) : sourceItems;
-  if (nestedRemovedByColumn.size > 0) {
-    next = keepRenderableArrows(next.map(item => {
-      const removedCards = nestedRemovedByColumn.get(item.id);
-      if (!removedCards || item.type !== 'column') return item;
-      return {
-        ...item,
-        data: {
-          ...item.data,
-          cards: (item.data.cards || []).filter((card: any) => !removedCards.has(card.id))
-        }
-      };
-    }));
-  }
-  return next;
+  const remaining = sourceItems.filter(item => !topLevelIds.has(item.id)).map(item => {
+    const ids = nestedByColumn.get(item.id);
+    return ids ? { ...item, data: { ...item.data, cards: item.data.cards.filter((card: any) => !ids.has(card.id)) } } : item;
+  });
+  return pruneArrows ? keepRenderableArrows(remaining) : remaining;
 }
 
 function toColumnCard(item: any) {
@@ -111,73 +109,87 @@ function toColumnCard(item: any) {
   return card;
 }
 
-type SameBoardDrop = {
+type SameBoardDrop = Pick<MoveToBoardRequest, 'canvasPositions' | 'columnDropSlot' | 'unsortedBeforeId'> & {
   section: typeof SECTION_UNSORTED | typeof SECTION_CANVAS;
-  canvasPositions?: Record<string, { x: number; y: number }>;
   targetColumnId: string | null;
-  columnDropSlot?: ColumnDropSlot;
 };
 
-function moveToUnsorted(previous: any[], found: Array<{ item: any; containerId: string | null }>) {
-  const toMove = found.filter(entry => entry.containerId || itemSection(entry.item) !== SECTION_UNSORTED);
-  if (!toMove.length) return previous;
-  const topLevelIds = new Set(toMove.filter(entry => !entry.containerId).map(entry => entry.item.id));
-  // Filter top-level items directly so arrows to them are kept when they come back.
-  let next = removeMovedFromSource(
-    previous.filter(item => !topLevelIds.has(item?.id)),
-    toMove.filter(entry => entry.containerId)
-  );
-  for (let index = toMove.length - 1; index >= 0; index -= 1) {
-    const moved = { ...structuredClone(toMove[index].item), section: SECTION_UNSORTED, x: 0, y: 0 };
-    next = prependUnsorted(next, moved);
+function matchesUnsortedAnchor(items: any[], beforeId: string | null | undefined) {
+  return beforeId == null || items.some(item => item.id === beforeId && itemSection(item) === SECTION_UNSORTED);
+}
+
+function insertIntoUnsorted(items: any[], moved: any[], beforeId: string | null | undefined) {
+  const rows = items.filter(item => itemSection(item) === SECTION_UNSORTED);
+  const anchor = beforeId === undefined ? rows[0] : beforeId === null ? undefined : rows.find(item => item.id === beforeId);
+  const index = anchor ? items.indexOf(anchor) : rows.length ? items.lastIndexOf(rows[rows.length - 1]) + 1 : items.length;
+  return [...items.slice(0, index), ...moved, ...items.slice(index)];
+}
+
+function moveToUnsorted(previous: any[], found: FoundItem[], beforeId: string | null | undefined) {
+  const toMove = beforeId === undefined
+    ? found.filter(entry => entry.containerId || itemSection(entry.item) !== SECTION_UNSORTED)
+    : found;
+  if (!toMove.length || toMove.some(entry => entry.item.type === 'arrow')) return previous;
+  const remaining = removeMovedFromSource(previous, toMove, false);
+  if (!matchesUnsortedAnchor(remaining, beforeId)) return previous;
+  const rows = toMove.map(({ item, containerId }) => !containerId && itemSection(item) === SECTION_UNSORTED
+    ? item : { ...item, section: SECTION_UNSORTED, x: 0, y: 0 });
+  const next = insertIntoUnsorted(remaining, rows, beforeId);
+  if (rows.every((item, index) => item === toMove[index].item)) {
+    const originalRows = previous.filter(item => itemSection(item) === SECTION_UNSORTED);
+    const nextRows = next.filter(item => itemSection(item) === SECTION_UNSORTED);
+    if (originalRows.every((item, index) => item === nextRows[index])) return previous;
   }
   return keepSectionRenderableArrows(next);
 }
 
 /** Apply a drop on the board the items already belong to. Returns the input array when nothing changes. */
 function applySameBoardDrop(previous: any[], entries: MoveItemEntry[], drop: SameBoardDrop): any[] {
-  const found: Array<{ item: any; containerId: string | null }> = [];
-  for (const entry of entries) {
-    const match = findMovable(previous, entry.itemId, entry.containerId);
-    if (match) found.push(match);
-  }
-  if (!found.length) return previous;
+  const found = resolveMovableEntries(previous, entries);
+  if (!found?.length) return previous;
 
-  const targetColumn = drop.targetColumnId
-    ? previous.find(item => item?.id === drop.targetColumnId && item.type === 'column')
-    : null;
   if (drop.targetColumnId) {
-    if (!targetColumn || targetColumn.data?.locked || found.length !== entries.length
-        || !found.every(entry => canBeColumnCard(entry.item))) return previous;
-    const toInsert = found.filter(entry => entry.containerId !== targetColumn.id);
-    if (!toInsert.length) return previous;
-    const cards = toInsert.map(entry => toColumnCard(structuredClone(entry.item)));
-    return removeMovedFromSource(previous, toInsert).map(item => item.id === targetColumn.id
-      ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data?.cards || [], cards, drop.columnDropSlot) } }
-      : item);
+    const target = previous.find(item => item.id === drop.targetColumnId && item.type === 'column');
+    if (!target || target.data?.locked || !found.every(entry => canBeColumnCard(entry.item))) return previous;
+    const slot = drop.columnDropSlot;
+    const moving = slot ? found : found.filter(entry => entry.containerId !== target.id);
+    if (!moving.length) return previous;
+    const existing = target.data.cards || [];
+    const movingIds = new Set(moving.map(entry => entry.item.id));
+    const remaining = existing.filter((card: any) => !movingIds.has(card.id));
+    const anchorId = slot?.beforeCardId ?? slot?.afterCardId;
+    if (anchorId && !remaining.some((card: any) => card.id === anchorId)) return previous;
+    const incoming = moving.map(entry => entry.containerId === target.id ? entry.item : toColumnCard(entry.item));
+    const cards = insertAtColumnDropSlot(remaining, incoming, slot);
+    if (cards.length === existing.length && cards.every((card, index) => card === existing[index])) return previous;
+
+    const sources = moving.filter(entry => entry.containerId !== target.id);
+    const otherItems = sources.length ? removeMovedFromSource(previous, sources, false) : previous;
+    const next = otherItems.map(item => item === target ? { ...item, data: { ...item.data, cards } } : item);
+    return sources.length ? keepSectionRenderableArrows(next) : next;
   }
 
-  if (drop.section === SECTION_UNSORTED) return moveToUnsorted(previous, found);
+  if (drop.section === SECTION_UNSORTED) return moveToUnsorted(previous, found, drop.unsortedBeforeId);
 
   const positionFor = (id: string) => {
     const pos = drop.canvasPositions?.[id];
     return pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) ? pos : null;
   };
+  if (drop.canvasPositions && found.some(({ item }) => !positionFor(item.id))) return previous;
   const nested = found.filter(entry => entry.containerId);
-  const topLevel = found.filter(entry => !entry.containerId && positionFor(entry.item.id));
-  if (!nested.length && !topLevel.length) return previous;
-  let next = nested.length ? removeMovedFromSource(previous, nested) : previous;
-  if (topLevel.length) {
-    next = next.map(item => {
-      const pos = positionFor(item?.id);
-      return pos ? { ...item, section: SECTION_CANVAS, x: pos.x, y: pos.y } : item;
-    });
-  }
+  const positions = new Map(found.filter(entry => !entry.containerId).map(({ item }) => [item.id, positionFor(item.id)]));
+  let next = nested.length ? removeMovedFromSource(previous, nested, false) : previous;
+  next = next.map(item => {
+    const pos = positions.get(item.id);
+    return pos && (itemSection(item) !== SECTION_CANVAS || pos.x !== item.x || pos.y !== item.y)
+      ? { ...item, section: SECTION_CANVAS, x: pos.x, y: pos.y } : item;
+  });
   const placed = nested.map(({ item }) => {
     const pos = positionFor(item.id);
-    return { ...structuredClone(item), section: SECTION_CANVAS, x: pos?.x ?? 0, y: pos?.y ?? 0 };
+    return { ...item, section: SECTION_CANVAS, x: pos?.x ?? 0, y: pos?.y ?? 0 };
   });
-  return placed.length ? [...next, ...placed] : next;
+  if (!placed.length && next.every((item, index) => item === previous[index])) return previous;
+  return keepSectionRenderableArrows([...next, ...placed]);
 }
 
 function resolveMoveBoardKey(view: any, operationCoordinator: any, stableId: string, shared: boolean) {
@@ -205,13 +217,8 @@ function placeMovedItems(targetItems: any[], movedItems: any[], drop: SameBoardD
       : item);
   }
   if (drop.section === SECTION_UNSORTED) {
-    let next = targetItems;
-    for (let index = movedItems.length - 1; index >= 0; index -= 1) {
-      const moved = movedItems[index];
-      Object.assign(moved, { section: SECTION_UNSORTED, x: 0, y: 0 });
-      next = prependUnsorted(next, moved);
-    }
-    return next;
+    for (const moved of movedItems) Object.assign(moved, { section: SECTION_UNSORTED, x: 0, y: 0 });
+    return insertIntoUnsorted(targetItems, movedItems, drop.unsortedBeforeId);
   }
   for (const moved of movedItems) {
     const pos = drop.canvasPositions?.[moved.id];
@@ -287,8 +294,10 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       section = SECTION_UNSORTED,
       canvasPositions,
       targetColumnId = null,
-      columnDropSlot
+      columnDropSlot,
+      unsortedBeforeId
     } = request;
+    const drop = { section, canvasPositions, targetColumnId, columnDropSlot, unsortedBeforeId };
     const entries = normalizeEntries(request);
     const currentView = stateRef.current;
     const fail = (message: string) => { onNotice?.(message); return false; };
@@ -308,21 +317,11 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       // A cross-board drag came back to its source board. Apply the drop locally when
       // that board is open; otherwise the items are already where they belong.
       if (isSourceOpen && currentView.loadedBoardKey === sourceBoardKey) {
-        applyDropOnSourceBoard(operationCoordinator, setAllItems, entries, { section, canvasPositions, targetColumnId, columnDropSlot });
+        applyDropOnSourceBoard(operationCoordinator, setAllItems, entries, drop);
       }
       return true;
     };
     if (sourceBoardId === boardId) return handleSourceDrop();
-
-    const resolveFound = (items: any[]) => {
-      const resolved: Array<{ item: any; containerId: string | null }> = [];
-      for (const entry of entries) {
-        const match = findMovable(items, entry.itemId, entry.containerId);
-        if (!match) return null;
-        resolved.push(match);
-      }
-      return resolved;
-    };
 
     const ensureFreshBoard = async (key: string, stableId: string, role: 'source' | 'target') => {
       const accessMessage = role === 'source'
@@ -393,7 +392,7 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       const { targetKey, sourceBoard, targetBoard } = boards;
 
       const liveSourceItems = sourceBoard.items || [];
-      const liveFound = resolveFound(liveSourceItems);
+      const liveFound = resolveMovableEntries(liveSourceItems, entries);
       const blocker = findMoveBlocker(liveFound);
       if (blocker) return fail(blocker);
       if (!liveFound) return false;
@@ -404,11 +403,13 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
         && item.type === 'column' && !item.data?.locked) || !liveFound.every(entry => canBeColumnCard(entry.item)))) {
         return fail('The destination column is no longer available.');
       }
+      if (!targetColumnId && section === SECTION_UNSORTED && !matchesUnsortedAnchor(previousTargetItems, unsortedBeforeId)) {
+        return fail('The destination in Unsorted is no longer available.');
+      }
       const nextSourceItems = removeMovedFromSource(structuredClone(previousSourceItems), liveFound);
 
       const movedItems = liveFound.map(({ item }) => structuredClone(item));
-      const nextTargetItems = placeMovedItems(structuredClone(previousTargetItems), movedItems,
-        { section, canvasPositions, targetColumnId, columnDropSlot });
+      const nextTargetItems = placeMovedItems(structuredClone(previousTargetItems), movedItems, drop);
 
       const writeBoards = (sourceItems: any[], targetItems: any[]) => {
         const current = stateRef.current;

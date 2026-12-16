@@ -156,6 +156,7 @@ export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commen
     }
 
     beginInteraction('drag_pickup', {
+      heldItemId: item.id,
       startX: e.clientX,
       startY: e.clientY,
       startWorld: originWorld,
