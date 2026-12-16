@@ -299,7 +299,7 @@ export default function EmailsTab({ notifications, onSaveUserSettings }: {
 
   return (
     <div className="max-w-133">
-      <h2 className="mb-5 text-ui-xl font-bold text-heading">Emails &amp; notifications</h2>
+      <h2 className="mila-settings-heading mb-5">Emails &amp; notifications</h2>
 
       <table className="w-full table-fixed border-collapse text-ui-sm">
         <caption className="sr-only">Notification preferences by type and delivery method</caption>

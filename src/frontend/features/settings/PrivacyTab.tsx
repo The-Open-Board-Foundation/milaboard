@@ -5,7 +5,7 @@ import { Button, Input, Banner } from '@the-open-board-foundation/milaboard-desi
 
 export default function PrivacyTab({ handleExportJSON, exportBusy, exportDisabled, exportError, onDismissExportError, fileInputRef, handleImportJSON, isReadOnly, importBusy, importStatus, importError, boardId, clearConfirmBoardId, setClearConfirmBoardId, clearBoard }: any) { return (
       <div style={{ maxWidth: uiPx(532) }}>
-        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(30), fontSize: uiPx(22) }}>
+        <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(30) }}>
           Privacy
         </h2>
 

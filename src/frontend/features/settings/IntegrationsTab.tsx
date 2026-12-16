@@ -73,7 +73,7 @@ export default function IntegrationsTab({ callbackResult }: { callbackResult: st
   };
 
   return <section className="space-y-4">
-    <h2 className="text-ui-xl font-bold text-heading">GitHub</h2>
+    <h2 className="mila-settings-heading">GitHub</h2>
     <p className="text-ui-md text-label">Public GitHub links work without a connected account. Connect an account to load previews for private repositories you can access.</p>
     <p className="text-ui-md text-muted">People who can see a board can read the GitHub details saved on its cards.</p>
     {loading && <p role="status" className="text-ui-md text-muted">Loading integrations…</p>}

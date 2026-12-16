@@ -6,7 +6,7 @@ import { Button, Input, PasswordInput, Banner, Divider } from '@the-open-board-f
 export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFlowError, handlePasswordKeyDown, emailFlowError, verifyPasswordForEmail, isVerifyingPassword, cancelEmailFlow, emailDraft, setEmailDraft, handleEmailKeyDown, saveEmail, passwordResetDraft, setPasswordResetDraft, setPasswordResetError, resetPassword, cancelPasswordReset, passwordResetError, isResettingPassword, passwordResetSuccess, isEditingName, nameDraft, setNameDraft, handleNameKeyDown, saveName, displayName, updateName, displayEmail, updateEmail, openPasswordReset, googleConfigured, googleLinked, googleAccountLoaded, showGoogleLink, googleLinkPassword, googleLinkError, googleLinkStatus, isLinkingGoogle, setShowGoogleLink, setGoogleLinkError, setGoogleLinkPassword, startGoogleLink, appleConfigured, appleLinked, appleAccountLoaded, showAppleLink, appleLinkPassword, appleLinkError, appleLinkStatus, isLinkingApple, setShowAppleLink, setAppleLinkError, setAppleLinkPassword, startAppleLink, onChangeActiveTab, emailFlowStep }: any) {
     const renderEmailPasswordScreen = () => (
       <div style={{ maxWidth: uiPx(532) }}>
-        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(32), fontSize: uiPx(21) }}>
+        <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(32) }}>
           Enter your password
         </h2>
         <div className="mb-3.5 text-ui-lg text-heading">To continue, please enter your password:</div>
@@ -46,7 +46,7 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
 
     const renderEmailChangeScreen = () => (
       <div style={{ maxWidth: uiPx(532) }}>
-        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(32), fontSize: uiPx(21) }}>
+        <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(32) }}>
           Enter your new email address
         </h2>
         <EmailFlowInput
@@ -83,7 +83,7 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
 
     const renderPasswordResetScreen = () => (
       <div style={{ maxWidth: uiPx(532) }}>
-        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(32), fontSize: uiPx(21) }}>Reset your password</h2>
+        <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(32) }}>Reset your password</h2>
         <div className="grid gap-4.5">
           {[
             { key: 'current', label: 'Current password', autoComplete: 'current-password', autoFocus: true },
@@ -128,7 +128,7 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
 
     const renderAccountSettings = () => (
       <div style={{ maxWidth: uiPx(532) }}>
-        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(28), fontSize: uiPx(21) }}>
+        <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(16) }}>
           Account settings
         </h2>
 
@@ -138,9 +138,9 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
           </Banner>
         )}
 
-        <div className="text-ui-lg" style={{ display: 'grid', gap: 18 }}>
+        <div className="mila-settings-account-rows text-ui-lg">
           <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(54)} minmax(0, 1fr) ${uiPx(58)}` }}>
-            <div className="font-bold text-label">Name:</div>
+            <div className="mila-settings-account-label text-label">Name:</div>
             {isEditingName ? (
               <>
                 <div className="flex min-w-0 gap-2.5">
@@ -160,24 +160,24 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
                     aria-label="Last name"
                   />
                 </div>
-                <Button type="button" variant="link" size="small" className={accentLink} onClick={saveName}>Done</Button>
+                <Button type="button" variant="link" size="small" className="mila-settings-account-action" onClick={saveName}>Done</Button>
               </>
             ) : (
               <>
                 <div className="truncate text-heading">{displayName}</div>
-                <Button type="button" variant="link" size="small" className={accentLink} onClick={updateName}>Change</Button>
+                <Button type="button" variant="link" size="small" className="mila-settings-account-action" onClick={updateName}>Change</Button>
               </>
             )}
           </div>
           <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(54)} minmax(0, 1fr) ${uiPx(58)}` }}>
-            <div className="font-bold text-label">Email:</div>
+            <div className="mila-settings-account-label text-label">Email:</div>
             <div className="truncate text-heading">{displayEmail}</div>
-            <Button type="button" variant="link" size="small" className={accentLink} onClick={updateEmail}>Change</Button>
+            <Button type="button" variant="link" size="small" className="mila-settings-account-action" onClick={updateEmail}>Change</Button>
           </div>
           <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(82)} minmax(0, 1fr) ${uiPx(58)}` }}>
-            <div className="font-bold text-label">Password:</div>
+            <div className="mila-settings-account-label text-label">Password:</div>
             <div className="tracking-[3px] text-heading">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
-            <Button type="button" variant="link" size="small" className={accentLink} onClick={openPasswordReset}>Reset</Button>
+            <Button type="button" variant="link" size="small" className="mila-settings-account-action" onClick={openPasswordReset}>Reset</Button>
           </div>
           <AccountProviderLink
             provider="Google"
@@ -209,11 +209,11 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
           />
         </div>
 
-        <Divider style={{ margin: `${uiPx(42)} 0` }} />
+        <Divider className="mila-settings-account-divider" />
 
-        <div className="text-ui-lg font-bold text-label">Danger zone!</div>
+        <h3 className="mila-settings-danger-heading text-label">Danger zone!</h3>
         <Button type="button" variant="link" size="default"
-          className="mt-6 text-ui-lg font-bold text-accent hover:text-accent-hover"
+          className="mila-settings-delete-action"
           onClick={() => onChangeActiveTab?.('delete')}
         >
           Delete your account

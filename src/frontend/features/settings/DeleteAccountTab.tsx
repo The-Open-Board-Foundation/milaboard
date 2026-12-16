@@ -6,7 +6,7 @@ export default function DeleteAccountTab({ deleteEmail, displayEmail, setDeleteE
       const emailMatches = deleteEmail.trim().toLowerCase() === displayEmail.trim().toLowerCase();
       return (
         <div style={{ maxWidth: uiPx(532) }}>
-          <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(34), fontSize: uiPx(22) }}>
+          <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(34) }}>
             Really delete this account?
           </h2>
           <p className="max-w-117.5 text-ui-lg leading-[calc(20px*var(--mila-ui-scale))] text-body">

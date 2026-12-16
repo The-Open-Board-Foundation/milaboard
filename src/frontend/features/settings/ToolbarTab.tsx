@@ -47,7 +47,7 @@ const toolbarGridStyle = {
 export default function ToolbarTab({ visibleToolbarItems, toggleToolbarItem, updateToolbarItems }: any) {
   return (
       <div style={{ maxWidth: uiPx(532) }}>
-        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(31), fontSize: uiPx(22) }}>
+        <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(31) }}>
           Toolbar options
         </h2>
         <div className="text-ui-lg font-bold text-label" style={{ marginBottom: uiPx(29) }}>

@@ -8,7 +8,7 @@ const PreferenceRow = ({ title = '', description, checked, onChange, compact = f
 export default function PreferencesTab({ preferences, canvasSettings, updateUserSetting, updateCanvasSetting }: any) {
   return (
       <div style={{ maxWidth: uiPx(532), paddingBottom: uiPx(12) }}>
-        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(30), fontSize: uiPx(22) }}>
+        <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(30) }}>
           Preferences
         </h2>
 

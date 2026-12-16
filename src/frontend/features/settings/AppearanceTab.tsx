@@ -15,7 +15,7 @@ export default function AppearanceTab({ themeMode, appearance, updateUserSetting
 
       return (
         <div style={{ maxWidth: uiPx(532) }}>
-          <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(30), fontSize: uiPx(22) }}>Appearance</h2>
+          <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(30) }}>Appearance</h2>
 
           <section>
             <div className="mb-5.25 flex items-center justify-between">

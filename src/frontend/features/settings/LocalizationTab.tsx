@@ -44,7 +44,7 @@ const LocalizationSelect = ({ label, value, onChange, options }: any) => {
 export default function LocalizationTab({ localization, updateLocalization }: any) {
   return (
       <div style={{ maxWidth: uiPx(532) }}>
-        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(27), fontSize: uiPx(22) }}>
+        <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(27) }}>
           Localization
         </h2>
         <div className="grid" style={{ gap: 0 }}>

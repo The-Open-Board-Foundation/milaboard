@@ -1,0 +1,122 @@
+.mila-settings-dialog {
+  position: relative;
+}
+
+.mila-settings-dialog .mila-settings-close {
+  position: absolute;
+  z-index: 1;
+  top: calc(14px * var(--mila-ui-scale, 1));
+  right: calc(14px * var(--mila-ui-scale, 1));
+  width: calc(51px * var(--mila-ui-scale, 1));
+  height: calc(41px * var(--mila-ui-scale, 1));
+  color: var(--mila-text-primary);
+}
+
+.mila-settings-dialog .mila-settings-main {
+  padding: calc(36px * var(--mila-ui-scale, 1)) calc(24px * var(--mila-ui-scale, 1)) calc(42px * var(--mila-ui-scale, 1)) calc(28px * var(--mila-ui-scale, 1));
+}
+
+.mila-settings-dialog .mila-settings-main .mila-tab-enter > :first-child > :is(h1, h2):first-child {
+  min-height: calc(21px * var(--mila-ui-scale, 1));
+  padding-inline-end: calc(45px * var(--mila-ui-scale, 1));
+}
+
+.mila-settings-section-picker {
+  display: none;
+}
+
+@media (width < 600px) {
+  .mila-settings-body {
+    flex-direction: column;
+  }
+
+  .mila-settings-dialog .mila-settings-tabs-nav {
+    display: none;
+  }
+
+  .mila-settings-section-picker {
+    display: grid;
+    padding: calc(14px * var(--mila-ui-scale, 1)) calc(77px * var(--mila-ui-scale, 1)) 0 calc(16px * var(--mila-ui-scale, 1));
+  }
+
+  .mila-settings-dialog .mila-settings-main {
+    padding: calc(16px * var(--mila-ui-scale, 1));
+  }
+
+  .mila-settings-dialog .mila-settings-main .mila-tab-enter > :first-child > :is(h1, h2):first-child {
+    padding-inline-end: 0;
+  }
+}
+
+.mila-settings-dialog .mila-settings-heading {
+  color: var(--mila-ink);
+  font-size: calc(21px * var(--mila-ui-scale, 1));
+  line-height: calc(21px * var(--mila-ui-scale, 1));
+  font-weight: 600;
+}
+
+.dark .mila-settings-dialog .mila-settings-heading {
+  color: var(--mila-text-heading);
+}
+
+.mila-settings-account-rows {
+  display: grid;
+  gap: calc(4px * var(--mila-ui-scale, 1));
+}
+
+.mila-settings-account-rows .mila-settings-account-row {
+  min-height: calc(32px * var(--mila-ui-scale, 1));
+}
+
+.mila-settings-account-label {
+  font-size: calc(14px * var(--mila-ui-scale, 1));
+  line-height: calc(20px * var(--mila-ui-scale, 1));
+  font-weight: 600;
+}
+
+.mila-settings-dialog :is(.mila-settings-account-action, .mila-settings-delete-action) {
+  min-height: calc(32px * var(--mila-ui-scale, 1));
+  padding: 0;
+  color: var(--mila-accent);
+  font-weight: 600;
+}
+
+.mila-settings-dialog .mila-settings-account-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: calc(12px * var(--mila-ui-scale, 1));
+  line-height: calc(16px * var(--mila-ui-scale, 1));
+}
+
+.mila-settings-account-divider {
+  margin-block: calc(37px * var(--mila-ui-scale, 1));
+}
+
+.mila-settings-danger-heading {
+  font-size: calc(15px * var(--mila-ui-scale, 1));
+  line-height: calc(20px * var(--mila-ui-scale, 1));
+  font-weight: 600;
+}
+
+.mila-settings-dialog .mila-settings-delete-action {
+  margin-top: calc(12px * var(--mila-ui-scale, 1));
+  font-size: calc(14px * var(--mila-ui-scale, 1));
+  line-height: calc(20px * var(--mila-ui-scale, 1));
+}
+
+.mila-settings-dialog :is(.mila-settings-account-action, .mila-settings-delete-action):enabled:hover {
+  color: var(--mila-accent-hover);
+}
+
+@media (width < 700px) {
+  .mila-settings-dialog .mila-settings-account-action {
+    justify-content: flex-start;
+  }
+}
+
+@media (pointer: coarse) {
+  .mila-settings-dialog :is(.mila-settings-account-action, .mila-settings-delete-action) {
+    min-height: 44px;
+  }
+}

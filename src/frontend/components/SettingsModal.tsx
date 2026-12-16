@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import ModalShell from './ModalShell';
 import { api } from '../lib/api';
 import { settingsTabToPath } from '../lib/routes';
 import { defaultToolbarVisibleItems } from '../tools/registry';
 import { DEFAULT_INTERFACE_SIZE, DEFAULT_LOCALIZATION, DEFAULT_SETTINGS } from '../../shared/domain/settings';
-import { uiPx } from '../lib/uiScale';
+import { ICON_SIZE, uiPx } from '../lib/uiScale';
 import { accountAppleLinkStartPath, accountApplePath, accountGoogleLinkStartPath, accountGooglePath, accountPasswordPath, authVerifyPasswordPath, configPath } from '../../shared/api/routes';
 import { useBoardArchiveImport } from '../features/exports/useBoardArchiveImport';
-import { Banner, Button, ModalHeader, NavList, NavListItem, Select, Spinner } from '@the-open-board-foundation/milaboard-design/react';
+import { Banner, Button, NavList, NavListItem, Select } from '@the-open-board-foundation/milaboard-design/react';
 
 const IntegrationsTab = lazy(() => import('../features/settings/IntegrationsTab'));
 const EmailsTab = lazy(() => import('../features/settings/EmailsTab'));
@@ -15,6 +16,7 @@ const AppearanceTab = lazy(() => import('../features/settings/AppearanceTab'));
 const PrivacyTab = lazy(() => import('../features/settings/PrivacyTab'));
 import AccountTab from '../features/settings/AccountTab';
 import DeleteAccountTab from '../features/settings/DeleteAccountTab';
+import '../features/settings/settingsDialog.css';
 
 const ToolbarTab = lazy(() => import('../features/settings/ToolbarTab'));
 const PreferencesTab = lazy(() => import('../features/settings/PreferencesTab'));
@@ -117,13 +119,13 @@ const splitName = (name: any) => {
 
 const NAV_ITEMS = [
   { id: 'account', label: 'Account settings' },
-  { id: 'integrations', label: 'Integrations' },
   { id: 'emails', label: 'Emails & notifications' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'preferences', label: 'Preferences' },
   { id: 'localization', label: 'Localization' },
   { id: 'toolbar', label: 'Toolbar options' },
-  { id: 'privacy', label: 'Privacy' }
+  { id: 'privacy', label: 'Privacy' },
+  { id: 'integrations', label: 'Integrations' }
 ];
 
 export default function SettingsModal({
@@ -155,6 +157,7 @@ export default function SettingsModal({
   exportError = '',
   onDismissExportError
 }: any) {
+  const closeButton = useRef<HTMLButtonElement>(null);
   const [clearConfirmBoardId, setClearConfirmBoardId] = useState(null);
   const savedName = accountName || userSettings?.name || 'Milaboard User';
   const savedNameParts = splitName(savedName);
@@ -505,15 +508,14 @@ export default function SettingsModal({
       if (emailFlowStep === 'reset-password') cancelPasswordReset();
       else if (emailFlowStep !== 'account') cancelEmailFlow();
       else cancelNameEdit();
-      document.getElementById('account-settings-title')?.closest('[role="dialog"]')
-        ?.querySelector<HTMLButtonElement>('.mila-modal-close')?.focus({ preventScroll: true });
+      closeButton.current?.focus({ preventScroll: true });
       return true;
     };
 
     // ── Tab panes ─────────────────────────────────────────────────────────────
     return (
       <ModalShell
-        ariaLabelledBy="account-settings-title"
+        ariaLabel="Settings"
         layer="popover"
         onClose={onClose}
         onEscape={cancelAccountFlow}
@@ -522,36 +524,32 @@ export default function SettingsModal({
         className="mila-settings-dialog border-0 bg-surface text-label"
         style={{
           width: uiPx(820),
-          maxWidth: 'calc(100vw - 24px)',
+          maxWidth: 'calc(100vw - 32px)',
           height: uiPx(740),
-          maxHeight: 'calc(100dvh - 24px)',
+          maxHeight: 'calc(100dvh - 40px)',
           borderRadius: uiPx(8),
           boxShadow: '0 24px 70px color-mix(in srgb, var(--mila-black) 55%, transparent)'
         }}
       >
         {(requestClose) => <>
-          <ModalHeader
-            title="Account settings"
-            titleId="account-settings-title"
-            closeLabel="Close settings"
-            onClose={requestClose}
-            className="mila-responsive-dialog-header"
-          />
-          <div className="mila-section-dialog-body flex min-h-0 min-w-0 flex-1">
-            <label className="mila-section-dialog-picker shrink-0 gap-1 px-4 pt-3 text-ui-sm font-medium">
+          <button ref={closeButton} type="button" className="mila-modal-close mila-settings-close" aria-label="Close settings" onClick={requestClose}>
+            <X size={ICON_SIZE.md} aria-hidden="true" />
+          </button>
+          <div className="mila-settings-body flex min-h-0 min-w-0 flex-1">
+            <label className="mila-settings-section-picker shrink-0 gap-1 text-ui-sm font-medium">
               Settings section
               <Select value={section} onChange={event => changeSection(event.target.value)} className="min-w-0">
                 {NAV_ITEMS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
               </Select>
             </label>
-            <NavList aria-label="Settings" className="mila-section-dialog-nav mila-settings-tabs-nav shrink-0 overflow-y-auto">
+            <NavList aria-label="Settings" className="mila-settings-tabs-nav shrink-0 overflow-y-auto">
               <div className="mila-settings-tabs">
                 {NAV_ITEMS.map(item => (
                   <NavListItem
                     key={item.id}
                     type="button"
                     current={section === item.id}
-                    className={`flex w-full items-center text-left transition-colors duration-fast ${section === item.id ? 'bg-tab-active text-heading' : 'text-label hover:bg-hover-soft'}`}
+                    className={`flex w-full items-center text-left font-normal transition-colors duration-fast ${section === item.id ? 'bg-tab-active text-heading' : 'text-label hover:bg-hover-soft'}`}
                     onClick={() => changeSection(item.id)}
                     style={{ minHeight: uiPx(38), borderRadius: uiPx(4), padding: `0 ${uiPx(16)}`, fontSize: uiPx(14) }}
                   >
@@ -562,9 +560,10 @@ export default function SettingsModal({
             </NavList>
 
             <div className="mila-settings-main min-h-0 min-w-0 flex-1 overflow-y-auto">
-              {settingsSaveStatus === 'saving' && <p className="mb-4 text-sm text-muted" role="status"><Spinner size="sm" label="Saving settings" /> Saving settings…</p>}
+              <p className="sr-only" role="status">
+                {settingsSaveStatus === 'saving' ? 'Saving settings…' : settingsSaveStatus === 'saved' ? 'Settings saved.' : ''}
+              </p>
               {settingsSaveStatus === 'error' && <Banner variant="err" className="mb-4 flex items-center justify-between gap-3 text-sm" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><Button type="button" variant="link" size="small" className="font-bold underline" onClick={onRetrySettingsSave}>Retry</Button></Banner>}
-              {settingsSaveStatus === 'saved' && <p className="mb-4 text-sm text-muted" role="status">Settings saved.</p>}
               <div key={activeTab} className="mila-tab-enter">
                 {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}
                 {activeTab === 'delete' && <DeleteAccountTab deleteEmail={deleteEmail} displayEmail={displayEmail} setDeleteEmail={setDeleteEmail} setDeleteError={setDeleteError} deleteAccount={deleteAccount} cancelDeleteAccount={cancelDeleteAccount} deletePassword={deletePassword} setDeletePassword={setDeletePassword} deleteError={deleteError} isDeletingAccount={isDeletingAccount} />}
