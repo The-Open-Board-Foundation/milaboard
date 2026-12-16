@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, FilePlus2, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { createNoteContent, getNoteText } from '../../../shared/domain/noteContent';
 import { useTheme } from '../../hooks/useTheme';
@@ -7,7 +8,6 @@ import { useQuickNotes } from './useQuickNotes';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
 
-const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 const encode = (content: any) => JSON.stringify(content);
 const friendlyError = (error: any) => error?.message || 'Quick Note could not be saved.';
 
@@ -72,10 +72,8 @@ function QuickNoteDraftEditor({ draft, editorKey, hasUnsaved, saving, deleting, 
       </div>
     </div>
     <div className="min-h-0 flex-1" onPointerDown={event => event.stopPropagation()}>
-      <Suspense fallback={<p className="p-3 text-sm opacity-60">Loading editor…</p>}>
-        <NoteRichEditor key={editorKey} mode="note" itemPresentationKey={editorKey} editable={!deleting}
+      <NoteRichEditor loading={<p className="p-3 text-sm opacity-60">Loading editor…</p>} key={editorKey} mode="note" itemPresentationKey={editorKey} editable={!deleting}
           data={{ content: draft.content }} placeholder="Write a Quick Note…" onChange={onChange} onFinish={() => true} />
-      </Suspense>
     </div>
     <p className="mt-3 min-h-5 text-xs opacity-60" aria-live="polite">{draftStatusLabel(hasUnsaved, draft)}</p>
   </>;

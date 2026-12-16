@@ -1,7 +1,8 @@
+import NoteRichEditor from './OnDemandNoteRichEditor';
 import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
-import { useNoteEditorFocusIntent } from './useNoteEditorFocusIntent';
+import { useBufferedNoteEditorFocusIntent } from './useNoteEditorFocusIntent';
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
 import { Copy } from 'lucide-react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getSetEditing, getUpdateItemData } from '../../tools/toolContext';
@@ -22,9 +23,7 @@ import { useInterfaceScale } from '../../hooks/useInterfaceSize';
 import { ICON_SIZE } from '../../lib/uiScale';
 import type { NoteData } from './noteTypes';
 
-import { loadNoteRichEditor, preloadNoteRichEditor } from './loadNoteRichEditor';
-
-const NoteRichEditor = lazy(loadNoteRichEditor);
+import { preloadNoteRichEditor } from './loadNoteRichEditor';
 
 interface CalloutNode {
   type?: string;
@@ -209,19 +208,19 @@ function NoteSyncedBadgeControl({ item, isLive, syncedNoteLocations }: { item: C
 function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, setCalloutPickerRequest, itemActions, setEditing, onChange, onFinish, onOpenCalloutPicker, isEmptyHeading, isCanvasNote, paddingClass }: any) {
   const { isEditing, isUnsorted, readOnly, onDelete } = ctx;
   const editorHost = useRef<HTMLDivElement>(null);
-  const shouldFocusOnMount = useNoteEditorFocusIntent(isEditing && !readOnly, editorHost, item.id);
+  const { shouldFocusOnMount, takePendingText } = useBufferedNoteEditorFocusIntent(
+    isEditing && !readOnly && !ctx.isPreview && !ctx.isTrashPreview, editorHost, ctx.itemPresentationKey ?? item.id
+  );
 
   if (isEditing && !readOnly) {
     return <div ref={editorHost} className={`w-full min-w-0 flex items-center ${paddingClass}`} onPointerDown={event => event.stopPropagation()}>
-      <Suspense fallback={<NoteReadContent data={item.data} content={content} searchQuery={searchQuery}
-        isEmptyHeading={isEmptyHeading} isCanvasNote={isCanvasNote} onCalloutIconClick={null} />}>
-        <NoteRichEditor itemPresentationKey={ctx.itemPresentationKey} shouldFocusOnMount={shouldFocusOnMount}
+      <NoteRichEditor loading={<NoteReadContent data={item.data} content={content} searchQuery={searchQuery}
+        isEmptyHeading={isEmptyHeading} isCanvasNote={isCanvasNote} onCalloutIconClick={null} />} itemPresentationKey={ctx.itemPresentationKey} shouldFocusOnMount={shouldFocusOnMount} takePendingText={takePendingText}
           data={item.data}
           placeholder={isEmptyHeading ? 'Start typing...' : undefined}
           searchQuery={searchQuery} searchMode="word"
           onChange={onChange} onFinish={onFinish} onEmptyBackspace={onDelete}
           calloutPickerRequest={calloutPickerRequest} onCalloutPickerRequestHandled={() => setCalloutPickerRequest(null)} />
-      </Suspense>
     </div>;
   }
   return <div className={`w-full min-w-0 flex items-center ${paddingClass} cursor-pointer overflow-hidden select-none`}

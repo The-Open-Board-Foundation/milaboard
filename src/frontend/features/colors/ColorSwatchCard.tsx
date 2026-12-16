@@ -1,6 +1,7 @@
+import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
 import { useLinkLabelContext } from '../labels/LabelContext';
 import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type SyntheticEvent } from 'react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getAvailableWidth, getInterfaceScale, getUpdateItemData } from '../../tools/toolContext';
 import { COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU, createColorSwatchCaption, getColorSwatchDisplayValue, getColorSwatchHex, normalizeColorSwatchColor, parseColorSwatchValue } from '../../../shared/domain/colorSwatch';
@@ -11,7 +12,6 @@ import LinkLabelChips from '../labels/LinkLabelChips';
 import AttachedComments from '../comments/AttachedComments';
 import { useColorSwatchPreview } from './ColorSwatchPreviewContext';
 
-const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 
 /** One color in the space the swatch shows. The channels are 0 to 255. */
 type SwatchColor = NonNullable<ReturnType<typeof parseColorSwatchValue>>;
@@ -117,15 +117,13 @@ function SwatchCaption({ ctx, caption, renderCaption, editing, readOnly, padding
       style={{ padding, boxSizing: 'border-box', fontSize: 12, lineHeight: '20px', color: 'var(--mila-text-primary)' }}
     >
       {editing ? (
-        <Suspense fallback={<NoteContentView data={{ content: caption }} searchQuery={searchQuery} />}>
-          <NoteRichEditor
+        <NoteRichEditor loading={<NoteContentView data={{ content: caption }} searchQuery={searchQuery} />}
             itemPresentationKey={ctx.itemPresentationKey}
             data={{ content: caption }}
             searchQuery={searchQuery} searchMode="word"
             onChange={onChange}
             onFinish={() => { ctx.setEditing?.(false); }}
           />
-        </Suspense>
       ) : (
         <NoteContentView data={{ content: renderCaption }} searchQuery={searchQuery} className="color-swatch-card__caption-content" />
       )}

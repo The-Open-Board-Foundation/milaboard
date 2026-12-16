@@ -1,7 +1,15 @@
-let pending: Promise<typeof import('./NoteRichEditor')> | undefined;
+type EditorModule = typeof import('./NoteRichEditor');
+
+let pending: Promise<EditorModule> | undefined;
+let loaded: EditorModule | undefined;
+
+export const getLoadedNoteRichEditor = () => loaded?.default;
 
 export function loadNoteRichEditor() {
-  pending ??= import('./NoteRichEditor').catch(error => {
+  pending ??= import('./NoteRichEditor').then(module => {
+    loaded = module;
+    return module;
+  }).catch(error => {
     pending = undefined;
     throw error;
   });

@@ -1,9 +1,10 @@
+import NoteRichEditor from '../../features/notes/OnDemandNoteRichEditor';
 import ContextMenuDisclosure from '../../components/ContextMenuDisclosure';
 import type { BoardImage } from '../../components/ImagePicker';
 import { isValidGitCardData } from '../../../shared/domain/gitCard';
 import type { GitCardData } from '../../../shared/domain/gitCard';
 import { GitCardPreview, GitStateBadge } from './GitCardPreview';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { BookMarked, Captions, ChevronRight, CircleDot, GitPullRequest, Image, Link2, Music, Pencil, Video } from 'lucide-react';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia';
@@ -85,8 +86,6 @@ export function LinkImageContextMenuRow({ item, images, update }: {
     )) : <ContextMenuRow disabled>No images on this board</ContextMenuRow>}
   </ContextMenuDisclosure>;
 }
-
-const NoteRichEditor = lazy(() => import('../../features/notes/NoteRichEditor'));
 
 const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
 
@@ -452,8 +451,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     if (editingField === 'caption' && canEdit) {
       const captionSessionId = editingCaptionSessionId;
       const onCaptionChange = (value: unknown, height: unknown, reason?: string) => saveCaption(value, height, reason, captionSessionId);
-      return <Suspense fallback={<NoteContentView data={{ content }} searchQuery={textSearchQuery} />}>
-        <NoteRichEditor
+      return <NoteRichEditor loading={<NoteContentView data={{ content }} searchQuery={textSearchQuery} />}
           key={`${item.id}:link-caption:${captionSessionId}`}
           itemPresentationKey={scopeKey}
           content={content}
@@ -479,8 +477,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
           }}
           onChange={onCaptionChange}
           onFinish={() => finishCaptionEdit(captionSessionId)}
-        />
-      </Suspense>;
+        />;
     }
     return <NoteContentView data={{ content }} searchQuery={textSearchQuery} />;
   }

@@ -1,3 +1,4 @@
+import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
 import SearchHighlightText from '../search/SearchHighlightText';
 import { useLinkLabelContext } from '../labels/LabelContext';
 import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
@@ -39,7 +40,6 @@ import { resolveTableLocale } from '../../../shared/domain/tableLocale';
 import ItemReactionControl from '../items/ItemReactionControl';
 import { OwnerPreviewItemReactionControl } from '../public-sharing/OwnerPreviewControls';
 
-const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 const TableDateEditor = lazy(() => import('./TableDateEditor'));
 // An empty table has no rows. validateTableContent reports it as an error.
 const EMPTY_TABLE_DATA = Object.freeze({}) as TableData;
@@ -685,8 +685,7 @@ export function TableCard({ item, ctx }: CardProps) {
             });
           }} />
           : isActive && !readOnly ? (
-          <Suspense fallback={<NoteContentView data={{ content: draft }} />}>
-            <NoteRichEditor key={cellKey(row.id, column.id)} mode="table" itemPresentationKey={itemPresentationKey} recoveryRowId={row.id} recoveryColumnId={column.id} recoverySourceData={item.data}
+          <NoteRichEditor loading={<NoteContentView data={{ content: draft }} />} key={cellKey(row.id, column.id)} mode="table" itemPresentationKey={itemPresentationKey} recoveryRowId={row.id} recoveryColumnId={column.id} recoverySourceData={item.data}
               content={draft} editable emptyTextStyle={draftEmptyTextStyle}
               onEmptyTextStyleChange={style => {
                 const normalized = normalizeTableCellTextStyle(style);
@@ -694,7 +693,6 @@ export function TableCard({ item, ctx }: CardProps) {
                 setDraftEmptyTextStyle(normalized);
               }}
               onChange={content => { latestDraftRef.current = content; setDraft(content); }} onFinish={finishCellAndRestoreFocus} onEscape={discardRichDraft} onNavigateCell={navigateCell} />
-          </Suspense>
         ) : renderStoredValue();
     };
     return (

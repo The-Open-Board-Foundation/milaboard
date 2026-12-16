@@ -1,6 +1,7 @@
+import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
 import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
-import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Copy, FileText } from 'lucide-react';
 import type { CardProps, ItemData, ToolItem, UpdateItemData } from '../../tools/cardConfiguration';
 import { EMPTY_DOCUMENT_CAPTION, getDocumentContent, getDocumentPreviewContent, getDocumentText, isDocumentDetailView, DOCUMENT_DISPLAY_MODES } from '../../../shared/domain/documentContent';
@@ -26,7 +27,6 @@ import { ICON_SIZE } from '../../lib/uiScale';
 import type { DocumentData } from './documentTypes';
 
 const DEFAULT_TITLE = 'New Document';
-const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 /** The caption editing session of one card. */
 interface CaptionSession {
   id: number;
@@ -409,8 +409,7 @@ export default function DocumentCard({ item, ctx }: CardProps) {
         }}
         onDoubleClick={event => event.stopPropagation()}>
         {captionEditSessionId != null && canEdit
-          ? <Suspense fallback={<NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}>
-            <NoteRichEditor key={`${item.id}:document-caption:${captionEditSessionId}`} itemPresentationKey={ctx.itemPresentationKey}
+          ? <NoteRichEditor loading={<NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />} key={`${item.id}:document-caption:${captionEditSessionId}`} itemPresentationKey={ctx.itemPresentationKey}
               mode="note" content={captionContent} searchQuery={captionSearchQuery} searchMode="word"
               placeholder="Add a description" editable emptyBackspaceBehavior="native-caption"
               onChange={(value, _height, reason) => saveCaption(value, reason, captionEditSessionId)}
@@ -431,7 +430,6 @@ export default function DocumentCard({ item, ctx }: CardProps) {
                 finishCaptionEdit(session.id);
               }}
               onFinish={() => finishCaptionEdit(captionEditSessionId)} />
-          </Suspense>
           : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
       </div>
   );

@@ -1,13 +1,12 @@
+import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
 import SearchHighlightText from '../search/SearchHighlightText';
-import { lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_TABLE_METADATA_TEXT_BYTES, setTableCaption, setTableTitle } from '../../../shared/domain/tableContent';
 import { getNoteText, validateNoteContent } from '../../../shared/domain/noteContent';
 import { useNoteEditing } from '../notes/useNoteEditing';
 import NoteContentView from '../notes/NoteContentView';
 import type { ItemData, ToolItem, UpdateItemData } from '../../tools/cardConfiguration';
 import { errorMessage, type TableData } from './tableTypes';
-
-const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 
 type MetadataField = 'title' | 'caption';
 /** A title is text. A caption is a rich text document. */
@@ -119,6 +118,7 @@ export default function TableMetadata({
   const finishPromiseRef = useRef<Promise<boolean> | null>(null);
   const latestDraftRef = useRef<MetadataValue | null>(null);
   const originalValueRef = useRef<MetadataValue | null>(null);
+  const initialDraftRef = useRef<MetadataValue | null>(null);
   const latestRef = useRef<MetadataLatest | null>(null);
   const mountedRef = useRef(false);
 
@@ -147,6 +147,7 @@ export default function TableMetadata({
       if (!mountedRef.current || ticket !== sessionRef.current || !current || !canStartEdit(current, itemId, scopeKey)) return false;
       const { next, original } = metadataEditValues(current.data, field);
       originalValueRef.current = original;
+      initialDraftRef.current = next;
       latestDraftRef.current = next;
       setDraft(next);
       setError('');
@@ -171,23 +172,27 @@ export default function TableMetadata({
     if (finishPromiseRef.current) return finishPromiseRef.current;
     const current = latestRef.current;
     if (!current?.editingField) return true;
-    if (current.readOnly) {
+    const endEditing = (latest: MetadataLatest) => {
       setEditingField(null);
-      current.onEditingChange?.(null);
-      current.setItemEditing(false);
+      latest.onEditingChange?.(null);
+      latest.setItemEditing(false);
+      setError('');
       return true;
-    }
+    };
+    if (current.readOnly) return endEditing(current);
     const session = sessionRef.current;
     const field = current.editingField;
     const value = latestDraftRef.current ?? current.draft;
     const baseline = originalValueRef.current;
+    const stored = storedMetadataValue(current.data, field);
+    if (sameValue(value, initialDraftRef.current) || sameValue(value, stored)) return endEditing(current);
     const draftError = metadataDraftError(field, value);
     if (draftError) {
       setError(draftError);
       return false;
     }
 
-    if (changedElsewhere(storedMetadataValue(current.data, field), baseline, value)) {
+    if (changedElsewhere(stored, baseline, value)) {
       setError(CHANGED_ELSEWHERE);
       return false;
     }
@@ -196,7 +201,8 @@ export default function TableMetadata({
     const result = Promise.resolve().then(() => update(activeItem.id, (currentData: ItemData) => {
       const latest = latestRef.current;
       if (!mountedRef.current || latest?.readOnly || !isSameScope(latest, activeItem.id, scopeKey) || sessionRef.current !== session) return currentData;
-      if (changedElsewhere(storedMetadataValue(currentData, field), baseline, value)) return currentData;
+      const liveValue = storedMetadataValue(currentData, field);
+      if (sameValue(liveValue, value) || changedElsewhere(liveValue, baseline, value)) return currentData;
       return field === 'title'
         ? setTableTitle(currentData, value)
         : setTableCaption(currentData, value);
@@ -207,12 +213,7 @@ export default function TableMetadata({
         setError(CHANGED_ELSEWHERE);
         return false;
       }
-      if (sessionRef.current === session) {
-        setEditingField(null);
-        latest.onEditingChange?.(null);
-        latest.setItemEditing(false);
-        setError('');
-      }
+      if (sessionRef.current === session) endEditing(latest);
       return true;
     }).catch(saveError => {
       const latest = latestRef.current;
@@ -229,7 +230,9 @@ export default function TableMetadata({
     if (editingField && readOnly) void finishEdit();
   }, [editingField, finishEdit, readOnly]);
 
-  const changeDraft = useCallback((value: MetadataValue) => {
+  const changeDraft = useCallback((value: MetadataValue, _height?: number, source?: string) => {
+    // Measuring the editor can emit normalized content without a document edit.
+    if (source === 'measure') return;
     latestDraftRef.current = value;
     setDraft(value);
     setError('');
@@ -241,20 +244,16 @@ export default function TableMetadata({
   return <>
     {visible && field === 'title' && <div className="table-metadata-title" data-table-title>
       {editing
-        ? <Suspense fallback={<div className="table-metadata-title-text">{titleDraft}</div>}>
-          <NoteRichEditor key={`${item.id}:table-title`} mode="table-title" itemPresentationKey={itemPresentationKey}
+        ? <NoteRichEditor loading={<div className="table-metadata-title-text">{titleDraft}</div>} key={`${item.id}:table-title`} mode="table-title" itemPresentationKey={itemPresentationKey}
             value={draft ?? title} placeholder="New Table" editable onChange={changeDraft} onFinish={finishEdit} />
-        </Suspense>
         : <MetadataTrigger field="title" className="table-metadata-title-text" label="Edit table title" {...triggerProps}>
           {title ? <SearchHighlightText value={title} query={searchQuery} mode="word" /> : <span className="table-metadata-placeholder">New Table</span>}
         </MetadataTrigger>}
     </div>}
     {visible && field === 'caption' && <div className="table-metadata-caption" data-table-caption>
       {editing
-        ? <Suspense fallback={<NoteContentView data={{ content: draft || caption }} />}>
-          <NoteRichEditor key={`${item.id}:table-caption`} mode="table-caption" itemPresentationKey={itemPresentationKey}
+        ? <NoteRichEditor loading={<NoteContentView data={{ content: draft || caption }} />} key={`${item.id}:table-caption`} mode="table-caption" itemPresentationKey={itemPresentationKey}
             content={draft || caption} placeholder="Add a description" editable onChange={changeDraft} onFinish={finishEdit} />
-        </Suspense>
         : <MetadataTrigger field="caption" className="table-metadata-caption-view" label="Edit table caption" {...triggerProps}>
           <NoteContentView data={{ content: caption }} searchQuery={searchQuery} />
         </MetadataTrigger>}

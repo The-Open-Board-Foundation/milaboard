@@ -1,7 +1,8 @@
+import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
 import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
 import LinkLabelChips from '../labels/LinkLabelChips';
 import CardReactionControl from '../items/CardReactionControl';
-import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 import type { Attachment, CardProps, ItemData, Size, ToolContext, ToolItem } from '../../tools/cardConfiguration';
 import { EMPTY_DOCUMENT_CAPTION } from '../../../shared/domain/documentContent';
 import { IMAGE_CAPTION_MIN_WIDTH } from '../../../shared/domain/itemGeometry';
@@ -17,7 +18,6 @@ import { useFileDropTarget } from './useFileDropTarget';
 import AttachedComments from '../comments/AttachedComments';
 import type { FileData } from './fileTypes';
 
-const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 const sameContent = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** The caption editing session of one image card. */
@@ -324,12 +324,10 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
       onPointerDown={event => { if (canEdit && ctx.isSelected) event.stopPropagation(); }}
       onClick={event => { if (!canEdit || !ctx.isSelected || sessionId !== null) return; event.stopPropagation(); void begin(); }}
       onDoubleClick={event => event.stopPropagation()}>
-      {sessionId !== null && canEdit ? <Suspense fallback={<NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}>
-        <NoteRichEditor key={`${item.id}:image-caption:${sessionId}`} itemPresentationKey={ctx.itemPresentationKey} shouldFocusOnMount={shouldFocusOnMount}
+      {sessionId !== null && canEdit ? <NoteRichEditor loading={<NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />} key={`${item.id}:image-caption:${sessionId}`} itemPresentationKey={ctx.itemPresentationKey} shouldFocusOnMount={shouldFocusOnMount}
           mode="note" content={captionContent} searchQuery={captionSearchQuery} searchMode="word" placeholder="Add a description" editable emptyBackspaceBehavior="native-caption"
           initialInput={keyboardInput} onInitialInputConsumed={consumeKeyboardInput}
-          onChange={save} onEmptyBackspace={hideEmpty} onFinish={() => finish(sessionId)} />
-      </Suspense> : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
+          onChange={save} onEmptyBackspace={hideEmpty} onFinish={() => finish(sessionId)} /> : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
     </div>}
     <LinkLabelChips item={item} className="px-3 py-2" searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />
     <CardReactionControl item={item} ctx={ctx} />

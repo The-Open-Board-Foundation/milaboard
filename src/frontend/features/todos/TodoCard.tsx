@@ -1,3 +1,4 @@
+import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
@@ -24,7 +25,6 @@ import { useOptionalItemPresentationActions } from '../items/ItemPresentationAct
 import { areItemColorsEqual, getItemAccentColor } from '../../../shared/domain/itemColor';
 import { ICON_SIZE } from '../../lib/uiScale';
 
-const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 const TaskDueDatePicker = lazy(() => import('./TaskDueDatePicker'));
 
 function TaskCheckbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
@@ -759,8 +759,7 @@ export function TodoCard({ item, ctx }: CardProps) {
   } : null;
 
   const renderTaskContent = (task: TodoTask, editing: boolean, taskReadOnly: boolean) => (
-    editing ? <Suspense fallback={<div className="min-h-5" />}>
-      <NoteRichEditor mode="todo" searchQuery={searchQuery} searchMode="word" itemPresentationKey={ctx.itemPresentationKey} recoveryTaskId={task.id} recoverySourceData={item.data} titleVisible={todoData.showTitle === true}
+    editing ? <NoteRichEditor loading={<div className="min-h-5" />} mode="todo" searchQuery={searchQuery} searchMode="word" itemPresentationKey={ctx.itemPresentationKey} recoveryTaskId={task.id} recoverySourceData={item.data} titleVisible={todoData.showTitle === true}
         todoTaskClipboard={{ id: task.id, completed: task.completed === true, due: task.due,
           showDueDate: getTodoTaskShowDueDate(task), showAssignments: getTodoTaskShowAssignments(task),
           assignmentCopySource: getAssignmentCopySource(task),
@@ -800,8 +799,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       onAssignTask={isTaskAssigningAvailable(ctx) && !taskCutPending ? () => {
         if (openAssignments(task.id)) finishTaskEditor(task.id);
       } : undefined}
-      onTodoTaskCutFailure={(taskId, message) => setTaskCutError({ taskId, message })} />
-    </Suspense> : <div role={taskReadOnly ? undefined : 'button'} tabIndex={taskReadOnly ? undefined : 0} className={`block min-h-5 w-full bg-transparent text-left text-sm leading-5 ${taskReadOnly ? '' : 'cursor-text'}`}
+      onTodoTaskCutFailure={(taskId, message) => setTaskCutError({ taskId, message })} /> : <div role={taskReadOnly ? undefined : 'button'} tabIndex={taskReadOnly ? undefined : 0} className={`block min-h-5 w-full bg-transparent text-left text-sm leading-5 ${taskReadOnly ? '' : 'cursor-text'}`}
       style={{ color: task.completed || !textFor(task) ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}
       aria-label={textFor(task) || 'Empty task'}
       onKeyDown={event => { if (!taskReadOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); focusTask(task.id); } }}>

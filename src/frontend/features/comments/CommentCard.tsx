@@ -1404,11 +1404,19 @@ export default function CommentCard({ item, ctx }: CardProps) {
       onClick={discardSavedReplyDraft}>{savedReplyDraft === 'conflict' ? 'Discard tab copy only' : savedReplyDraft === 'invalid' ? 'Discard invalid saved reply' : 'Discard saved reply'}</button>
   ) : null;
 
+  const isFirstDraft = attachedMode
+    ? session?.kind === 'post' && item.data?.creatorId === actions.actorId
+    : session?.kind === 'initial' && threadIsEditing;
+  const canEditPendingDraft = isFirstDraft && canWrite && actions.isCurrent?.() === true
+    && messages.length === 0 && !isSending && !submitted
+    && !isSubmissionForScope(submitInFlightRef.current, scopeIdentity);
+
   const renderReplyComposer = () => (
     <CommentComposer
       session={session}
       authorName={actions.authorName}
       pending={pending}
+      editDraftWhilePending={canEditPendingDraft}
       error={error}
       onChange={(content: RichContent) => setSession((current: CommentSession | null) => current && current.kind !== 'edit' ? { ...current, content } : current)}
       onCompositionDraft={captureReplyComposition}

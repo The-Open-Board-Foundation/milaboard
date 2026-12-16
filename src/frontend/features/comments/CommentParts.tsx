@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
+import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { validateCommentMessageContent } from '../../../shared/domain/commentContent';
 import { getNoteText } from '../../../shared/domain/noteContent';
@@ -71,6 +72,7 @@ interface CommentComposerProps extends EditorBehavior {
   session: { content?: RichContent } | null;
   authorName?: string;
   pending?: boolean;
+  editDraftWhilePending?: boolean;
   error?: string;
   onCompositionDraft?: (snapshot: { content: object; domText: string }) => boolean;
   onSubmit?: (event?: SyntheticEvent) => unknown;
@@ -78,8 +80,6 @@ interface CommentComposerProps extends EditorBehavior {
   autoFocus?: boolean;
   submitLabel?: string;
 }
-
-const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 
 function keepEditorFocus(event: SyntheticEvent) {
   event.preventDefault();
@@ -120,8 +120,7 @@ function CommentEditor({ content, pending, presentationKey, activeRecoveryScopeK
   }, [autoFocus]);
   return (
     <div ref={hostRef}>
-      <Suspense fallback={<div className="flex min-h-10 items-center gap-2 rounded border p-2 text-sm" style={{ borderColor: 'var(--mila-card-border)' }}><Spinner size="sm" />Loading editor…</div>}>
-        <NoteRichEditor
+      <NoteRichEditor loading={<div className="flex min-h-10 items-center gap-2 rounded border p-2 text-sm" style={{ borderColor: 'var(--mila-card-border)' }}><Spinner size="sm" />Loading editor…</div>}
           mode="comment"
           focusOnMount={autoFocus}
           shouldFocusOnMount={shouldFocusOnMount}
@@ -137,7 +136,6 @@ function CommentEditor({ content, pending, presentationKey, activeRecoveryScopeK
           onEmptyBackspace={onEmptyBackspace}
           emptyBackspaceBehavior={emptyBackspaceBehavior}
         />
-      </Suspense>
     </div>
   );
 }
@@ -323,7 +321,7 @@ export function CommentMessage({
   );
 }
 
-export function CommentComposer({ session, authorName, pending, error, onChange, onCompositionDraft = undefined, onSubmit, onFinish, onEscape, onEmptyBackspace, emptyBackspaceBehavior, presentationKey, activeRecoveryScopeKey = null, autoFocus = true, submitLabel = 'Send' }: CommentComposerProps) {
+export function CommentComposer({ session, authorName, pending, editDraftWhilePending = false, error, onChange, onCompositionDraft = undefined, onSubmit, onFinish, onEscape, onEmptyBackspace, emptyBackspaceBehavior, presentationKey, activeRecoveryScopeKey = null, autoFocus = true, submitLabel = 'Send' }: CommentComposerProps) {
   if (!session) return null;
   const validationError = validateCommentMessageContent(session.content);
   const visibleError = error || (getNoteText({ content: session.content }).trim() ? validationError : '');
@@ -334,7 +332,7 @@ export function CommentComposer({ session, authorName, pending, error, onChange,
         <div className="relative flex flex-col rounded-ui-sm bg-comment-input py-1 pl-2.5 pr-12.5 leading-5">
           <CommentEditor
           content={session.content}
-          pending={pending}
+          pending={pending && !editDraftWhilePending}
           presentationKey={presentationKey}
           activeRecoveryScopeKey={activeRecoveryScopeKey}
           onChange={onChange}
