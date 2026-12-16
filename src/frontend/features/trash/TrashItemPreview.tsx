@@ -10,6 +10,7 @@ import { api } from '../../lib/api';
 import { useInterfaceScale } from '../../hooks/useInterfaceSize';
 import { boardTrashItemPreviewPath } from '../../../shared/api/routes';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { getTrashTablePreviewScale } from './trashTablePreviewScale';
 
 const EMPTY_ATTACHMENTS = Object.freeze({});
 const EMPTY_COUNTS = Object.freeze({});
@@ -107,15 +108,15 @@ function getPreviewLayout(layoutState: any, requestKey: string, dimensions: Retu
   interfaceScale: number, renderItem: any, itemType: any) {
   const { baseWidth, naturalHeight, availableWidth } = getPreviewDimensions(layoutState, layoutState.key === requestKey, dimensions);
   const scale = Math.min(1, availableWidth / (baseWidth * interfaceScale));
-  const preserveTableSize = renderItem
+  const includesTable = renderItem
     ? hasTableCard(renderItem)
     : itemType === 'table' || layoutState.key === requestKey && layoutState.preserveTableSize;
-  const previewScale = preserveTableSize ? 1 : scale;
+  const previewScale = includesTable ? getTrashTablePreviewScale(baseWidth, availableWidth, interfaceScale) : scale;
   const displayScale = previewScale * interfaceScale;
   const shownHeight = Math.min(MAX_PREVIEW_HEIGHT, naturalHeight * displayScale);
-  const horizontalClipped = preserveTableSize && baseWidth * displayScale > availableWidth;
+  const horizontalClipped = includesTable && baseWidth * displayScale > availableWidth + 0.5;
   const clipped = horizontalClipped || naturalHeight * displayScale > MAX_PREVIEW_HEIGHT;
-  return { baseWidth, naturalHeight, availableWidth, displayScale, shownHeight, horizontalClipped, clipped };
+  return { baseWidth, naturalHeight, displayScale, shownHeight, horizontalClipped, clipped };
 }
 
 const EMPTY_PREVIEW = { key: '', item: null, attachments: EMPTY_ATTACHMENTS, failed: false };
@@ -252,7 +253,7 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
     return () => cancelAnimationFrame(frame);
   }, [dimensions, previewItem, renderItem, requestKey, unsupported]);
 
-  const { baseWidth, naturalHeight, availableWidth, displayScale, shownHeight, horizontalClipped, clipped } =
+  const { baseWidth, naturalHeight, displayScale, shownHeight, horizontalClipped, clipped } =
     getPreviewLayout(layoutState, requestKey, dimensions, interfaceScale, renderItem, itemType);
   const showPreview = visibleKey === requestKey && Boolean(previewItem) && !unsupported && !failed;
   const keepHeight = getPlaceholderHeight(layoutState, requestKey, displayScale);
@@ -261,49 +262,50 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
     unsupportedType || failed || unsupported ? (
       <div className="flex min-h-16 items-center px-3 py-2 text-sm" style={{ color: 'var(--mila-card-text)' }}>{summary}</div>
     ) : showPreview ? (
-      <div className="relative w-full overflow-hidden" style={{ height: shownHeight }}>
-        <div
-          ref={contentRef}
-          aria-hidden="true"
-          className="mila-world-content absolute left-0 top-0 origin-top-left"
-          style={{ width: baseWidth, minHeight: naturalHeight, transform: `scale(${displayScale})` }}
-        >
-          <BoardItem
-            item={{ ...renderItem, x: 0, y: 0 }}
-            itemPresentationScope={`trash-preview:${scopeKey}:${entry.id}`}
-            tableLocale={tableLocale}
-            theme={theme}
-            isPreview
-            isTrashPreview
-            previewAvailableWidth={availableWidth}
-            readOnly
-            isSelected={false}
-            isEditing={false}
-            isDropTarget={false}
-            isBeingDragged={false}
-            isOverValidDropTarget={false}
-            isDrawingActive={false}
-            nestedSelection={null}
-            drawingMode={null}
-            childCount={null}
-            childCounts={EMPTY_COUNTS}
-            boardRef={viewportRef}
-            transform={{ x: 0, y: 0, scale: 1 }}
-            getItemDimensions={getItemDimensions}
-            itemById={EMPTY_ITEM_MAP}
-            attachments={previewAttachments}
-            attachmentBasePath=""
-            setNestedSelection={() => {}}
-            setEditingItem={() => {}}
-            setDrawingMode={() => {}}
-            updateItemData={() => {}}
-            openBoard={() => {}}
-          />
+      <>
+        <div className="relative w-full overflow-hidden" style={{ height: shownHeight }}>
+          <div
+            ref={contentRef}
+            aria-hidden="true"
+            className="mila-world-content absolute left-0 top-0 origin-top-left"
+            style={{ width: baseWidth, minHeight: naturalHeight, transform: `scale(${displayScale})` }}
+          >
+            <BoardItem
+              item={{ ...renderItem, x: 0, y: 0 }}
+              itemPresentationScope={`trash-preview:${scopeKey}:${entry.id}`}
+              tableLocale={tableLocale}
+              theme={theme}
+              isPreview
+              isTrashPreview
+              readOnly
+              isSelected={false}
+              isEditing={false}
+              isDropTarget={false}
+              isBeingDragged={false}
+              isOverValidDropTarget={false}
+              isDrawingActive={false}
+              nestedSelection={null}
+              drawingMode={null}
+              childCount={null}
+              childCounts={EMPTY_COUNTS}
+              boardRef={viewportRef}
+              transform={{ x: 0, y: 0, scale: 1 }}
+              getItemDimensions={getItemDimensions}
+              itemById={EMPTY_ITEM_MAP}
+              attachments={previewAttachments}
+              attachmentBasePath=""
+              setNestedSelection={() => {}}
+              setEditingItem={() => {}}
+              setDrawingMode={() => {}}
+              updateItemData={() => {}}
+              openBoard={() => {}}
+            />
+          </div>
         </div>
-        {clipped && <span className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-ui-2xs text-white">
+        {clipped && <span className="block px-2 py-1 text-center text-ui-2xs" style={{ color: 'var(--mila-text-muted)' }}>
           {horizontalClipped ? 'Table content clipped to preview width' : 'Preview shortened'}
         </span>}
-      </div>
+      </>
     ) : visibleKey === requestKey ? (
       <div className="flex min-h-16 items-center justify-center gap-2 px-3 py-2 text-xs" style={{ color: 'var(--mila-text-secondary)' }} role="status">
         <LoaderCircle size={ICON_SIZE.sm} className="animate-spin" aria-hidden="true" />Loading preview…

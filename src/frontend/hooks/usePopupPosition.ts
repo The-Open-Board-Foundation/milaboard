@@ -19,13 +19,14 @@ interface PopupPositionOptions {
   scaleGap?: boolean;
   stayBelowAnchor?: boolean;
   viewportEndOffset?: number | ((layoutWidth: number) => number);
+  viewportBottomInset?: number;
 }
 
 /** Position a fixed popup within the visible part of the layout viewport. */
 export function usePopupPosition({
   open = true, popupRef, anchorRef, anchorElement, x = 8, y = 8,
   placement = 'right-start', gap = 8, topOffset = 0, positionKey, arrow = false,
-  narrowPlacement, margin = 8, scaleGap = false, stayBelowAnchor = false, viewportEndOffset
+  narrowPlacement, margin = 8, scaleGap = false, stayBelowAnchor = false, viewportEndOffset, viewportBottomInset
 }: PopupPositionOptions) {
   useLayoutEffect(() => {
     if (!open) return undefined;
@@ -38,7 +39,7 @@ export function usePopupPosition({
       const minLeft = (viewport?.offsetLeft ?? 0) + margin;
       const minTop = (viewport?.offsetTop ?? 0) + margin;
       const right = minLeft + viewportWidth - margin * 2;
-      const bottom = minTop + (viewport?.height ?? window.innerHeight) - margin * 2;
+      const bottom = minTop + (viewport?.height ?? window.innerHeight) - margin - Math.max(margin, viewportBottomInset ?? margin);
       const side = narrowPlacement && viewportWidth < 640 ? narrowPlacement : placement;
       const distance = scaleGap ? gap * (Number.parseFloat(getComputedStyle(popup).getPropertyValue('--mila-ui-scale')) || 1) : gap;
       const belowTop = anchor ? Math.max(minTop, anchor.bottom + distance) : null;
@@ -76,6 +77,7 @@ export function usePopupPosition({
       }
       left = Math.max(minLeft, Math.min(left, right - width));
       popup.style.left = `${left}px`;
+      if (viewportBottomInset !== undefined) top = bottom - height;
       top = fixedBelowTop ?? Math.max(minTop, Math.min(top, bottom - height));
       popup.style.top = `${top}px`;
       if (anchor && arrow) {
@@ -118,5 +120,5 @@ export function usePopupPosition({
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
     };
-  }, [anchorElement, anchorRef, arrow, gap, margin, narrowPlacement, open, placement, popupRef, positionKey, scaleGap, stayBelowAnchor, topOffset, viewportEndOffset, x, y]);
+  }, [anchorElement, anchorRef, arrow, gap, margin, narrowPlacement, open, placement, popupRef, positionKey, scaleGap, stayBelowAnchor, topOffset, viewportEndOffset, viewportBottomInset, x, y]);
 }

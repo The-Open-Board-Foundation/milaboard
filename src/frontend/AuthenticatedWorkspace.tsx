@@ -5894,7 +5894,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 selectedCount={selectedItemIds.length}
                 isDraggingOverTrash={isDraggingOverTrash}
                 isTrashOpen={isTrashOpen}
-                onTrashClick={() => { if (canAccessTrash) setTrashOpenIdentity((current: any) => current === trashIdentity ? null : trashIdentity); }}
+                onTrashClick={() => {
+                  if (!canAccessTrash) return;
+                  if (!isTrashOpen) trashPanel.onFreshOpen();
+                  setTrashOpenIdentity(isTrashOpen ? null : trashIdentity);
+                }}
                 onPointerDown={() => { if (contextMenu.visible) closeContextMenu(); }}
               />
             </div>

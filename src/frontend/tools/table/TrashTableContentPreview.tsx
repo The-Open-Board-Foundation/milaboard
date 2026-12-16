@@ -7,6 +7,7 @@ import NoteContentView from '../../features/notes/NoteContentView';
 import useTableFormulaValues from '../../features/tables/useTableFormulaValues';
 import '../../features/tables/tables.css';
 import { resolveTableLocale } from '../../../shared/domain/tableLocale';
+import { getTrashTablePreviewScale } from '../../features/trash/trashTablePreviewScale';
 
 
 
@@ -19,11 +20,10 @@ export default function TrashTableContentPreview({ item, ctx }: { item: ToolItem
   const data = (item?.data || {}) as TableData;
   const tableError = validateTableContent(data);
   const dimensions = getTableDimensions(data);
-  const availableWidth = ctx?.isColumnCard ? ctx.availableWidth : ctx?.previewAvailableWidth;
-  const displayWidth = availableWidth !== undefined && Number.isFinite(availableWidth) && availableWidth > 0
-    ? Math.min(dimensions.width, availableWidth)
-    : dimensions.width;
-  const columnScale = 1;
+  const availableWidth = ctx?.isColumnCard && ctx.availableWidth && ctx.availableWidth > 0
+    ? ctx.availableWidth : dimensions.width;
+  const zoom = getTrashTablePreviewScale(dimensions.width, availableWidth);
+  const widthClipped = dimensions.width * zoom > availableWidth + 0.5;
   const rows = tableError ? [] : data.rows.slice(0, MAX_PREVIEW_ROWS);
   const columns = tableError ? [] : data.columns.slice(0, MAX_PREVIEW_COLUMNS);
   const formulas = useTableFormulaValues(data, item?.id);
@@ -31,13 +31,13 @@ export default function TrashTableContentPreview({ item, ctx }: { item: ToolItem
 
   if (tableError) return <div className="table-card table-card-error" role="status">Table details are unavailable.</div>;
 
-  return <div className="table-card table-preview table-trash-preview" style={{ width: displayWidth, pointerEvents: 'none' }}>
+  const card = <div className="table-card table-preview table-trash-preview" style={{ width: dimensions.width, zoom, pointerEvents: 'none' }}>
     {data.showTitle === true && <div className="table-metadata-title table-metadata-title-text">
       {data.title || <span className="table-metadata-placeholder">New Table</span>}
     </div>}
     {clipped && <div className="table-trash-preview-clipped">Preview is limited to {rows.length} rows and {columns.length} columns.</div>}
     <div className="table-grid" role="table" aria-label={data.title || 'Table'} style={{
-      gridTemplateColumns: columns.map((column: TableColumn) => `${column.width * columnScale}px`).join(' '),
+      gridTemplateColumns: columns.map((column: TableColumn) => `${column.width}px`).join(' '),
       gridTemplateRows: rows.map((row: TableRow) => `${row.height || TABLE_DEFAULT_ROW_HEIGHT}px`).join(' ')
     }}>
       {rows.map((row: TableRow) => <div className="table-grid-row" role="row" key={row.id}>
@@ -50,7 +50,7 @@ export default function TrashTableContentPreview({ item, ctx }: { item: ToolItem
           const justifyContent = verticalAlign === 'bottom' ? 'flex-end' : verticalAlign === 'middle' ? 'center' : 'flex-start';
           const checked = Boolean(value.value);
           return <div key={column.id} role="cell" className={`table-cell table-preview-cell table-cell-align-${cell.textAlign || 'left'}`}
-            style={{ width: column.width * columnScale, minHeight: row.height || TABLE_DEFAULT_ROW_HEIGHT,
+            style={{ width: column.width, minHeight: row.height || TABLE_DEFAULT_ROW_HEIGHT,
               backgroundColor: cell.backgroundColor || 'var(--mila-card-bg)', justifyContent }}>
             {(cell.type || 'auto') === 'checkbox'
               ? <span className="table-checkbox" aria-label={checked ? 'Checked' : 'Not checked'}><span aria-hidden="true" className={checked ? 'table-checkbox-checked' : ''}>{checked ? '✓' : ''}</span></span>
@@ -65,4 +65,8 @@ export default function TrashTableContentPreview({ item, ctx }: { item: ToolItem
     </div>
     {data.showCaption === true && data.caption && <div className="table-metadata-caption table-metadata-caption-view"><NoteContentView data={{ content: data.caption }} /></div>}
   </div>;
+  return widthClipped ? <div className="w-full overflow-hidden">
+    {card}
+    <div className="table-trash-preview-clipped">Table content clipped to preview width.</div>
+  </div> : card;
 }

@@ -263,8 +263,16 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     busyTokenRef.current = null;
     busyIdRef.current = null;
     setBusyId(null);
+    cursorRef.current = null;
+    setNextCursor(null);
+    setEntries([]);
+    setTotalCount(null);
+    setError('');
+    setIsLoading(true);
     setTab(nextTab);
   }, []);
+
+  const onFreshOpen = useCallback(() => onSelectTab(GLOBAL_MINE), [onSelectTab]);
 
   const onReload = useCallback(() => {
     if (!enabledRef.current || busyIdRef.current || purgingRef.current || purgePlanRef.current) return Promise.resolve(false);
@@ -554,7 +562,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
   const onRestoreAt = useCallback((trashItemId: any, destination: any) => restoreEntry(trashItemId, destination), [restoreEntry]);
 
   return {
-    tab, onSelectTab, entries, totalCount, isLoading, error, busyId, onRestore, onRestoreAt, onReload,
+    tab, onSelectTab, onFreshOpen, entries, totalCount, isLoading, error, busyId, onRestore, onRestoreAt, onReload,
     hasMore: Boolean(nextCursor), isLoadingMore, onLoadMore,
     purgePlan, isPurging, purgeError, onRequestPurgePlan: requestPurgePlan,
     onCancelPurge: cancelPurge, onConfirmPurge: confirmPurge,
