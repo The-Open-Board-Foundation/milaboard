@@ -76,6 +76,9 @@ import { handleAccountRoutes } from './routes/account.routes';
 import { handleBoardRoutes } from './routes/boards.routes';
 import { handleClipperRoutes, isAllowedClipperOrigin, isClipperPath } from './routes/clipper.routes';
 import { handleSearchRoutes } from './routes/search.routes';
+import { integrationsStore } from './integrations/integrations-instance';
+import { startNotificationEmailDelivery } from './notifications/email-delivery';
+import { handleNotificationEmailRoutes } from './routes/notification-email.routes';
 import { handleNotificationRoutes } from './routes/notifications.routes';
 import { getMentionCandidates } from './boards/mention-candidates.service';
 import { createLabel, deleteLabel, listLabels, updateLabel } from './labels/label-catalog.service';
@@ -228,6 +231,7 @@ ensureOperationEpoch();
 const stopTrashRetention = startTrashRetention();
 const stopMutationRetention = startMutationRetention();
 const stopTaskReminderNotifications = startTaskReminderNotifications();
+const stopNotificationEmailDelivery = startNotificationEmailDelivery();
 startupLog.info('Trash, mutation, and task reminder schedulers started');
 
 const parseSettings = (value: any) => {
@@ -627,6 +631,7 @@ async function updateAccountProfile(request: Request) {
     const emailChanged = email !== String(current.email).trim().toLowerCase();
     db.query('UPDATE users SET first_name = ?, last_name = ?, email = ? WHERE id = ?')
       .run(firstName, lastName || null, email, user.user_id);
+    if (email !== current.email) integrationsStore().notificationEmail.remove(user.user_id);
     if (emailChanged) {
       db.query('DELETE FROM password_reset_tokens WHERE user_id = ?').run(user.user_id);
       db.query('UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE invited_user_id = ? AND accepted_at IS NULL AND revoked_at IS NULL').run(user.user_id);
@@ -1348,6 +1353,7 @@ async function handleRequestRoutes(request: Request, url: URL, server: Bun.Serve
 
   const searchResponse = handleSearchRoutes(request, url);
   if (searchResponse) return searchResponse;
+  if (url.pathname === '/api/notifications/email') return handleNotificationEmailRoutes(request, isRateLimited);
   const notificationResponse = await handleNotificationRoutes(request, url);
   if (notificationResponse) return notificationResponse;
 
@@ -1507,6 +1513,7 @@ if (import.meta.main) {
     stopTrashRetention();
     stopMutationRetention();
     stopTaskReminderNotifications();
+    stopNotificationEmailDelivery();
     stopBackupScheduler();
     stopAttachmentCleanup();
     closeRealtimeConnections();

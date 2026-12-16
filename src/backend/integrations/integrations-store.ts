@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Database } from 'bun:sqlite';
+import { createNotificationEmailStore } from '../notifications/email-store';
 import { config } from '../config';
 import type { GitProviderId, GitViewer } from './git/types';
 import type { EncryptedToken } from './token-crypto';
@@ -51,6 +52,7 @@ export function createIntegrationsStore(path = integrationsDatabasePath) {
     );
   `);
 
+  const notificationEmail = createNotificationEmailStore(database);
   const deleteIntegration = database.transaction((userId: string, provider: GitProviderId) => {
     database.query('DELETE FROM user_integrations WHERE user_id = ? AND provider = ?').run(userId, provider);
     database.query('DELETE FROM integration_oauth_states WHERE user_id = ? AND provider = ?').run(userId, provider);
@@ -58,9 +60,11 @@ export function createIntegrationsStore(path = integrationsDatabasePath) {
   const deleteUserIntegrations = database.transaction((userId: string) => {
     database.query('DELETE FROM user_integrations WHERE user_id = ?').run(userId);
     database.query('DELETE FROM integration_oauth_states WHERE user_id = ?').run(userId);
+    notificationEmail.remove(userId);
   });
 
   return {
+    notificationEmail,
     close: () => database.close(),
     getBoardRepo: (boardId: string, provider: GitProviderId) => database.query<{ owner: string; repo: string }, [string, string]>(
       'SELECT owner, repo FROM board_integrations WHERE board_id = ? AND provider = ?'

@@ -53,11 +53,11 @@ export function getBoardNotificationPreference(userId: any, boardId: any) {
 export function setBoardNotificationPreference(userId: any, boardId: any, enabled: any, currentSession = () => true) {
   return db.transaction(() => {
     if (!currentSession() || !notificationPreferenceAccess(userId, boardId)) return null;
-    db.query(`INSERT INTO user_board_notification_preferences(user_id, board_id, enabled)
-      VALUES (?, ?, ?)
+    db.query(`INSERT INTO user_board_notification_preferences(user_id, board_id, enabled, updated_at)
+      VALUES (?, ?, ?, ?)
       ON CONFLICT(user_id, board_id) DO UPDATE SET
         enabled = excluded.enabled,
-        updated_at = CURRENT_TIMESTAMP`).run(userId, boardId, enabled ? 1 : 0);
+        updated_at = excluded.updated_at`).run(userId, boardId, enabled ? 1 : 0, new Date().toISOString());
     return { enabled };
   }).immediate();
 }

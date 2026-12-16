@@ -20,3 +20,4 @@
 - [Google sign-in](google-sign-in.md)
 - [Apple sign-in](apple-sign-in.md)
 - [Email delivery and password reset](password-reset.md)
+- [Email notifications](email-notifications.md) covers verification, preferences, and delivery limits.

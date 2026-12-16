@@ -34,6 +34,7 @@ export const searchMatchesPath = '/api/search/matches';
 export const searchPeoplePath = '/api/search/people';
 export const boardLinkCandidatesPath = '/api/board-link-candidates';
 export const boardLinkMetadataPath = '/api/board-link-metadata';
+export const notificationEmailPath = '/api/notifications/email';
 export const notificationsPath = '/api/notifications';
 export const notificationsRevalidatePath = '/api/notifications/revalidate';
 export const notificationsReadPath = '/api/notifications/read';

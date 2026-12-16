@@ -1,3 +1,4 @@
+import { integrationsStore } from '../integrations/integrations-instance';
 import { createLogger, formatError } from '../utils/logger';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from '../config';
@@ -435,8 +436,13 @@ async function updateUser(userId: string, user: { email: string }, { log, readBo
   const clash = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ? LIMIT 1').get(email, userId);
   if (clash) return fail('Another account already uses this email.', 409);
   const current = db.query('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as any;
-  db.query('UPDATE users SET email = ?, first_name = ?, last_name = ? WHERE id = ?')
-    .run(email, firstName ?? current.first_name, lastName === undefined ? current.last_name : lastName || null, userId);
+  db.transaction(() => {
+    const latest = db.query('SELECT email FROM users WHERE id = ?').get(userId);
+    if (!latest) return;
+    db.query('UPDATE users SET email = ?, first_name = ?, last_name = ? WHERE id = ?')
+      .run(email, firstName ?? current.first_name, lastName === undefined ? current.last_name : lastName || null, userId);
+    if (email !== latest.email) integrationsStore().notificationEmail.remove(userId);
+  }).immediate();
   const changes = [
     email !== user.email && 'email ' + user.email + ' to ' + email,
     firstName !== undefined && firstName !== current.first_name && 'first name',
@@ -514,7 +520,11 @@ async function lockUser(userId: string, user: { email: string }, self: boolean, 
 }
 
 function unlockUser(userId: string, user: { email: string }, { log }: AdminApiContext) {
-  db.query('DELETE FROM account_security_locks WHERE user_id = ?').run(userId);
+  db.transaction(() => {
+    if (db.query('DELETE FROM account_security_locks WHERE user_id = ?').run(userId).changes) {
+      integrationsStore().notificationEmail.resume(userId, new Date().toISOString());
+    }
+  }).immediate();
   log('user.unlock', user.email);
   logger.info('Account unlocked by administrator');
   return json({ ok: true });
