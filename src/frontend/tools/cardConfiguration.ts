@@ -34,8 +34,7 @@ export interface CardSidebarSlots {
   disabled: boolean;
   pending: boolean;
   canWrite: boolean;
-  onBack: () => void;
-  onMore: (event: MouseEvent<HTMLElement>) => void;
+  onMore: (event: MouseEvent<HTMLElement>, selectedNote?: boolean) => void;
   onRename?: () => void;
 }
 

@@ -655,6 +655,10 @@
   transition: transform var(--mila-sidebar-slide-duration) var(--mila-sidebar-slide-ease), visibility 0s linear 0s;
 }
 
+.mila-sidebar-pane[data-pane='item'] {
+  padding-top: 0;
+}
+
 .mila-sidebar-pane > * {
   flex-shrink: 0;
 }
@@ -752,6 +756,38 @@
   height: 16px;
 }
 
+.mila-sidebar-more-button {
+  display: flex;
+  width: 100%;
+  height: 33px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+
+.mila-sidebar-more-button:enabled {
+  cursor: pointer;
+}
+
+.mila-sidebar-more-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.mila-sidebar-more-button:focus-visible {
+  outline: none;
+}
+
+.mila-sidebar-more-button:focus-visible > .mila-toolbar-more-trigger-icon {
+  outline: 2px solid var(--mila-edge-focus);
+  outline-offset: 2px;
+}
+
+.mila-responsive-sidebar[data-toolbar-size='small'] .mila-sidebar-more-button {
+  height: 24px;
+}
+
 .mila-toolbar-symbol-medium-height {
   height: var(--mila-toolbar-icon-medium);
 }
@@ -818,11 +854,11 @@
   width: 100%;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
   padding-inline: 5px;
 }
 
 .mila-note-more-actions {
+  gap: 4px;
   border-top: 1px solid var(--mila-sidebar-border);
   padding-block: 4px;
 }
@@ -1748,6 +1784,22 @@ body {
   zoom: var(--mila-ui-scale);
 }
 
+.mila-context-menu-row.mila-context-action {
+  height: auto;
+  min-height: calc(28px * var(--mila-ui-scale));
+  padding-block: calc(4px * var(--mila-ui-scale));
+}
+
+/* MenuItem wraps the icon, text and shortcut in one label. */
+.mila-context-action > span:first-child {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: inherit;
+  overflow-wrap: anywhere;
+}
+
 .mila-context-menu-row:enabled:hover,
 .mila-context-menu-row:enabled:focus-visible {
   background-color: var(--mila-ctx-hover);
@@ -1891,12 +1943,76 @@ body {
 }
 
 @container board-breadcrumbs (width < 96px) {
-  .mila-current-breadcrumb .mila-breadcrumb-icon {
+  .mila-current-breadcrumb:not(.mila-home-breadcrumb) .mila-breadcrumb-icon {
     display: none;
   }
 }
 
-@media (max-width: 639px) {
+.mila-topbar-compact-only {
+  display: none;
+}
+
+.mila-topbar-desktop-only,
+.mila-topbar-secondary {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.mila-topbar-divider {
+  border-color: var(--mila-topbar-divider);
+}
+
+@media (max-width: 600px) {
+  .mila-topbar-desktop-only,
+  .mila-topbar-secondary:not([data-open='true']) {
+    display: none;
+  }
+
+  .mila-topbar-compact-only {
+    display: block;
+  }
+
+  .mila-topbar-history {
+    width: 34px;
+    padding-inline: 0;
+  }
+
+  .mila-topbar-secondary {
+    position: fixed;
+    z-index: var(--mila-z-popover);
+    width: 16rem;
+    max-width: var(--mila-popup-max-width, calc(100dvw - 16px));
+    max-height: var(--mila-popup-max-height, calc(100dvh - 52px));
+    display: grid;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px;
+    border: 1px solid var(--mila-menu-border);
+    border-radius: var(--mila-radius-md);
+    background: var(--mila-menu-bg);
+    color: var(--mila-menu-text);
+    box-shadow: var(--mila-ctx-shadow);
+  }
+
+  .mila-topbar-secondary .mila-topbar-quick-notes,
+  .mila-topbar-secondary .mila-topbar-help > button {
+    width: 100%;
+    height: 40px;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-inline: 8px;
+    color: inherit;
+  }
+
+  .mila-topbar-secondary .mila-topbar-help > button::after {
+    content: 'Help';
+  }
+
+  .mila-topbar-quick-notes .QuickNotesContentCount {
+    margin-inline-start: auto;
+  }
+
   .mila-topbar-breadcrumbs {
     max-width: none;
   }
@@ -1917,29 +2033,6 @@ body {
     left: 0;
     z-index: 1;
     background-color: var(--mila-topbar-bg);
-  }
-}
-
-@media (min-width: 360px) and (max-width: 419px) {
-  .mila-topbar-navigation-actions > button {
-    width: calc(36px * var(--mila-ui-scale));
-    padding-inline: 0;
-  }
-}
-
-@media (max-width: 359px) {
-  .mila-topbar-row {
-    height: auto;
-    flex-wrap: wrap;
-  }
-
-  .mila-topbar-breadcrumbs {
-    min-height: calc(44px * var(--mila-ui-scale));
-  }
-
-  .mila-topbar-navigation-actions {
-    flex-basis: 100%;
-    justify-content: flex-end;
   }
 }
 

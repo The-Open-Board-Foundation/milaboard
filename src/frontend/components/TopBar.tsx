@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Bell, Ellipsis, Smartphone, RefreshCw, RotateCcw, RotateCw, Search, Settings
 } from 'lucide-react';
@@ -6,9 +6,10 @@ import { DEFAULT_BOARD_COLOR } from '../../shared/domain/containerContent';
 import { getBoardIcon } from '../lib/boardOptions';
 import { useNoteEditing, useEditorRevision } from '../features/notes/useNoteEditing';
 import { ICON_SIZE } from '../lib/uiScale';
-import { Badge, Popover, TopBarButton } from '@the-open-board-foundation/milaboard-design/react';
+import { Badge, TopBarButton } from '@the-open-board-foundation/milaboard-design/react';
 
 import TopBarHelp from './TopBarHelp';
+import { usePopupPosition } from '../hooks/usePopupPosition';
 
 const isHomeBreadcrumb = (crumb: any, homeBoardId: any) => Boolean(crumb && (crumb.id === 'home' || (homeBoardId && crumb.id === homeBoardId)));
 
@@ -20,7 +21,7 @@ const getBreadcrumbTrail = (breadcrumbs: any, firstCrumb: any, homeBoardId: any)
 
 const isSyntheticHomeTrail = (firstCrumb: any, homeBoardId: any) => !firstCrumb || (firstCrumb.id !== 'home' && firstCrumb.id !== homeBoardId);
 
-const COMPACT_TOPBAR_QUERY = '(max-width: 639px)';
+const COMPACT_TOPBAR_QUERY = '(max-width: 600px)';
 
 function positionBreadcrumbTrail(container: HTMLDivElement) {
   const compact = window.matchMedia(COMPACT_TOPBAR_QUERY).matches;
@@ -70,30 +71,83 @@ export default function TopBar({
 }: any) {
   const actionTriggerRef = useRef<HTMLButtonElement>(null);
   const actionPanelRef = useRef<HTMLDivElement>(null);
+  const helpRef = useRef<HTMLDivElement>(null);
+  const quickNotesButtonRef = useRef<HTMLButtonElement>(null);
+  const actionPanelId = useId();
+  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && window.matchMedia(COMPACT_TOPBAR_QUERY).matches);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const compactActionsOpen = compact && actionsOpen;
 
   useEffect(() => {
-    const wide = window.matchMedia('(min-width: 640px)');
-    const closeOnWide = () => { if (wide.matches) setActionsOpen(false); };
-    wide.addEventListener('change', closeOnWide);
-    return () => wide.removeEventListener('change', closeOnWide);
+    const query = window.matchMedia(COMPACT_TOPBAR_QUERY);
+    const update = () => {
+      const helpTrigger = helpRef.current?.querySelector('button');
+      setCompact(query.matches);
+      setActionsOpen(query.matches && helpTrigger?.getAttribute('aria-expanded') === 'true');
+    };
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
   }, []);
 
   useLayoutEffect(() => {
-    if (!actionsOpen) return;
+    if (!quickNotesTriggerRef) return;
+    const trigger = compact ? actionTriggerRef.current : quickNotesButtonRef.current;
+    quickNotesTriggerRef.current = trigger;
+    return () => {
+      if (quickNotesTriggerRef.current === trigger) quickNotesTriggerRef.current = null;
+    };
+  }, [compact, quickNotesTriggerRef]);
+
+  usePopupPosition({
+    open: compactActionsOpen, anchorRef: actionTriggerRef, popupRef: actionPanelRef,
+    placement: 'bottom-start', gap: 4, stayBelowAnchor: true
+  });
+
+  const closeActions = useCallback((restoreFocus = false) => {
+    setActionsOpen(false);
+    if (restoreFocus) actionTriggerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const isHelpSurface = useCallback((target: EventTarget | null) => {
+    if (!(target instanceof Element)) return false;
+    const menuId = helpRef.current?.querySelector('button')?.getAttribute('aria-controls');
+    return Boolean((menuId && document.getElementById(menuId)?.contains(target))
+      || target.closest('[role="dialog"][aria-modal="true"]'));
+  }, []);
+
+  useEffect(() => {
+    if (!compactActionsOpen) return;
+    const onOutsidePointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || actionTriggerRef.current?.contains(target)
+          || actionPanelRef.current?.contains(target) || isHelpSurface(target)) return;
+      closeActions();
+    };
+    document.addEventListener('pointerdown', onOutsidePointer, true);
+    return () => document.removeEventListener('pointerdown', onOutsidePointer, true);
+  }, [closeActions, compactActionsOpen, isHelpSurface]);
+
+  useLayoutEffect(() => {
+    if (!compactActionsOpen || isHelpSurface(document.activeElement)) return;
     const panel = actionPanelRef.current;
     (panel?.querySelector<HTMLButtonElement>('button:enabled') ?? panel)?.focus({ preventScroll: true });
-  }, [actionsOpen]);
+  }, [compactActionsOpen, isHelpSurface]);
+
+  const handleActionsKeyDown = (event: React.KeyboardEvent) => {
+    if (!compactActionsOpen || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeActions(true);
+  };
 
   const runAction = (action: () => void, compact: boolean) => {
     if (compact) {
-      setActionsOpen(false);
-      actionTriggerRef.current?.focus({ preventScroll: true });
+      closeActions(true);
     }
     action();
   };
 
-  const renderBoardActions = (compact: boolean) => (
+  const renderSecondaryBoardActions = (compact: boolean) => (
     <>
       {onOpenShared && (
         <TopBarButton onClick={() => runAction(onOpenShared, compact)} className={actionClass(compact)}>
@@ -106,18 +160,6 @@ export default function TopBar({
           {compact && 'Refresh saved board'}
         </TopBarButton>
       )}
-      {showUndoRedo && (
-        <span data-note-toolbar className={compact ? 'grid' : 'flex'}>
-          <TopBarButton onPointerDown={preserveEditorFocus} onClick={() => runAction(handleUndo, compact)} disabled={!undoAvailable} className={actionClass(compact)} aria-label="Undo">
-            <RotateCcw size={ICON_SIZE.lg} />
-            {compact && 'Undo'}
-          </TopBarButton>
-          <TopBarButton onPointerDown={preserveEditorFocus} onClick={() => runAction(handleRedo, compact)} disabled={!redoAvailable} className={actionClass(compact)} aria-label="Redo">
-            <RotateCw size={ICON_SIZE.lg} />
-            {compact && 'Redo'}
-          </TopBarButton>
-        </span>
-      )}
     </>
   );
   const actionClass = (compact: boolean) => compact
@@ -125,20 +167,7 @@ export default function TopBar({
     : 'h-10 shrink-0 px-2 text-topbar-icon';
 
   const renderNavigationActions = () => (
-    <div className="mila-topbar-navigation-actions flex shrink-0 items-center gap-0" style={{ color: 'var(--mila-topbar-icon)' }}>
-        <TopBarButton
-          ref={quickNotesTriggerRef}
-          type="button"
-          onClick={onToggleQuickNotes}
-          className={`relative flex h-[44px] w-[51px] items-center justify-center rounded text-topbar-icon ${isQuickNotesOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
-          aria-label={`Quick Notes, ${quickNotesCount} saved`}
-          aria-haspopup="dialog"
-          aria-expanded={Boolean(isQuickNotesOpen)}
-        >
-          <Smartphone size={ICON_SIZE.xl} strokeWidth={1.8} />
-          <span className="QuickNotesContentCount text-ui-sm font-medium opacity-80" aria-hidden="true">{quickNotesCount}</span>
-        </TopBarButton>
-        <TopBarHelp onOpenKeyboardShortcuts={onOpenKeyboardShortcuts} />
+    <div className="flex shrink-0 items-center gap-0" style={{ color: 'var(--mila-topbar-icon)' }}>
         <TopBarButton type="button" ref={searchTriggerRef} onClick={onOpenSearch} className="flex h-[44px] w-[40px] items-center justify-center rounded text-topbar-icon hover:bg-white/10" aria-label="Search all boards">
           <Search size={ICON_SIZE.lg} />
         </TopBarButton>
@@ -217,7 +246,7 @@ export default function TopBar({
         boxShadow: showBottomBorder ? '0 1px 0 var(--mila-topbar-shadow)' : 'none'
       }}
     >
-      <div className="mila-topbar-row flex h-11 min-w-0 items-center pl-[5px] pr-[8px] sm:pr-[14px]">
+      <div className="mila-topbar-row flex h-11 min-w-0 items-center pl-[5px] pr-[8px] min-[601px]:pr-[14px]">
         <div
           ref={breadcrumbsRef}
           role="navigation"
@@ -274,58 +303,61 @@ export default function TopBar({
           })}
         </div>
 
-        {hasBoardActions && <div className="flex shrink-0 items-center max-sm:hidden">
-          {renderBoardActions(false)}
-          <span aria-hidden="true" className="pointer-events-none mr-[3px] h-[24px] w-[8px] shrink-0 border-r" style={{ borderColor: 'var(--mila-topbar-divider)' }} />
-        </div>}
-        {(hasBoardActions || ancestorBreadcrumbs.length > 0) && (
-            <div
-              className="shrink-0 sm:hidden"
-              data-note-toolbar
-              onBlur={event => {
-                if (!event.currentTarget.contains(event.relatedTarget)) setActionsOpen(false);
-              }}
-            >
-              <TopBarButton
-                ref={actionTriggerRef}
-                className="h-11 w-10 px-0 text-label"
-                aria-label="More board actions"
-                aria-haspopup="dialog"
-                aria-expanded={actionsOpen}
-                onClick={event => { event.currentTarget.focus({ preventScroll: true }); setActionsOpen(open => !open); }}
-              >
-                <Ellipsis size={ICON_SIZE.xl} />
-              </TopBarButton>
-              <Popover
-                open={actionsOpen}
-                anchorRef={actionTriggerRef}
-                ariaLabel="Board actions"
-                placement="bottom-end"
-                portal={false}
-                className="w-64 max-w-[var(--mila-popup-max-width)] overflow-y-auto"
-                style={{ maxHeight: 'var(--mila-popup-max-height)' }}
-                onClose={() => {
-                  if (actionPanelRef.current?.contains(document.activeElement)) {
-                    actionTriggerRef.current?.focus({ preventScroll: true });
-                  }
-                  setActionsOpen(false);
-                }}
-              >
-                <div ref={actionPanelRef} tabIndex={-1} className="grid p-1">
-                  {ancestorBreadcrumbs.length > 0 && <div role="group" aria-label="Board ancestors">
-                    <div className="px-2 pt-1 text-ui-xs font-semibold text-muted">Go to board</div>
-                    {ancestorBreadcrumbs.map((crumb: any) => (
-                      <TopBarButton key={crumb.id} type="button" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left [overflow-wrap:anywhere]"
-                        onClick={() => runAction(() => onOpenBoard(isHomeBreadcrumb(crumb, homeBoardId) ? 'home' : crumb.id), true)}>
-                        {crumb.title}
-                      </TopBarButton>
-                    ))}
-                  </div>}
-                  {renderBoardActions(true)}
-                </div>
-              </Popover>
-            </div>
-        )}
+        <div className="mila-topbar-compact-only shrink-0" data-note-toolbar>
+          <TopBarButton ref={actionTriggerRef} className="h-11 w-10 px-0 text-label" aria-label="More board actions"
+            aria-haspopup="dialog" aria-expanded={compactActionsOpen} aria-controls={compactActionsOpen ? actionPanelId : undefined}
+            onKeyDown={handleActionsKeyDown}
+            onClick={event => {
+              event.currentTarget.focus({ preventScroll: true });
+              if (!actionsOpen && isQuickNotesOpen) onToggleQuickNotes();
+              setActionsOpen(open => !open);
+            }}>
+            <Ellipsis size={ICON_SIZE.xl} />
+          </TopBarButton>
+        </div>
+        <div className="flex shrink-0 items-center">
+          <div className="mila-topbar-desktop-only">{renderSecondaryBoardActions(false)}</div>
+          {showUndoRedo && <span data-note-toolbar className="flex">
+            <TopBarButton onPointerDown={preserveEditorFocus} onClick={handleUndo} disabled={!undoAvailable}
+              className={`mila-topbar-history ${actionClass(false)}`} aria-label="Undo">
+              <RotateCcw size={ICON_SIZE.lg} />
+            </TopBarButton>
+            <TopBarButton onPointerDown={preserveEditorFocus} onClick={handleRedo} disabled={!redoAvailable}
+              className={`mila-topbar-history ${actionClass(false)}`} aria-label="Redo">
+              <RotateCw size={ICON_SIZE.lg} />
+            </TopBarButton>
+          </span>}
+          {hasBoardActions && <span aria-hidden="true" className={`mila-topbar-divider pointer-events-none mr-[3px] h-[24px] w-[8px] shrink-0 border-r ${showUndoRedo ? '' : 'mila-topbar-desktop-only'}`} />}
+        </div>
+        <div ref={actionPanelRef} id={actionPanelId} className="mila-topbar-secondary" data-open={compactActionsOpen}
+          role={compactActionsOpen ? 'dialog' : undefined} aria-label={compactActionsOpen ? 'Board actions' : undefined}
+          tabIndex={compactActionsOpen ? -1 : undefined} data-note-toolbar={compactActionsOpen ? '' : undefined} onKeyDown={handleActionsKeyDown}
+          onBlur={event => {
+            const target = event.relatedTarget;
+            if (compactActionsOpen && target && event.currentTarget.contains(event.target)
+                && !event.currentTarget.contains(target) && !actionTriggerRef.current?.contains(target) && !isHelpSurface(target)) closeActions();
+          }}>
+          <div className="mila-topbar-compact-only">
+            {ancestorBreadcrumbs.length > 0 && <div role="group" aria-label="Board ancestors">
+              <div className="px-2 pt-1 text-ui-xs font-semibold text-muted">Go to board</div>
+              {ancestorBreadcrumbs.map((crumb: any) => (
+                <TopBarButton key={crumb.id} type="button" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left [overflow-wrap:anywhere]"
+                  onClick={() => runAction(() => onOpenBoard(isHomeBreadcrumb(crumb, homeBoardId) ? 'home' : crumb.id), true)}>
+                  {crumb.title}
+                </TopBarButton>
+              ))}
+            </div>}
+            {renderSecondaryBoardActions(true)}
+          </div>
+          <TopBarButton ref={quickNotesButtonRef} type="button" onClick={() => runAction(onToggleQuickNotes, compact)}
+            className={`mila-topbar-quick-notes relative flex h-[44px] w-[51px] items-center justify-center rounded text-topbar-icon ${isQuickNotesOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
+            aria-label={`Quick Notes, ${quickNotesCount} saved`} aria-haspopup="dialog" aria-expanded={Boolean(isQuickNotesOpen)}>
+            <Smartphone size={ICON_SIZE.xl} strokeWidth={1.8} />
+            <span className="mila-topbar-compact-only">Quick Notes</span>
+            <span className="QuickNotesContentCount text-ui-sm font-medium opacity-80" aria-hidden="true">{quickNotesCount}</span>
+          </TopBarButton>
+          <div ref={helpRef} className="mila-topbar-help"><TopBarHelp onOpenKeyboardShortcuts={onOpenKeyboardShortcuts} /></div>
+        </div>
         {renderNavigationActions()}
       </div>
       {(saveMessage || refreshMessage) && (

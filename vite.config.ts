@@ -137,7 +137,11 @@ export default defineConfig(({ mode }) => {
               assign('shared-canvas', [...publicViewer].filter(id => workspace.has(id)));
               assign('board-sync', staticModules('/frontend/hooks/useOperationCoordinator.ts'));
               assign('canvas-gestures', staticModules('/frontend/hooks/usePointerInteractions.ts'));
+              assign('canvas-gestures', staticModules('/features/boards/useCrossBoardDrag.ts'));
+              assign('canvas-gestures', staticModules('/features/boards/useBoardItemDrop.ts'));
               assign('board-copy', staticModules('/features/boards/useBoardCopyCommands.ts'));
+              assign('workspace-keyboard', staticModules('/frontend/hooks/useBoardKeyboardShortcuts.ts'));
+              assign('workspace-keyboard', staticModules('/frontend/hooks/useBoardUtilityShortcuts.ts'));
               assign('workspace-selection', staticModules('/features/boards/useWorkspaceSelectionActions.ts'));
               assign('workspace-draft-recovery', staticModules('/features/notes/EditorDraftRecoveryContext.tsx'));
               assign('workspace-board-state', staticModules('/frontend/hooks/useBoardData.ts'));

@@ -2,7 +2,7 @@ import SidebarActionControl from '../../components/SidebarActionControl';
 import { DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent';
 import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteForegroundColor, isLightItemForeground } from '../../../shared/domain/itemColor';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type MouseEventHandler, type PointerEvent, type SyntheticEvent } from 'react';
-import { ArrowLeft, Minus, MoreHorizontal, Plus, TextCursorInput } from 'lucide-react';
+import { Minus, MoreHorizontal, Plus, TextCursorInput } from 'lucide-react';
 import { getColumnCardContentWidth, getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts';
 import { normalizeNoteData } from '../../../shared/domain/noteContent';
@@ -21,10 +21,6 @@ import { createColumnSearchMatcher } from '../../features/labels/labelSearch';
 import AttachedComments from '../../features/comments/AttachedComments';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { isBoardReferenceType } from '../cardCapabilities';
-
-function ColumnBackButton({ onClick }: { onClick: () => void }) {
-  return <button type="button" aria-label="Back to tools" className="w-full border-b py-2 text-ui-sm" style={{ borderColor: 'var(--mila-sidebar-border)' }} onClick={onClick}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>;
-}
 
 function ColumnMoreButton({ onClick, preserveFocus = false }: { onClick: MouseEventHandler<HTMLButtonElement>; preserveFocus?: boolean }) {
   return <button type="button" aria-label="More column actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onPointerDown={preserveFocus ? event => event.preventDefault() : undefined} onClick={onClick}><MoreHorizontal size={ICON_SIZE.md} /></button>;
@@ -619,7 +615,6 @@ export function ColumnNodeMenu({
 
 export function ColumnSelectedSidebar(slots: CardSidebarSlots) {
   return <>
-    <ColumnBackButton onClick={slots.onBack} />
     {slots.color}
     {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
     {slots.shared}
@@ -629,7 +624,6 @@ export function ColumnSelectedSidebar(slots: CardSidebarSlots) {
 
 export function ColumnEditingSidebar(slots: CardSidebarSlots) {
   return <>
-    <ColumnBackButton onClick={slots.onBack} />
     {slots.color}
     {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
     {slots.shared}

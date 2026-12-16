@@ -8,15 +8,17 @@ import { GIT_OWNER_PATTERN, GIT_REPO_PATTERN, isValidGitAttachments, isValidGitC
 import type { GitAttachment, GitHubLinkPreview } from '../../../shared/domain/gitCard';
 import { createId } from '../../../shared/id';
 import SidebarActionControl from '../../components/SidebarActionControl';
+import { ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { useAnchoredPopupPosition } from '../../hooks/useAnchoredPopupPosition';
 import { api } from '../../lib/api';
+import { ICON_SIZE } from '../../lib/uiScale';
 import { GitResourceBadges } from './GitAttachmentBadges';
 
 const sources = { items: githubItemsPath, branches: githubBranchesPath, commits: githubCommitsPath };
 const fieldClass = 'w-full rounded-ui-sm border border-menu-border bg-menu-input px-2 py-1 text-ui-sm';
 const tabs = { attached: 'Attached', attach: 'Attach', issue: 'Create Issue from Card' } as const;
 
-type Props = {
+export type GitHubAttachmentsControlProps = {
   boardId: string;
   canEdit: boolean;
   disabled?: boolean;
@@ -40,7 +42,7 @@ function sameUrl(first: string, second: string) {
   return parts(first) === parts(second);
 }
 
-export default function GitHubAttachmentsControl(props: Props) {
+export default function GitHubAttachmentsControl({ menu = false, ...props }: GitHubAttachmentsControlProps & { menu?: boolean }) {
   const [open, setOpen] = useState(false);
   const { open: claimPopup, close: releasePopup } = useNoteToolbarPopup();
   const close = useCallback(() => {
@@ -53,10 +55,11 @@ export default function GitHubAttachmentsControl(props: Props) {
   useAnchoredPopupPosition(visible, anchor, popup);
   useEffect(() => {
     if (!visible) return;
-    const trigger = document.activeElement;
+    const trigger = menu ? anchor.current?.querySelector('button') : document.activeElement;
     popup.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      event.preventDefault();
       event.stopPropagation();
       close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
@@ -71,14 +74,18 @@ export default function GitHubAttachmentsControl(props: Props) {
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('pointerdown', onPointer, true);
     };
-  }, [close, visible]);
+  }, [close, menu, visible]);
 
+  const label = props.attachments.length ? `GitHub (${props.attachments.length})` : 'GitHub';
+  const toggle = () => {
+    if (open) close();
+    else if (claimPopup(close)) setOpen(true);
+  };
   return <div ref={anchor} className="w-full">
-    <SidebarActionControl label={props.attachments.length ? `GitHub (${props.attachments.length})` : 'GitHub'}
-      Icon={GitBranch} active={visible} disabled={props.disabled} onToggle={() => {
-        if (open) close();
-        else if (claimPopup(close)) setOpen(true);
-      }} />
+    {menu ? <ContextMenuRow aria-haspopup="dialog" aria-expanded={visible} disabled={props.disabled} onClick={toggle}>
+      <GitBranch size={ICON_SIZE.md} aria-hidden="true" />{label}
+    </ContextMenuRow> : <SidebarActionControl label={label}
+      Icon={GitBranch} active={visible} disabled={props.disabled} onToggle={toggle} />}
     {visible && createPortal(<div ref={popup} tabIndex={-1} data-note-toolbar role="dialog" aria-label="GitHub attachments"
       className="fixed z-sidebar-popup max-h-[calc(100dvh-16px)] w-112 max-w-[calc(100vw-16px)] select-text overflow-y-auto overscroll-contain rounded-ui-md bg-menu p-4 text-menu-text shadow-xl outline-none"
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
@@ -98,7 +105,7 @@ function resolveAttachmentError(actionError: string, result: { error: string } |
   return actionError || result?.error;
 }
 
-function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIssueAttachmentFailed }: Props) {
+function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIssueAttachmentFailed }: GitHubAttachmentsControlProps) {
   const [tab, setTab] = useState<keyof typeof tabs>('attached');
   const [source, setSource] = useState<keyof typeof sources | 'url'>('items');
   const [repository, setRepository] = useState('');

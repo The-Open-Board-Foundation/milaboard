@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, Trash2 } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Trash2 } from 'lucide-react';
 import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, type ResponsiveToolbarEntry } from '../tools/registry';
 import { getBundledToolbarAction, type ToolbarActionContext } from '../tools/actions/bundledActions';
 import { useNoteEditing } from '../features/notes/useNoteEditing';
@@ -8,6 +8,7 @@ import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar';
 import ItemColorControl from '../features/items/ItemColorControl';
 import { useAnchoredPopupPosition } from '../hooks/useAnchoredPopupPosition';
 import { useInterfaceScale } from '../hooks/useInterfaceSize';
+import { ICON_SIZE } from '../lib/uiScale';
 import { compactTrashHeight } from '../tools/responsiveToolbar';
 import { useResponsiveToolbarSize } from '../hooks/useResponsiveToolbarSize';
 import { useColorSwatchPreview } from '../features/colors/ColorSwatchPreviewContext';
@@ -15,11 +16,12 @@ import LinkLabelsControl from '../features/labels/LinkLabelsControl';
 import LineToolbar from '../features/lines/LineToolbar';
 import ItemReactionControl from '../features/items/ItemReactionControl';
 import GitHubAttachmentsControl from '../features/items/GitHubAttachmentsControl';
-import { supportsGitAttachments, supportsItemReactions } from '../../shared/domain/itemTypes';
+import { supportsItemReactions } from '../../shared/domain/itemTypes';
 import { NoteExtraActions } from '../tools/note/noteViews';
 import { BoardToolbar } from '../tools/board/boardViews';
 import { LinkSidebarControls } from '../tools/link/linkViews';
 import SidebarActionControl from './SidebarActionControl';
+import SidebarMoreIcon from './SidebarMoreIcon';
 import RenderBoundary from './RenderBoundary';
 import { ToolbarToolIcon } from './ToolbarTile';
 import { getToolHint, getToolbarPickerTriggerProps } from './toolbarTileProps';
@@ -306,10 +308,7 @@ export default function Sidebar({
   githubBoardId,
   githubCanEdit,
   githubInspectorOnly,
-  selectedItemGitAttachments,
-  selectedItemDraftText,
-  updateSelectedItemGitAttachments,
-  onGitHubIssueAttachmentFailed,
+  selectedItemGitHub,
   onRefreshBoardGitHub,
   onAddGitHubCard,
   onAddGitHubColumn,
@@ -331,9 +330,8 @@ export default function Sidebar({
   onSelectedBoardChange,
   onRenameSelectedBoard,
   onMoreSelectedBoard,
-  onClearBoardSelection,
+  onBackToTools,
   onMoreSelectedNote,
-  onClearNoteSelection,
   onRenameSelectedItem,
   selectedLines = null,
   onLineChange,
@@ -501,12 +499,9 @@ export default function Sidebar({
   };
   const colorControls = renderColorControls();
   const renderGitHubAttachments = () => {
-    return supportsGitAttachments(selectedItemPresentation?.type) && !multiSelectionActive
-      && typeof updateSelectedItemGitAttachments === 'function'
+    return selectedItemGitHub && !multiSelectionActive
       ? <GitHubAttachmentsControl key={`${githubBoardScope}:${selectedItemPresentation.key}`}
-        boardId={githubBoardId} canEdit={githubCanEdit && !selectedItemPresentation.gitAttachmentsReadOnly}
-        disabled={disabled && !githubInspectorOnly} attachments={selectedItemGitAttachments}
-        draft={selectedItemDraftText} onUpdate={updateSelectedItemGitAttachments} onIssueAttachmentFailed={onGitHubIssueAttachmentFailed} />
+        {...selectedItemGitHub} />
       : null;
   };
   const githubAttachmentsControl = renderGitHubAttachments();
@@ -559,12 +554,14 @@ export default function Sidebar({
       disabled,
       pending: itemReactionPending,
       canWrite: itemReactionCanWrite,
-      onBack: onClearNoteSelection,
       onMore: onMoreSelectedNote,
       onRename: onRenameSelectedItem
     };
 
-    const formatting = activeEditor && activeEditorMode !== 'table-title' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} moreActions={presentation?.type === 'note' ? <NoteExtraActions slots={{ ...cardSlots, formatting: null }} editing /> : undefined} showInsert={activeEditorMode === 'note'} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={presentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} /> : null;
+    const formatting = activeEditor && activeEditorMode !== 'table-title' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor}
+      commentAction={presentation?.type === 'note' ? noteActions.comment : undefined}
+      moreActions={presentation?.type === 'note' ? <NoteExtraActions slots={{ ...cardSlots, formatting: null }} /> : undefined}
+      showInsert={activeEditorMode === 'note'} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={presentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} /> : null;
     return { cardColorControl, cardSlots: { ...cardSlots, formatting } };
   };
   const { cardColorControl, cardSlots } = getCardSlots();
@@ -610,7 +607,7 @@ export default function Sidebar({
       ...cardSlots,
       extra: <BoardToolbar key={selectedBoard.id} board={selectedBoard} attachmentBasePath={attachmentBasePath}
         suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard}
-        onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} />
+        onMore={onMoreSelectedBoard} />
     });
     if (activeEditor) return <div className="flex w-full flex-col items-center gap-1.25">
       {cardSidebar ? cardSidebar.editing(cardSlots) : <>{linkToolbarControls}{cardColorControl}{cardSlots.formatting}</>}
@@ -621,6 +618,7 @@ export default function Sidebar({
     return linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : null;
   };
 
+  const itemPanel = renderItemPanel();
   const renderActionDialog = () => {
     if (!activeActionDialog || typeof document === 'undefined') return null;
     const Dialog = getBundledToolbarAction(activeActionDialog.id)?.dialog?.component;
@@ -638,7 +636,6 @@ export default function Sidebar({
   };
 
   const renderMoreToolbarTool = (item: any) => {
-    const Icon = item.icon;
     return (
       <div
         key={item.id}
@@ -660,7 +657,7 @@ export default function Sidebar({
           aria-controls="sidebar-more-toolbar"
           aria-label="More tools"
           title="More tools"
-          className={`mila-toolbar-tool group/tool relative flex w-full flex-col items-center gap-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-edge-focus ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+          className="mila-sidebar-more-button"
           onClick={event => {
             if (isMoreToolbarOpen) closeMoreToolbar();
             else {
@@ -687,9 +684,7 @@ export default function Sidebar({
             }
           }}
         >
-          <span className={`mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm transition-colors ${isMoreToolbarOpen ? 'bg-n-600 text-white' : `${item.accent || ''}`} `}>
-            <Icon size={21} strokeWidth={2} />
-          </span>
+          <SidebarMoreIcon />
         </button>
       </div>
     );
@@ -787,7 +782,15 @@ export default function Sidebar({
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <SidebarPanelSlider
           itemKey={getItemPanelKey()}
-          itemPanel={renderItemPanel()}
+          itemPanel={itemPanel && <>
+            <button type="button" data-note-toolbar aria-label="Back to tools" title="Back to tools"
+              className="flex h-[23px] w-full shrink-0 items-center justify-center bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-edge-focus"
+              onClick={event => {
+                event.currentTarget.focus({ preventScroll: true });
+                onBackToTools(event.currentTarget);
+              }}><ArrowLeft size={ICON_SIZE.md} aria-hidden="true" /></button>
+            {itemPanel}
+          </>}
           toolsPanel={mainItems.map(renderToolbarItem)}
         />
 

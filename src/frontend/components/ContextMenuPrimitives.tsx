@@ -7,7 +7,7 @@ export { ContextMenuSurface };
 export const ContextMenuRow = ({ children, className = '', ...props }: any) => (
   <MenuItem
     keepOpen
-    className={`mila-context-menu-row flex w-full items-center gap-2 text-left ${className}`.trim()}
+    className={`mila-context-menu-row mila-context-action flex w-full items-center gap-2 text-left ${className}`.trim()}
     {...props}
   >
     {children}

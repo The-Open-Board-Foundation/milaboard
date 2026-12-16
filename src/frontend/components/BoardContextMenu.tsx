@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { cardMenus, contextMenuCreatables, filePlaceholderMenuAction } from '../tools/registry';
 import { BoardNodeMenu } from '../tools/board/boardViews';
+import { NoteSidebarMenu } from '../tools/note/noteViews';
+import GitHubAttachmentsControl from '../features/items/GitHubAttachmentsControl';
 import {
   ContextMenuDivider,
   ContextMenuRow,
@@ -63,7 +65,7 @@ export default function BoardContextMenu({
   onCopyBoardLink, onFindOriginalBoard, boardReferenceAvailable = false, onDownloadFile, onCopyFileLink, onCopyLinkAddress,
   onConvertNoteOrDocument, onCopyToDocument, onMoveToBoard, canPaste = false, onPaste, canPasteStyles = false, onPasteStyles,
   canChangeBoardTemplate = false, getBoardTemplateState, onSetBoardTemplate, boardImages = [], gridSize,
-  contextContainer, allowTrashShortcut = true
+  contextContainer, allowTrashShortcut = true, sidebarNoteGitHub
 }: any) {
   const contextContainerLocked = Boolean(contextContainer?.data?.locked);
   const stackBlocked = selectionHasUnsorted || !selectionCanStack;
@@ -130,6 +132,11 @@ export default function BoardContextMenu({
   };
 
   const renderEditableMenuRows = () => {
+    if (sidebarNoteAnchor && contextItem?.type === 'note' && !isNestedMenu) return (
+      <NoteSidebarMenu item={contextItem} onConvert={onConvertNoteOrDocument} onToggleLock={onToggleLock}
+        selectionHasUnsorted={stackBlocked} onSendToFront={onSendToFront} onSendToBack={onSendToBack}
+        github={sidebarNoteGitHub && <GitHubAttachmentsControl {...sidebarNoteGitHub} menu />} />
+    );
     if (isNestedMenu) return (
       <NestedCardContextMenu showTrashShortcut={showTrashShortcut} linkImageAction={linkImageAction} item={contextItem} onMoveToBoard={onMoveToBoard} boardReferenceAvailable={boardReferenceAvailable}
         onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} onCut={onCut} onCopy={onCopy}
@@ -215,7 +222,8 @@ export default function BoardContextMenu({
   );
 
   const menuRef = useRef(null);
-  usePopupPosition({ popupRef: menuRef, x: contextMenu.x, y: contextMenu.y });
+  const sidebarNoteAnchor = contextMenu.sidebarNoteAnchor as HTMLElement | undefined;
+  usePopupPosition({ popupRef: menuRef, anchorElement: sidebarNoteAnchor, gap: 4, x: contextMenu.x, y: contextMenu.y });
   const isBoardItemMenu = Boolean(contextMenu.itemId && isBoardReferenceType(contextItem?.type));
   const isNestedMenu = Boolean(contextMenu.columnId);
   const isItemMenu = Boolean(contextMenu.itemId);
@@ -225,23 +233,25 @@ export default function BoardContextMenu({
   const itemMenu = cardMenus[contextItem?.type];
   const boardColorInputValue = getBoardColorInputValue(boardBackgroundColor);
   useLayoutEffect(() => {
-    const opener = document.activeElement;
+    const opener = sidebarNoteAnchor ?? document.activeElement;
     focusFirstMenuControl(menuRef.current);
     return () => {
-      requestAnimationFrame(() => {
+      const restoreFocus = () => {
         if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) {
           opener.focus({ preventScroll: true });
         }
-      });
+      };
+      if (sidebarNoteAnchor) queueMicrotask(restoreFocus);
+      else requestAnimationFrame(restoreFocus);
     };
-  }, []);
+  }, [sidebarNoteAnchor]);
 
   const handleMenuKeyDown = (event: any) => handleContextMenuKeyDown(event, menuRef.current, { onClose });
 
   return (
     <>
       <div className="fixed inset-0 z-panel" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
-      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
+      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={sidebarNoteAnchor ? 'Note actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
         {renderMenuRows()}
       </ContextMenuSurface>
     </>

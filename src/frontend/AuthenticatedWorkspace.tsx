@@ -5391,6 +5391,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 gridSize={gridSize}
                 boardImages={boardImages}
                 contextContainer={contextMenu.columnId && allItems.find((item: any) => item.id === contextMenu.columnId)}
+                sidebarNoteGitHub={contextMenu.sidebarNoteAnchor && contextItem?.id === selectedItemPresentation?.itemId
+                  ? getSidebarGitHubProps() : undefined}
                 allowTrashShortcut={!drawingMode && !boardTemplates.open && !getBoardKeyboardShortcutsDisabled(true)}
                 onClose={closeContextMenu}
                 onUndo={() => { handleUndo(); closeContextMenu(); }}
@@ -5570,8 +5572,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return `${authState?.userId || ''}\u0000${coordinatorBoardKey}\u0000${stableBoardId}\u0000${sharedBoardMode ? 'shared' : 'owner'}`;
   }
 
-  function getSidebarGitAttachments() {
-    return isValidGitAttachments(selectedItemPresentationData?.gitAttachments) ? selectedItemPresentationData.gitAttachments : [];
+  function getSidebarGitHubProps() {
+    if (!selectedItemSupportsGit) return undefined;
+    const attachments = selectedItemPresentationData?.gitAttachments;
+    return {
+      boardId: stableBoardId,
+      canEdit: githubCanEdit && !selectedItemPresentation.gitAttachmentsReadOnly,
+      disabled: visualReadOnly && (!serverReadOnly || preserveToolbarDragSource),
+      attachments: isValidGitAttachments(attachments) ? attachments : [],
+      draft: selectedItemDraftText,
+      onUpdate: updateSelectedItemGitAttachments,
+      onIssueAttachmentFailed: setItemActionNotice
+    };
   }
 
   function getSidebarColorPickerHex() {
@@ -5586,6 +5598,35 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return (!serverReadOnly || preserveToolbarDragSource || selectedItemSupportsGit) && !presentationActive;
   }
 
+  async function returnToSidebarTools(trigger: HTMLButtonElement) {
+    const source = stateRef.current;
+    if (!source?.canSelectItems || !source.boardLoaded || source.loadedBoardKey !== source.boardKey) return;
+    const isCurrentSelection = () => {
+      const current = stateRef.current;
+      return current?.canSelectItems && current.boardIdentity === source.boardIdentity
+        && current.loadedBoardKey === source.boardKey && current.selectedItemIds === source.selectedItemIds
+        && current.nestedSelection === source.nestedSelection
+        && (!current.editingItemId || current.editingItemId === source.editingItemId);
+    };
+    try {
+      if (await finishActiveEditor(source.boardIdentity) === false || !isCurrentSelection()) return;
+      if (selectedItemPresentation?.type === 'table' && await selectedItemPresentation.finishEditing?.() === false) return;
+    } catch {
+      if (isCurrentSelection()) setItemActionNotice('Finish the open editor before returning to tools.');
+      return;
+    }
+    if (!isCurrentSelection()) return;
+    closeContextMenu();
+    clearAttachedThreadSelection();
+    setEditingItemId(null);
+    setSelectedItemIds([]);
+    setNestedSelection(null);
+    itemPresentationActions.setActiveItemPresentation(null);
+    if (document.activeElement === trigger || document.activeElement === document.body) {
+      boardRef.current?.focus({ preventScroll: true });
+    }
+  }
+
   function renderSidebar() {
     if (!shouldRenderSidebar()) return null;
     const suggestedColors = getSidebarSuggestedColors();
@@ -5597,14 +5638,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 attachmentBasePath={boardAttachmentPath}
                 onSelectedBoardChange={(patch: any) => selectedBoard && updateItemData(selectedBoard.id, (data: any) => ({ ...data, ...patch }))}
                 onRenameSelectedBoard={() => selectedBoard && setEditingItemId(selectedBoard.id)}
-                onClearBoardSelection={() => { setSelectedItemIds([]); setEditingItemId(null); }}
-                onClearNoteSelection={() => { setSelectedItemIds([]); setEditingItemId(null); itemPresentationActions.setActiveItemPresentation(null); }}
+                onBackToTools={returnToSidebarTools}
                 onRenameSelectedItem={() => {
                   if (selectedItemPresentation?.type === 'column' && !selectedItemPresentation.containerId) setEditingItemId(selectedItemPresentation.itemId);
                 }}
-                onMoreSelectedNote={(event: any) => {
+                onMoreSelectedNote={(event: any, selectedNote = false) => {
                   if (!selectedItemPresentation || selectedItemPresentation.containerId) return;
                   if (selectedItemPresentation.type !== 'note' && selectedItemPresentation.type !== 'column') return;
+                  if (selectedNote && (isReadOnly || selectedItemIds.length !== 1 || selectedItemIds[0] !== selectedItemPresentation.itemId)) return;
                   const rect = event.currentTarget.getBoundingClientRect();
                   setContextMenu({
                     visible: true,
@@ -5612,7 +5653,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                     y: rect.top,
                     itemId: selectedItemPresentation.itemId,
                     columnId: null,
-                    sidebarColumnMenu: selectedItemPresentation.type === 'column'
+                    sidebarColumnMenu: selectedItemPresentation.type === 'column',
+                    sidebarNoteAnchor: selectedNote && selectedItemPresentation.type === 'note' ? event.currentTarget : undefined
                   });
                 }}
                 onMoreSelectedBoard={(event: any) => {
@@ -5718,10 +5760,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 githubInspectorOnly={serverReadOnly && !preserveToolbarDragSource}
                 githubBoardId={stableBoardId}
                 githubCanEdit={githubCanEdit}
-                selectedItemGitAttachments={getSidebarGitAttachments()}
-                selectedItemDraftText={selectedItemDraftText}
-                updateSelectedItemGitAttachments={updateSelectedItemGitAttachments}
-                onGitHubIssueAttachmentFailed={setItemActionNotice}
+                selectedItemGitHub={getSidebarGitHubProps()}
                 githubBoardScope={JSON.stringify([authUserId, coordinatorBoardKey])}
                 onRefreshBoardGitHub={githubRefreshUrls.length ? refreshBoardGitHub : undefined}
                 onAddGitHubCard={(preview: GitHubLinkPreview) => addGitHubItems([preview]) === 1}

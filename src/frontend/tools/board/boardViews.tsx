@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpRight, ChevronRight, ImagePlus, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, ImagePlus, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
 import { createElement, useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent, type MouseEventHandler, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BOARD_PICKER_COLORS, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle, resolveBoardCoverImageUrl } from '../../../shared/domain/containerContent';
@@ -148,7 +148,7 @@ export function ShortcutCard({ item, ctx }: CardProps) {
   return <BoardNodeCard item={item} ctx={{ ...ctx, childCount, referenceUnavailable: !ctx.isPreview && !getAvailableBoardReferenceId(item, ctx.childCounts) }} badge={<ShortcutBadge />} />;
 }
 
-export function BoardToolbar({ board, attachmentBasePath = '', suggestedColors, onChange, onRename, onMore, onBack }: { board: ToolItem; attachmentBasePath?: string; suggestedColors?: string[] | null; onChange: (patch: ItemData) => void; onRename: () => void; onMore: MouseEventHandler<HTMLElement>; onBack: () => void }) {
+export function BoardToolbar({ board, attachmentBasePath = '', suggestedColors, onChange, onRename, onMore }: { board: ToolItem; attachmentBasePath?: string; suggestedColors?: string[] | null; onChange: (patch: ItemData) => void; onRename: () => void; onMore: MouseEventHandler<HTMLElement> }) {
   const [picker, setPicker] = useState<'color' | 'icon' | null>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [coverUploadError, setCoverUploadError] = useState('');
@@ -206,7 +206,6 @@ export function BoardToolbar({ board, attachmentBasePath = '', suggestedColors, 
   };
   const swatch = (color: string, secondary: string | null = null) => <button key={`${color}-${secondary || ''}`} type="button" aria-label={secondary ? `Set board colors ${color} and ${secondary}` : `Set board color ${color}`} aria-pressed={board.data.color?.toLowerCase() === color.toLowerCase() && (board.data.secondaryColor || null)?.toLowerCase() === secondary?.toLowerCase()} className="h-5 w-6 rounded-ui-xs focus-visible:outline focus-visible:outline-2 aria-pressed:ring-2 aria-pressed:ring-offset-2" style={{ background: secondary ? `linear-gradient(45deg, ${color} 50%, ${secondary} 50%)` : color }} onClick={() => { setColor(color, secondary); setPicker(null); }} />;
   return <div className="flex w-full flex-col items-center gap-1.25">
-    <button type="button" aria-label="Back to tools" className="w-full py-2 text-ui-sm" onClick={onBack}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>
     <button type="button" className={buttonClass} aria-label="Board color" aria-expanded={picker === 'color'} onClick={event => toggle('color', event)}>
       <span className={tileClass}><span className="h-5 w-5 rounded-ui-xs" style={{ backgroundColor: board.data.color || DEFAULT_BOARD_COLOR }} /></span><span className="mila-toolbar-label">Color</span>
     </button>

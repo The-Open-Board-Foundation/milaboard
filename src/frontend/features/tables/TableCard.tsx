@@ -481,6 +481,7 @@ export function TableCard({ item, ctx }: CardProps) {
     toggleCaption: readOnly || !isSelected ? null : toggleCaption,
     selectionSignature: tableSelection.signature,
     focusSelection,
+    finishEditing: activeDateEditing ? finishDateEditing : finishCell,
     cellSelected: Boolean(selectedBounds) && !editingMetadata,
     ...selectedCellFields(selectedCell, selectedBounds, { rows: rows.length, columns: columns.length, focusRow: selectionRowIndex, focusColumn: selectionColumnIndex }),
     cellBold: selectedCellBold,
@@ -498,7 +499,7 @@ export function TableCard({ item, ctx }: CardProps) {
     currencyFormatEnabled: selectedNumberFormat.currencyFormatEnabled,
     ...cellActions,
     editFormula: readOnly || !isSingleCell(selectedBounds) ? null : editFormula
-  }), [activeDateEditing, cellActions, columns.length, ctx.columnId, data.showCaption, data.showTitle, editing, editingMetadata, editFormula, focusSelection, isSelected, item.id, readOnly, rows.length, selectedBounds, selectedCell, selectedCellBold, selectedCellTextStyle, selectedDateFormat, selectedNumberFormat, selectionColumnIndex, selectionRowIndex, tableLocale, tableSelection.signature, toggleCaption, toggleTitle]);
+  }), [activeDateEditing, cellActions, columns.length, ctx.columnId, data.showCaption, data.showTitle, editing, editingMetadata, editFormula, finishCell, finishDateEditing, focusSelection, isSelected, item.id, readOnly, rows.length, selectedBounds, selectedCell, selectedCellBold, selectedCellTextStyle, selectedDateFormat, selectedNumberFormat, selectionColumnIndex, selectionRowIndex, tableLocale, tableSelection.signature, toggleCaption, toggleTitle]);
   useLayoutEffect(() => { entryCallbacksRef.current = cellPresentation; }, [cellPresentation]);
   const presentationEntry = useMemo(() => ({
     type: 'table', itemId: item.id, containerId: ctx.columnId || null,
@@ -509,6 +510,7 @@ export function TableCard({ item, ctx }: CardProps) {
     get toggleTitle() { return entryCallbacksRef.current?.toggleTitle; },
     get toggleCaption() { return entryCallbacksRef.current?.toggleCaption; },
     get focusSelection() { return entryCallbacksRef.current?.focusSelection; },
+    get finishEditing() { return entryCallbacksRef.current?.finishEditing; },
     get cellSelected() { return entryCallbacksRef.current?.cellSelected || false; },
     get cellType() { return entryCallbacksRef.current?.cellType || 'auto'; },
     get cellBold() { return entryCallbacksRef.current?.cellBold ?? false; },

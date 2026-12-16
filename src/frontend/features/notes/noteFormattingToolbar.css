@@ -1,0 +1,118 @@
+.mila-note-formatting[data-note-rail] {
+  --note-rail-label: calc(64px * var(--mila-ui-scale, 1));
+  --note-rail-row: calc(49px * var(--mila-ui-scale, 1));
+  --note-rail-more: calc(33px * var(--mila-ui-scale, 1));
+  padding: 0 6px;
+}
+
+.mila-note-formatting[data-compact] {
+  --note-rail-label: calc(55px * var(--mila-ui-scale, 1));
+  --note-rail-row: calc(40px * var(--mila-ui-scale, 1));
+  --note-rail-more: calc(24px * var(--mila-ui-scale, 1));
+}
+
+.mila-note-formatting-header,
+.mila-note-formatting-header > * {
+  width: 100%;
+}
+
+.mila-note-formatting-header .mila-editor-tool-labeled {
+  height: var(--note-rail-label);
+  background: transparent;
+}
+
+.mila-note-formatting-header .mila-editor-tool-labeled > svg {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 6px;
+}
+
+.mila-note-formatting-header .mila-editor-tool-labeled:is(:enabled:hover, [aria-expanded='true']) {
+  background: transparent;
+}
+
+.mila-note-formatting-header .mila-editor-tool-labeled:is(:enabled:hover, [aria-expanded='true']) > svg {
+  background: var(--mila-ctx-hover);
+}
+
+.mila-note-formatting-header .mila-editor-tool-labeled:focus-visible {
+  outline: none;
+}
+
+.mila-note-formatting-header .mila-editor-tool-labeled:focus-visible > svg {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.mila-note-rail-row,
+.mila-note-more-trigger-row {
+  display: flex;
+  width: 100%;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.mila-note-rail-row {
+  height: var(--note-rail-row);
+}
+
+.mila-note-more-trigger-row {
+  height: var(--note-rail-more, 33px);
+}
+
+.mila-note-rail-row .mila-editor-tool,
+.mila-note-more-panel .mila-note-more-grid .mila-editor-tool,
+.mila-note-more-trigger.mila-toolbar-tool,
+.mila-note-comment-row .mila-link-toolbar-control {
+  width: calc(32px * var(--mila-ui-scale, 1));
+  min-width: 0;
+  height: calc(32px * var(--mila-ui-scale, 1));
+  min-height: 0;
+}
+
+.mila-note-formatting[data-compact] .mila-note-more-trigger.mila-toolbar-tool {
+  height: var(--note-rail-more);
+}
+
+.mila-note-comment-row .mila-link-toolbar-control {
+  padding: 0;
+  justify-content: center;
+}
+
+.mila-note-comment-row .mila-link-toolbar-control-label {
+  display: none;
+}
+
+.mila-note-more-panel.mila-context-menu {
+  z-index: var(--z-menu);
+  width: max-content;
+  max-width: var(--mila-popup-max-width, calc(100dvw - 16px));
+  max-height: var(--mila-popup-max-height, calc(100dvh - 16px));
+  overflow: auto;
+  padding: 8px;
+}
+
+.mila-note-more-grid {
+  display: grid;
+  grid-template-columns: repeat(4, calc(32px * var(--mila-ui-scale, 1)));
+  grid-auto-rows: calc(49px * var(--mila-ui-scale, 1));
+  align-items: center;
+  gap: 8px;
+}
+
+.mila-note-more-panel[data-compact] .mila-note-more-grid {
+  grid-auto-rows: calc(40px * var(--mila-ui-scale, 1));
+}
+
+.mila-note-more-extra {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+}
+
+.mila-note-more-grid + .mila-note-more-extra {
+  border-top: 1px solid var(--mila-ctx-divider);
+  padding-top: 4px;
+}

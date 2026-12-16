@@ -1,4 +1,3 @@
-import { MoreHorizontal } from 'lucide-react';
 import { DEFAULT_TOOLBAR_VISIBLE_ITEMS } from '../../shared/domain/settings';
 import type { CardToolbarActivation, ToolbarAppearance } from './cardConfiguration';
 
@@ -15,19 +14,19 @@ export interface ResponsiveToolbarEntry extends Partial<ToolbarAppearance> {
 }
 
 const moreTrigger: ResponsiveToolbarEntry = {
-  id: 'more', type: 'more', icon: MoreHorizontal, accent: 'bg-n-600 text-white', action: 'more', section: 'layout'
+  id: 'more', type: 'more', action: 'more', section: 'layout'
 };
 const divider: ResponsiveToolbarEntry = { id: 'divider', type: 'divider', section: 'layout' };
 
 const toolbarMetrics = {
-  small: { mediumIcon: 24, largeIcon: 28, rowPadding: 10, listPadding: 8, more: 12, trash: 80 },
+  small: { mediumIcon: 24, largeIcon: 28, rowPadding: 10, listPadding: 8, more: 14, trash: 80 },
   medium: { mediumIcon: 28, largeIcon: 32, rowPadding: 17, listPadding: 10, more: 16, trash: 89 },
   large: { mediumIcon: 28, largeIcon: 32, rowPadding: 17, listPadding: 10, more: 16, trash: 89 }
 };
 
 export type ToolbarSize = keyof typeof toolbarMetrics;
 // The measured rail excludes both board headers.
-export const compactToolbarHeight = 750;
+export const compactToolbarHeight = 680;
 export const compactTrashHeight = 110;
 
 function fitToolbar(toolbarEntries: readonly ResponsiveToolbarEntry[], size: ToolbarSize, height: number, selected: Set<string>, interfaceScale: number) {
