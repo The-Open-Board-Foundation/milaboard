@@ -1,6 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react';
 
-type Placement = 'right-start' | 'right-center' | 'bottom-start' | 'bottom-center' | 'bottom-end';
+type Placement = 'right-start' | 'right-center' | 'bottom-start' | 'bottom-center' | 'bottom-end' | 'point';
 
 interface PopupPositionOptions {
   open?: boolean;
@@ -67,6 +67,8 @@ export function usePopupPosition({
           leftSide = left + width > right && anchor.left - minLeft > right - anchor.right;
           if (leftSide) left = anchor.left - distance - width;
         }
+      } else if (side === 'point' && y + height > bottom && y - height >= minTop) {
+        top = y - height;
       }
       if (viewportEndOffset !== undefined) {
         const endOffset = typeof viewportEndOffset === 'function' ? viewportEndOffset(window.innerWidth) : viewportEndOffset;

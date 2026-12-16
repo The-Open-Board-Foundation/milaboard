@@ -3,9 +3,7 @@ import { Check } from 'lucide-react';
 import { ContextMenuDivider, ContextMenuRow } from './ContextMenuPrimitives';
 import { ICON_SIZE, uiPx } from '../lib/uiScale';
 
-export const Kbd = ({ children }: any) => (
-  <span className="rounded-ui-xs px-1.5 py-0.5" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>{children}</span>
-);
+export const Kbd = ({ children }: any) => <kbd className="mila-context-key">{children}</kbd>;
 
 export const PasteStylesRow = ({ available, onPasteStyles }: any) => {
   if (!available) return null;

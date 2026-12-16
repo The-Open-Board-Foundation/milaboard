@@ -2361,6 +2361,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       visible: true,
       x: e.clientX,
       y: e.clientY,
+      fromPoint: true,
+      pointerOpened: e.button === 2,
       itemId: card.id,
       columnId: column.id,
       onRenameNested: isReadOnly ? undefined : () => {
@@ -4119,7 +4121,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     clearAttachedThreadSelection();
     setNestedSelection(null);
     if (!isSelected) setSelectedItemIds([item.id]);
-    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: item.id, columnId: null });
+    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, fromPoint: true, pointerOpened: e.button === 2, itemId: item.id, columnId: null });
   }, [clearAttachedThreadSelection, isReadOnly]);
 
   // --- CONTEXT MENU ACTIONS ---
@@ -5900,7 +5902,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                   e.preventDefault();
                   if (drawingMode) return;
                   setNestedSelection(null);
-                  setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null, columnId: null });
+                  setContextMenu({ visible: true, x: e.clientX, y: e.clientY, fromPoint: true, pointerOpened: e.button === 2, itemId: null, columnId: null });
                 }}
                 onItemPointerDown={canSelectItems ? handleItemPointerDown : undefined}
                 enableOverview

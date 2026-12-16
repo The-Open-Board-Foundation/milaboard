@@ -30,7 +30,7 @@ import { FileContextMenu } from '../tools/file/fileViews';
 import { LinkAddressContextMenuRow, LinkImageContextMenuRow } from '../tools/link/linkViews';
 import SelectionContextMenu from './SelectionContextMenu';
 import { usePopupPosition } from '../hooks/usePopupPosition';
-import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKeyboard';
+import { focusContextMenu, handleContextMenuKeyDown } from './contextMenuKeyboard';
 import { ICON_SIZE } from '../lib/uiScale';
 import { FALLBACK_PICKER_HEX } from '../lib/colors';
 import { isBoardReferenceType } from '../tools/cardCapabilities';
@@ -72,6 +72,7 @@ export default function BoardContextMenu({
   const [submenu, setSubmenu] = useState<'create' | 'background' | null>(null);
   const submenuProps = (id: 'create' | 'background') => ({
     open: submenu === id,
+    onEscape: onClose,
     onOpenChange: (open: boolean) => setSubmenu(current => open ? id : current === id ? null : current)
   });
   const updateContextData = (change: (data: ItemData) => ItemData) => {
@@ -230,7 +231,10 @@ export default function BoardContextMenu({
 
   const menuRef = useRef(null);
   const sidebarCardAnchor = contextMenu.sidebarCardAnchor as HTMLElement | undefined;
-  usePopupPosition({ popupRef: menuRef, anchorElement: sidebarCardAnchor, gap: 4, x: contextMenu.x, y: contextMenu.y });
+  usePopupPosition({
+    popupRef: menuRef, anchorElement: sidebarCardAnchor, gap: 4, x: contextMenu.x, y: contextMenu.y,
+    placement: contextMenu.fromPoint ? 'point' : undefined
+  });
   const isBoardItemMenu = Boolean(contextMenu.itemId && isBoardReferenceType(contextItem?.type));
   const isNestedMenu = Boolean(contextMenu.columnId);
   const isItemMenu = Boolean(contextMenu.itemId);
@@ -241,7 +245,7 @@ export default function BoardContextMenu({
   const boardColorInputValue = getBoardColorInputValue(boardBackgroundColor);
   useLayoutEffect(() => {
     const opener = sidebarCardAnchor ?? document.activeElement;
-    focusFirstMenuControl(menuRef.current);
+    focusContextMenu(menuRef.current, contextMenu.pointerOpened === true);
     return () => {
       const restoreFocus = () => {
         if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) {
@@ -251,7 +255,7 @@ export default function BoardContextMenu({
       if (sidebarCardAnchor) queueMicrotask(restoreFocus);
       else requestAnimationFrame(restoreFocus);
     };
-  }, [sidebarCardAnchor]);
+  }, [sidebarCardAnchor, contextMenu]);
 
   const handleMenuKeyDown = (event: any) => handleContextMenuKeyDown(event, menuRef.current, { onClose });
 

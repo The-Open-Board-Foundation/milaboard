@@ -2,11 +2,11 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ContextMenuSurface from './ContextMenuSurface';
 import { ContextMenuRow } from './ContextMenuPrimitives';
-import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKeyboard';
+import { focusFirstMenuControl, handleContextMenuKeyDown, isContextMenuInput } from './contextMenuKeyboard';
 import { usePopupPosition } from '../hooks/usePopupPosition';
 
 /** A side menu stays outside the parent's scroll area and flips at screen edges. */
-export default function ContextMenuDisclosure({ children, label, id, className = '', open: controlledOpen, onOpenChange }: any) {
+export default function ContextMenuDisclosure({ children, label, id, className = '', open: controlledOpen, onOpenChange, onEscape }: any) {
   const generatedId = useId();
   const menuId = id || generatedId;
   const triggerRef = useRef<any>(null);
@@ -65,7 +65,7 @@ export default function ContextMenuDisclosure({ children, label, id, className =
         onBlur={onBlur}
         onClick={(event: any) => openMenu(event.detail === 0)}
         onKeyDown={(event: any) => {
-          if (event.key !== 'ArrowRight') return;
+          if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.key !== 'ArrowRight') return;
           event.preventDefault();
           event.stopPropagation();
           openMenu(true);
@@ -84,13 +84,17 @@ export default function ContextMenuDisclosure({ children, label, id, className =
           onClick={event => event.stopPropagation()}
           onBlur={onBlur}
           onKeyDown={event => {
-            if (event.key === 'ArrowLeft' && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement)) {
+            if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+              event.stopPropagation();
+              return;
+            }
+            if (event.key === 'ArrowLeft' && !isContextMenuInput(event.target)) {
               event.preventDefault();
               event.stopPropagation();
               close(true);
               return;
             }
-            handleContextMenuKeyDown(event, popupRef.current, { onClose: () => close(true), onTab: () => close(true) });
+            handleContextMenuKeyDown(event, popupRef.current, { onClose: () => close(true), onEscape, onTab: () => close(true) });
           }}
         >{children}</ContextMenuSurface>, document.body
       )}

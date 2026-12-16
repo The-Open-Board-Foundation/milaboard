@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { Clipboard, ClipboardPaste, Copy, Scissors, Trash2 } from 'lucide-react';
 import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
-import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
+import { Kbd } from '../../components/ContextMenuActionRows';
+import { focusContextMenu, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
 import { ICON_SIZE } from '../../lib/uiScale';
 
 type TableAction = (...args: unknown[]) => unknown;
@@ -24,22 +25,23 @@ interface TableCellContextMenuProps {
   x: number;
   y: number;
   sessionKey: object | null | undefined;
+  pointerOpened: boolean;
   presentation: TableMenuPresentation | null | undefined;
   onClose?: (options: { restoreFocus: boolean }) => void;
 }
 
-const ACTIONS: [string, string, ElementType, string?][] = [
-  ['cutCells', 'Cut', Scissors, 'X'],
-  ['copyCells', 'Copy', Copy, 'C'],
-  ['pasteCells', 'Paste', Clipboard, 'V'],
-  ['pasteValues', 'Paste values', ClipboardPaste]
+const ACTIONS: [string, string, ElementType][] = [
+  ['cutCells', 'Cut', Scissors],
+  ['copyCells', 'Copy', Copy],
+  ['pasteCells', 'Paste', Clipboard],
+  ['pasteValues', 'Paste Values', ClipboardPaste]
 ];
 
-export default function TableCellContextMenu({ x, y, sessionKey, presentation, onClose }: TableCellContextMenuProps) {
+export default function TableCellContextMenu({ x, y, sessionKey, pointerOpened, presentation, onClose }: TableCellContextMenuProps) {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(false);
   const sessionRef = useRef<object | null>(null);
-  usePopupPosition({ popupRef: surfaceRef, x, y });
+  usePopupPosition({ popupRef: surfaceRef, x, y, placement: 'point' });
 
   const closeMenu = useCallback(({ restoreFocus = false }: { restoreFocus?: boolean } = {}) => {
     sessionRef.current = null;
@@ -63,8 +65,8 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
   }, [sessionKey]);
 
   useLayoutEffect(() => {
-    focusFirstMenuControl(surfaceRef.current);
-  }, [x, y]);
+    focusContextMenu(surfaceRef.current, pointerOpened);
+  }, [pointerOpened, sessionKey]);
 
   useEffect(() => {
     const closeOutside = (event: Event) => {
@@ -72,7 +74,7 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
       if (!surfaceRef.current?.contains(event.target as Node | null)) closeMenu();
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       event.stopPropagation();
       closeMenu({ restoreFocus: true });
@@ -103,13 +105,13 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
       // Keep the menu open when the requested action fails.
     }
   };
-  const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
-  const rowLabel = (presentation.selectedRows ?? 1) > 1 ? 'rows' : 'row';
-  const columnLabel = (presentation.selectedColumns ?? 1) > 1 ? 'columns' : 'column';
+  const altKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt';
+  const rowLabel = (presentation.selectedRows ?? 1) > 1 ? 'Rows' : 'Row';
+  const columnLabel = (presentation.selectedColumns ?? 1) > 1 ? 'Columns' : 'Column';
   const row = (name: string, label: string, Icon: ElementType | null, unavailable = false, args: string[] = [], shortcut?: string) => (
     <ContextMenuRow key={`${name}-${args.join('-')}`} disabled={unavailable || actionOf(name) === null} onClick={() => run(name, ...args)}>
       {Icon && <Icon size={ICON_SIZE.md} />}{label}
-      {shortcut && <kbd className="ml-auto text-ui-2xs opacity-60">{shortcut}</kbd>}
+      {shortcut && <span className="ml-auto flex gap-1"><Kbd>{altKey}</Kbd><Kbd>{shortcut}</Kbd></span>}
     </ContextMenuRow>
   );
 
@@ -122,14 +124,15 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
         onEscape: () => closeMenu({ restoreFocus: true }),
         onTab: () => closeMenu({ restoreFocus: true })
       })}>
-      {ACTIONS.map(([name, label, Icon, key]) => row(name, label, Icon, false, [], key && modifier + key))}
-      <ContextMenuDivider />
-      {row('insertRow', `Add ${rowLabel} above`, null, !presentation.canInsertRow, ['above'], 'Alt+↑')}
-      {row('insertRow', `Add ${rowLabel} below`, null, !presentation.canInsertRow, ['below'], 'Alt+↓')}
-      {row('insertColumn', `Add ${columnLabel} left`, null, !presentation.canInsertColumn, ['left'], 'Alt+←')}
-      {row('insertColumn', `Add ${columnLabel} right`, null, !presentation.canInsertColumn, ['right'], 'Alt+→')}
-      <ContextMenuDivider />
-      {row('clearCells', rowLabel === 'row' && columnLabel === 'column' ? 'Clear cell' : 'Clear cells', Trash2, false, [], 'Delete')}
+      {ACTIONS.map(([name, label, Icon]) => row(name, label, Icon))}
+      <ContextMenuDivider margin={6} />
+      {row('insertRow', `Add ${rowLabel} Above`, null, !presentation.canInsertRow, ['above'], '↑')}
+      {row('insertRow', `Add ${rowLabel} Below`, null, !presentation.canInsertRow, ['below'], '↓')}
+      <ContextMenuDivider margin={6} />
+      {row('insertColumn', `Add ${columnLabel} Left`, null, !presentation.canInsertColumn, ['left'], '←')}
+      {row('insertColumn', `Add ${columnLabel} Right`, null, !presentation.canInsertColumn, ['right'], '→')}
+      <ContextMenuDivider margin={6} />
+      {row('clearCells', rowLabel === 'Row' && columnLabel === 'Column' ? 'Clear Cell' : 'Clear Cells', Trash2)}
       {row('deleteRow', `Delete ${rowLabel}`, Trash2, !presentation.canDeleteRow)}
       {row('deleteColumn', `Delete ${columnLabel}`, Trash2, !presentation.canDeleteColumn)}
     </ContextMenuSurface>,

@@ -1785,10 +1785,11 @@ body {
 @layer components {
   .mila-context-menu {
     border-radius: var(--mila-radius-2xl);
-    padding: calc(6px * var(--mila-ui-scale));
+    padding: max(0px, calc(6px * var(--mila-ui-scale) - 1px));
     font-size: var(--mila-text-lg);
     line-height: 1;
     max-width: var(--mila-popup-max-width, calc(100vw - 16px));
+    min-width: min(220px, var(--mila-popup-max-width, calc(100vw - 16px)));
     animation: mila-popover-in var(--mila-duration-fast) cubic-bezier(0.16, 1, 0.3, 1) both;
     max-height: var(--mila-popup-max-height, calc(100vh - 16px));
     overflow-y: auto;
@@ -1804,6 +1805,13 @@ body {
     padding-inline: calc(10px * var(--mila-ui-scale));
     line-height: 1.4286;
   }
+
+  .mila-context-menu-row.mila-context-action {
+    border-radius: calc(6px * var(--mila-ui-scale));
+    font-size: calc(14px * var(--mila-ui-scale));
+    font-weight: 500;
+    line-height: calc(20px * var(--mila-ui-scale));
+  }
 }
 
 .lucide {
@@ -1814,6 +1822,18 @@ body {
   height: auto;
   min-height: calc(28px * var(--mila-ui-scale));
   padding-block: calc(4px * var(--mila-ui-scale));
+}
+
+.mila-context-key {
+  display: inline-block;
+  padding: calc(1px * var(--mila-ui-scale)) calc(4px * var(--mila-ui-scale));
+  border-radius: calc(4px * var(--mila-ui-scale));
+  background-color: var(--mila-ctx-kbd-bg);
+  font-family: inherit;
+  font-size: calc(11px * var(--mila-ui-scale));
+  font-weight: 400;
+  line-height: calc(16px * var(--mila-ui-scale));
+  white-space: nowrap;
 }
 
 /* MenuItem wraps the icon, text and shortcut in one label. */

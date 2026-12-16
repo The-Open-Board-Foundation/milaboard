@@ -102,7 +102,7 @@ export function TableCard({ item, ctx }: CardProps) {
   const [draft, setDraft] = useState<NoteNode | string | null>(null);
   const [draftEmptyTextStyle, setDraftEmptyTextStyle] = useState<{ bold: boolean; textColor: string | null; highlight: string | null }>({ bold: false, textColor: null, highlight: null });
   const [error, setError] = useState('');
-  const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
+  const [menuPoint, setMenuPoint] = useState<{ x: number; y: number; pointerOpened: boolean } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef(null);
   const formulaAnchorRef = useRef<HTMLDivElement>(null);
@@ -592,7 +592,9 @@ export function TableCard({ item, ctx }: CardProps) {
     if (!isTableCellSelected(rowIndex, columnIndex)) selectCell(rowIndex, columnIndex, rowId, columnId);
     else itemPresentationActions?.setActiveItemPresentation(itemPresentationKey);
     const anchor = target.getBoundingClientRect();
-    setMenuPoint(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : { x: anchor.left, y: anchor.bottom });
+    const point = event.clientX || event.clientY
+      ? { x: event.clientX, y: event.clientY } : { x: anchor.left, y: anchor.bottom };
+    setMenuPoint({ ...point, pointerOpened: event.button === 2 });
   }, [columns, isSelected, itemPresentationActions, itemPresentationKey, rows, selectCell, isTableCellSelected]);
   const closeContextMenu = useCallback(({ restoreFocus = false }: { restoreFocus?: boolean } = {}) => {
     setMenuPoint(null);
@@ -836,7 +838,7 @@ export function TableCard({ item, ctx }: CardProps) {
         Discard draft
       </button>}
     </div>}
-    {menuPoint && <TableCellContextMenu x={menuPoint.x} y={menuPoint.y} sessionKey={menuPoint} presentation={cellPresentation} onClose={closeContextMenu} />}
+    {menuPoint && <TableCellContextMenu x={menuPoint.x} y={menuPoint.y} sessionKey={menuPoint} pointerOpened={menuPoint.pointerOpened} presentation={cellPresentation} onClose={closeContextMenu} />}
   </>;
 
   const renderGrid = () => (
