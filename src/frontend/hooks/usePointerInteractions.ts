@@ -4,6 +4,7 @@ import { updateMarqueeGesture } from '../features/canvas/interactions/marqueeGes
 import { useArrowGesture } from '../features/canvas/interactions/arrowGesture';
 import { useResizeGesture } from '../features/canvas/interactions/resizeGesture';
 import { getColumnResizeWidth } from '../features/canvas/interactions/columnResize';
+import { createDragEdgeScroll, isOutsideDragViewport } from '../features/canvas/interactions/dragEdgeScroll';
 import { clearLineAttachmentHover, findLineAttachmentTarget, getFixedLineAttachment, updateLineAttachmentHover } from '../features/lines/lineAttachment';
 import { captureLegacyLineCurves, applyLegacyLineCurves } from '../features/lines/legacyLineCurves';
 import { lineCurveFromPoint } from '../../shared/domain/lineCurve';
@@ -337,6 +338,7 @@ export function usePointerInteractions({
   canSelectItems = true,
   canNavigate = true,
   boardRef,
+  panByDragEdge,
   liveStrokeRef,
   liveLinkRef,
   livePointsRef,
@@ -377,6 +379,7 @@ export function usePointerInteractions({
   setIsDraggingOverUnsorted,
   setUnsortedItemDropPreview,
   moveItemsToUnsorted,
+  revealUnsortedDrop,
   setDropTargetColumnId,
   gridSize,
   interfaceScale = 1,
@@ -402,6 +405,7 @@ export function usePointerInteractions({
   const handleCardPointerDownRef = useRef<any>(null);
   const handlePointerMoveRef = useRef<any>(null);
   const processPointerMoveRef = useRef<any>(null);
+  const dragEdgeScrollRef = useRef<ReturnType<typeof createDragEdgeScroll> | null>(null);
   const nonMediaResizeHistoryRef = useRef(new WeakMap());
   const liveDrawingStrokeRef = useRef<any>(null);
   const [drawingToolbarHidden, setDrawingToolbarHidden] = useState(false);
@@ -561,6 +565,7 @@ export function usePointerInteractions({
   }, []);
 
   const finishInteraction = useCallback((activeDrag: any) => {
+    dragEdgeScrollRef.current?.stop();
     clearLineAttachmentHover(activeDrag);
     if (activeDrag?.type === 'drag') {
       clearPendingDirectDragMotion();
@@ -1893,6 +1898,25 @@ export function usePointerInteractions({
 
   useLayoutEffect(() => { processPointerMoveRef.current = processPointerMove; }, [processPointerMove]);
 
+  useLayoutEffect(() => {
+    if (!canInteract || !panByDragEdge) return;
+    const edgeScroll = createDragEdgeScroll({
+      getCanvas: () => boardRef.current,
+      isActive: () => {
+        const drag = dragStateRef.current;
+        return drag?.type === 'drag' && drag.boardIdentity === boardIdentity
+          && hasCurrentInteractionScope(latest.current, drag);
+      },
+      panBy: panByDragEdge,
+      onScroll: point => processPointerMoveRef.current?.(point)
+    });
+    dragEdgeScrollRef.current = edgeScroll;
+    return () => {
+      edgeScroll.stop();
+      dragEdgeScrollRef.current = null;
+    };
+  }, [boardIdentity, boardRef, canInteract, dragStateRef, panByDragEdge]);
+
   const handlePointerMove = useCallback((e: any) => {
     // Returns true when the touch candidate consumes this move.
     const handleTouchCandidateMove = () => {
@@ -1959,7 +1983,10 @@ export function usePointerInteractions({
         rafRef.current = 0;
         const move = pendingMoveRef.current;
         pendingMoveRef.current = null;
-        if (move && dragStateRef.current) processPointerMove(move);
+        if (move && dragStateRef.current) {
+          processPointerMove(move);
+          if (dragStateRef.current?.type === 'drag') dragEdgeScrollRef.current?.update(move);
+        }
       });
     }
   }, [toWorld, processPointerMove, liveStrokeRef, livePointsRef, dragStateRef, clearTouchCandidate]);
@@ -2003,6 +2030,7 @@ export function usePointerInteractions({
     }
 
     if (isDifferentPointer()) return;
+    dragEdgeScrollRef.current?.stop();
 
     function flushReleaseMove() {
       const isLinkMediaResize = currentDrag?.type === 'resize'
@@ -2363,13 +2391,13 @@ export function usePointerInteractions({
           const ids = activeDrag.items.map((item: any) => item.id);
           const unsortedRoot = document.getElementById('unsorted-dropzone');
           const insertion = getUnsortedDropPosition(unsortedRoot, e.clientY, new Set<any>(ids));
-          if (activeDrag.mixedTargets && !moveItemsToUnsorted?.(ids, insertion?.beforeId ?? null, true)) {
+          if (activeDrag.mixedTargets && !moveItemsToUnsorted?.(ids, insertion?.beforeId ?? null, true, Boolean(insertion))) {
             handlePointerCancelRef.current?.();
             return true;
           }
           clearTodoDropIndicator();
           dragStateRef.current = null;
-          if (!activeDrag.mixedTargets) moveItemsToUnsorted?.(ids, insertion?.beforeId);
+          if (!activeDrag.mixedTargets) moveItemsToUnsorted?.(ids, insertion?.beforeId, false, Boolean(insertion));
           setUnsortedItemDropPreview?.(null);
           finishInteraction(activeDrag);
           onDragEnd?.();
@@ -2418,6 +2446,7 @@ export function usePointerInteractions({
             const useAllSections = Boolean(unsortedColumn || activeDrag.promoted
               || draggedTopItems.some(item => itemSection(item) === SECTION_UNSORTED));
             let columnGuardFailure = null;
+            let unchangedOrder = false;
             const absorbIntoColumn = (prev: any) => {
               const absorbable = prev.filter((item: any) => draggedIds.has(item.id));
               const destination = prev.find((item: any) => item.id === targetColumn.id && item.type === 'column');
@@ -2463,6 +2492,7 @@ export function usePointerInteractions({
               });
               const cards = insertAtColumnDropSlot(destination.data.cards || [], newCards, slot);
               if (originalCards?.length === cards.length && cards.every((card, index) => card.id === originalCards[index].id)) {
+                unchangedOrder = true;
                 return restoreCancelledInteraction(prev, useAllSections
                   ? { ...activeDrag, itemsBefore: activeDrag.allItemsBefore } : activeDrag);
               }
@@ -2480,6 +2510,9 @@ export function usePointerInteractions({
               return true;
             }
             const groupIds = activeDrag.mixedTargets ? activeDrag.items.map((item: any) => item.id) : activeDrag.columnCardIds;
+            if (unsortedColumn && !slot.prepend && !unchangedOrder) {
+              revealUnsortedDrop(activeDrag.items[0].id, targetColumn.id);
+            }
             if (slot.prepend) {
               setSelectedItemIds([]);
               setNestedSelection?.(null);
@@ -2790,7 +2823,7 @@ export function usePointerInteractions({
     setUnsortedItemDropPreview?.(null);
     setDropTargetColumnId(null);
     clearTodoDropIndicator();
-  }, [flushPendingMove, processPointerMove, isPointerOverElement, toWorld, findItemAt, findNestedTodoAt, clearTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setCursorMode, setEditingItemId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, setDrawingMode, onDragEnd, setSelectionTargets, boardRef, liveLinkRef, liveStrokeRef, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke, commentScopeChangeBlock, notifyTaskMoveBlocked, takeDragForTransfer, resetDragUi]);
+  }, [flushPendingMove, processPointerMove, isPointerOverElement, toWorld, findItemAt, findNestedTodoAt, clearTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setCursorMode, setEditingItemId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, setDrawingMode, onDragEnd, setSelectionTargets, boardRef, liveLinkRef, liveStrokeRef, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke, revealUnsortedDrop, commentScopeChangeBlock, notifyTaskMoveBlocked, takeDragForTransfer, resetDragUi]);
 
   const handlePointerCancel = useCallback((event?: any) => {
     const isCurrentWriteScope = (activeDrag: any) => activeDrag.boardIdentity === latest.current.boardIdentity
@@ -2933,7 +2966,16 @@ export function usePointerInteractions({
     const handleWindowPointerMove = (e: any) => { if (isWindowTracked()) handlePointerMove(e); };
     const handleWindowPointerUp = (e: any) => { if (isWindowTracked()) handlePointerUp(e); };
     const handleWindowPointerCancel = (event: any) => handlePointerCancel(event);
+    const handleWindowPointerOut = (event: PointerEvent) => {
+      if (!event.relatedTarget && isOutsideDragViewport(event) && dragStateRef.current?.pointerId === event.pointerId) {
+        pendingMoveRef.current = null;
+        dragEdgeScrollRef.current?.stop();
+      }
+    };
     const handlePageHide = () => handlePointerCancel();
+    const handleVisibilityChange = () => {
+      if (document.hidden) handlePointerCancel();
+    };
     const handleLostPointerCapture = (event: PointerEvent) => {
       if (event.target === boardRef.current && !boardRef.current?.hasPointerCapture(event.pointerId)) {
         handlePointerCancel(event);
@@ -2950,7 +2992,9 @@ export function usePointerInteractions({
     window.addEventListener('pointermove', handleWindowPointerMove);
     window.addEventListener('pointerup', handleWindowPointerUp);
     window.addEventListener('pointercancel', handleWindowPointerCancel);
+    window.addEventListener('pointerout', handleWindowPointerOut);
     window.addEventListener('pagehide', handlePageHide);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('lostpointercapture', handleLostPointerCapture);
     window.addEventListener('keydown', handleDragEscape, true);
 
@@ -2958,7 +3002,9 @@ export function usePointerInteractions({
       window.removeEventListener('pointermove', handleWindowPointerMove);
       window.removeEventListener('pointerup', handleWindowPointerUp);
       window.removeEventListener('pointercancel', handleWindowPointerCancel);
+      window.removeEventListener('pointerout', handleWindowPointerOut);
       window.removeEventListener('pagehide', handlePageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('lostpointercapture', handleLostPointerCapture);
       window.removeEventListener('keydown', handleDragEscape, true);
     };

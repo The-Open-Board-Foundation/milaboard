@@ -1,13 +1,21 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
-export function useRevealUnsortedItem(listRef: RefObject<HTMLDivElement | null>, itemId: string | null, itemCount: number) {
-  const revealedItemId = useRef<string | null>(null);
+export interface UnsortedRevealTarget {
+  id: string;
+  columnId?: string;
+}
+
+export function useRevealUnsortedItem(listRef: RefObject<HTMLDivElement | null>, target: UnsortedRevealTarget | null, itemCount: number) {
+  const revealedTarget = useRef<UnsortedRevealTarget | null>(null);
   useLayoutEffect(() => {
     const list = listRef.current;
-    if (!list || !itemId || revealedItemId.current === itemId) return;
-    const row = list.querySelector(`[data-unsorted-item-id="${CSS.escape(itemId)}"]`);
+    if (!list || !target || revealedTarget.current === target) return;
+    const host = list.querySelector(`[data-unsorted-item-id="${CSS.escape(target.columnId ?? target.id)}"]`);
+    const row = target.columnId
+      ? host?.querySelector(`[data-column-card-id="${CSS.escape(target.id)}"]`)
+      : host;
     if (!row) return;
-    revealedItemId.current = itemId;
+    revealedTarget.current = target;
 
     const controller = new AbortController();
     const { signal } = controller;
@@ -33,6 +41,7 @@ export function useRevealUnsortedItem(listRef: RefObject<HTMLDivElement | null>,
 
     reveal();
     observer?.observe(row);
+    if (host && host !== row) observer?.observe(host);
     observer?.observe(list);
     const doc = list.ownerDocument;
     doc.addEventListener('pointerdown', stop, { capture: true, signal });
@@ -43,5 +52,5 @@ export function useRevealUnsortedItem(listRef: RefObject<HTMLDivElement | null>,
       if (Math.abs(list.scrollTop - expectedScrollTop) > 1) stop();
     }, { passive: true, signal });
     return stop;
-  }, [itemCount, itemId, listRef]);
+  }, [itemCount, listRef, target]);
 }

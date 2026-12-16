@@ -1,6 +1,7 @@
 import type { TouchPoint } from './useCanvasTouchNavigation';
 import { retryInitialLayout } from '../../hooks/retryInitialLayout';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { getItemSize } from './interactions/geometry';
 import { getCanvasContentBounds } from './canvasBounds';
 import {
@@ -567,6 +568,16 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     return Math.min(highest, Math.max(lowest, next));
   }, [fitPolicy]);
 
+  const panByDragEdge = useCallback((dx: number, dy: number) => {
+    const current = currentTransformRef.current;
+    const x = clampWheelOffset(current.x - dx, current.x, current.scale, 'width');
+    const y = clampWheelOffset(current.y - dy, current.y, current.scale, 'height');
+    if (x === current.x && y === current.y) return false;
+    // Drop hit testing needs the new transform and DOM in the same frame.
+    flushSync(() => setTransform({ ...current, x, y }, 'preserve', { pan: true }));
+    return currentTransformRef.current.x !== current.x || currentTransformRef.current.y !== current.y;
+  }, [clampWheelOffset, setTransform]);
+
   const applyWheelPan = useCallback((dx: number, dy: number) => {
     if (dx === 0 && dy === 0) return;
     applyTransform((current: any) => {
@@ -623,5 +634,5 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     wheelFrameRef.current = requestAnimationFrame(step);
   }, [applyWheelPan, cancelWheel, zoomAt]);
 
-  return { boardRef, attachBoard, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport };
+  return { boardRef, attachBoard, transform, setTransform, panBy, panByDragEdge, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport };
 }

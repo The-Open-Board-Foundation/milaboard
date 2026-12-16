@@ -2,6 +2,7 @@ import { getFileImageFrameRatio, isValidImageAspectRatio } from '../shared/domai
 import { useWorkspacePresence } from './features/boards/useWorkspacePresence';
 import ToolbarDragPreviews from './tools/ToolbarDragPreviews';
 import { useToolbarDragPreview } from './tools/useToolbarDragPreview';
+import { useToolbarDragEdgeScroll } from './tools/useToolbarDragEdgeScroll';
 import { getToolbarDragHotspot, TOOLBAR_LINE_PREVIEW_SIZE } from './tools/toolbarDragHotspot';
 import type { DraggedColumnCard, DraggedTodoTask, NestedSelection } from './tools/toolContext';
 import { updateGitCardItem } from '../shared/domain/gitCardItems';
@@ -726,7 +727,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const geometryDimensionsRef = useRef(getSavedItemDimensions);
   const resolveCurrentDimensions = useCallback((item: any, fallback: any) => geometryDimensionsRef.current(item, fallback), []);
-  const { boardRef, attachBoard, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
+  const { boardRef, attachBoard, transform, setTransform, panBy, panByDragEdge, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
   const restoredViewportBoardKeyRef = useRef<string | null>(null);
   const latestTransformRef = useRef(transform);
   const [boardViewportLoadSeq, setBoardViewportLoadSeq] = useState(0);
@@ -1082,21 +1083,27 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, [boardLoaded, coordinatorBoardKey, loadedBoardKey, transform, viewportStorageKey]);
   function getToolbarDragScope() {
     const rawType: unknown = toolbarDragState?.type;
-    const activeToolbarDragType = typeof rawType === 'string' && boardLoaded && loadedBoardKey === coordinatorBoardKey
+    const nativeToolbarDragType = typeof rawType === 'string' && boardLoaded && loadedBoardKey === coordinatorBoardKey
       && toolbarDragState?.actorIdentity === workspaceActorIdentity
       && toolbarDragState?.authUserId === toolbarAuthUserId
       && (toolbarDragState?.boardKey === coordinatorBoardKey || toolbarDragState?.authorizedTargetKey === coordinatorBoardKey)
       ? rawType
       : null;
+    const activeToolbarDragType = nativeToolbarDragType && isSupportedUnsortedToolbarDrop(nativeToolbarDragType)
+      ? nativeToolbarDragType : null;
     const activeToolbarDragToken = activeToolbarDragType ? toolbarDragState.token : null;
+    const nativeToolbarDragToken = nativeToolbarDragType ? toolbarDragState.token : null;
     const preserveToolbarDragSource = toolbarDragState?.actorIdentity === workspaceActorIdentity
       && toolbarDragState?.authUserId === toolbarAuthUserId
       && toolbarDragState?.authorizedTargetKey === coordinatorBoardKey;
-    return { activeToolbarDragType, activeToolbarDragToken, preserveToolbarDragSource };
+    return { activeToolbarDragType, activeToolbarDragToken, nativeToolbarDragToken, preserveToolbarDragSource };
   }
 
-  const { activeToolbarDragType, activeToolbarDragToken, preserveToolbarDragSource } = getToolbarDragScope();
+  const { activeToolbarDragType, activeToolbarDragToken, nativeToolbarDragToken, preserveToolbarDragSource } = getToolbarDragScope();
   const activeToolbarDropType = activeToolbarDragType ? resolveDropSpec(activeToolbarDragType).type : null;
+  const toolbarEdgeScroll = useToolbarDragEdgeScroll(
+    nativeToolbarDragToken && !isReadOnly ? `${coordinatorBoardKey}:${nativeToolbarDragToken}` : null, boardRef, panByDragEdge
+  );
   const clearBoardDropHover = useCallback(() => {
     toolbarDwellCancelRef.current?.();
     boardDropHoverRef.current = { request: boardDropHoverRef.current.request + 1, itemId: null, containerId: null, targetId: null, token: null };
@@ -2414,9 +2421,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     });
   }, [clearAttachedThreadSelection, closeContextMenu, isReadOnly, setColumnCardSelection]);
 
+  const [unsortedReveal, setUnsortedReveal] = useState<{
+    boardKey: string; actor: string; id: string; columnId?: string;
+  } | null>(null);
+  const revealUnsortedDrop = useCallback((id: string, columnId?: string) => {
+    if (itemPresentationActorIdentity) {
+      setUnsortedReveal({ boardKey: coordinatorBoardKey, actor: itemPresentationActorIdentity, id, columnId });
+    }
+  }, [coordinatorBoardKey, itemPresentationActorIdentity]);
+
   // Moves the given board items into the unsorted area (arrows are positional
   // links, so they stay behind and get cleaned up if left dangling).
-  const moveItemsToUnsorted = useCallback((ids: string[], beforeId: any = undefined, preserveGroup = false) => {
+  const moveItemsToUnsorted = useCallback((ids: string[], beforeId: any = undefined, preserveGroup = false, reveal = false) => {
     if (isReadOnly || !boardLoaded) return;
     const idSet = new Set<any>(ids);
     const expectedBoardKey = coordinatorBoardKey;
@@ -2446,8 +2462,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       return insertUnsortedItems(prev, ids.map(id => byId.get(id)), movedIds, beforeId);
     });
     if (!preserveGroup || updated) setSelectedItemIds(preserveGroup ? ids : []);
+    const revealedId = preserveGroup ? ids[0] : moved[0]?.id;
+    if (updated && reveal && revealedId) revealUnsortedDrop(revealedId);
     return updated;
-  }, [boardLoaded, coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, setAllItems]);
+  }, [boardLoaded, coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, revealUnsortedDrop, setAllItems]);
 
   const updateItemData = useCallback((id: any, newData: any) => {
     if (isReadOnly) return false;
@@ -4135,6 +4153,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     canSelectItems,
     canNavigate: canNavigateCanvas,
     boardRef,
+    panByDragEdge,
     liveStrokeRef,
     liveLinkRef,
     livePointsRef,
@@ -4175,6 +4194,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setIsDraggingOverUnsorted,
     setUnsortedItemDropPreview,
     moveItemsToUnsorted,
+    revealUnsortedDrop,
     setDropTargetColumnId,
     gridSize,
     interfaceScale,
@@ -4197,10 +4217,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   useCrossBoardDragListeners({
     crossBoard,
+    boardKey: coordinatorBoardKey,
     stateRef,
     clearBoardItemDrop,
     hoverBoardItemDrop,
     dropBoardItemDrop,
+    panByDragEdge,
     moveToBoard,
     setIsDraggingOverUnsorted,
     setUnsortedItemDropPreview,
@@ -4603,10 +4625,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return added === false ? 0 : cards.length;
   };
 
-  const [unsortedReveal, setUnsortedReveal] = useState<{ boardKey: string; actor: string; id: string } | null>(null);
   const createUnsortedItemFromToolbar = useCallback((
     rawType: string, beforeId: any = null, suppliedColorData: any = null,
-    { dataOverrides, selectOnCreate, reveal = false, focusEditor = true }: {
+    { dataOverrides, selectOnCreate, reveal = true, focusEditor = true }: {
       dataOverrides?: Record<string, unknown>; selectOnCreate?: boolean; reveal?: boolean; focusEditor?: boolean;
     } = {}
   ) => {
@@ -4735,6 +4756,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         : item);
     });
     if (!added) return;
+    if (section === SECTION_UNSORTED && !dropSlot.prepend) revealUnsortedDrop(newCard.id, targetColumn.id);
     const selectCard = tool.selectOnCreate && !dropSlot.prepend;
     setSelectedItemIds([]);
     setNestedSelection(selectCard ? { columnId: targetColumn.id, cardId: newCard.id } : null);
@@ -4901,7 +4923,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       return { width: w, height: h };
     })();
     const hotspot = getToolbarDragHotspot(spec.type, dimensions.width, dimensions.height, scale);
-    setToolbarDragSession(isSupportedUnsortedToolbarDrop(type)
+    setToolbarDragSession(tool
       ? { type, boardKey: sourceBoardKey, sourceBoardKey, colorCycleKey: color?.cycleKey, token: createId(), actorIdentity: stateRef.current?.actorIdentity, authUserId: authState?.userId || null, hasNavigated: false, creationData, hotspot }
       : null);
     if (tool) startToolbarDragPreview({ event: e.nativeEvent, type, fallbackType: spec.type, scale, hotspot, creationData });
@@ -5009,54 +5031,62 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return true;
   };
 
-  const handleCanvasDragOver = (event: any) => {
-    if (handleTrashRestoreDragOver(event)) { commentToolbarDrop.clear(); return; }
-    if (Array.from(event.dataTransfer.types || []).includes('Files')) {
-      commentToolbarDrop.clear();
-      clearBoardDropHover();
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'copy';
+  const updateCanvasToolbarHover = (event: { clientX: number; clientY: number; target: EventTarget | null }) => {
+    const current = stateRef.current;
+    const session = toolbarDragStateRef.current;
+    if (!session || session.token !== activeToolbarDragToken || !canPlaceToolbarItem(current)) return;
+    if (session.type === 'comment' && commentToolbarDrop.hover(event, session.token)) {
       setDropTargetColumnId(null);
+      clearBoardDropHover();
       return;
     }
-    event.preventDefault();
-    const { x: worldX, y: worldY } = toWorld(event);
-    const hasToolbarItem = Array.from(event.dataTransfer.types || []).includes('application/board-item')
-      && Boolean(activeToolbarDragType) && canPlaceToolbarItem(stateRef.current);
-    if (hasToolbarItem && activeToolbarDragType === 'comment') {
-      if (commentToolbarDrop.hover(event, activeToolbarDragToken)) {
-        setDropTargetColumnId(null);
-        clearBoardDropHover();
-        return;
-      }
-    } else commentToolbarDrop.clear();
-    const hoverColumn = hasToolbarItem ? findToolbarDropColumn(activeToolbarDropType, worldX, worldY) : null;
-    const hoverBoardReference = hasToolbarItem ? getBoardReferenceDropTarget(allItems, event.target) : null;
+    if (session.type !== 'comment') commentToolbarDrop.clear();
+
+    const { x, y } = toWorld(event);
+    const hoverColumn = findToolbarDropColumn(activeToolbarDropType, x, y);
+    const hoverBoardReference = getBoardReferenceDropTarget(current.allItems, event.target);
     if (hoverBoardReference) {
       setDropTargetColumnId(null);
       const { itemId, containerId } = hoverBoardReference;
       const columnIndex = containerId && hoverColumn?.id === containerId
         ? getColumnDropSlot(boardRef.current, containerId, event.clientY).index
         : null;
-      updateBoardDropHover(itemId, activeToolbarDragType, activeToolbarDragToken, containerId, columnIndex);
+      updateBoardDropHover(itemId, session.type, session.token, containerId, columnIndex);
       return;
     }
-    function updateCanvasColumnHover() {
-      clearBoardDropHover();
-      if (hoverColumn) {
-        setDropTargetColumnId(hoverColumn.id, getColumnDropSlot(boardRef.current, hoverColumn.id, event.clientY).index);
-      } else {
-        setDropTargetColumnId(null);
-      }
-    }
+    clearBoardDropHover();
+    setDropTargetColumnId(hoverColumn?.id ?? null,
+      hoverColumn ? getColumnDropSlot(boardRef.current, hoverColumn.id, event.clientY).index : null);
+  };
 
-    updateCanvasColumnHover();
+  const handleCanvasDragOver = (event: any) => {
+    const types = Array.from(event.dataTransfer.types || []);
+    const hasToolbarItem = !types.includes('Files') && !types.includes(TRASH_DRAG_TYPE)
+      && types.includes('application/board-item') && nativeToolbarDragToken
+      && canPlaceToolbarItem(stateRef.current);
+    if (hasToolbarItem) {
+      event.preventDefault();
+      toolbarEdgeScroll.update(event.currentTarget, event, updateCanvasToolbarHover);
+      if (activeToolbarDragType) {
+        updateCanvasToolbarHover(event);
+        return;
+      }
+    } else {
+      toolbarEdgeScroll.stop(event.currentTarget);
+      if (handleTrashRestoreDragOver(event)) { commentToolbarDrop.clear(); return; }
+      if (types.includes('Files')) event.dataTransfer.dropEffect = 'copy';
+    }
+    event.preventDefault();
+    commentToolbarDrop.clear();
+    clearBoardDropHover();
+    setDropTargetColumnId(null);
   };
 
   const handleCanvasDragLeave = (event: any) => {
     const nextTarget = event.relatedTarget;
     if (nextTarget instanceof Node) {
       if (event.currentTarget.contains(nextTarget)) return;
+      toolbarEdgeScroll.stop(event.currentTarget);
       const nextTargetReference = getBoardReferenceDropTarget(stateRef.current?.allItems, nextTarget);
       if (nextTargetReference && boardDropHoverRef.current.itemId === nextTargetReference.itemId
           && boardDropHoverRef.current.containerId === nextTargetReference.containerId) {
@@ -5068,6 +5098,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       if (event.clientX >= bounds.left && event.clientX < bounds.right
           && event.clientY >= bounds.top && event.clientY < bounds.bottom) return;
     }
+    toolbarEdgeScroll.stop(event.currentTarget);
     setDropTargetColumnId(null);
     commentToolbarDrop.clear();
     clearBoardDropHover();
@@ -6253,14 +6284,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onCommentToolbarDragHover={commentToolbarDrop.hover}
                 onCommentToolbarDrop={commentToolbarDrop.drop}
                 onClearCommentToolbarDragHover={commentToolbarDrop.clear}
+                toolbarEdgeScroll={toolbarEdgeScroll}
                 activeToolbarDragType={activeToolbarDragType}
                 activeToolbarDropType={activeToolbarDropType}
                 activeToolbarDragToken={activeToolbarDragToken}
                 toolbarDropTargetItemId={dropTargetBoardItemId}
                 onShowContextMenu={showItemContextMenu}
                 onShowBlankContextMenu={canOpenUnsortedMenu ? showUnsortedMenu : undefined}
-                revealItemId={unsortedReveal?.boardKey === coordinatorBoardKey && unsortedReveal?.actor === itemPresentationActorIdentity
-                  ? unsortedReveal.id : null}
+                revealTarget={unsortedReveal?.boardKey === coordinatorBoardKey && unsortedReveal?.actor === itemPresentationActorIdentity
+                  ? unsortedReveal : null}
                 onShowCardContextMenu={showCardContextMenu}
                 editingItemId={editingItemId}
                 onSetEditingItem={setAnyEditingItem}

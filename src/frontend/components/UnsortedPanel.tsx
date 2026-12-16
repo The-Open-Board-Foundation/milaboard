@@ -1,3 +1,4 @@
+import type { ToolbarDropHover } from '../tools/useToolbarDragEdgeScroll';
 import { preloadNoteRichEditor } from '../features/notes/loadNoteRichEditor';
 import { trackCardPress } from '../features/notes/useSelectedNoteClick';
 import { canvasTouchTaps } from '../features/canvas/canvasTouchGestures';
@@ -446,13 +447,14 @@ export default function UnsortedPanel({
   onCommentToolbarDragHover,
   onCommentToolbarDrop,
   onClearCommentToolbarDragHover,
+  toolbarEdgeScroll,
   activeToolbarDragType = null,
   activeToolbarDropType = null,
   activeToolbarDragToken = null,
   toolbarDropTargetItemId = null,
   onShowContextMenu,
   onShowBlankContextMenu,
-  revealItemId,
+  revealTarget,
   onShowCardContextMenu,
   commentActions,
   presentationActive = false,
@@ -567,18 +569,18 @@ export default function UnsortedPanel({
     return () => observer.disconnect();
   }, [interfaceScale, isOpen, visibleItems.length]);
 
-  useRevealUnsortedItem(unsortedListRef, isOpen ? revealItemId : null, visibleItems.length);
+  useRevealUnsortedItem(unsortedListRef, isOpen ? revealTarget : null, visibleItems.length);
 
   const showToolbarDropPreview: any = isOpen && hasSupportedToolbarDrag
     ? getActiveToolbarDropPreview(toolbarDropPreview, activeToolbarDragToken, toolbarDropTargetItemId)
     : null;
 
-  const getToolbarColumnTarget = (event: React.DragEvent<HTMLElement>, type: string | null) => {
+  const getToolbarColumnTarget = (event: Pick<ToolbarDropHover, 'currentTarget' | 'clientX' | 'clientY'> & { timeStamp?: number }, type: string | null) => {
     if (!isOpen || !onColumnToolDrop || !type || !canBeColumnCard({ type })) return null;
     const root = event.currentTarget;
     const id = getUnsortedColumnIdAt(root, event.clientX, event.clientY);
     if (!id || !items.some((item: any) => item.id === id && item.type === 'column' && !item.data?.locked)) return null;
-    return { id, slot: getColumnDropSlot(root, id, event.clientY), createdAt: performance.timeOrigin + event.timeStamp };
+    return { id, slot: getColumnDropSlot(root, id, event.clientY), createdAt: event.timeStamp !== undefined ? performance.timeOrigin + event.timeStamp : Date.now() };
   };
 
   const handleDrop = (event: any) => {
@@ -620,56 +622,64 @@ export default function UnsortedPanel({
       else onToolDrop?.(type, beforeId, creationData);
     }
   };
+  const updateToolbarHover = (event: ToolbarDropHover) => {
+    const targetReference = getBoardReferenceDropTarget(items, event.target);
+    const rawBoardType = activeToolbarDragType;
+    if (rawBoardType === 'comment' && onCommentToolbarDragHover?.(event, activeToolbarDragToken)) {
+      onColumnToolHover?.(null);
+      onClearBoardToolbarDragHover?.();
+      clearToolbarDropPreview();
+      return;
+    }
+    if (rawBoardType !== 'comment') onClearCommentToolbarDragHover?.();
+    const columnTarget = getToolbarColumnTarget(event, activeToolbarDropType);
+    if (!targetReference || !columnTarget || dropTargetColumnId !== columnTarget.id) {
+      onColumnToolHover?.(targetReference ? null : columnTarget?.id ?? null, columnTarget?.slot.index ?? null);
+    }
+    if (targetReference) onBoardToolbarDragHover?.(targetReference.itemId, rawBoardType, activeToolbarDragToken, targetReference.containerId,
+      columnTarget && targetReference.containerId === columnTarget.id ? columnTarget.slot.index : null);
+    else onClearBoardToolbarDragHover?.();
+    if (columnTarget) {
+      clearToolbarDropPreview();
+      return;
+    }
+    if (isOpen) {
+      const nextPreview: any = getUnsortedDropPosition(event.currentTarget, event.clientY);
+      if (!nextPreview) return;
+      nextPreview.token = activeToolbarDragToken;
+      nextPreview.targetItemId = targetReference?.itemId || null;
+      setToolbarDropPreview((current: any) => current?.token === nextPreview.token
+        && current?.index === nextPreview.index
+        && current?.lineTop === nextPreview.lineTop
+        && current?.lineLeft === nextPreview.lineLeft
+        && current?.lineWidth === nextPreview.lineWidth
+        && current?.empty === nextPreview.empty
+        && current?.targetItemId === nextPreview.targetItemId
+        ? current
+        : nextPreview);
+    }
+  };
+
+  const toolbarHoverRef = useRef(updateToolbarHover);
+  useLayoutEffect(() => {
+    toolbarHoverRef.current = updateToolbarHover;
+  });
+
   const handleDragOver = (event: any) => {
     const types = Array.from(event.dataTransfer.types || []);
-    const rawBoardType = activeToolbarDragType;
-    const targetReference = getBoardReferenceDropTarget(items, event.target);
-    if (!readOnly && types.includes(TRASH_DRAG_TYPE)) {
+    if (!readOnly && (types.includes(TRASH_DRAG_TYPE) || types.includes('Files'))) {
+      toolbarEdgeScroll?.stop(event.currentTarget);
       onClearCommentToolbarDragHover?.();
       onClearBoardToolbarDragHover?.();
       event.preventDefault();
-      event.dataTransfer.dropEffect = 'move';
-    } else if (!readOnly && types.includes('Files')) {
-      onClearCommentToolbarDragHover?.();
-      onClearBoardToolbarDragHover?.();
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'copy';
+      event.dataTransfer.dropEffect = types.includes(TRASH_DRAG_TYPE) ? 'move' : 'copy';
     } else if (hasSupportedToolbarDrag && types.includes('application/board-item')) {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'copy';
-      if (rawBoardType === 'comment' && onCommentToolbarDragHover?.(event, activeToolbarDragToken)) {
-        onColumnToolHover?.(null);
-        onClearBoardToolbarDragHover?.();
-        clearToolbarDropPreview();
-        return;
-      }
-      if (rawBoardType !== 'comment') onClearCommentToolbarDragHover?.();
-      const columnTarget = getToolbarColumnTarget(event, activeToolbarDropType);
-      if (!targetReference || !columnTarget || dropTargetColumnId !== columnTarget.id) {
-        onColumnToolHover?.(targetReference ? null : columnTarget?.id ?? null, columnTarget?.slot.index ?? null);
-      }
-      if (targetReference) onBoardToolbarDragHover?.(targetReference.itemId, rawBoardType, activeToolbarDragToken, targetReference.containerId,
-        columnTarget && targetReference.containerId === columnTarget.id ? columnTarget.slot.index : null);
-      else onClearBoardToolbarDragHover?.();
-      if (columnTarget) {
-        clearToolbarDropPreview();
-        return;
-      }
-      if (isOpen) {
-        const nextPreview: any = getUnsortedDropPosition(event.currentTarget, event.clientY);
-        if (!nextPreview) return;
-        nextPreview.token = activeToolbarDragToken;
-        nextPreview.targetItemId = targetReference?.itemId || null;
-        setToolbarDropPreview((current: any) => current?.token === nextPreview.token
-          && current?.index === nextPreview.index
-          && current?.lineTop === nextPreview.lineTop
-          && current?.lineLeft === nextPreview.lineLeft
-          && current?.lineWidth === nextPreview.lineWidth
-          && current?.empty === nextPreview.empty
-          ? current
-          : nextPreview);
-      }
+      if (isOpen) toolbarEdgeScroll?.update(event.currentTarget, event, (hover: ToolbarDropHover) => toolbarHoverRef.current(hover));
+      updateToolbarHover(event);
     } else {
+      toolbarEdgeScroll?.stop(event.currentTarget);
       onClearCommentToolbarDragHover?.();
       onClearBoardToolbarDragHover?.();
       setToolbarDropPreview(null);
@@ -679,6 +689,7 @@ export default function UnsortedPanel({
     const nextTarget = event.relatedTarget;
     if (nextTarget instanceof Node) {
       if (event.currentTarget.contains(nextTarget)) return;
+      toolbarEdgeScroll?.stop(event.currentTarget);
       if (activeToolbarDragType) onColumnToolHover?.(null);
       onClearCommentToolbarDragHover?.();
       const nextCanvasCardId = nextTarget instanceof Element
@@ -702,6 +713,7 @@ export default function UnsortedPanel({
     const bounds = event.currentTarget.getBoundingClientRect();
     if (event.clientX >= bounds.left && event.clientX < bounds.right
         && event.clientY >= bounds.top && event.clientY < bounds.bottom) return;
+    toolbarEdgeScroll?.stop(event.currentTarget);
     if (activeToolbarDragType) onColumnToolHover?.(null);
     onClearCommentToolbarDragHover?.();
     clearToolbarDropPreview();
@@ -883,6 +895,7 @@ export default function UnsortedPanel({
               observeRow={observeRow}
               keepMounted={isSelected || isMixedSelected || editingItemId === item.id || selectedColumnIds.has(item.id)
                 || Boolean(columnDrag) || draggedTodoTask?.containerId === item.id
+                || revealTarget?.columnId === item.id
                 || toolbarDropTargetItemId === item.id}
               item={item}
               attachments={attachments}
