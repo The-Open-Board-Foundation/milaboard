@@ -1,6 +1,7 @@
 import { getFileImageFrameRatio, isValidImageAspectRatio } from '../shared/domain/fileImageFrame';
 import { useWorkspacePresence } from './features/boards/useWorkspacePresence';
 import ToolbarDragPreviews from './tools/ToolbarDragPreviews';
+import { useToolbarDragPreview } from './tools/useToolbarDragPreview';
 import { getToolbarDragHotspot, TOOLBAR_LINE_PREVIEW_SIZE } from './tools/toolbarDragHotspot';
 import type { DraggedColumnCard, DraggedTodoTask } from './tools/toolContext';
 import { updateGitCardItem } from '../shared/domain/gitCardItems';
@@ -27,7 +28,7 @@ import AccountMenu from './components/AccountMenu';
 import Sidebar from './components/Sidebar';
 import DrawingToolbar from './components/DrawingToolbar';
 import { getDrawingPalette } from './lib/drawingPalette';
-import { createColorSwatchCaption, createColorSwatchData, getColorSwatchDisplayValue, getColorSwatchHex, getColorSwatchName, isValidColorSwatchData, normalizeColorSwatchColor, parseColorSwatchValue } from '../shared/domain/colorSwatch';
+import { createColorSwatchCaption, createColorSwatchData, getColorSwatchHex, isValidColorSwatchData, normalizeColorSwatchColor, parseColorSwatchValue } from '../shared/domain/colorSwatch';
 import { getColorSwatchCaptionText } from '../shared/domain/itemText';
 import { getLinkCaptionText } from '../shared/domain/linkContent';
 import { getNoteText } from '../shared/domain/noteContent';
@@ -729,6 +730,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const [isDraggingOverUnsorted, setIsDraggingOverUnsorted] = useState(false);
   const [unsortedItemDropPreview, setUnsortedItemDropPreview] = useState(null);
   const [toolbarDragState, setToolbarDragState] = useState<any>(null);
+  const { previewHostRef, start: startToolbarDragPreview, stop: stopToolbarDragPreview } = useToolbarDragPreview();
   const toolbarDragStateRef = useRef<any>(toolbarDragState);
   const colorPaletteCycleRef = useRef<any>({ boardKey: null, index: 0 });
   const toolbarDwellCancelRef = useRef<any>(null);
@@ -749,6 +751,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setColumnDropTarget(next);
   }, []);
   const clearToolbarDrag = useCallback(() => {
+    stopToolbarDragPreview();
     const session: any = toolbarDragStateRef.current;
     if (session?.type === 'color' && session.colorCycleAdvanced !== true) {
       const cycle = colorPaletteCycleRef.current;
@@ -758,7 +761,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     toolbarDragStateRef.current = null;
     setToolbarDragState(null);
     if (session) setDropTargetColumnId(null);
-  }, [setDropTargetColumnId]);
+  }, [setDropTargetColumnId, stopToolbarDragPreview]);
   const [dropTargetBoardItemId, setDropTargetBoardItemId] = useState(null);
   const [dropTargetBreadcrumbBoardId, setDropTargetBreadcrumbBoardId] = useState<string | null>(null);
   const finishDragForBoardTransferRef = useRef<any>(null);
@@ -4737,26 +4740,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setToolbarDragSession(isSupportedUnsortedToolbarDrop(type)
       ? { type, boardKey: sourceBoardKey, sourceBoardKey, colorCycleKey: color?.cycleKey, token: createId(), actorIdentity: stateRef.current?.actorIdentity, authUserId: authState?.userId || null, hasNavigated: false, creationData, hotspot }
       : null);
-    function setToolbarDragImage() {
-      const ghost = document.getElementById(`ghost-${type}`) || document.getElementById(`ghost-${spec.type}`);
-      if (ghost && tool) {
-        if (type === 'color' && creationData) {
-          const media = ghost.querySelector('.color-swatch-card__media');
-          const value = ghost.querySelector('.color-swatch-card__value');
-          const caption = ghost.querySelector('.color-swatch-card__caption-content');
-          if (media instanceof HTMLElement) media.style.backgroundColor = getColorSwatchHex(creationData.color) || DEFAULT_COLOR_SWATCH_HEX;
-          if (value instanceof HTMLElement) {
-            value.textContent = getColorSwatchDisplayValue(creationData.color);
-            value.hidden = creationData.showColorValue === false;
-          }
-          if (caption) caption.textContent = getColorSwatchName(creationData.color);
-        }
-        ghost.style.zoom = String(scale);
-        e.dataTransfer.setDragImage(ghost, hotspot.x, hotspot.y);
-      }
-    }
-
-    setToolbarDragImage();
+    if (tool) startToolbarDragPreview({ event: e.nativeEvent, type, fallbackType: spec.type, scale, hotspot, creationData });
   };
   const handleToolbarDragEnd = () => {
     commentToolbarDrop.clear();
@@ -6224,7 +6208,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         {drawingMode && !isReadOnly && <DrawingWorkspaceShield boardRef={boardRef} />}
         {renderDrawingToolbar()}
 
-        <ToolbarDragPreviews />
+        <ToolbarDragPreviews hostRef={previewHostRef} />
         {renderTopBar()}
 
         {renderQuickNotes()}

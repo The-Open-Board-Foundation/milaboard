@@ -147,11 +147,6 @@ const isUnsortedSearchMatch = (searchContext: ToolContext['searchContext'], cont
     && searchContext.itemId === cardId
 );
 
-const getInsertionLinePositionClass = (lineAtBottom: boolean, index: number) => {
-  if (lineAtBottom) return 'top-full';
-  return index === 0 ? 'top-0' : '-top-[3.5px]';
-};
-
 export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const { isSelected, isEditing, isDropTarget, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
   const setEditing = ctx.setEditing as (editing: boolean) => void;
@@ -404,13 +399,14 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
   };
 
+  const cardGap = ctx.isUnsorted ? 7 : 8;
   const renderColumnCard = (card: ToolItem, index: number) => {
     const renderInsertionLine = () => (
       (lineAtTop || lineAtBottom) && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2 ${getInsertionLinePositionClass(lineAtBottom, index)}`}
-          style={{ backgroundColor: 'var(--mila-column-title)' }}
+          className="pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2"
+          style={{ backgroundColor: 'var(--mila-column-title)', top: lineAtBottom ? '100%' : index === 0 ? 0 : -cardGap / 2 }}
         />
       )
     );
@@ -472,8 +468,11 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     <div
       id={`column-cards-${item.id}`}
       data-column-comment-drop-area={item.id}
-      className={`ListContainer flex flex-col mx-[8px] mb-[8px] transition-all ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : 'gap-[7px]'} ${isDropTarget && dropCardCount === 0 ? 'ring-2 ring-white/50' : ''}`}
-      style={{ backgroundColor: layoutCards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent' }}
+      className={`ListContainer flex flex-col mx-[8px] mb-[8px] transition-all ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : ''} ${isDropTarget && dropCardCount === 0 ? 'ring-2 ring-white/50' : ''}`}
+      style={{
+        backgroundColor: layoutCards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent',
+        rowGap: cardGap
+      }}
       data-long-press-delay="500"
       data-allow-double-click-creates="true"
       onDoubleClick={handleEmptyBodyDoubleClick}

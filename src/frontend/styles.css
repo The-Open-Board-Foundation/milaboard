@@ -1303,7 +1303,15 @@ body {
   border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) {
+.mila-column-note {
+  padding-block: 1px;
+}
+
+.mila-column-note :is(.note-rich-content, .note-rich-editor) {
+  min-height: 68px;
+}
+
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) {
   --mila-note-margin-correct: calc(3.9px / var(--mila-interface-scale, 1));
   padding: 24px calc(24px - var(--mila-note-margin-correct)) 14px 24px;
   line-height: 20px;
@@ -1319,24 +1327,24 @@ body {
   line-height: 20px;
 }
 
-:root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) {
+:root[data-interface-size='medium'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) {
   padding-top: calc(22px / var(--mila-interface-scale));
   padding-bottom: calc(12px / var(--mila-interface-scale));
 }
 
-:root[data-interface-size='small'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) {
+:root[data-interface-size='small'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) {
   padding-top: calc(19px / var(--mila-interface-scale));
   padding-bottom: calc(11px / var(--mila-interface-scale));
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) p {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) p {
   min-height: 20px;
   margin: 0 0 10px;
   line-height: 20px;
   letter-spacing: -.1px;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) > pre {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) > pre {
   margin-right: var(--mila-note-margin-correct);
 }
 
@@ -1386,65 +1394,65 @@ body {
   --mila-note-heading-spacing: -.1px;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) :is(h1, h2) {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) :is(h1, h2) {
   letter-spacing: var(--mila-note-heading-spacing, -.2px);
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1 {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h1 {
   line-height: 30px;
   margin: 15px 0;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1:first-child { margin-top: -5px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1:last-child { margin-bottom: 5px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1:first-child:last-child { margin-top: -6px; margin-bottom: 6px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h1:first-child { margin-top: -5px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h1:last-child { margin-bottom: 5px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h1:first-child:last-child { margin-top: -6px; margin-bottom: 6px; }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2 {
   font-size: var(--mila-note-heading-two-size, 15px);
   line-height: 25px;
   margin: 16px 0 9px;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2:first-child { margin-top: -4px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2:first-child:last-child { margin-top: -3px; margin-bottom: 8px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2:first-child { margin-top: -4px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2:first-child:last-child { margin-top: -3px; margin-bottom: 8px; }
 
-:root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 {
+:root[data-interface-size='medium'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2 {
   line-height: calc(22px / var(--mila-interface-scale));
   margin-top: calc(14px / var(--mila-interface-scale));
   margin-bottom: calc(9px / var(--mila-interface-scale));
 }
 
-:root[data-interface-size='small'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 {
+:root[data-interface-size='small'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2 {
   line-height: calc(20px / var(--mila-interface-scale));
   margin-top: calc(12px / var(--mila-interface-scale));
   margin-bottom: calc(8px / var(--mila-interface-scale));
 }
 
-:root:is([data-interface-size='small'], [data-interface-size='medium']) .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2:first-child {
+:root:is([data-interface-size='small'], [data-interface-size='medium']) .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2:first-child {
   margin-top: calc(-4px / var(--mila-interface-scale));
 }
 
-:root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2:first-child:last-child {
+:root[data-interface-size='medium'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2:first-child:last-child {
   margin-top: calc(-3px / var(--mila-interface-scale));
   margin-bottom: calc(8px / var(--mila-interface-scale));
 }
 
-:root[data-interface-size='small'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2:first-child:last-child {
+:root[data-interface-size='small'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2:first-child:last-child {
   margin-top: calc(-3px / var(--mila-interface-scale));
   margin-bottom: calc(7px / var(--mila-interface-scale));
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1 + h1 { margin-top: 20px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1 + h2 { margin-top: -4px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 + h2 { margin-top: 15px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 + h1 { margin-top: 14px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h1 + h1 { margin-top: 20px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h1 + h2 { margin-top: -4px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2 + h2 { margin-top: 15px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2 + h1 { margin-top: 14px; }
 
-:root:is([data-interface-size='small'], [data-interface-size='medium']) .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1 + h2 {
+:root:is([data-interface-size='small'], [data-interface-size='medium']) .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h1 + h2 {
   margin-top: calc(-4px / var(--mila-interface-scale));
 }
 
-:root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 + h1 { margin-top: calc(13px / var(--mila-interface-scale)); }
-:root[data-interface-size='small'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 + h1 { margin-top: calc(12px / var(--mila-interface-scale)); }
+:root[data-interface-size='medium'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2 + h1 { margin-top: calc(13px / var(--mila-interface-scale)); }
+:root[data-interface-size='small'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) h2 + h1 { margin-top: calc(12px / var(--mila-interface-scale)); }
 
 .note-rich-content .note-small-text,
 .note-rich-editor p[data-size='small'] {
@@ -1452,8 +1460,8 @@ body {
   line-height: 18px;
 }
 
-.mila-canvas-note .note-rich-content > p.note-small-text,
-.mila-canvas-note .note-rich-editor > p[data-size='small'] {
+.mila-note-card-typography .note-rich-content > p.note-small-text,
+.mila-note-card-typography .note-rich-editor > p[data-size='small'] {
   font-size: 12px;
   line-height: 20px;
 }
@@ -1466,7 +1474,7 @@ body {
   color: var(--mila-text-body);
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote {
   position: relative;
   margin: 15px 0 15px calc(1px / var(--mila-interface-scale, 1));
   padding: 5px 0 5px calc(14px + 2px / var(--mila-interface-scale, 1));
@@ -1478,7 +1486,7 @@ body {
   quotes: '“' '”' '‘' '’';
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote::before {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote::before {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
@@ -1486,35 +1494,35 @@ body {
   background: var(--mila-note-secondary);
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p { text-align: unset !important; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:last-of-type { margin-bottom: 0; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote + blockquote { margin-top: 10px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote:first-child { margin-top: -5px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote:last-child { margin-bottom: 5px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote > p { text-align: unset !important; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote > p:last-of-type { margin-bottom: 0; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote + blockquote { margin-top: 10px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote:first-child { margin-top: -5px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote:last-child { margin-bottom: 5px; }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:not(:empty):not(:has(.ProseMirror-trailingBreak:only-child)):first-child::before {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote > p:not(:empty):not(:has(.ProseMirror-trailingBreak:only-child)):first-child::before {
   content: var(--mila-quote-open, open-quote);
   line-height: 1em;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:not(:empty):not(:has(.ProseMirror-trailingBreak:only-child)):last-child::after,
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:not(:first-child):last-child::after {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote > p:not(:empty):not(:has(.ProseMirror-trailingBreak:only-child)):last-child::after,
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote > p:not(:first-child):last-child::after {
   content: var(--mila-quote-close, close-quote);
   line-height: 1em;
 }
 
-.mila-canvas-note blockquote.note-authored-quotes {
+.mila-note-card-typography blockquote.note-authored-quotes {
   --mila-quote-open: none;
   --mila-quote-close: none;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:is(:empty, :has(br + br.ProseMirror-trailingBreak), :has(.ProseMirror-trailingBreak:only-child))::after {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote > p:is(:empty, :has(br + br.ProseMirror-trailingBreak), :has(.ProseMirror-trailingBreak:only-child))::after {
   position: absolute;
   bottom: calc(8px / var(--mila-interface-scale, 1));
 }
 
-:root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:has(br + br.ProseMirror-trailingBreak)::after { bottom: calc(7px / var(--mila-interface-scale)); }
-:root[data-interface-size='small'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:has(br + br.ProseMirror-trailingBreak)::after { bottom: calc(6px / var(--mila-interface-scale)); }
+:root[data-interface-size='medium'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote > p:has(br + br.ProseMirror-trailingBreak)::after { bottom: calc(7px / var(--mila-interface-scale)); }
+:root[data-interface-size='small'] .mila-note-card-typography :is(.note-rich-content, .note-rich-editor) blockquote > p:has(br + br.ProseMirror-trailingBreak)::after { bottom: calc(6px / var(--mila-interface-scale)); }
 
 .note-rich-content .note-callout,
 .note-rich-editor .note-callout {
@@ -1558,7 +1566,7 @@ body {
 .note-rich-content span.note-callout-icon,
 .note-rich-editor span.note-callout-icon { pointer-events: none; }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) .note-callout {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1569,14 +1577,14 @@ body {
   background: var(--mila-note-code-bg);
 }
 
-.mila-canvas-note .note-callout > .note-callout-content {
+.mila-note-card-typography .note-callout > .note-callout-content {
   align-self: flex-start;
   min-width: 1em;
   max-width: 100%;
   overflow: hidden;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout::before {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) .note-callout::before {
   content: '⚠️';
   position: absolute;
   top: 11px;
@@ -1587,15 +1595,15 @@ body {
   line-height: 18px;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout[data-callout-icon]::before {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) .note-callout[data-callout-icon]::before {
   content: attr(data-callout-icon);
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout:has(> .note-callout-icon)::before {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) .note-callout:has(> .note-callout-icon)::before {
   content: none;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout-icon {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) .note-callout-icon {
   position: absolute;
   top: 11px;
   left: 11px;
@@ -1613,17 +1621,17 @@ body {
   line-height: 18px;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) button.note-callout-icon { cursor: pointer; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) button.note-callout-icon { cursor: pointer; }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) button.note-callout-icon:hover,
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) button.note-callout-icon:focus-visible {
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) button.note-callout-icon:hover,
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) button.note-callout-icon:focus-visible {
   background: color-mix(in srgb, var(--mila-black) 8%, transparent);
   outline: none;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout:first-child { margin-top: 0; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout:last-child { margin-bottom: 10px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout + p { margin-top: 10px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) .note-callout:first-child { margin-top: 0; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) .note-callout:last-child { margin-bottom: 10px; }
+.mila-note-card-typography :is(.note-rich-content, .note-rich-editor) .note-callout + p { margin-top: 10px; }
 
 .note-rich-content ul,
 .note-rich-content ol,
@@ -1950,6 +1958,31 @@ body {
 
 .mila-drag-visual-over-board {
   transform: scale(0.84);
+}
+
+.mila-toolbar-drag-preview {
+  width: max-content;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.mila-toolbar-drag-preview[data-live] {
+  position: fixed;
+  z-index: var(--z-drag);
+  inset: 0 auto auto 0;
+  transform-origin: top left;
+  opacity: 1;
+  filter: drop-shadow(0 1px 2px var(--mila-table-shadow));
+}
+
+.mila-toolbar-drag-preview[data-live][data-drag-lift] {
+  filter: drop-shadow(0 4px 8px var(--mila-more-shadow));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mila-toolbar-drag-preview[data-live] {
+    transition: filter 100ms ease-out;
+  }
 }
 
 .mila-topbar-breadcrumbs {

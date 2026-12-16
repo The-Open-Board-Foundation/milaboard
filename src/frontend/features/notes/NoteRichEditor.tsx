@@ -63,7 +63,7 @@ interface CalloutPickerState {
 const MENTION_EDITOR_MODES = new Set<string>(['note', 'todo', 'comment']);
 
 const getMeasuredEditorHeight = (element: HTMLElement, mode: string) => {
-  if (mode === 'note' && element.closest('.mila-canvas-note')) {
+  if (mode === 'note' && element.closest('.mila-note-card-typography')) {
     const height = Number.parseFloat(window.getComputedStyle(element).height);
     if (Number.isFinite(height) && height > 0) return height;
   }

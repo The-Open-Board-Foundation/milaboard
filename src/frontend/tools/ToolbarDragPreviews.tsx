@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type RefObject } from 'react';
 import { getCardTool, resolveDropSpec, tools, toolbarVariantPreviews } from './registry';
 import type { CardTool, ItemData } from './cardConfiguration';
 import { TOOLBAR_LINE_PREVIEW_SIZE } from './toolbarDragHotspot';
@@ -6,21 +6,22 @@ import { TOOLBAR_LINE_PREVIEW_SIZE } from './toolbarDragHotspot';
 function renderPreview(id: string, tool: CardTool, dataOverrides: ItemData) {
   const ghostId = `ghost-${id}`;
   const item = { id: ghostId, type: tool.type, x: 0, y: 0, data: { ...tool.getInitialData(), ...dataOverrides } };
-  return <div id={ghostId} key={ghostId} className="w-fit opacity-70">
+  return <div data-toolbar-preview={id} key={ghostId} className="mila-toolbar-drag-preview">
     {tool.render(item, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}
   </div>;
 }
 
-function ToolbarDragPreviews() {
+function ToolbarDragPreviews({ hostRef }: { hostRef: RefObject<HTMLDivElement | null> }) {
   return (
-    <div className="mila-world-content absolute top-[-9999px] left-[-9999px] pointer-events-none" aria-hidden="true" inert={true}>
+    <div ref={hostRef} className="mila-world-content absolute top-[-9999px] left-[-9999px] pointer-events-none" aria-hidden="true" inert={true}>
+      <canvas width={1} height={1} />
       {tools.map(tool => renderPreview(tool.type, tool, {}))}
       {toolbarVariantPreviews.map(id => {
         const spec = resolveDropSpec(id);
         const tool = getCardTool(spec.type);
         return tool ? renderPreview(id, tool, spec.dataOverrides) : null;
       })}
-      <div id="ghost-arrow" className="w-fit opacity-70">
+      <div data-toolbar-preview="arrow" className="mila-toolbar-drag-preview">
         <svg width={TOOLBAR_LINE_PREVIEW_SIZE.width} height={TOOLBAR_LINE_PREVIEW_SIZE.height} viewBox="0 0 160 32">
           <defs>
             <marker id="ghost-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
