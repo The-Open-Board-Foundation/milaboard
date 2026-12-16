@@ -1,3 +1,4 @@
+import { elementsAtOverviewPoint } from '../canvas/overviewPointerTargets';
 import { ViewportPositionContext, ViewportScaleContext } from '../canvas/canvasCardViewport';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { createPortal } from 'react-dom';
@@ -62,10 +63,10 @@ const isBlankCanvasDrop = (ctx: any, clientX: any, clientY: any) => {
   if (!(board instanceof HTMLElement) || board.getAttribute('data-board-surface') === null) return false;
   const rect = board.getBoundingClientRect();
   if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return false;
-  const elements = document.elementsFromPoint(clientX, clientY);
+  const elements = elementsAtOverviewPoint(clientX, clientY);
   for (const element of elements) {
     if (!(element instanceof Element) || element.closest('[data-attached-comment-drag-pin]')) continue;
-    if (element.closest('[data-board-item-id], [data-unsorted-item-id], [role="dialog"], [role="menu"], [data-toolbar-size], [data-note-toolbar], [data-unsorted-dropzone], #unsorted-dropzone')) {
+    if (element.closest('[data-overview-previews], [data-board-item-id], [data-unsorted-item-id], [role="dialog"], [role="menu"], [data-toolbar-size], [data-note-toolbar], [data-unsorted-dropzone], #unsorted-dropzone')) {
       return false;
     }
   }

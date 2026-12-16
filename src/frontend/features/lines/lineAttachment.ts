@@ -1,3 +1,4 @@
+import { elementsAtOverviewPoint } from '../canvas/overviewPointerTargets';
 import { SECTION_CANVAS, itemSection } from '../../../shared/domain/itemSections';
 import { DOCUMENT_DISPLAY_MODES } from '../../../shared/domain/documentContent';
 import { ITEM_TYPES } from '../../../shared/domain/itemTypes';
@@ -8,8 +9,9 @@ import { snapLineEndpoint } from './lineSnap';
 // cannot accidentally connect a line to a card behind them.
 export function findLineAttachmentTarget(event: any, board: any, itemById: any, excludedId: any) {
   if (!board) return null;
-  for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
+  for (const element of elementsAtOverviewPoint(event.clientX, event.clientY)) {
     if (element.closest('[role="dialog"], [role="menu"], [data-toolbar-size]')) return null;
+    if (element.matches('[data-overview-previews]')) return null;
     const owner = element.closest('[data-board-item-id]');
     if (!owner || !board.contains(owner)) continue;
     const item = itemById.get(owner.getAttribute('data-board-item-id'));

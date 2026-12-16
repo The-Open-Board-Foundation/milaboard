@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { getOverviewAppearance } from './overviewCardAppearance';
 import { ViewportPositionContext } from './canvasCardViewport';
+import { registerOverviewPointerTarget } from './overviewPointerTargets';
 
 export type OverviewViewport = { w: number; h: number };
 export type OverviewPreview = ReturnType<typeof getOverviewAppearance> & {
@@ -21,7 +22,7 @@ export type OverviewPreviewControls = {
 
 export type OverviewColors = { background: string; foreground: string; border: string; selection: string };
 
-export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget, getColors, selected, controls, interactive }: {
+export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget, getColors, selected, controls, interactive, domTargets = false, clipGaps = true }: {
   previews: OverviewPreview[];
   viewport: OverviewViewport;
   pixelBudget: number;
@@ -29,10 +30,19 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
   selected: ReadonlySet<string>;
   controls: OverviewPreviewControls;
   interactive: boolean;
+  domTargets?: boolean;
+  clipGaps?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { x = 0, y = 0, scale = 1 } = useContext(ViewportPositionContext) ?? {};
-  const { w: width, h: height } = viewport;
+  const { x: panX = 0, y: panY = 0, scale = 1 } = useContext(ViewportPositionContext) ?? {};
+  // Keep the settled raster in world coordinates during small pans. The
+  // extra strip covers the viewport until it crosses the next culling cell.
+  const padX = domTargets ? Math.max(1, Math.floor(viewport.w / 4)) : 0;
+  const padY = domTargets ? Math.max(1, Math.floor(viewport.h / 4)) : 0;
+  const x = padX ? (Math.floor(panX / padX) + 1) * padX : panX;
+  const y = padY ? (Math.floor(panY / padY) + 1) * padY : panY;
+  const width = viewport.w + padX;
+  const height = viewport.h + padY;
   const geometry = useMemo(() => {
     const cards = [];
     let left = width;
@@ -51,15 +61,17 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
       right = Math.max(right, Math.min(width, Math.ceil(px + w)));
       bottom = Math.max(bottom, Math.min(height, Math.ceil(py + h)));
     }
-    const clip = cards.map(({ px, py, w, h }) => {
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const clip = clipGaps ? cards.map(({ px, py, w, h }) => {
       const x1 = Math.max(0, px - left);
       const y1 = Math.max(0, py - top);
       const x2 = Math.min(right - left, px + w - left);
       const y2 = Math.min(bottom - top, py + h - top);
-      return `M${x1.toFixed(2)} ${y1.toFixed(2)}H${x2.toFixed(2)}V${y2.toFixed(2)}H${x1.toFixed(2)}Z`;
-    }).join('');
+      const clipLeft = round(x1);
+      return `M${clipLeft} ${round(y1)}H${round(x2)}V${round(y2)}H${clipLeft}Z`;
+    }).join('') : undefined;
     return { cards, left, top, width: right - left, height: bottom - top, clip };
-  }, [previews, x, y, scale, width, height]);
+  }, [previews, x, y, scale, width, height, clipGaps]);
 
   const ratio = Math.min(1, Math.sqrt(pixelBudget / Math.max(1, geometry.width * geometry.height)));
   const bufferWidth = Math.max(1, Math.floor(geometry.width * ratio));
@@ -97,18 +109,25 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
     }
   }, [geometry, getColors, scale, selected, bufferWidth, bufferHeight]);
 
-  const first = geometry.cards[0]?.preview;
-  if (!first) return null;
-  const hit = (event: MouseEvent<HTMLCanvasElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const px = event.clientX - rect.left + geometry.left;
-    const py = event.clientY - rect.top + geometry.top;
+  const pick = useMemo(() => (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    const px = clientX - rect.left + geometry.left;
+    const py = clientY - rect.top + geometry.top;
     for (let index = geometry.cards.length - 1; index >= 0; index--) {
       const card = geometry.cards[index];
       if (px >= card.px && px <= card.px + card.w && py >= card.py && py <= card.py + card.h) return card.preview;
     }
     return undefined;
-  };
+  }, [geometry]);
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    if (!canvas || !domTargets || !interactive) return;
+    return registerOverviewPointerTarget(canvas, (clientX, clientY) => pick(canvas, clientX, clientY)?.item.id);
+  }, [domTargets, interactive, pick]);
+
+  const first = geometry.cards[0]?.preview;
+  if (!first) return null;
+  const hit = (event: MouseEvent<HTMLCanvasElement>) => pick(event.currentTarget, event.clientX, event.clientY);
 
   return <canvas
     ref={ref}
@@ -122,13 +141,14 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
       height: geometry.height,
       transform: `scale(${1 / scale})`,
       // A gap between previews must let the pointer reach the cards below.
-      clipPath: `path('${geometry.clip}')`,
+      clipPath: geometry.clip ? `path('${geometry.clip}')` : undefined,
       pointerEvents: interactive ? 'auto' : 'none'
     }}
     data-overview-previews=""
-    role="group"
-    aria-label={first.label}
-    tabIndex={interactive && geometry.cards.some(({ preview }) => controls.canFocus?.(preview.item)) ? 0 : undefined}
+    role={domTargets ? undefined : "group"}
+    aria-hidden={domTargets || undefined}
+    aria-label={domTargets ? undefined : first.label}
+    tabIndex={!domTargets && interactive && geometry.cards.some(({ preview }) => controls.canFocus?.(preview.item)) ? 0 : undefined}
     onFocus={event => {
       const backward = event.relatedTarget instanceof Node
         && Boolean(event.currentTarget.compareDocumentPosition(event.relatedTarget) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -136,7 +156,7 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
       const next = cards.find(({ preview }) => controls.canFocus?.(preview.item));
       if (next) controls.onFocus?.(next.preview.item);
     }}
-    onMouseDown={event => event.preventDefault()}
+    onMouseDown={event => { if (clipGaps || hit(event)) event.preventDefault(); }}
     onPointerMove={event => {
       const preview = hit(event);
       event.currentTarget.title = preview?.preview ?? '';

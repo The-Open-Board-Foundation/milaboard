@@ -23,6 +23,7 @@ import { isLineType } from '../tools/cardCapabilities';
 import { ViewportPositionContext, ViewportScaleContext } from '../features/canvas/canvasCardViewport';
 import { MAX_CANVAS_ITEMS } from '../features/canvas/usePreventOverlap';
 import CanvasOverviewPreviews, { type OverviewColors, type OverviewPreview, type OverviewPreviewControls, type OverviewViewport } from '../features/canvas/CanvasOverviewPreviews';
+import { resolveOverviewPointerTarget } from '../features/canvas/overviewPointerTargets';
 import { getOverviewAppearance } from '../features/canvas/overviewCardAppearance';
 import { preloadNoteRichEditor } from '../features/notes/loadNoteRichEditor';
 
@@ -88,15 +89,16 @@ function ScaledBoardItem(props: Record<string, any>) {
   return <BoardItem {...props} transform={{ scale }} resizeContext={resizeContext} />;
 }
 
-const CanvasLayerItem = memo(function CanvasLayerItem({ item, measurementOnly, overview, compactOverview, overviewEligible, renderItem }: {
+const CanvasLayerItem = memo(function CanvasLayerItem({ item, measurementOnly, overview, compactOverview, rasterTarget, overviewEligible, renderItem }: {
   item: any;
   measurementOnly: boolean;
   overview: boolean;
   compactOverview: boolean;
+  rasterTarget?: boolean;
   overviewEligible: boolean;
   renderItem: (item: any, options: Record<string, any>) => React.ReactElement;
 }) {
-  return renderItem(item, { measurementOnly, overview, compactOverview, overviewEligible });
+  return renderItem(item, { measurementOnly, overview, compactOverview, rasterTarget, overviewEligible });
 });
 
 type CanvasLayerEntry = {
@@ -106,6 +108,46 @@ type CanvasLayerEntry = {
   immediate: boolean;
   measurementOnly: boolean;
 };
+
+function getCompactRasterRuns(entries: CanvasLayerEntry[], blockIds: ReadonlyMap<string, number>, detailed: ReadonlySet<string>) {
+  const blocks = new Map<number, CanvasLayerEntry[]>();
+  for (const entry of entries) {
+    if (entry.dragging) continue;
+    const id = blockIds.get(entry.item.id);
+    if (id === undefined) continue;
+    const block = blocks.get(id);
+    if (block) block.push(entry);
+    else blocks.set(id, [entry]);
+  }
+  const eligible = (entry: CanvasLayerEntry) => entry.overviewEligible && !entry.immediate && !detailed.has(entry.item.id);
+  const runs: CanvasLayerEntry[][] = [];
+  let previousPure: CanvasLayerEntry[] | undefined;
+  for (const block of blocks.values()) {
+    if (block.every(eligible)) {
+      if (previousPure) {
+        for (const entry of block) previousPure.push(entry);
+      } else {
+        previousPure = [...block];
+        runs.push(previousPure);
+      }
+      continue;
+    }
+    previousPure = undefined;
+    let run: CanvasLayerEntry[] | undefined;
+    for (const entry of block) {
+      if (!eligible(entry)) {
+        run = undefined;
+      } else {
+        if (!run) {
+          run = [];
+          runs.push(run);
+        }
+        run.push(entry);
+      }
+    }
+  }
+  return runs;
+}
 
 const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, renderedItems, groupCards, containBlocks, viewportCards, overviewMode, overviewScale, overviewPanCell, isPreview, renderItem, raster }: {
   scope: unknown;
@@ -184,8 +226,38 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
   const { modes: cardModes, rasterPreviews } = useProgressiveCanvasCards(scope, requests, progressive,
     overviewScale, overviewPanCell, overviewMode, getRestoreRequests, tooManyRuns);
 
-  const getColors = useMemo(() => rasterPreviews ? createRasterColorReader(raster.theme) : null,
-    [rasterPreviews, raster.theme]);
+  const compactRaster = progressive && overviewMode === 'compact' && groupCards;
+  const hasRaster = rasterPreviews || compactRaster;
+  const getColors = useMemo(() => hasRaster ? createRasterColorReader(raster.theme) : null,
+    [hasRaster, raster.theme]);
+  // The missing-to-compact transition does not change the visual plan.
+  // Existing detailed cards split the raster until they become compact.
+  const detailedIds = useMemo(() => {
+    if (!compactRaster) return EMPTY_IDS;
+    let ids: Set<string> | undefined;
+    for (const { item, overviewEligible, immediate } of entries) {
+      if (!overviewEligible || immediate) continue;
+      const mode = cardModes.get(item.id);
+      if (mode && mode !== 'compact') (ids ??= new Set()).add(item.id);
+    }
+    return ids ?? EMPTY_IDS;
+  }, [cardModes, compactRaster, entries]);
+  const useCompactLayers = useMemo(() => {
+    const viewport = raster.viewport;
+    if (!compactRaster || !viewport || !getColors) return null;
+    const runs = getCompactRasterRuns(entries, blockIds, detailedIds);
+    if (!runs.length || runs.length > MAX_OVERVIEW_CANVASES) return null;
+    const pixelBudget = viewport.w * viewport.h * 3 / runs.length;
+    // Leave gaps unclipped only when the raster owns the entire card layer.
+    const clipGaps = runs.length !== 1 || runs[0].length !== entries.length;
+    return new Map(runs.map(run => {
+      const firstId = run[0].item.id;
+      return [firstId, <CanvasOverviewPreviews key={`compact-${firstId}`} domTargets clipGaps={clipGaps}
+        previews={run.map(({ item }) => raster.getPreview(item))}
+        viewport={viewport} pixelBudget={pixelBudget} getColors={getColors}
+        selected={raster.selected} controls={raster.controls} interactive={raster.interactive} />] as const;
+    }));
+  }, [blockIds, compactRaster, detailedIds, entries, getColors, raster]);
   const showOverview = overviewMode !== 'full';
   const flatItems: React.ReactElement[] = [];
   type PreviewRun = { key: string; items: any[] };
@@ -193,10 +265,10 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
   let blockId: number | undefined;
   let members: (React.ReactElement | PreviewRun)[] | undefined;
   let run: PreviewRun | undefined;
-  const canRaster = rasterPreviews && raster.viewport;
-  const renderCard = (item: any, mode: CanvasCardRequest['mode'], overviewEligible: boolean, immediate: boolean, measurementOnly: boolean) => (
+  const canRaster = !useCompactLayers && rasterPreviews && raster.viewport;
+  const renderCard = (item: any, mode: CanvasCardRequest['mode'], overviewEligible: boolean, immediate: boolean, measurementOnly: boolean, rasterTarget = false) => (
     <CanvasLayerItem key={item.id} item={item} measurementOnly={measurementOnly}
-      overview={mode !== 'full'} compactOverview={mode === 'compact'}
+      overview={mode !== 'full'} compactOverview={mode === 'compact'} rasterTarget={rasterTarget}
       overviewEligible={mode !== 'full' || (overviewEligible && immediate && (showOverview || rasterPreviews))}
       renderItem={renderItem} />
   );
@@ -205,7 +277,8 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
     if (dragging) continue;
     const mode = overviewEligible && !immediate ? cardModes.get(item.id) : 'full';
     const id = blockIds.get(item.id);
-    if (!mode && (!canRaster || id === undefined)) continue;
+    const staticLayer = useCompactLayers?.get(item.id);
+    if (!mode && !staticLayer && (!canRaster || id === undefined)) continue;
     if (id !== blockId) {
       blockId = id;
       members = id === undefined ? undefined : blocks.get(id);
@@ -215,7 +288,8 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
       }
       run = undefined;
     }
-    if (!mode && members) {
+    if (staticLayer) members?.push(staticLayer);
+    if (!mode && !staticLayer && members) {
       if (!run) {
         run = { key: `previews-${item.id}`, items: [] };
         members.push(run);
@@ -225,7 +299,7 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
     }
     if (!mode) continue;
     run = undefined;
-    const rendered = renderCard(item, mode, overviewEligible, immediate, measurementOnly);
+    const rendered = renderCard(item, mode, overviewEligible, immediate, measurementOnly, Boolean(useCompactLayers && mode === 'compact'));
     if (members) members.push(rendered);
     else flatItems.push(isPreview
       ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider>
@@ -708,7 +782,7 @@ export default function BoardCanvas({
     const focused = focusOptions.isPresentationFocus;
     const interactive = isLive && !focused;
     if (focusOptions.overview) {
-      return <BoardItem key={item.id} item={item} overview compactOverview={focusOptions.compactOverview}
+      return <BoardItem key={item.id} item={item} overview compactOverview={focusOptions.compactOverview} rasterTarget={focusOptions.rasterTarget}
         getItemDimensions={getRenderItemDimensions} isSelected={interactive && selectedIdSet.has(item.id)}
         readOnly={readOnly} isDrawingActive={interactive && Boolean(drawingMode)}
         onItemPointerDown={interactive ? onItemPointerDown : undefined}
@@ -926,7 +1000,8 @@ export default function BoardCanvas({
       click.second = true;
       click.released = false;
       click.pointerId = event.pointerId;
-    } else if (!(event.target instanceof HTMLCanvasElement && event.target.hasAttribute('data-overview-previews'))) {
+    } else if (!(event.target instanceof HTMLCanvasElement && event.target.hasAttribute('data-overview-previews'))
+        || resolveOverviewPointerTarget(event.target, event.clientX, event.clientY) === event.currentTarget) {
       rasterClick.current = null;
     }
   };

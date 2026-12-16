@@ -2,11 +2,11 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MAX_CANVAS_ITEMS } from './usePreventOverlap';
 
 // Text previews lay out text. Full cards can also mount and measure editors.
-const CARDS_PER_FRAME = { compact: 750, overview: 500, full: 50 };
+const CARDS_PER_FRAME = { compact: 288, overview: 88, full: 24 };
 const RESTORE_LIMITS = {
-  compact: { start: 224, min: 224, max: 320 },
-  overview: { start: 96, min: 48, max: 192 },
-  full: { start: 24, min: 12, max: 50 },
+  compact: { start: 224, min: 128 },
+  overview: { start: 64, min: 24 },
+  full: { start: 16, min: 8 },
 };
 const RESTORE_TARGET_MS = 400;
 const RESTORE_FRAME_GAP_MS = 100;
@@ -44,6 +44,7 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
   const collapsed = active?.collapsed ?? false;
   const committed = useRef({ modes, rasterPreviews, collapsed });
   const zoom = useRef<{ generation: typeof generation; scale?: number; panCell?: string; lastChange: number; direction: number; deferUntil: number } | null>(null);
+  const restoreWork = useRef<{ start: number | null; duration: number }>({ start: null, duration: 0 });
   const scheduledFrame = useRef<number | null>(null);
   const advance = useRef<((time: number) => void) | null>(null);
   const schedule = useCallback(() => {
@@ -56,6 +57,11 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
 
   useLayoutEffect(() => {
     committed.current = { modes, rasterPreviews, collapsed };
+    const work = restoreWork.current;
+    if (work.start !== null) {
+      work.duration = performance.now() - work.start;
+      work.start = null;
+    }
     schedule();
   }, [modes, rasterPreviews, collapsed, schedule]);
 
@@ -63,6 +69,7 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
     if (scheduledFrame.current !== null) cancelAnimationFrame(scheduledFrame.current);
     scheduledFrame.current = null;
     advance.current = null;
+    restoreWork.current = { start: null, duration: 0 };
   }, [generation, progressive]);
 
   useLayoutEffect(() => {
@@ -85,13 +92,15 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
       const { modes: previous, rasterPreviews: wasRaster, collapsed: wasCollapsed } = committed.current;
       // Dense compact DOM also costs layout time when zooming in. Once
       // collapsed, keep ordinary cards on the raster until settling.
+      const collapseToCompact = defer && zoomingOut && overviewMode === 'compact';
       const collapse = defer && (wasCollapsed || (allowCollapse
-        && (zoomingOut ? tooManyRuns(previous) : hasDenseCompactCards(previous))));
+        && (zoomingOut ? collapseToCompact || tooManyRuns(previous) : hasDenseCompactCards(previous))));
       let current = new Map<string, CardMode>();
       const pending: Record<CardMode, string[]> = { compact: [], overview: [], full: [] };
+      const compactUpgrades: string[] = [];
       const cursor: Record<CardMode, number> = { compact: 0, overview: 0, full: 0 };
       const cardModes = ['compact', 'overview', 'full'] as const;
-      const restoring = wasRaster && !defer;
+      const restoring = !defer && (wasRaster || overviewMode === 'compact');
       const batchSizes = { compact: RESTORE_LIMITS.compact.start, overview: RESTORE_LIMITS.overview.start,
         full: RESTORE_LIMITS.full.start };
       const restoreStarted = performance.now();
@@ -100,17 +109,22 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
       let changed = collapse !== wasCollapsed;
       let missing = 0;
       for (const { id, mode, immediate } of restoring ? getRestoreRequests() : requests) {
-        const existing = collapse && !immediate ? undefined : previous.get(id);
+        const mounted = previous.get(id);
+        const existing = collapse && !immediate && !(collapseToCompact && mounted === 'compact') ? undefined : mounted;
         if (existing === undefined && !immediate) missing++;
         if (immediate || existing === mode) {
           if (existing !== mode) changed = true;
           current.set(id, mode);
         } else {
           if (existing) current.set(id, existing);
-          if (!defer) pending[mode].push(id);
+          if (!defer) {
+            if (mode === 'compact' && existing) compactUpgrades.push(id);
+            else pending[mode].push(id);
+          }
         }
       }
 
+      if (compactUpgrades.length) pending.compact = compactUpgrades.concat(pending.compact);
       const keepRaster = (defer && (zoomingOut || collapse)) || wasRaster;
       const hasPending = () => cardModes.some(mode => cursor[mode] < pending[mode].length);
       if (!hasPending() && !changed && current.size === previous.size && (keepRaster && missing > 0) === wasRaster) {
@@ -119,24 +133,34 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
       }
 
       advance.current = time => {
+        const startedAt = performance.now();
         const elapsed = previousFrame === undefined ? 0 : time - previousFrame;
         previousFrame = time;
-        // A long wait between frames can come from browser throttling.
-        // Use the original batch caps to make progress after a wait.
-        const catchUp = elapsed > RESTORE_FRAME_GAP_MS || time - restoreStarted >= RESTORE_TARGET_MS;
+        const work = restoreWork.current.duration;
+        // A throttled frame can be late even when the last commit was cheap.
+        const catchUp = work <= 8 && (elapsed > RESTORE_FRAME_GAP_MS
+          || (elapsed > 0 && elapsed <= 16 && time - restoreStarted >= RESTORE_TARGET_MS));
         const next = new Map(current);
         for (const mode of cardModes) {
           const ids = pending[mode];
           if (cursor[mode] === ids.length) continue;
-          if (restoring && !catchUp && elapsed > 0) {
-            const { min, max } = RESTORE_LIMITS[mode];
+          const max = CARDS_PER_FRAME[mode];
+          if (restoring && (elapsed > 0 || work > 0)) {
+            const { min } = RESTORE_LIMITS[mode];
             const size = batchSizes[mode];
-            // React commits and browser paint both contribute to the interval.
-            // Back off faster than we ramp up after a long frame.
-            if (elapsed > 40) batchSizes[mode] = Math.max(min, Math.floor(size * 0.7));
-            else if (elapsed < 20) batchSizes[mode] = Math.min(max, Math.ceil(size * 1.15));
+            if (mode === 'compact') {
+              const missedFrame = elapsed > 16 && elapsed <= RESTORE_FRAME_GAP_MS;
+              if (work > 8 || missedFrame) batchSizes[mode] = Math.max(min, Math.floor(size * 0.75));
+              else if (work < 8 && elapsed > 0) batchSizes[mode] = Math.min(max, Math.ceil(size * 1.15));
+            } else {
+              // Measure through the commit so normal refresh intervals do
+              // not count as work. A missed frame also covers paint cost.
+              const missedFrame = work >= 8 && elapsed > 20 && elapsed <= RESTORE_FRAME_GAP_MS;
+              if (work > 11 || missedFrame) batchSizes[mode] = Math.max(min, Math.floor(size * 0.75));
+              else if (work < 8) batchSizes[mode] = Math.min(max, Math.ceil(size * 1.15));
+            }
           }
-          const limit = restoring && !catchUp ? batchSizes[mode] : CARDS_PER_FRAME[mode];
+          const limit = !restoring || (mode === 'compact' && catchUp) ? max : batchSizes[mode];
           const end = Math.min(ids.length, cursor[mode] + limit);
           for (; cursor[mode] < end; cursor[mode]++) {
             const id = ids[cursor[mode]];
@@ -145,6 +169,7 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
           }
         }
         current = next;
+        if (restoring) restoreWork.current.start = startedAt;
         setSnapshot({ generation, modes: next, rasterPreviews: keepRaster && missing > 0, collapsed: collapse });
         if (!hasPending()) advance.current = null;
       };

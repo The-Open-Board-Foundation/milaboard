@@ -1,3 +1,4 @@
+import { elementsAtOverviewPoint } from '../canvas/overviewPointerTargets';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { keepSectionRenderableArrows } from '../../../shared/domain/boardItems';
 import { canAttachComment, findCommentDropTarget } from './commentDropTarget';
@@ -148,7 +149,7 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
   const locateDropTarget = useCallback((clientX: any, clientY: any, excludedItemId: any = null) => {
     const current = stateRef.current;
     if (!current) return null;
-    for (const element of document.elementsFromPoint(clientX, clientY)) {
+    for (const element of elementsAtOverviewPoint(clientX, clientY)) {
       if (element.closest('[data-attached-comment-drag-pin]')) continue;
       if (element.closest('[role="dialog"], [role="menu"], [data-toolbar-size]')) return null;
       const unsortedZone = element.closest('#unsorted-dropzone');
@@ -160,6 +161,7 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
         if (!element.closest('[data-unsorted-item-id]')) return null;
         return findCommentDropTarget(current.allItems, element);
       }
+      if (element.matches('[data-overview-previews]')) return null;
       const owner = element.closest('[data-board-item-id], [data-unsorted-item-id]');
       if (owner && excludedItemId && (owner.getAttribute('data-board-item-id') === excludedItemId
           || owner.getAttribute('data-unsorted-item-id') === excludedItemId)) continue;

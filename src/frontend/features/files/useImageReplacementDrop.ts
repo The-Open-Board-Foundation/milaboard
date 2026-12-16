@@ -1,3 +1,4 @@
+import { elementsAtOverviewPoint } from '../canvas/overviewPointerTargets';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { keepSectionRenderableArrows } from '../../../shared/domain/boardItems';
 import { getNoteText } from '../../../shared/domain/noteContent';
@@ -161,8 +162,9 @@ export function useImageReplacementDrop({ stateRef, setAllItems, attachments, se
     const live = stateRef.current;
     if (!live || (!allowReadOnly && live.isReadOnly) || !live.boardLoaded || live.loadedBoardKey !== live.boardKey) return null;
     if (!hasReplacementCandidate(live.allItems, sourceId)) return null;
-    for (const element of document.elementsFromPoint(x, y)) {
+    for (const element of elementsAtOverviewPoint(x, y)) {
       if (element.closest('[role="dialog"], [role="menu"], [data-toolbar-size]')) return null;
+      if (element.matches('[data-overview-previews]')) return null;
       const owner = element.closest('[data-board-item-id], [data-unsorted-item-id]');
       if (!owner || getDropOwnerId(owner) === sourceId) continue;
       const node = element.closest('[data-image-replacement-target]');

@@ -1,3 +1,4 @@
+import { elementsAtOverviewPoint } from '../canvas/overviewPointerTargets';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { sharedBoardPath } from '../../../shared/api/routes';
@@ -163,10 +164,11 @@ export function useBoardItemDrop({
   ): BoardItemDropTarget | null => {
     const live = stateRef.current;
     if (!sourceCanSave(live)) return null;
-    for (const element of document.elementsFromPoint(clientX, clientY)) {
+    for (const element of elementsAtOverviewPoint(clientX, clientY)) {
       const breadcrumbNode = element.closest('[data-breadcrumb-board-id]');
       if (breadcrumbNode) return breadcrumbDropTarget(breadcrumbNode, live, draggedBoardIds);
       if (element.closest('[role="dialog"], [role="menu"], [data-toolbar-size]')) return null;
+      if (element.matches('[data-overview-previews]')) return null;
       const owner = element.closest('[data-board-item-id], [data-unsorted-item-id]');
       const ownerId = owner?.getAttribute('data-board-item-id') || owner?.getAttribute('data-unsorted-item-id');
       if (ownerId && draggedIds.has(ownerId)) continue;

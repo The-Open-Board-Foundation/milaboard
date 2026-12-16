@@ -1,3 +1,4 @@
+import { resolveOverviewPointerTarget } from '../canvas/overviewPointerTargets';
 import { useCallback, useEffect, useRef } from 'react';
 import { createId } from '../../../shared/id';
 import { createCommentContent } from '../../../shared/domain/commentContent';
@@ -23,7 +24,7 @@ export function useCommentToolbarDrop({ stateRef, setAllItems, commentActions }:
 
   const hover = useCallback((event: any, token: any) => {
     const current = stateRef.current;
-    const target = token && current?.canWriteComments && findCommentDropTarget(current.allItems, event.target);
+    const target = token && current?.canWriteComments && findCommentDropTarget(current.allItems, resolveOverviewPointerTarget(event.target, event.clientX, event.clientY));
     if (!target) { clear(); return false; }
     const previous: any = hoverRef.current;
     if (previous?.token === token && previous.itemId === target.item.id && previous.columnId === target.columnId && previous.taskId === target.taskId
@@ -45,7 +46,7 @@ export function useCommentToolbarDrop({ stateRef, setAllItems, commentActions }:
   const drop = useCallback((event: any, token: any) => {
     const entry: any = hoverRef.current;
     const current = stateRef.current;
-    const target = current && findCommentDropTarget(current.allItems, event.target);
+    const target = current && findCommentDropTarget(current.allItems, resolveOverviewPointerTarget(event.target, event.clientX, event.clientY));
     const accepted = entry?.ready && token && entry.token === token && current?.canWriteComments
       && current.boardLoaded && current.loadedBoardKey === current.boardKey
       && current.boardKey === entry.boardKey && current.actorIdentity === entry.actorIdentity

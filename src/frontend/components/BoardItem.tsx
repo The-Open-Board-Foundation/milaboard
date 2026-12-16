@@ -90,7 +90,7 @@ function handleCardEntryKey(event: React.KeyboardEvent<HTMLDivElement>, canEnter
 }
 
 function renderOverviewItem({
-  item, compactOverview, getItemDimensions, isSelected, isDrawingActive, readOnly,
+  item, compactOverview, rasterTarget, getItemDimensions, isSelected, isDrawingActive, readOnly,
   onSelectOverviewItem, onItemPointerDown, onShowContextMenu, setEditingItem,
   setDrawingMode, updateItemData, openBoard, childCounts,
 }: Record<string, any>) {
@@ -101,7 +101,7 @@ function renderOverviewItem({
   const edit = () => setEditingItem(item.id);
   return (
     <div
-      className={`absolute group border select-none${compactOverview ? ' mila-card-overview-compact' : ' overflow-hidden transition-opacity duration-normal whitespace-pre-wrap break-words p-2 text-sm leading-tight'}${isSelected ? ' mila-card-selected' : ''}${isDrawingActive ? ' pointer-events-none' : ''}`}
+      className={`absolute group border select-none${compactOverview ? ' mila-card-overview-compact' : ' overflow-hidden transition-opacity duration-normal whitespace-pre-wrap break-words p-2 text-sm leading-tight'}${isSelected ? ' mila-card-selected' : ''}${isDrawingActive ? ' pointer-events-none' : ''}${rasterTarget ? ' mila-overview-raster-target' : ''}`}
       style={{ ...dimensions, left: item.x, top: item.y, isolation: compactOverview ? undefined : 'isolate',
         backgroundColor: background || 'var(--mila-card-bg)', color: foreground || 'var(--mila-card-text)',
         borderColor: 'var(--mila-card-border)', borderLeft: accent ? `4px solid ${accent}` : undefined }}
