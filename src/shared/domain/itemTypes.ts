@@ -24,6 +24,7 @@ export interface CardCapabilities {
   readOnlyOpen?: boolean;
   readOnlyMenu?: boolean;
   line?: boolean;
+  container?: boolean;
   unsorted?: boolean;
   attachedComments?: boolean;
   reactions?: boolean;
@@ -33,8 +34,8 @@ export interface CardCapabilities {
 export const ITEM_CAPABILITIES: Readonly<Record<BoardItemType, CardCapabilities>> = {
   arrow: { line: true },
   board: { boardReference: true, readOnlyOpen: true, readOnlyMenu: true, unsorted: true },
-  color: { attachedComments: true, unsorted: true },
-  column: { attachedComments: true, unsorted: true },
+  color: { attachedComments: true, reactions: true, unsorted: true },
+  column: { container: true, attachedComments: true, unsorted: true },
   comment: { unsorted: true },
   draw: { attachedComments: true },
   document: { attachedComments: true, reactions: true, gitAttachments: true, unsorted: true },
@@ -58,8 +59,8 @@ export const hasItemCapability = (itemOrType: unknown, capability: keyof CardCap
 export const supportsAttachedComments = (itemOrType: unknown) => hasItemCapability(itemOrType, 'attachedComments');
 export const supportsItemReactions = (itemOrType: unknown) => hasItemCapability(itemOrType, 'reactions');
 
-export const isContainerItem = (item: unknown) => item !== null && typeof item === 'object' && 'type' in item && item.type === ITEM_TYPES.COLUMN;
-export const isArrowItem = (item: unknown) => item !== null && typeof item === 'object' && 'type' in item && item.type === ITEM_TYPES.ARROW;
+export const isContainerItem = (item: unknown) => item !== null && typeof item === 'object' && hasItemCapability(item, 'container');
+export const isArrowItem = (item: unknown) => item !== null && typeof item === 'object' && hasItemCapability(item, 'line');
 export const canBeColumnCard = (item: unknown) => Boolean(item) && !isContainerItem(item) && !isArrowItem(item);
 
 export const supportsGitAttachments = (itemOrType: unknown) => hasItemCapability(itemOrType, 'gitAttachments');

@@ -1,4 +1,4 @@
-import { runRecoveryArchiveWork, type ArchiveWork, type RecoveryArchiveRecord } from './recoveryArchive';
+import { recoveryArchiveSync, runRecoveryArchiveWork, type ArchiveWork, type RecoveryArchiveRecord } from './recoveryArchive';
 import { parseRecoveryEnvelope, RECOVERY_VERSION } from './recovery';
 
 export function readCoordinatorRecovery(actor: any) {
@@ -85,7 +85,6 @@ export function createCoordinatorRecoveryWriter({
   const archive = createArchiveClient();
   let storageWriteWarning = '';
   let recoveryArchiveError = '';
-  let recoveryArchiveRevision = 0;
   let recoveryArchiveGeneration = 0;
   let recoveryArchiveRecord: RecoveryArchiveRecord | null = null;
   let recoveryArchiveWrite: Promise<unknown> = Promise.resolve();
@@ -96,8 +95,10 @@ export function createCoordinatorRecoveryWriter({
   };
   const saveRecoveryArchive = (record: RecoveryArchiveRecord, sessionSaved: boolean) => {
     const pending = queueRecoveryArchiveWork(async () => {
+      const listChanged = !recoveryArchiveRecord;
       await archive.run({ record });
       recoveryArchiveRecord = record;
+      recoveryArchiveSync.dispatch({ actorId: actor, runtimeId, listChanged });
     });
     pending.then(() => {
       if (record.generation === recoveryArchiveGeneration) {
@@ -106,8 +107,7 @@ export function createCoordinatorRecoveryWriter({
           storageWriteWarning = 'Session storage could not keep the latest recovery state. A browser recovery copy is available, but it may include a save that already reached the server.';
         }
       }
-      recoveryArchiveRevision += 1;
-      emit();
+      emitIfWarningsChanged();
     }, cause => {
       if (record.generation === recoveryArchiveGeneration) {
         recoveryArchiveError = cause?.message || 'The browser recovery archive could not be saved.';
@@ -115,8 +115,7 @@ export function createCoordinatorRecoveryWriter({
           storageWriteWarning = 'Session storage could not keep the latest recovery state, and the browser archive could not be saved. Download a manual recovery copy before you leave.';
         }
       }
-      recoveryArchiveRevision += 1;
-      emit();
+      emitIfWarningsChanged();
     });
   };
   const removeRecoveryArchiveAfterCleanState = (raw: string) => {
@@ -125,6 +124,7 @@ export function createCoordinatorRecoveryWriter({
       if (!record) return false;
       if (await archive.run({ record, cleanRaw: raw })) {
         recoveryArchiveRecord = null;
+        recoveryArchiveSync.dispatch({ actorId: actor, runtimeId, listChanged: true });
         return true;
       }
       return false;
@@ -132,12 +132,10 @@ export function createCoordinatorRecoveryWriter({
     pending.then(deleted => {
       if (!deleted) return;
       recoveryArchiveError = '';
-      recoveryArchiveRevision += 1;
-      emit();
+      emitIfWarningsChanged();
     }, cause => {
       recoveryArchiveError = cause?.message || 'The old recovery archive could not be removed.';
-      recoveryArchiveRevision += 1;
-      emit();
+      emitIfWarningsChanged();
     });
   };
   const waitForRecoveryArchive = async () => {
@@ -168,13 +166,21 @@ export function createCoordinatorRecoveryWriter({
     if (!sessionSaved || unresolved) {
       saveRecoveryArchive({ actorId: actor, runtimeId, generation, updatedAt: new Date().toISOString(), raw }, sessionSaved);
     } else removeRecoveryArchiveAfterCleanState(raw);
+    emittedWarning = storageWriteWarning;
+  };
+  let emittedWarning = '';
+  let emittedError = '';
+  const emitIfWarningsChanged = () => {
+    if (storageWriteWarning === emittedWarning && recoveryArchiveError === emittedError) return;
+    emittedWarning = storageWriteWarning;
+    emittedError = recoveryArchiveError;
+    emit();
   };
   return {
     write,
     waitForRecoveryArchive,
     releaseArchiveWorker() { void queueRecoveryArchiveWork(archive.close); },
     get storageWriteWarning() { return storageWriteWarning; },
-    get recoveryArchiveError() { return recoveryArchiveError; },
-    get recoveryArchiveRevision() { return recoveryArchiveRevision; }
+    get recoveryArchiveError() { return recoveryArchiveError; }
   };
 }

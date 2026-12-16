@@ -36,6 +36,7 @@ interface KeyOptions {
   readOnly?: boolean;
   isActive?: boolean;
   onEnter?: () => void;
+  onTabExit?: () => void;
   onDelete?: () => void;
   onInsertRow?: (where: 'above' | 'below') => void;
   onInsertColumn?: (where: 'left' | 'right') => void;
@@ -252,11 +253,11 @@ export function useTableSelection(data: TableData, rootRef: RefObject<HTMLElemen
     }
     if (handler === 'tab') {
       const target = resolveTabTarget(dataRef.current, selectionRef.current, row, column, event.shiftKey);
-      if (target) {
-        event.preventDefault();
-        event.stopPropagation();
-        selectCell(target.row, target.column, { focus: true });
-      }
+      if (!target && (!selectionRef.current || !options.onTabExit)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (target) selectCell(target.row, target.column, { focus: true });
+      else options.onTabExit?.();
       return;
     }
     event.preventDefault();

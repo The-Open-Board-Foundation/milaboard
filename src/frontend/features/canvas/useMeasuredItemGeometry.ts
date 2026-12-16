@@ -13,7 +13,7 @@ const layoutSignatureCache = new WeakMap();
 export const isMeasuredItemType = (type: any) => MEASURED_TYPES.has(typeof type === 'string' ? type : type?.type);
 
 const todoTaskLayout = (data: any) => (
-  Array.isArray(data.tasks) ? data.tasks.map((task: any) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due]) : []
+  Array.isArray(data.tasks) ? data.tasks.map((task: any) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due, task?.assigneeIds, task?.showAssignments]) : []
 );
 const linkLayout = (type: any, data: any) => [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.showMedia, data.image, data.imageSize, data.imageFrameSize, data.icon, data.siteName, data.mediaType, data.media, data.mediaOnlyDisplay, data.labels];
 
@@ -22,7 +22,7 @@ const SHARED_LAYOUTS: Record<string, (type: any, data: any, interfaceScale: numb
   link: linkLayout,
   draw: (type, data) => [type, data.width, data.height, data.originalWidth, data.originalHeight],
   file: (type, data) => [type, data.width, data.height, data.imageAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename],
-  color: (type, data, interfaceScale) => [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, interfaceScale],
+  color: (type, data, interfaceScale) => [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, data.labels, data.reactions, interfaceScale],
   table: (type, data) => [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption],
   document: (type, data, interfaceScale) => [type, isDocumentDetailView(data), data.title, getDocumentContent(data), data.showCaption, data.caption, interfaceScale]
 };
@@ -126,31 +126,25 @@ const buildMeasurement = (item: any, size: any, interfaceScale: any) => {
   };
 };
 
+const MAX_PENDING_LAYOUT_EDITS = 16;
+const EDIT_MEASUREMENT_MS = 1000;
+
 const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
   let version = 0;
   let sequence = 0;
   const sizes = new Map<any, any>();
   const pendingTransitions: any[] = [];
+  const localEdits = new Map<string, { signature: string; previous: NonNullable<ReturnType<typeof buildMeasurement>>; expires: number }>();
   const listeners = new Set<any>();
   let dimensionsSnapshot: { version: number; sizes: ReadonlyMap<string, ReturnType<typeof buildMeasurement>> } | undefined;
   const notify = () => {
     version += 1;
     listeners.forEach((listener) => listener());
   };
-  const snapshotCandidateSizes = () => [...sizes.entries()].map(([id, entry]) => ({
-    id,
-    type: entry.current.type,
-    width: entry.current.width,
-    height: entry.current.height
-  }));
-  const enqueueTransition = (itemId: any, previous: any, current: any, eventSequence: any) => {
-    pendingTransitions.push({
-      itemId,
-      sequence: eventSequence,
-      previous,
-      current,
-      candidateSizes: snapshotCandidateSizes()
-    });
+  const enqueueTransition = (itemId: string, previous: any, current: any, eventSequence: number) => {
+    invalidateSourceTransitions(itemId);
+    if (pendingTransitions.length >= MAX_PENDING_LAYOUT_EDITS) pendingTransitions.shift();
+    pendingTransitions.push({ itemId, sequence: eventSequence, previous, current, createdAt: Date.now() });
   };
   const invalidateSourceTransitions = (itemId: any) => {
     for (let index = pendingTransitions.length - 1; index >= 0; index -= 1) {
@@ -174,27 +168,65 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
       return () => listeners.delete(listener);
     },
     getSize: (itemId: any) => sizes.get(itemId)?.current,
+    markLocalLayoutChanges: (before: any[], after: any[]) => {
+      if (before === after) return;
+      let previousById: Map<string, any> | undefined;
+      const expires = Date.now() + EDIT_MEASUREMENT_MS;
+      for (let index = 0; index < after.length; index += 1) {
+        const item = after[index];
+        const atIndex = before[index];
+        if (item === atIndex) continue;
+        let previous = atIndex;
+        if (item.id !== atIndex?.id) {
+          if (!previousById) {
+            previousById = new Map();
+            for (const entry of before) previousById.set(entry.id, entry);
+          }
+          previous = previousById.get(item.id);
+        }
+        if (!previous || previous.data === item.data || previous.type !== item.type || item.data?.locked
+            || previous.x !== item.x || previous.y !== item.y
+            || itemSection(previous) !== 'canvas' || itemSection(item) !== 'canvas') continue;
+        const measured = sizes.get(item.id)?.current;
+        if (!measured || !samePosition(measured, { ...previous, section: 'canvas' })) continue;
+        const previousSignature = getMeasuredItemLayoutSignature(previous, interfaceScale);
+        const signature = getMeasuredItemLayoutSignature(item, interfaceScale);
+        if (signature === previousSignature) continue;
+        const lastEdit = localEdits.get(item.id);
+        const baseline = pendingTransitions.find(event => event.itemId === item.id)?.previous
+          ?? (lastEdit && lastEdit.signature === previousSignature && lastEdit.expires >= expires - EDIT_MEASUREMENT_MS ? lastEdit.previous : null)
+          ?? (measured.signature === previousSignature ? measured : null);
+        invalidateSourceTransitions(item.id);
+        if (!baseline) continue;
+        localEdits.delete(item.id);
+        if (localEdits.size >= MAX_PENDING_LAYOUT_EDITS) {
+          const oldest = localEdits.keys().next();
+          if (!oldest.done) localEdits.delete(oldest.value);
+        }
+        localEdits.set(item.id, { signature, previous: baseline, expires });
+      }
+    },
+
     getNextPendingTransition: () => pendingTransitions[0],
-    hasPendingTransition: (eventSequence: any) => pendingTransitions.some(event => event.sequence === eventSequence),
     isPendingTransitionCurrent: (item: any, eventSequence: any) => {
       const event = pendingTransitions.find(candidate => candidate.sequence === eventSequence);
       const entry = item?.id ? sizes.get(item.id) : null;
       if (!event || event.itemId !== item?.id || !event.current || !entry) return false;
       const live = { type: item.type, x: item.x, y: item.y, section: itemSection(item), devicePixelRatio: getDevicePixelRatio() };
       return [event.current, entry.current].every(snapshot => sameLiveState(snapshot, live))
-        && sameLiveState(event.current, entry.current);
+        && sameMeasuredSize(event.current, entry.current)
+        && event.current.signature === getMeasuredItemLayoutSignature(item, interfaceScale);
     },
     consumeTransition: (eventSequence: any) => {
       const index = pendingTransitions.findIndex(event => event.sequence === eventSequence);
       if (index < 0) return false;
+      localEdits.delete(pendingTransitions[index].itemId);
       pendingTransitions.splice(index, 1);
       return true;
     },
     discardPendingTransitions: () => {
-      if (!pendingTransitions.length) return false;
       pendingTransitions.length = 0;
-      notify();
-      return true;
+      localEdits.clear();
     },
     reportSize: (item: any, size: any, trackOverlap: boolean) => {
       const current = buildMeasurement(item, size, interfaceScale);
@@ -203,7 +235,6 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
       if (!entry) {
         const nextSequence = ++sequence;
         sizes.set(item.id, { previous: null, current, sequence: nextSequence });
-        if (trackOverlap) enqueueTransition(item.id, null, current, nextSequence);
         notify();
         return;
       }
@@ -211,6 +242,11 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
       const identityChanged = entry.current.type !== current.type;
       const positionOrPixelRatioChanged = !samePosition(entry.current, current)
         || entry.current.devicePixelRatio !== current.devicePixelRatio || identityChanged;
+      const edit = localEdits.get(item.id);
+      if (edit && (positionOrPixelRatioChanged || edit.expires < Date.now()
+          || (current.signature !== edit.signature && current.signature !== entry.current.signature))) {
+        localEdits.delete(item.id);
+      }
       if (measuredSizeChanged) {
         if (positionOrPixelRatioChanged) invalidateSourceTransitions(item.id);
         const nextSequence = ++sequence;
@@ -219,7 +255,11 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
           current,
           sequence: nextSequence
         });
-        if (trackOverlap && !positionOrPixelRatioChanged) enqueueTransition(item.id, entry.current, current, nextSequence);
+        const pendingEdit = trackOverlap && localEdits.get(item.id);
+        if (pendingEdit && current.signature === pendingEdit.signature
+            && sameLiveState(pendingEdit.previous, current)) {
+          enqueueTransition(item.id, pendingEdit.previous, current, nextSequence);
+        }
         notify();
         return;
       }
@@ -237,19 +277,6 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
         sizes.set(item.id, { previous: entry.previous, current, sequence: entry.sequence });
         notify();
       }
-    },
-    getLatestTransition: (item: any) => {
-      if (!item?.id) return null;
-      const entry = sizes.get(item.id);
-      if (!entry || entry.current.type !== item.type || entry.current.signature !== getMeasuredItemLayoutSignature(item, interfaceScale)
-          || entry.current.x !== (Number.isFinite(item.x) ? item.x : null)
-          || entry.current.y !== (Number.isFinite(item.y) ? item.y : null)
-          || entry.current.section !== itemSection(item)) return null;
-      return {
-        sequence: entry.sequence,
-        previous: entry.previous ? { ...entry.previous } : null,
-        current: { ...entry.current }
-      };
     },
     retainItems: (items: any) => {
       const retainedIds = new Set<any>(items.filter((item: any) => item && typeof item.id === 'string').map((item: any) => item.id));
@@ -310,9 +337,10 @@ export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interf
       : size;
     store.reportSize(item, reportedSize, trackOverlap);
   }, [interfaceScale, store, trackOverlap]);
-  const getLatestTransition = useMemo(() => (item: any) => store.getLatestTransition(item), [store]);
+  const markLocalLayoutChanges = useMemo(() => (before: any[], after: any[]) => {
+    if (trackOverlap) store.markLocalLayoutChanges(before, after);
+  }, [store, trackOverlap]);
   const getNextPendingTransition = useMemo(() => () => store.getNextPendingTransition(), [store]);
-  const hasPendingTransition = useMemo(() => (sequence: any) => store.hasPendingTransition(sequence), [store]);
   const isPendingTransitionCurrent = useMemo(() => (item: any, sequence: any) => store.isPendingTransitionCurrent(item, sequence), [store]);
   const consumeTransition = useMemo(() => (sequence: any) => store.consumeTransition(sequence), [store]);
   const discardPendingTransitions = useMemo(() => () => store.discardPendingTransitions(), [store]);
@@ -326,9 +354,8 @@ export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interf
     getItemDimensions,
     getSnapshotItemDimensions,
     reportItemSize,
-    getLatestTransition,
+    markLocalLayoutChanges,
     getNextPendingTransition,
-    hasPendingTransition,
     isPendingTransitionCurrent,
     consumeTransition,
     discardPendingTransitions,

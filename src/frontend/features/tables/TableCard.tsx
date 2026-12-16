@@ -4,7 +4,7 @@ import { getSetEditing, getUpdateItemData } from '../../tools/toolContext';
 import type { NoteNode } from '../notes/noteTypes';
 import type { EditingCell, TableCell, TableColumn, TableData, TableLatestState, TableRow } from './tableTypes';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
-import { validateNoteContent } from '../../../shared/domain/noteContent';
+import { getNoteText, validateNoteContent } from '../../../shared/domain/noteContent';
 import { getTableDimensions, TABLE_DEFAULT_ROW_HEIGHT, toggleTableCheckbox, toggleTableCaptionVisibility, toggleTableTitleVisibility, validateTableContent } from '../../../shared/domain/tableContent';
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext';
 import { useNoteEditing } from '../notes/useNoteEditing';
@@ -19,13 +19,14 @@ import { useTableSelection } from './useTableSelection';
 import { useTableResize } from './useTableResize';
 import { useTableRowLayout } from './useTableRowLayout';
 import { resolveTableSelection, tableSelectionSignature } from '../../../shared/domain/tableSelection';
+import TableFormulaHelp from './TableFormulaHelp';
 import TableCellContextMenu from './TableCellContextMenu';
 import NoteContentView from '../notes/NoteContentView';
 import AttachedComments from '../comments/AttachedComments';
 import TableMetadata from './TableMetadata';
 import { getTableColumnScale } from './tableDisplayGeometry';
 import {
-  applyCellDraft, cellJustifyContent, cellRangeShadow, getTableCellAt, hasTableCellPosition, initialCellEditContent,
+  applyCellDraft, cellJustifyContent, getTableCellAt, hasTableCellPosition, initialCellEditContent,
   isAxisIndexSelected, isBoldShortcut, isEditingOtherCell, isSameTableScope, selectedCellFields, snapshotCell, stepGridIndex,
   summarizeSelectedBold, summarizeSelectedDateFormat, summarizeSelectedNumberFormat, summarizeSelectedTextStyle, tableCellText
 } from './tableCardModel';
@@ -38,6 +39,9 @@ const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 const TableDateEditor = lazy(() => import('./TableDateEditor'));
 // An empty table has no rows. validateTableContent reports it as an error.
 const EMPTY_TABLE_DATA = Object.freeze({}) as TableData;
+
+const isSingleCell = (bounds: ReturnType<typeof resolveTableSelection>) =>
+  Boolean(bounds && bounds.startRow === bounds.endRow && bounds.startColumn === bounds.endColumn);
 
 const cellKey = (rowId: string, columnId: string) => `${rowId}\u0000${columnId}`;
 const columnLabel = (index: number) => {
@@ -95,6 +99,8 @@ export function TableCard({ item, ctx }: CardProps) {
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef(null);
+  const formulaAnchorRef = useRef<HTMLDivElement>(null);
+  const cellPressRef = useRef(false);
   const editSessionRef = useRef(0);
   const latestDraftRef = useRef<NoteNode | string | null>(null);
   const latestEmptyTextStyleRef = useRef<{ bold: boolean; textColor: string | null; highlight: string | null }>({ bold: false, textColor: null, highlight: null });
@@ -137,7 +143,7 @@ export function TableCard({ item, ctx }: CardProps) {
       itemPresentationActions.setActiveItemPresentation(null);
     }
   }, [editing, editingMetadata, isSelected, itemPresentationActions, itemPresentationKey]);
-  const { finishActiveEditor } = useNoteEditing();
+  const { activeEditor, finishActiveEditor } = useNoteEditing();
   const { active: activeDateEditing, error: dateEditingError, begin: beginDateEditing, finish: finishDateEditing,
     cancel: cancelDateEditing, updateParts: updateDateParts, updateText: updateDateText } = useTableDateEditing({
     item, itemPresentationKey, readOnly, updateItemData, setItemEditing, finishActiveEditor, tableLocale
@@ -238,7 +244,7 @@ export function TableCard({ item, ctx }: CardProps) {
     const initialEmptyTextStyle = normalizeTableCellTextStyle(getTableCellTextStyle(baselineCell));
     latestEmptyTextStyleRef.current = initialEmptyTextStyle;
     setDraftEmptyTextStyle(initialEmptyTextStyle);
-    setEditingCell({ rowIndex, columnIndex, rowId, columnId, baselineCell: snapshotCell(baselineCell), today: getLocalTableToday(), locale: tableLocale });
+    setEditingCell({ rowIndex, columnIndex, rowId, columnId, baselineCell: snapshotCell(baselineCell), formulaEntry: contentOverride !== null, today: getLocalTableToday(), locale: tableLocale });
     setItemEditing(true);
   }, [activeDateEditing, finishActiveEditor, finishDateEditing, setItemEditing, setSelectedTableCell, tableLocale]);
 
@@ -263,7 +269,11 @@ export function TableCard({ item, ctx }: CardProps) {
     if (finishPromiseRef.current) return finishPromiseRef.current;
     const current = latestRef.current;
     if (!current.editing) return true;
-    if (current.readOnly) {
+    if (current.readOnly || getNoteText({ content: latestDraftRef.current }).trim() === '=') {
+      latestRef.current = { ...current, editing: null, draft: null };
+      latestDraftRef.current = null;
+      setDraft(null);
+      setError('');
       setEditingCell(null);
       current.setItemEditing(false);
       return true;
@@ -290,7 +300,7 @@ export function TableCard({ item, ctx }: CardProps) {
       return Boolean(rootRef.current?.isConnected && editSessionRef.current === session && latest && !latest.readOnly
         && isSameTableScope(latest, activeItem.id, scopeKey));
     };
-    const result: Promise<boolean> = Promise.resolve().then(() => updateItemData(activeItem.id, (currentData: ItemData) => {
+    const result: Promise<boolean> = Promise.resolve().then(() => isSessionCurrent() && updateItemData(activeItem.id, (currentData: ItemData) => {
       if (!isSessionCurrent() || !hasTableCellPosition(currentData, activeCell.rowId, activeCell.columnId)) return currentData;
       const currentCell = getTableCellAt(currentData, activeCell.rowId, activeCell.columnId);
       if (snapshotCell(currentCell) !== activeCell.baselineCell) return currentData;
@@ -315,7 +325,7 @@ export function TableCard({ item, ctx }: CardProps) {
       }
       return true;
     }).catch(saveError => {
-      if (isSameTableScope(latestRef.current, activeItem.id, scopeKey)) setError(saveError?.message || 'This cell could not be saved.');
+      if (isSessionCurrent()) setError(saveError?.message || 'This cell could not be saved.');
       return false;
     }).finally(() => {
       if (finishPromiseRef.current === result) finishPromiseRef.current = null;
@@ -328,15 +338,29 @@ export function TableCard({ item, ctx }: CardProps) {
     finishCellRef.current = finishCell;
   }, [finishCell]);
 
-  /** Selects the next cell, or refocuses the current cell at the grid edge. */
+  const [wasSelected, setWasSelected] = useState(isSelected);
+  if (wasSelected !== isSelected) {
+    setWasSelected(isSelected);
+    if (!isSelected && !readOnly) {
+      setTableSelection(null);
+      setMenuPoint(null);
+    }
+  }
+
+  const focusCard = useCallback(() => {
+    setTableSelection(null);
+    rootRef.current?.focus({ preventScroll: true });
+  }, [setTableSelection]);
+
+  /** Selects the next cell, or returns focus to the card at the grid edge. */
   const moveCellFocus = useCallback((rowIndex: number, columnIndex: number, direction: number) => {
     const next = stepGridIndex(rowIndex, columnIndex, direction, rows.length, columns.length);
     if (!next) {
-      requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>(`[aria-rowindex="${rowIndex + 1}"][aria-colindex="${columnIndex + 1}"]`)?.focus());
+      focusCard();
       return;
     }
     selectCell(next.row, next.column, rows[next.row].id, columns[next.column].id, true);
-  }, [columns, rows, selectCell]);
+  }, [columns, focusCard, rows, selectCell]);
 
   const navigateCell = useCallback(async (direction: number) => {
     const current = latestRef.current;
@@ -357,7 +381,17 @@ export function TableCard({ item, ctx }: CardProps) {
     if (!isEditing && activeDateEditing) void finishDateEditing();
   }, [activeDateEditing, finishDateEditing, isEditing]);
 
+  const getClipboardText = useCallback((cell: TableCell, rowId: string, columnId: string) => {
+    const text = tableCellText(cell);
+    if (!text.startsWith('=') || cell.type === 'text') return text;
+    const result = formulas.values[rowId]?.[columnId];
+    if (!result) return text;
+    if (typeof result.value === 'boolean') return result.value ? 'TRUE' : 'FALSE';
+    return String(result.error ?? result.value ?? '');
+  }, [formulas.values]);
+
   const cellActions = useTableCellActions({
+    getPlainText: getClipboardText,
     item,
     itemPresentationKey,
     selection: selected,
@@ -370,8 +404,8 @@ export function TableCard({ item, ctx }: CardProps) {
     onError: setError
   });
   const { focusRow: selectionRowIndex = -1, focusColumn: selectionColumnIndex = -1 } = selectedBounds || {};
-  const selectionRowId = data.rows[selectionRowIndex]?.id;
-  const selectionColumnId = data.columns[selectionColumnIndex]?.id;
+  const selectionRowId = baseRows[selectionRowIndex]?.id;
+  const selectionColumnId = baseColumns[selectionColumnIndex]?.id;
   const selectedCell = useMemo(() => selectionRowIndex >= 0 && selectionColumnIndex >= 0
     ? data.cells?.[selectionRowId]?.[selectionColumnId] || {}
     : null, [data.cells, selectionColumnId, selectionColumnIndex, selectionRowId, selectionRowIndex]);
@@ -386,14 +420,15 @@ export function TableCard({ item, ctx }: CardProps) {
   }, [selected, selectedBounds, setTableSelection]);
   const entryCallbacksRef = useRef<Record<string, unknown> | null>(null);
   const editFormula = useCallback(async () => {
-    if (readOnly || !selected || selectionRowIndex < 0 || selectionColumnIndex < 0) return false;
+    if (readOnly || !isSingleCell(selectedBounds)) return false;
     const scope = itemPresentationKey;
     const itemId = item.id;
+    const selectionKey = tableSelectionSignature(selected);
     if ((await finishActiveEditor()) === false) return false;
     const current = latestRef.current;
     if (!current || current.readOnly || !isSameTableScope(current, itemId, scope)) return false;
     const currentBounds = resolveTableSelection(current.data, current.selected);
-    if (!currentBounds) return false;
+    if (!currentBounds || !isSingleCell(currentBounds) || tableSelectionSignature(current.selected) !== selectionKey) return false;
     const { focusRow: rowIndex, focusColumn: columnIndex } = currentBounds;
     if (rowIndex < 0 || columnIndex < 0) return false;
     const rowId = current.data.rows[rowIndex]?.id;
@@ -402,7 +437,7 @@ export function TableCard({ item, ctx }: CardProps) {
     const content = tableCellText(cell).startsWith('=') ? cell.content : replaceTableCellText(cell, '=').content as NoteNode;
     await openCell(rowIndex, columnIndex, rowId, columnId, content);
     return true;
-  }, [finishActiveEditor, item.id, itemPresentationKey, openCell, readOnly, selected, selectionColumnIndex, selectionRowIndex]);
+  }, [finishActiveEditor, item.id, itemPresentationKey, openCell, readOnly, selected, selectedBounds]);
 
   const focusSelection = useCallback(() => {
     requestAnimationFrame(() => {
@@ -410,6 +445,21 @@ export function TableCard({ item, ctx }: CardProps) {
       if (selectedCell instanceof HTMLElement) selectedCell.focus({ preventScroll: true });
     });
   }, []);
+  const finishCellAndRestoreFocus = async () => {
+    const focused = document.activeElement;
+    const owner = rootRef.current;
+    const cell = focused?.closest<HTMLElement>('.table-cell-editing');
+    const finished = await finishCell();
+    if (finished && cell && owner?.contains(cell)) {
+      requestAnimationFrame(() => {
+        if (!cell.isConnected || !latestRef.current.isSelected) return;
+        if (document.activeElement === document.body || document.activeElement === focused) {
+          cell.focus({ preventScroll: true });
+        }
+      });
+    }
+    return finished;
+  };
   const toggleTitle = useCallback(() => toggleMetadataVisibility('title'), [toggleMetadataVisibility]);
   const toggleCaption = useCallback(() => toggleMetadataVisibility('caption'), [toggleMetadataVisibility]);
 
@@ -441,7 +491,7 @@ export function TableCard({ item, ctx }: CardProps) {
     numericFormatEnabled: selectedNumberFormat.numericFormatEnabled,
     currencyFormatEnabled: selectedNumberFormat.currencyFormatEnabled,
     ...cellActions,
-    editFormula: readOnly ? null : editFormula
+    editFormula: readOnly || !isSingleCell(selectedBounds) ? null : editFormula
   }), [activeDateEditing, cellActions, columns.length, ctx.columnId, data.showCaption, data.showTitle, editing, editingMetadata, editFormula, focusSelection, isSelected, item.id, readOnly, rows.length, selectedBounds, selectedCell, selectedCellBold, selectedCellTextStyle, selectedDateFormat, selectedNumberFormat, selectionColumnIndex, selectionRowIndex, tableLocale, tableSelection.signature, toggleCaption, toggleTitle]);
   useLayoutEffect(() => { entryCallbacksRef.current = cellPresentation; }, [cellPresentation]);
   const presentationEntry = useMemo(() => ({
@@ -490,6 +540,7 @@ export function TableCard({ item, ctx }: CardProps) {
     get copyCells() { return entryCallbacksRef.current?.copyCells; },
     get cutCells() { return entryCallbacksRef.current?.cutCells; },
     get pasteCells() { return entryCallbacksRef.current?.pasteCells; },
+    get pasteValues() { return entryCallbacksRef.current?.pasteValues; },
     get editFormula() { return entryCallbacksRef.current?.editFormula; }
   }), [ctx.columnId, item.id]);
   useLayoutEffect(() => {
@@ -511,8 +562,10 @@ export function TableCard({ item, ctx }: CardProps) {
     itemPresentationActions, itemPresentationKey, presentationEntry, selectedCellKey]);
 
   const openContextMenu = useCallback((event: MouseEvent<HTMLElement>) => {
-    event.preventDefault();
+    if (!isSelected) return;
     event.stopPropagation();
+    if (event.target instanceof Element && event.target.closest('input, [contenteditable="true"]')) return;
+    event.preventDefault();
     const target = event.currentTarget;
     const rowId = target.getAttribute('data-row-id');
     const columnId = target.getAttribute('data-column-id');
@@ -522,8 +575,9 @@ export function TableCard({ item, ctx }: CardProps) {
     if (rowIndex < 0 || columnIndex < 0) return;
     if (!isTableCellSelected(rowIndex, columnIndex)) selectCell(rowIndex, columnIndex, rowId, columnId);
     else itemPresentationActions?.setActiveItemPresentation(itemPresentationKey);
-    setMenuPoint({ x: event.clientX, y: event.clientY });
-  }, [columns, itemPresentationActions, itemPresentationKey, rows, selectCell, isTableCellSelected]);
+    const anchor = target.getBoundingClientRect();
+    setMenuPoint(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : { x: anchor.left, y: anchor.bottom });
+  }, [columns, isSelected, itemPresentationActions, itemPresentationKey, rows, selectCell, isTableCellSelected]);
   const closeContextMenu = useCallback(({ restoreFocus = false }: { restoreFocus?: boolean } = {}) => {
     setMenuPoint(null);
     if (restoreFocus) focusSelection();
@@ -551,7 +605,7 @@ export function TableCard({ item, ctx }: CardProps) {
   const visibleEditing = readOnly ? null : editing;
   const showAxisLabels = Boolean(isSelected || visibleEditing || activeDateEditing);
   const discardRichDraft = () => {
-    if (finishPromiseRef.current || !rootRef.current?.isConnected) return;
+    if (!rootRef.current?.isConnected) return;
     const current = latestRef.current;
     const activeCell = current?.editing;
     if (!activeCell || current.readOnly || current.item.id !== item.id || current.itemPresentationKey !== itemPresentationKey) return;
@@ -568,21 +622,23 @@ export function TableCard({ item, ctx }: CardProps) {
     });
   };
 
+  const formulaDraft = editing ? getNoteText({ content: draft }) : '';
+
   const renderCell = (row: TableRow, rowIndex: number, column: TableColumn, columnIndex: number) => {
     const cell = getTableCellAt(data, row.id, column.id);
     const dateEditor = activeDateEditing && !readOnly && matchesCell(activeDateEditing, row.id, column.id) ? activeDateEditing : null;
     const isActive = matchesCell(visibleEditing, row.id, column.id) || Boolean(dateEditor);
+    const formulaEditing = isActive && formulaDraft.startsWith('=');
     const isCellSelected = isTableCellSelected(rowIndex, columnIndex);
     const isAnchorCell = isBoundsCell(selectedBounds, 'anchor', rowIndex, columnIndex);
     const isFocusCell = isBoundsCell(selectedBounds, 'focus', rowIndex, columnIndex);
     const label = `Row ${rowIndex + 1}, column ${columnLabel(columnIndex)}`;
-    const rangeShadows = cellRangeShadow(selectedBounds, isCellSelected, rowIndex, columnIndex);
     const renderValue = () => {
       const { textStyleCss, value, isFormula, hasScalarValue } = getTableCellPresentation(
         dateEditor?.previewCell || cell, formulas.values?.[row.id]?.[column.id], formulas.pending
       );
       const renderStoredValue = () => (cell.type || 'auto') === 'checkbox' ? (
-          <button type="button" className="table-checkbox" disabled={readOnly} aria-label={`${label}: ${value.value ? 'checked' : 'not checked'}`}
+          <button type="button" className="table-checkbox" disabled={readOnly || !isSelected} aria-label={`${label}: ${value.value ? 'checked' : 'not checked'}`}
             aria-pressed={Boolean(value.value)} onClick={event => {
               event.stopPropagation();
               if (readOnly) return;
@@ -621,27 +677,36 @@ export function TableCard({ item, ctx }: CardProps) {
                 latestEmptyTextStyleRef.current = normalized;
                 setDraftEmptyTextStyle(normalized);
               }}
-              onChange={content => { latestDraftRef.current = content; setDraft(content); }} onFinish={finishCell} onNavigateCell={navigateCell} />
+              onChange={content => { latestDraftRef.current = content; setDraft(content); }} onFinish={finishCellAndRestoreFocus} onEscape={discardRichDraft} onNavigateCell={navigateCell} />
           </Suspense>
         ) : renderStoredValue();
     };
     return (
-      <div key={column.id} role="gridcell" data-row-id={row.id} data-column-id={column.id} aria-label={label} aria-rowindex={rowIndex + 1} aria-colindex={columnIndex + 1}
-        aria-selected={isCellSelected} tabIndex={isFocusCell || (!selectedBounds && rowIndex === 0 && columnIndex === 0) ? 0 : -1}
-        className={`table-cell table-cell-align-${cell.textAlign || 'left'} ${isCellSelected ? 'table-cell-range-selected' : ''} ${isAnchorCell ? 'table-cell-anchor' : ''} ${isActive ? 'table-cell-editing' : ''}`}
-        style={{ width: displayColumnWidths[columnIndex], minHeight: row.height || TABLE_DEFAULT_ROW_HEIGHT, backgroundColor: cell.backgroundColor || 'var(--mila-card-bg)', justifyContent: cellJustifyContent(cell.verticalAlign), ...(rangeShadows ? { boxShadow: rangeShadows } : {}) }}
+      <div key={column.id} ref={(editing ? matchesCell(editing, row.id, column.id) : isFocusCell) ? formulaAnchorRef : undefined} role="gridcell" data-row-id={row.id} data-column-id={column.id} aria-label={label} aria-rowindex={rowIndex + 1} aria-colindex={columnIndex + 1}
+        aria-selected={isCellSelected} tabIndex={isFocusCell || ((!selectedBounds && readOnly) && rowIndex === 0 && columnIndex === 0) ? 0 : -1}
+        className={`table-cell table-cell-align-${cell.textAlign || 'left'} ${isCellSelected ? 'table-cell-range-selected' : ''} ${isAnchorCell ? 'table-cell-anchor' : ''} ${isActive ? 'table-cell-editing' : ''} ${formulaEditing ? 'table-cell-formula-editing' : ''}`}
+        style={{ width: displayColumnWidths[columnIndex], minHeight: row.height || TABLE_DEFAULT_ROW_HEIGHT, backgroundColor: cell.backgroundColor || 'var(--mila-card-bg)', justifyContent: cellJustifyContent(cell.verticalAlign) }}
         onPointerDown={event => {
+          cellPressRef.current = Boolean(isSelected || readOnly);
+          if (!cellPressRef.current && event.button === 0) event.preventDefault();
           if (isActive || event.target instanceof Element && event.target.closest('[contenteditable="true"]')) event.stopPropagation();
-          else handleCellPointerDown(event, rowIndex, columnIndex, rootRef.current, isSelected);
+          else handleCellPointerDown(event, rowIndex, columnIndex, rootRef.current, isSelected || readOnly);
         }}
         onClick={event => {
           if (consumeSuppressedClick(event)) return;
           const interactive = event.target instanceof Element && event.target.closest('[contenteditable="true"], button, a, input, select, textarea');
           if (isActive || interactive) return;
+          if (!readOnly && (!isSelected || (event.detail > 0 && !cellPressRef.current))) {
+            requestAnimationFrame(() => {
+              if (latestRef.current.isSelected && !latestRef.current.selected) rootRef.current?.focus({ preventScroll: true });
+            });
+            return;
+          }
+          if (!readOnly) event.stopPropagation();
           selectCell(rowIndex, columnIndex, row.id, column.id, false, event.shiftKey && isSelected);
           event.currentTarget.focus();
         }}
-        onDoubleClick={event => { event.stopPropagation(); if (!isActive) void openCellEditor(rowIndex, columnIndex, row.id, column.id, event.currentTarget); }}
+        onDoubleClick={event => { event.stopPropagation(); if (isSelected && !isActive) void openCellEditor(rowIndex, columnIndex, row.id, column.id, event.currentTarget); }}
         onContextMenu={openContextMenu}
         onCopy={event => { if (!isActive) cellActions.handleCopyEvent(event); }}
         onCut={event => { if (!isActive) cellActions.handleCutEvent(event); }}
@@ -652,8 +717,7 @@ export function TableCard({ item, ctx }: CardProps) {
           if (event.key === 'Escape' && !event.defaultPrevented && !isActive && selectedBounds) {
             event.preventDefault();
             event.stopPropagation();
-            setTableSelection(null);
-            itemPresentationActions?.setActiveItemPresentation(itemPresentationKey);
+            focusCard();
             return;
           }
           if (isBoldShortcut(event) && !readOnly && !isActive && selectedBounds) {
@@ -674,12 +738,18 @@ export function TableCard({ item, ctx }: CardProps) {
               if (focusCellRow && focusCellColumn) void openCellEditor(focusRow, focusColumn, focusCellRow.id, focusCellColumn.id,
                 focusElement instanceof HTMLElement ? focusElement : event.currentTarget);
             },
+            onTabExit: focusCard,
             onDelete: () => cellActions.clearCells?.(),
             onInsertRow: (where: 'above' | 'below') => cellActions.insertRow?.(where),
             onInsertColumn: (where: 'left' | 'right') => cellActions.insertColumn?.(where)
           });
         }}>
         {renderValue()}
+        {formulaEditing && <TableFormulaHelp anchorRef={formulaAnchorRef} draft={formulaDraft} onInsert={(start, end, text) => {
+          const editor = activeEditor;
+          if (!editor || editor.isDestroyed || !formulaAnchorRef.current?.contains(editor.view.dom)) return;
+          editor.chain().insertContentAt({ from: start + 1, to: end + 1 }, text).focus().run();
+        }} />}
       </div>
     );
   };
@@ -758,6 +828,10 @@ export function TableCard({ item, ctx }: CardProps) {
   const renderGrid = () => (
     <div ref={gridRef} className="table-grid-frame">
       <div className="table-grid" role="grid" aria-label="Table" style={{ gridTemplateColumns, gridTemplateRows: rows.map((row: TableRow) => `minmax(${row.height || TABLE_DEFAULT_ROW_HEIGHT}px, max-content)`).join(' ') }}>
+        {selectedBounds && !resize.preview && <div className="table-selection-outline" aria-hidden="true" style={{
+          gridRow: `${selectedBounds.startRow + 1} / ${selectedBounds.endRow + 2}`,
+          gridColumn: `${selectedBounds.startColumn + 1} / ${selectedBounds.endColumn + 2}`
+        }} />}
         {rows.map((row: TableRow, rowIndex: number) => (
           <div className="table-grid-row" role="row" key={row.id}>
             {columns.map((column, columnIndex) => renderCell(row, rowIndex, column, columnIndex))}
@@ -769,6 +843,7 @@ export function TableCard({ item, ctx }: CardProps) {
           active={activeDateEditing} error={dateEditingError} use24HourTime={ctx.use24HourTime === true} onChange={updateDateParts} onFinish={finishDateEditing}
           onCancel={cancelDateEditing} onNavigate={navigateFromDate} />
       </Suspense>}
+      {renderGridResize()}
       {showAxisLabels && <div className="table-row-labels" role="rowheader" aria-label="Table rows" style={{ gridTemplateRows: rows.map((row: TableRow) => `${rowLayout.rowHeights[row.id] || row.height || TABLE_DEFAULT_ROW_HEIGHT}px`).join(' ') }}>
         {rows.map((row: TableRow, index: number) => <button type="button" key={row.id}
           className={isAxisIndexSelected(selectedBounds, 'row', index) ? 'table-axis-selected' : ''}
@@ -787,16 +862,30 @@ export function TableCard({ item, ctx }: CardProps) {
   }
 
   return (
-    <div ref={rootRef} data-item-presentation-owner-id={item.id} onFocusCapture={() => {
+    <div ref={rootRef} tabIndex={selectedBounds ? -1 : 0} aria-label="Table card"
+      onKeyDownCapture={event => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || !editing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        discardRichDraft();
+      }}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || (!isSelected && !readOnly)) return;
+        if (event.key !== 'Enter' && (event.key !== 'Tab' || event.shiftKey)) return;
+        if (!rows[0] || !columns[0]) return;
+        event.preventDefault();
+        event.stopPropagation();
+        selectCell(0, 0, rows[0].id, columns[0].id, true);
+      }}
+      data-item-presentation-owner-id={item.id} onFocusCapture={() => {
       if (!readOnly) itemPresentationActions?.setActiveItemPresentation(itemPresentationKey);
-    }} className={`table-card ${isSelected ? 'table-card-selected mila-card-selected' : ''}`} data-table-owner-id={item.id} style={{ width: displayWidth, minHeight: layoutDimensions.height }}>
+    }} className={`table-card ${isSelected ? 'table-card-selected' : ''} ${isSelected && !selectedBounds ? 'mila-card-selected' : ''}`} data-table-owner-id={item.id} style={{ width: displayWidth, minHeight: layoutDimensions.height }}>
       <TableMetadata key={`${item.id}:title`} field="title" item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
         setItemEditing={setItemEditing} updateItemData={updateItemData} onEditingChange={setEditingMetadata}
         onBeginEditReady={onMetadataBeginEditReady} />
       {renderReaction()}
       {renderGrid()}
       {renderColumnLabels()}
-      {renderGridResize()}
       <TableMetadata key={`${item.id}:caption`} field="caption" item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
         setItemEditing={setItemEditing} updateItemData={updateItemData} onEditingChange={setEditingMetadata}
         onBeginEditReady={onMetadataBeginEditReady} />

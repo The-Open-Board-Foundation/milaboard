@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { ModalHeader, NavList, NavListItem, Select, useScrollSpy } from '@the-open-board-foundation/milaboard-design/react';
 import { uiPx } from '../lib/uiScale';
 import ModalShell from './ModalShell';
@@ -136,6 +136,17 @@ const SECTION_IDS = SECTIONS.map(section => section.id);
 
 export default function KeyboardShortcutsModal({ onClose }: any) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const dialog = scrollRef.current?.closest('[role="dialog"]');
+    const backdrop = dialog?.parentElement;
+    if (!backdrop) return;
+    const keepFocus = (event: PointerEvent) => {
+      if (event.target === backdrop) event.preventDefault();
+    };
+    backdrop.addEventListener('pointerdown', keepFocus);
+    return () => backdrop.removeEventListener('pointerdown', keepFocus);
+  }, []);
+
   const activeSection = useScrollSpy(SECTION_IDS, { root: scrollRef, offset: 24 }) ?? SECTIONS[0].id;
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
 

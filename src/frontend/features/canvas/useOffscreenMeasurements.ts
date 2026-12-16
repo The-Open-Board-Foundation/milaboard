@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MAX_CANVAS_ITEMS } from './usePreventOverlap';
+import { CANVAS_OVERVIEW_THRESHOLD } from './canvasPerformanceLimits';
 
 const MEASUREMENT_BATCH_SIZE = 12;
 const MAX_CARDS_PER_SCAN = 128;
@@ -16,7 +16,7 @@ const EMPTY_BATCH: MeasurementItem[] = [];
 export function useOffscreenMeasurements(scope: string, canMeasureOffscreen: boolean, items: MeasurementItem[],
   needsMeasurement: (item: MeasurementItem) => boolean) {
   // Large boards measure cards as they enter the padded viewport.
-  const enabled = canMeasureOffscreen && items.length <= MAX_CANVAS_ITEMS;
+  const enabled = canMeasureOffscreen && items.length <= CANVAS_OVERVIEW_THRESHOLD;
   const tried = useRef({ scope, entries: new Map<string, MeasurementItem>() });
   const needsMeasurementRef = useRef(needsMeasurement);
   const [batch, setBatch] = useState<{ scope: string; items: MeasurementItem[] } | null>(null);

@@ -1,5 +1,7 @@
-import { lazy, type ComponentProps, type ComponentType } from 'react';
-import { GitBranch } from 'lucide-react';
+import { type ComponentProps, type ComponentType } from 'react';
+import { onDemandDialog } from '../../components/onDemandDialog';
+import { FileUp, GitBranch, ImagePlus, Pencil } from 'lucide-react';
+import type { BoardImage } from '../../components/ImagePicker';
 import type GitHubPicker from '../../components/GitHubPicker';
 import type { BundledActionId } from '../../../shared/domain/toolbar';
 
@@ -7,6 +9,10 @@ export interface ToolbarActionContext {
   boardScope: string;
   github: Omit<ComponentProps<typeof GitHubPicker>, 'left' | 'top' | 'onClose' | 'onOpenIntegrations' | 'boardScope'>;
   openIntegrations: () => void;
+  startDrawing: () => void;
+  selectFiles: () => void;
+  boardImages: BoardImage[];
+  addImages: (files: File[]) => void;
 }
 
 export interface ToolbarActionDialogProps {
@@ -19,6 +25,7 @@ export interface ToolbarActionDialogProps {
 interface BundledToolbarAction {
   label: string;
   icon: ComponentType;
+  iconShape?: 'medium' | 'document';
   available: boolean;
   invoke: (options: { context: ToolbarActionContext; toggleDialog: () => void }) => void;
   dialog?: {
@@ -29,13 +36,37 @@ interface BundledToolbarAction {
 }
 
 export const bundledToolbarActions: Readonly<Record<BundledActionId, BundledToolbarAction>> = {
+  image: {
+    label: 'Add image',
+    icon: ImagePlus,
+    available: true,
+    invoke: ({ toggleDialog }) => toggleDialog(),
+    dialog: {
+      component: onDemandDialog(() => import('./ImageToolbarDialog'), 'Image picker', props => props.onClose()),
+      height: 464,
+      triggerAttributes: { 'data-image-picker-trigger': '' }
+    }
+  },
+  upload: {
+    label: 'Upload',
+    icon: FileUp,
+    available: true,
+    invoke: ({ context }) => context.selectFiles()
+  },
+  draw: {
+    label: 'Draw',
+    icon: Pencil,
+    iconShape: 'medium',
+    available: true,
+    invoke: ({ context }) => context.startDrawing()
+  },
   github: {
     label: 'GitHub',
     icon: GitBranch,
     available: true,
     invoke: ({ toggleDialog }) => toggleDialog(),
     dialog: {
-      component: lazy(() => import('./GitHubToolbarDialog')),
+      component: onDemandDialog(() => import('./GitHubToolbarDialog'), 'GitHub picker', props => props.onClose()),
       height: 510,
       triggerAttributes: { 'data-github-picker-trigger': '' }
     }

@@ -109,6 +109,13 @@ export const applyCellDraft = (data: ItemData, currentCell: TableCell, content: 
   }
   const styledCell = withTableCellContent(currentCell, content, contentOptions) as TableCell;
   const cellType = currentCell.type || 'auto';
+  if (activeCell.formulaEntry && draftText.startsWith('=') && (cellType === 'text' || cellType === 'checkbox')) {
+    const formulaCell = { ...styledCell };
+    delete formulaCell.type;
+    delete formulaCell.format;
+    delete formulaCell.autoValueType;
+    return replaceEditedCell(data, activeCell, formulaCell);
+  }
   if (!draftText.startsWith('=') && cellType === 'auto') return applyAutoCellDraft(data, currentCell, styledCell, draftText, activeCell);
   if (!draftText.startsWith('=') && cellType === 'number') return applyNumberCellDraft(data, currentCell, styledCell, draftText, activeCell);
   return setTableCellContent(data as TableData, activeCell.rowId, activeCell.columnId, styledCell.content);
@@ -213,17 +220,6 @@ export const selectedCellFields = (selectedCell: TableCell | null, bounds: Selec
     canDeleteRow: counts.rows > selectedRows && counts.focusRow >= 0,
     canDeleteColumn: counts.columns > selectedColumns && counts.focusColumn >= 0
   };
-};
-
-/** The inset shadow that outlines the edges of the selected range. */
-export const cellRangeShadow = (bounds: SelectionBounds | null, selected: boolean, rowIndex: number, columnIndex: number) => {
-  if (!selected || !bounds) return undefined;
-  return [
-    rowIndex === bounds.startRow && 'inset 0 2px var(--mila-card-text)',
-    rowIndex === bounds.endRow && 'inset 0 -2px var(--mila-card-text)',
-    columnIndex === bounds.startColumn && 'inset 2px 0 var(--mila-card-text)',
-    columnIndex === bounds.endColumn && 'inset -2px 0 var(--mila-card-text)'
-  ].filter(Boolean).join(', ');
 };
 
 export const cellJustifyContent = (verticalAlign: string | undefined) => {

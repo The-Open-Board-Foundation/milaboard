@@ -1,12 +1,14 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Bell, CircleHelp, Ellipsis, Smartphone, RefreshCw, RotateCcw, RotateCw, Search, Settings
+  Bell, Ellipsis, Smartphone, RefreshCw, RotateCcw, RotateCw, Search, Settings
 } from 'lucide-react';
 import { DEFAULT_BOARD_COLOR } from '../../shared/domain/containerContent';
 import { getBoardIcon } from '../lib/boardOptions';
 import { useNoteEditing, useEditorRevision } from '../features/notes/useNoteEditing';
 import { ICON_SIZE } from '../lib/uiScale';
 import { Badge, Popover, TopBarButton } from '@the-open-board-foundation/milaboard-design/react';
+
+import TopBarHelp from './TopBarHelp';
 
 const isHomeBreadcrumb = (crumb: any, homeBoardId: any) => Boolean(crumb && (crumb.id === 'home' || (homeBoardId && crumb.id === homeBoardId)));
 
@@ -27,6 +29,7 @@ const getBreadcrumbDropClass = (isDropHovered: boolean, isDropCandidate: boolean
 
 export default function TopBar({
   breadcrumbs,
+  onRenameCurrentBoard,
   homeBoardId,
   saveStatus,
   onOpenBoard,
@@ -128,14 +131,7 @@ export default function TopBar({
           <Smartphone size={ICON_SIZE.xl} strokeWidth={1.8} />
           <span className="QuickNotesContentCount text-ui-sm font-medium opacity-80" aria-hidden="true">{quickNotesCount}</span>
         </TopBarButton>
-        <TopBarButton
-          type="button"
-          onClick={event => { event.currentTarget.focus({ preventScroll: true }); onOpenKeyboardShortcuts(); }}
-          className="flex h-[44px] w-[40px] items-center justify-center rounded text-topbar-icon hover:bg-white/10"
-          aria-label="Keyboard shortcuts"
-        >
-          <CircleHelp size={24} strokeWidth={1.8} />
-        </TopBarButton>
+        <TopBarHelp onOpenKeyboardShortcuts={onOpenKeyboardShortcuts} />
         <TopBarButton type="button" ref={searchTriggerRef} onClick={onOpenSearch} className="flex h-[44px] w-[40px] items-center justify-center rounded text-topbar-icon hover:bg-white/10" aria-label="Search all boards">
           <Search size={ICON_SIZE.lg} />
         </TopBarButton>
@@ -221,12 +217,21 @@ export default function TopBar({
               <TopBarButton
                 type="button"
                 aria-current={isCurrentCrumb ? 'page' : undefined}
-                title={isCurrentCrumb ? crumb.title : undefined}
+                title={isCurrentCrumb ? (onRenameCurrentBoard ? 'Rename board' : crumb.title) : undefined}
+                aria-keyshortcuts={isCurrentCrumb && onRenameCurrentBoard ? 'F2' : undefined}
                 data-breadcrumb-board-id={isDropEligibleCrumb ? resolvedBoardId : undefined}
                 data-breadcrumb-board-title={isDropEligibleCrumb ? crumb.title : undefined}
                 className={`mx-[4px] flex h-[28px] shrink-0 items-center gap-2 rounded px-[6px] focus-visible:outline-offset-[-2px] py-[5px] text-ui-sm font-semibold transition-[background-color,box-shadow] duration-fast hover:opacity-80 ${isCurrentCrumb ? 'mila-current-breadcrumb' : ''} ${getBreadcrumbDropClass(isDropHoveredCrumb, isDraggingItems && isDropEligibleCrumb)}`}
                 style={{ color: 'var(--mila-topbar-crumb)' }}
-                onClick={() => onOpenBoard(isHomeCrumb ? 'home' : crumb.id)}
+                onClick={() => {
+                  if (isCurrentCrumb && onRenameCurrentBoard) onRenameCurrentBoard();
+                  else onOpenBoard(isHomeCrumb ? 'home' : crumb.id);
+                }}
+                onKeyDown={(event: React.KeyboardEvent) => {
+                  if (!isCurrentCrumb || !onRenameCurrentBoard || event.key !== 'F2') return;
+                  event.preventDefault();
+                  onRenameCurrentBoard();
+                }}
               >
                 <span
                   className={`mila-breadcrumb-icon flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded ${isHomeCrumb ? 'bg-n-150 text-n-800' : 'text-black/70'}`}

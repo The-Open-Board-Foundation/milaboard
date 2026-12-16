@@ -122,7 +122,10 @@ const nearestPrefixIndex = (prefixes: number[], minimum: number, maximum: number
 
 /** Choose the nearest valid grid size for requested outer width and height.
  */
-export const getTableResizeCounts = (data: TableData, requestedWidth: number, requestedHeight: number, { renderedRowHeights }: { renderedRowHeights?: Map<string, number> | Record<string, number> } = {}) => {
+export const getTableResizeCounts = (data: TableData, requestedWidth: number, requestedHeight: number, { renderedRowHeights, retainIntersected = false }: {
+  renderedRowHeights?: Map<string, number> | Record<string, number>;
+  retainIntersected?: boolean;
+} = {}) => {
   requireValidTable(data);
   if (![requestedWidth, requestedHeight].every(Number.isFinite) || requestedWidth < 0 || requestedHeight < 0) {
     throw new TypeError('Requested table size is invalid.');
@@ -143,14 +146,19 @@ export const getTableResizeCounts = (data: TableData, requestedWidth: number, re
   const rowSizes = prefixSizes(existingRowHeights, TABLE_NEW_ROW_HEIGHT, MAX_TABLE_ROWS);
   const columnSizes = prefixSizes(data.columns.map((column) => column.width), TABLE_NEW_COLUMN_WIDTH, MAX_TABLE_COLUMNS);
 
+  // A corner drag inside an existing cell keeps that cell in the preview.
+  const rowTarget = retainIntersected && requestedHeight < rowSizes[data.rows.length]
+    ? rowSizes.find(size => size >= requestedHeight) ?? requestedHeight : requestedHeight;
+  const columnTarget = retainIntersected && requestedWidth < columnSizes[data.columns.length]
+    ? columnSizes.find(size => size >= requestedWidth) ?? requestedWidth : requestedWidth;
   let best = null;
   let bestDistance = Infinity;
   const maxColumns = Math.min(MAX_TABLE_COLUMNS, Math.floor(MAX_TABLE_CELLS / minRows));
   for (let columns = minColumns; columns <= maxColumns; columns += 1) {
     const maxRows = Math.min(MAX_TABLE_ROWS, Math.floor(MAX_TABLE_CELLS / columns));
-    const rows = nearestPrefixIndex(rowSizes, minRows, maxRows, requestedHeight);
-    const distance = Math.abs(rowSizes[rows] - requestedHeight)
-      + Math.abs(columnSizes[columns] - requestedWidth);
+    const rows = nearestPrefixIndex(rowSizes, minRows, maxRows, rowTarget);
+    const distance = Math.abs(rowSizes[rows] - rowTarget)
+      + Math.abs(columnSizes[columns] - columnTarget);
     if (distance < bestDistance || (distance === bestDistance && (!best || rows + columns > best.rows + best.columns))) {
       best = { rows, columns };
       bestDistance = distance;

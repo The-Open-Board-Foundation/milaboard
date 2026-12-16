@@ -1,58 +1,44 @@
 import type { BoardItemType } from './itemTypes';
 
-interface ToolbarPlacement {
-  id: string;
-  section: 'cards' | 'more' | 'actions';
-  priority?: number;
+interface PlacementOptions {
   defaultVisible?: boolean;
+  keepVisible?: boolean;
   iconShape?: 'medium' | 'document';
-  dragHint?: boolean;
-  variantPreview?: boolean;
-  drop?: { type: BoardItemType; dataOverrides: () => Record<string, unknown> };
 }
 
-// Keep saved IDs stable when bundled actions move or change labels.
-const bundledActions = [
-  { id: 'github', section: 'actions', defaultVisible: true }
-] as const satisfies readonly (ToolbarPlacement & { section: 'actions'; defaultVisible: boolean })[];
+const actionPlacement = <Id extends string>(id: Id) => ({ id, kind: 'action', section: 'actions' } as const);
 
-export type BundledActionId = typeof bundledActions[number]['id'];
-export const BUNDLED_ACTION_PLACEMENTS: readonly ToolbarPlacement[] = bundledActions;
+const cardPlacement = <Id extends string>(
+  id: Id, type: BoardItemType, section: 'cards' | 'more', options: PlacementOptions = {}
+) => ({ id, kind: 'card', type, section, ...options } as const);
 
-const mediaDrop = (linkType: 'audio' | 'video') => ({
-  type: 'link' as const,
-  dataOverrides: () => ({ linkType, url: null, width: 338, widthGU: 34, height: 68, minHeight: 58 })
-});
+export const BUNDLED_ACTION_PLACEMENTS = [
+  actionPlacement('image'), actionPlacement('upload'), actionPlacement('draw'), actionPlacement('github')
+] as const;
 
-export const TOOLBAR_PLACEMENTS: readonly ToolbarPlacement[] = [
-  { id: 'note', section: 'cards', iconShape: 'medium' },
-  { id: 'link', section: 'cards', iconShape: 'medium' },
-  { id: 'todo', section: 'cards', iconShape: 'medium' },
-  { id: 'arrow', section: 'cards', iconShape: 'medium' },
-  { id: 'board', section: 'cards', priority: 10 },
-  { id: 'column', section: 'cards' },
-  { id: 'comment', section: 'cards' },
-  { id: 'table', section: 'cards', iconShape: 'medium' },
-  { id: 'image', section: 'actions' },
-  { id: 'upload', section: 'actions' },
-  { id: 'draw', section: 'actions', iconShape: 'medium' },
+export type BundledActionId = typeof BUNDLED_ACTION_PLACEMENTS[number]['id'];
+
+// Settings use this list on both the server and client. Keep these IDs and their order stable.
+export const TOOLBAR_PLACEMENTS = [
+  cardPlacement('note', 'note', 'cards', { iconShape: 'medium' }),
+  cardPlacement('link', 'link', 'cards', { iconShape: 'medium' }),
+  cardPlacement('todo', 'todo', 'cards', { iconShape: 'medium' }),
+  cardPlacement('arrow', 'arrow', 'cards', { iconShape: 'medium' }),
+  cardPlacement('board', 'board', 'cards', { keepVisible: true }),
+  cardPlacement('column', 'column', 'cards'),
+  cardPlacement('comment', 'comment', 'cards'),
+  cardPlacement('table', 'table', 'cards', { iconShape: 'medium' }),
   ...BUNDLED_ACTION_PLACEMENTS,
-  { id: 'sketch', section: 'more', iconShape: 'medium' },
-  { id: 'color', section: 'more', dragHint: true },
-  { id: 'document', section: 'more', iconShape: 'document' },
-  { id: 'audio', section: 'more', dragHint: true, drop: mediaDrop('audio') },
-  { id: 'video', section: 'more', dragHint: true, drop: mediaDrop('video') },
-  {
-    id: 'heading', section: 'more', iconShape: 'medium', dragHint: true, variantPreview: true,
-    drop: {
-      type: 'note',
-      dataOverrides: () => ({
-        content: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1, textAlign: 'center' } }] },
-        backgroundColor: 'transparent'
-      })
-    }
-  }
-];
+  cardPlacement('sketch', 'draw', 'more', { iconShape: 'medium' }),
+  cardPlacement('color', 'color', 'more'),
+  cardPlacement('document', 'document', 'more', { iconShape: 'document' }),
+  cardPlacement('audio', 'link', 'more'),
+  cardPlacement('video', 'link', 'more'),
+  cardPlacement('map', 'link', 'more'),
+  cardPlacement('heading', 'note', 'more', { iconShape: 'medium' })
+] as const;
 
-// Keep retired IDs valid in saved settings.
-export const RETIRED_TOOLBAR_ITEM_IDS = ['map'] as const;
+export type CardToolbarId = Extract<typeof TOOLBAR_PLACEMENTS[number], { kind: 'card' }>['id'];
+
+// Retired IDs may remain in settings without a visible tile.
+export const RETIRED_TOOLBAR_ITEM_IDS = [] as const;

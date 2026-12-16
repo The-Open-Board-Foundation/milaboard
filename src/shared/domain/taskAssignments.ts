@@ -23,7 +23,7 @@ export const validateTaskAssignmentOperation = (operation: unknown) => {
       || operation.assigneeIds.some((id: unknown) => typeof id !== 'string' || !ID_PATTERN.test(id))
       || new Set(operation.assigneeIds).size !== operation.assigneeIds.length
       || (operation.showAssignments !== undefined && typeof operation.showAssignments !== 'boolean')
-      || (operation.showAssignments !== undefined && operation.assigneeIds.length > 0)
+      || (operation.showAssignments === false && operation.assigneeIds.length > 0)
       || typeof operation.expectedItemRevision !== 'number' || !Number.isSafeInteger(operation.expectedItemRevision) || operation.expectedItemRevision < 0) {
     return 'The task assignment operation is invalid.';
   }

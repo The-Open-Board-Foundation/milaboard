@@ -6,6 +6,18 @@ export default function BoardExportMenu({ onExport, busy = false, error = '', on
   const triggerRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [includeSubboards, setIncludeSubboards] = useState(false);
+  const [quality, setQuality] = useState<'normal' | 'high'>('normal');
+  const [notice, setNotice] = useState('');
+  const exportTicket = useRef(0);
+
+  const runExport = async (options: Record<string, unknown>) => {
+    const ticket = ++exportTicket.current;
+    setNotice('');
+    const result = await onExport?.(options);
+    if (ticket !== exportTicket.current || !result?.missing) return;
+    setNotice(result.missing === 1 ? 'One image was unavailable. The export contains a placeholder.'
+      : `${result.missing} images were unavailable. The export contains placeholders.`);
+  };
 
   return <>
     <button
@@ -21,7 +33,10 @@ export default function BoardExportMenu({ onExport, busy = false, error = '', on
     >Export<span aria-hidden="true">⌄</span></button>
     {open && <Suspense fallback={<span className="sr-only" role="status" aria-live="polite">Loading export options…</span>}>
       <BoardExportMenuPanel
-        onExport={onExport}
+        onExport={runExport}
+        notice={notice}
+        quality={quality}
+        onQualityChange={setQuality}
         busy={busy}
         error={error}
         onDismissError={onDismissError}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import ToolbarModal from './ToolbarModal';
 import { Search } from 'lucide-react';
 import { api } from '../lib/api';
 import { ICON_SIZE } from '../lib/uiScale';
@@ -101,11 +102,11 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
         </>
       )}
 
-      {!searching && tab === 'board' && (
-        boardImages.length === 0
-          ? <p className="text-ui-sm text-menu-muted">This board has no images yet.</p>
+      {tab === 'board' && (
+        localImages.length === 0
+          ? <p className="text-ui-sm text-menu-muted">{query.trim() ? 'No board images match your search.' : 'This board has no images yet.'}</p>
           : <div className="flex flex-col gap-1">
-            {boardImages.map(image => (
+            {localImages.map(image => (
               <Button type="button" variant="ghost" size="small"
                 key={image.id}
                 disabled={busyId !== null}
@@ -146,7 +147,7 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
     </div>
   );
 
-  const [tab, setTab] = useState<Tab>('recommended');
+  const [tab, setTab] = useState<Tab>(() => boardImages.length ? 'board' : 'upload');
   const [query, setQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
   const [photos, setPhotos] = useState<StockPhoto[]>([]);
@@ -157,13 +158,15 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const requestRef = useRef(0);
+  const imageRequestRef = useRef<AbortController | null>(null);
+  useEffect(() => () => { imageRequestRef.current?.abort(); }, []);
 
-  const searching = activeQuery !== '';
+  const usesStock = tab === 'recommended' || tab === 'new';
+  const searching = usesStock && activeQuery !== '';
   const mode = searching ? 'search' : tab;
-  const usesStock = searching || tab === 'recommended' || tab === 'new';
+  const localImages = boardImages.filter(image => image.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
 
   useEffect(() => {
     const timer = setTimeout(() => setActiveQuery(query.trim()), SEARCH_DELAY_MS);
@@ -198,36 +201,26 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
     return () => clearTimeout(timer);
   }, [load, usesStock]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (rootRef.current?.contains(target as Node) || target?.closest('[data-image-picker-trigger]')) return;
-      onClose();
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown, true);
-      document.removeEventListener('pointerdown', onPointerDown, true);
-    };
-  }, [onClose]);
-
   const pickFromUrl = async (key: string, url: string, name: string) => {
-    if (busyId) return;
+    if (imageRequestRef.current) return;
+    const controller = new AbortController();
+    imageRequestRef.current = controller;
     setBusyId(key);
     setError('');
     try {
-      const response = await fetch(url, { credentials: 'same-origin' });
+      const response = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
       if (!response.ok) throw new Error('The image could not be loaded.');
       const blob = await response.blob();
+      if (controller.signal.aborted) return;
       onPickFiles([new File([blob], `${name}.${extensionFor(blob.type)}`, { type: blob.type })]);
       onClose();
     } catch (caught: any) {
-      setError(caught?.message || 'The image could not be loaded.');
-      setBusyId(null);
+      if (!controller.signal.aborted) {
+        setError(caught?.message || 'The image could not be loaded.');
+        setBusyId(null);
+      }
+    } finally {
+      if (imageRequestRef.current === controller) imageRequestRef.current = null;
     }
   };
 
@@ -236,54 +229,68 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
     : !loading && !error && photos.length === 0 ? 'No photos found.' : '';
 
   return (
-    <div
-      ref={rootRef}
-      role="dialog"
-      aria-label="Add image"
-      className="fixed z-sidebar-popup flex h-116 w-112 rounded-ui-md bg-menu text-menu-text shadow-xl"
-      style={{ left, top, boxShadow: '0 14px 32px var(--mila-more-shadow)' }}
-    >
-      <div className="flex w-48 shrink-0 flex-col p-4">
-        <div role="tablist" aria-orientation="vertical" className="flex flex-col gap-1">
-          {TABS.map(item => (
-            <Button
-              key={item.id}
-              role="tab"
-              variant="ghost"
-              size="small"
-              aria-selected={!searching && tab === item.id}
-              onClick={() => { setQuery(''); setActiveQuery(''); setPhotos([]); setHasMore(false); setTab(item.id); }}
-              className={`rounded-ui-sm px-3 py-2 text-left text-ui-sm whitespace-nowrap hover:bg-menu-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${!searching && tab === item.id ? 'bg-menu-hover' : ''}`}
-            >
-              {item.label}
-            </Button>
-          ))}
+    <ToolbarModal label="Add image" onClose={onClose}
+      surfaceClass="fixed inset-auto m-0 h-116 w-112 overflow-hidden rounded-ui-md bg-menu text-menu-text shadow-xl"
+      style={{ left, top, maxWidth: `calc(100dvw - ${left + 8}px)`, maxHeight: `calc(100dvh - ${top + 8}px)` }}>
+      <div className="flex h-full flex-col">
+        <div className="flex shrink-0 items-center justify-between px-3 py-1">
+          <h2 className="font-semibold">Add image</h2>
+          <Button type="button" variant="ghost" data-toolbar-modal-close onClick={onClose}>Close</Button>
         </div>
-        <div className="mt-auto flex flex-col gap-3">
-          {configured && provider && (
-            <p className="text-ui-xs text-menu-muted">
-              Free photos provided by{' '}
-              <a href={provider.url} target="_blank" rel="noopener noreferrer" className="underline">{provider.name}</a>
-            </p>
-          )}
-          {configured && (
-            <label className="flex items-center rounded-ui-sm border border-menu-border bg-menu-input px-2">
-              <Input
-                type="text"
-                value={query}
-                onChange={event => { setPhotos([]); setHasMore(false); setQuery(event.target.value); }}
-                placeholder="Search images..."
-                aria-label="Search images"
-                maxLength={100}
-                className="h-8 min-w-0 flex-1 bg-transparent text-ui-xs outline-none placeholder:text-menu-muted"
-              />
-              <Search size={ICON_SIZE.sm} className="shrink-0 text-menu-muted" aria-hidden="true" />
-            </label>
-          )}
+        <div className="flex min-h-0 flex-1">
+          <div className="flex w-[42%] min-w-0 shrink-0 flex-col overflow-y-auto p-2 sm:p-4">
+            <div role="tablist" aria-orientation="vertical" className="flex flex-col gap-1">
+              {TABS.map(item => (
+                <Button
+                  key={item.id}
+                  role="tab"
+                  variant="ghost"
+                  size="small"
+                  aria-selected={!searching && tab === item.id}
+                  onClick={() => {
+                    if (tab === item.id) return;
+                    requestRef.current += 1;
+                    setError('');
+                    setLoading(false);
+                    setQuery('');
+                    setActiveQuery('');
+                    setPhotos([]);
+                    setHasMore(false);
+                    setTab(item.id);
+                  }}
+                  className={`rounded-ui-sm px-3 py-2 text-left text-ui-sm whitespace-normal hover:bg-menu-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${!searching && tab === item.id ? 'bg-menu-hover' : ''}`}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </div>
+            <div className="mt-auto flex flex-col gap-3">
+              {usesStock && configured && provider && (
+                <p className="text-ui-xs text-menu-muted">
+                  Free photos provided by{' '}
+                  <a href={provider.url} target="_blank" rel="noopener noreferrer" className="underline">{provider.name}</a>
+                </p>
+              )}
+              {(tab === 'board' || (usesStock && configured)) && (
+                <label className="flex items-center rounded-ui-sm border border-menu-border bg-menu-input px-2">
+                  <Input
+                    type="text"
+                    value={query}
+                    onChange={event => { setPhotos([]); setHasMore(false); setQuery(event.target.value); }}
+                    placeholder={tab === 'board' ? 'Search board images' : 'Search stock images'}
+                    aria-label={tab === 'board' ? 'Search board images' : 'Search stock images'}
+                    maxLength={100}
+                    className="h-8 min-w-0 flex-1 bg-transparent text-ui-xs outline-none placeholder:text-menu-muted"
+                  />
+                  <Search size={ICON_SIZE.sm} className="shrink-0 text-menu-muted" aria-hidden="true" />
+                </label>
+              )}
+            </div>
+          </div>
+
+          {renderImageResults()}
         </div>
       </div>
-
-      {renderImageResults()}
-    </div>
+    </ToolbarModal>
   );
 }

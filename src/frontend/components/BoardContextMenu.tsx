@@ -4,7 +4,6 @@ import {
 } from 'lucide-react';
 import { cardMenus, contextMenuCreatables, filePlaceholderMenuAction } from '../tools/registry';
 import { BoardNodeMenu } from '../tools/board/boardViews';
-import { NoteSidebarMenu } from '../tools/note/noteViews';
 import {
   ContextMenuDivider,
   ContextMenuRow,
@@ -54,32 +53,32 @@ const getMenuAriaLabel = (isNestedMenu: boolean, isItemMenu: boolean) => {
 
 export default function BoardContextMenu({
   contextMenu, contextItem, boardBackgroundColor, gridStyle, onClose, onUndo, canUndo, onRedo, canRedo,
-  selectedItems = [], selectionHasUnsorted = false, selectionCanGroup = false, selectionCanConnectWithLines = false, selectionAllLocked = false,
+  selectedItems = [], selectionHasUnsorted = false, selectionCanStack = true, selectionCanGroup = false, selectionCanConnectWithLines = false, selectionAllLocked = false,
   onUpdateItemData, onSendToFront, onSendToBack, onDuplicate, onCreateSyncedCopy, onDelete, onSelectAll,
-  onCreateItem, onSetBoardBackground, onToggleDotGrid, onResetBoardBackground, canResetBoardBackground = false, onOpenInNewTab, onCopy,
+  onCreateItem, doubleClickNotes = true, onSetBoardBackground, onToggleDotGrid, onResetBoardBackground, canResetBoardBackground = false, onOpenInNewTab, onCopy,
   onCut, onRename, onConvertColumn, onToggleLock, onGroupIntoColumn, onConnectWithLines, onCreateShortcut, readOnly = false,
   onCopyBoardLink, onFindOriginalBoard, boardReferenceAvailable = false, onDownloadFile, onCopyFileLink, onCopyLinkAddress,
-  onConvertNoteOrDocument, onMoveToBoard, canPaste = false, onPaste, canPasteStyles = false, onPasteStyles,
+  onConvertNoteOrDocument, onCopyToDocument, onMoveToBoard, canPaste = false, onPaste, canPasteStyles = false, onPasteStyles,
   canChangeBoardTemplate = false, getBoardTemplateState, onSetBoardTemplate
 }: any) {
+  const stackBlocked = selectionHasUnsorted || !selectionCanStack;
+  const commandKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
   const renderMenuRows = () => {
     if (readOnly && isBoardItemMenu) return (
       <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} />
     );
     if (isMultiSelectionMenu) return (
-      <SelectionContextMenu onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
+      <SelectionContextMenu onMoveToBoard={onMoveToBoard} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
         canPaste={canPaste && selectedItems.every((item: any) => item.type === 'column')} onPaste={onPaste}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} selectionCanGroup={selectionCanGroup}
-        selectionCanConnectWithLines={selectionCanConnectWithLines} onConnectWithLines={onConnectWithLines}
+        selectionCanConnectWithLines={selectionCanConnectWithLines} onConnectWithLines={onConnectWithLines} onCopyToDocument={onCopyToDocument}
         onGroupIntoColumn={onGroupIntoColumn} selectionAllLocked={selectionAllLocked} onToggleLock={onToggleLock}
-        selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
-    );
-    if (contextMenu.sidebarNoteMenu && contextItem?.type === 'note') return (
-      <NoteSidebarMenu item={contextItem} onConvert={onConvertNoteOrDocument} onToggleLock={onToggleLock} selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+        selectionHasUnsorted={stackBlocked} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
     );
     if (isFileItemMenu) return (
       <FileContextMenu item={contextItem} onMoveToBoard={onMoveToBoard} readOnly={readOnly} nested={Boolean(contextMenu.columnId)}
-        selectionHasUnsorted={selectionHasUnsorted} onRename={onRename} onDownload={onDownloadFile}
+        onGroupIntoColumn={selectionCanGroup ? onGroupIntoColumn : undefined}
+        selectionHasUnsorted={stackBlocked} onRename={onRename} onDownload={onDownloadFile}
         onCopyLink={onCopyFileLink} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate}
         onDelete={onDelete} onToggleLock={onToggleLock} canPasteStyles={canPasteStyles}
         onPasteStyles={onPasteStyles} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
@@ -109,12 +108,12 @@ export default function BoardContextMenu({
     if (isBoardItemMenu) return (
       <BoardNodeMenu contextItem={contextItem} onMoveToBoard={onMoveToBoard} templateMenuActive={contextMenu.visible} sidebarMenu={contextMenu.sidebarBoardMenu}
         canChangeBoardTemplate={canChangeBoardTemplate} getBoardTemplateState={getBoardTemplateState} onSetBoardTemplate={onSetBoardTemplate}
-        boardReferenceAvailable={boardReferenceAvailable} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} selectionHasUnsorted={selectionHasUnsorted} canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} onUpdateItemData={onUpdateItemData} onOpenInNewTab={onOpenInNewTab} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onRename={onRename} onGroupIntoColumn={onGroupIntoColumn} onToggleLock={onToggleLock} onSendToFront={onSendToFront} onSendToBack={onSendToBack} onCreateShortcut={onCreateShortcut} />
+        boardReferenceAvailable={boardReferenceAvailable} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} selectionHasUnsorted={stackBlocked} canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} onUpdateItemData={onUpdateItemData} onOpenInNewTab={onOpenInNewTab} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onRename={onRename} onGroupIntoColumn={selectionCanGroup ? onGroupIntoColumn : undefined} onToggleLock={onToggleLock} onSendToFront={onSendToFront} onSendToBack={onSendToBack} onCreateShortcut={onCreateShortcut} />
     );
     if (isColumnItemMenu) return (
       <ColumnNodeMenu item={contextItem} sidebarMenu={contextMenu.sidebarColumnMenu} onMoveToBoard={onMoveToBoard} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
         onRename={onRename} onConvertColumn={onConvertColumn} onToggleLock={onToggleLock}
-        onSendToFront={onSendToFront} onSendToBack={onSendToBack} selectionHasUnsorted={selectionHasUnsorted}
+        onSendToFront={onSendToFront} onSendToBack={onSendToBack} selectionHasUnsorted={stackBlocked}
         canPaste={canPaste} onPaste={onPaste} canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
     );
     if (isItemMenu) return renderItemActionRows();
@@ -131,13 +130,14 @@ export default function BoardContextMenu({
         <ContextMenuDivider margin={4} />
         <RenameActionRow item={contextItem} onRename={onRename} />
       </>}
+      {selectionCanGroup && <ContextMenuRow onClick={onGroupIntoColumn}>Group into Column</ContextMenuRow>}
       {itemMenu?.conversionLabel && <>
         <ContextMenuDivider margin={4} />
         <TypeConversionRow item={contextItem} onConvert={onConvertNoteOrDocument} />
       </>}
       <ContextMenuDivider margin={4} />
       <LockActionRow locked={selectionAllLocked} onToggleLock={onToggleLock} />
-      <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+      <FlatLayerActionRows selectionHasUnsorted={stackBlocked} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
       <ItemMetadataFooter data={contextItem?.data} />
     </div>
   );
@@ -150,7 +150,19 @@ export default function BoardContextMenu({
       {(canPaste || canUndo || canRedo) && <ContextMenuDivider margin={6} />}
       <ContextMenuRow onClick={onSelectAll}><span>Select All</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>A</Kbd></span></ContextMenuRow>
       <ContextMenuDivider margin={6} />
-      {contextMenuCreatables.map((entry) => <ContextMenuRow key={entry.label} onClick={() => onCreateItem(entry.type)}>{entry.label}</ContextMenuRow>)}
+      <ContextMenuDisclosure label={<><span>Create New…</span><ChevronRight size={ICON_SIZE.sm} /></>}>
+        {contextMenuCreatables.map(entry => <ContextMenuRow key={entry.type} onClick={() => onCreateItem(entry.type)}>
+          <span>{entry.label}</span>
+          {entry.type === 'note' && doubleClickNotes && <span className="ml-auto text-ui-xs"><Kbd>Double-click</Kbd></span>}
+          {(entry.type === 'board' || entry.type === 'column') && (
+            <span className="ml-auto text-ui-xs" title="While editing another item of this type"><Kbd>{commandKey} + Enter</Kbd></span>
+          )}
+        </ContextMenuRow>)}
+        <ContextMenuDivider margin={4} />
+        <ContextMenuRow onClick={() => onCreateItem(filePlaceholderMenuAction.type, filePlaceholderMenuAction.data, {
+          selectOnCreate: filePlaceholderMenuAction.selectOnCreate
+        })}>{filePlaceholderMenuAction.label}</ContextMenuRow>
+      </ContextMenuDisclosure>
       <ContextMenuDivider margin={6} />
       <ContextMenuDisclosure id="board-background-options" label={<><span>Change Board Background</span><ChevronRight size={ICON_SIZE.sm} /></>}>
         <div className="flex items-center gap-1.25 px-1 py-1">
@@ -164,8 +176,6 @@ export default function BoardContextMenu({
         <ContextMenuRow onClick={onToggleDotGrid}><span>Show Dot Grid</span>{gridStyle === 'dots' && <Check size={ICON_SIZE.md} className="ml-auto" />}</ContextMenuRow>
         {canResetBoardBackground && <><ContextMenuDivider /><ContextMenuRow onClick={onResetBoardBackground}>Revert to Default</ContextMenuRow></>}
       </ContextMenuDisclosure>
-      <ContextMenuDivider margin={6} />
-      <ContextMenuRow onClick={() => onCreateItem(filePlaceholderMenuAction.type, filePlaceholderMenuAction.data, { selectOnCreate: filePlaceholderMenuAction.selectOnCreate })}>{filePlaceholderMenuAction.label}</ContextMenuRow>
     </div>
   );
 
@@ -180,7 +190,15 @@ export default function BoardContextMenu({
   const itemMenu = cardMenus[contextItem?.type];
   const boardColorInputValue = getBoardColorInputValue(boardBackgroundColor);
   useLayoutEffect(() => {
+    const opener = document.activeElement;
     focusFirstMenuControl(menuRef.current);
+    return () => {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) {
+          opener.focus({ preventScroll: true });
+        }
+      });
+    };
   }, []);
 
   const handleMenuKeyDown = (event: any) => handleContextMenuKeyDown(event, menuRef.current, { onClose });

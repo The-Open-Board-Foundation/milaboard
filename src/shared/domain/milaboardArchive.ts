@@ -1,4 +1,5 @@
 import { createId } from '../id';
+import { COLOR_SWATCH_MIN_WIDTH_GU, createColorSwatchData } from './colorSwatch';
 import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, isValidBoardCoverImageUrl } from './containerContent';
 import { ITEM_ACCENT_PRESETS } from './itemColor';
 import { normalizeItemContent } from './itemContent';
@@ -450,19 +451,20 @@ const convertComment = (data: ArchiveItem, base: ArchiveItem, dimensions: Archiv
 };
 
 const convertColor = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions): ArchiveItem | null => {
-  const hex = rgbToHex(data.hex || data.color);
-  if (hex) {
-    return {
-      ...base,
-      type: 'color',
-      data: {
-        color: hex,
-        ...(typeof data.label === 'string' && data.label.trim() ? { label: sanitizeSingleLine(data.label, 120) } : {}),
-        ...dimensions,
-      },
-    };
-  }
-  return null;
+  const swatch = createColorSwatchData(rgbToHex(data.hex || data.color), 'HEX');
+  if (!swatch) return null;
+  const caption = sanitizeSingleLine(data.label, 120);
+  const { width, height } = dimensions;
+  return {
+    ...base,
+    type: 'color',
+    data: {
+      ...swatch,
+      ...(width ? { width: Math.max(COLOR_SWATCH_MIN_WIDTH_GU, (width + 2) / 10) } : {}),
+      ...(width && height ? { media: { width, height } } : {}),
+      ...(caption ? { caption: textToNoteDoc(caption), captionModified: true } : {})
+    }
+  };
 };
 
 const convertFallback = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions): ArchiveItem | null => {

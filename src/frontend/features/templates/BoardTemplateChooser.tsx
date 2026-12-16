@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Checkbox } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Checkbox, Input } from '@the-open-board-foundation/milaboard-design/react';
 
 /** A local chooser. Selecting an entry only changes the canvas preview. */
 
@@ -28,7 +28,18 @@ export default function BoardTemplateChooser({
   onRetryCustomPreview
 }: BoardTemplateChooserProps) {
   const [showMore, setShowMore] = useState(false);
-  const [activeCategory, setActiveCategory] = useState(null);
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const search = query.trim().toLocaleLowerCase();
+  const matches = useMemo(() => {
+    if (!search) return [];
+    const words = search.split(/\s+/u);
+    const names = new Map(categories.map(category => [category.id, category.name]));
+    return templates.filter(template => {
+      const text = `${template.name} ${template.description || ''} ${names.get(template.category) || ''}`.toLocaleLowerCase();
+      return words.every(word => text.includes(word));
+    });
+  }, [categories, search, templates]);
   const quickTemplates = useMemo(() => templates.filter(template => template.quick), [templates]);
   const selectedTemplate = templates.find(template => template.id === selectedTemplateId);
 
@@ -39,7 +50,7 @@ export default function BoardTemplateChooser({
       role="dialog"
       aria-modal="false"
       aria-labelledby="board-template-title"
-      className="mila-popover-enter fixed bottom-5 right-5 z-dialog flex max-h-[min(calc(360px*var(--mila-ui-scale)),calc(100dvh-32px))] w-[min(calc(264px*var(--mila-ui-scale)),calc(100vw-32px))] flex-col overflow-hidden rounded-ui-lg border"
+      className="mila-popover-enter fixed bottom-5 right-5 z-dialog flex max-h-[min(calc(420px*var(--mila-ui-scale)),calc(100dvh-32px))] w-[min(calc(300px*var(--mila-ui-scale)),calc(100vw-32px))] flex-col overflow-hidden rounded-ui-lg border"
       style={{
         backgroundColor: 'var(--mila-surface)',
         color: 'var(--mila-text-heading)',
@@ -62,6 +73,11 @@ export default function BoardTemplateChooser({
         </Button>
       </header>
 
+      <div className="shrink-0 px-3 pb-2">
+        <Input type="search" aria-label="Search templates" placeholder="Search templates"
+          value={query} onChange={event => setQuery(event.target.value)} maxLength={100}
+          className="w-full rounded-ui-sm border border-edge bg-transparent px-2 py-1 text-ui-sm" />
+      </div>
       <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2.5 py-1">
         <Button
           type="button"
@@ -75,7 +91,11 @@ export default function BoardTemplateChooser({
           Empty board
         </Button>
 
-        {showMore ? (
+        {search ? (
+          matches.length ? matches.map(template => (
+            <TemplateChoice key={template.id} template={template} selected={selectedTemplateId === template.id} onSelect={onSelectTemplate} disabled={applying} />
+          )) : <p role="status" className="px-2.5 py-2 text-ui-sm opacity-70">No templates match your search.</p>
+        ) : showMore ? (
           <MoreTemplates
             templates={templates}
             categories={categories}
@@ -200,6 +220,8 @@ function TemplateChoice({ template, selected, onSelect, disabled = false }: any)
       type="button"
       disabled={disabled}
       aria-pressed={selected}
+      title={template.description}
+      aria-description={template.description}
       onClick={() => onSelect?.(template.id)}
       data-template-choice
       className={`flex h-7 w-full cursor-pointer items-center rounded-ui-xs px-2.5 text-left text-ui-md transition-colors duration-fast ${selected ? 'font-semibold' : 'opacity-90 hover:bg-hover-soft'}`}

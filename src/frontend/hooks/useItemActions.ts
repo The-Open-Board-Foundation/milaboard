@@ -297,7 +297,7 @@ export function useItemActions({
     const selectedSet = new Set<any>(selection);
     const selected = sourceItems.filter((i: any) => selectedSet.has(i.id));
     return selected.length === selection.length
-      && selected.every((item: any) => canBeColumnCard(item));
+      && selected.every((item: any) => canBeColumnCard(item) && !item.data?.locked);
   };
 
   const connectSelectionWithLines = () => {

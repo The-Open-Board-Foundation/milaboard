@@ -9,10 +9,10 @@ import { areItemColorsEqual, getNoteBackgroundColor, getNoteForegroundColor, get
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext';
 import { useLinkLabelContext } from '../labels/LabelContext';
 import NoteContentView from './NoteContentView';
+import LongNoteSuggestion from './LongNoteSuggestion';
 import LinkLabelChips from '../labels/LinkLabelChips';
 import AttachedComments from '../comments/AttachedComments';
-import ItemReactionControl from '../items/ItemReactionControl';
-import { OwnerPreviewItemReactionControl } from '../public-sharing/OwnerPreviewControls';
+import CardReactionControl from '../items/CardReactionControl';
 import { useSyncedNoteLocations } from './SyncedNoteLocationsContext';
 import { LinkButton, ResizeGrabber } from '../../tools/shared';
 import { uiPx } from '../../lib/uiScale';
@@ -81,9 +81,9 @@ function getNotePaddingClass(isCanvasNote: boolean, isUnsorted: boolean | undefi
 }
 
 function getNoteMinHeight({ dimensions, isUnsorted, isNewHeightModel, heightConstraints, data }: any) {
-  if (isUnsorted) return undefined;
+  if (isUnsorted) return getDefaultItemDimensions('note').height;
   if (!isNewHeightModel) return dimensions.height;
-  return data.autoHeight === false ? heightConstraints.minHeight : undefined;
+  return data.autoHeight === false ? heightConstraints.minHeight : getDefaultItemDimensions('note').height;
 }
 
 function getNoteForegroundVars(foreground: string | null | undefined, background: unknown) {
@@ -201,25 +201,6 @@ function NoteReadContent({ data, content, searchQuery, isEmptyHeading, isCanvasN
   return <span className="w-full" style={PLACEHOLDER_STYLE}>Start typing...</span>;
 }
 
-function NoteReactionControl({ item, ctx, readOnly }: { item: CardProps['item']; ctx: CardProps['ctx']; readOnly: boolean | undefined }) {
-  const columnId = ctx.columnId || '';
-  if (ctx.ownerPreviewReaction) {
-    return <OwnerPreviewItemReactionControl key={`owner-preview:${ctx.itemPresentationKey}:${columnId}:${item.id}`}
-      item={item} containerId={ctx.columnId || null} actions={ctx.ownerPreviewReaction} />;
-  }
-  const commentActions = ctx.commentActions;
-  const scopeKey = `${commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${columnId}:${item.id}`;
-  const canReact = !readOnly && !ctx.isPreview && !ctx.isTrashPreview && commentActions?.canWriteItems === true;
-  return <ItemReactionControl key={scopeKey}
-    itemId={item.id} containerId={ctx.columnId || null} reactions={item.data?.reactions}
-    actorId={commentActions?.actorId}
-    canReact={canReact}
-    pending={commentActions?.hasPending === true}
-    scopeKey={scopeKey}
-    showAdd={false}
-    onToggleReaction={(emoji: string) => commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />;
-}
-
 function NoteSyncedBadgeControl({ item, isLive, syncedNoteLocations }: { item: CardProps['item']; isLive: boolean; syncedNoteLocations: ReturnType<typeof useSyncedNoteLocations> }) {
   const syncedNote = item.data?.syncedNote;
   if (!syncedNote) return null;
@@ -230,11 +211,39 @@ function NoteSyncedBadgeControl({ item, isLive, syncedNoteLocations }: { item: C
 
 function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, setCalloutPickerRequest, itemActions, setEditing, onChange, onFinish, onOpenCalloutPicker, isEmptyHeading, isCanvasNote, paddingClass }: any) {
   const { isEditing, isUnsorted, readOnly, onDelete } = ctx;
+  const editorHost = useRef<HTMLDivElement>(null);
+  const focusIntent = useRef<{ initialFocus: Element | null; cancelled: boolean } | null>(null);
+  useLayoutEffect(() => {
+    if (!isEditing || readOnly) return;
+    const intent = { initialFocus: document.activeElement, cancelled: false };
+    focusIntent.current = intent;
+    const cancelOutside = (event: Event) => {
+      if (event.target instanceof Node && !editorHost.current?.contains(event.target)) intent.cancelled = true;
+    };
+    document.addEventListener('pointerdown', cancelOutside, true);
+    document.addEventListener('focusin', cancelOutside, true);
+    return () => {
+      document.removeEventListener('pointerdown', cancelOutside, true);
+      document.removeEventListener('focusin', cancelOutside, true);
+      focusIntent.current = null;
+    };
+  }, [isEditing, item.id, readOnly]);
+
+  const shouldFocusOnMount = useCallback(() => {
+    const intent = focusIntent.current;
+    const active = document.activeElement;
+    return Boolean(intent && !intent.cancelled && (
+      !active || active === document.body || active === document.documentElement
+      || editorHost.current?.contains(active)
+      || (active === intent.initialFocus && !(active instanceof HTMLElement && active.isContentEditable))
+    ));
+  }, []);
+
   if (isEditing && !readOnly) {
-    return <div className={`w-full min-w-0 flex items-center ${paddingClass}`} onPointerDown={event => event.stopPropagation()}>
+    return <div ref={editorHost} className={`w-full min-w-0 flex items-center ${paddingClass}`} onPointerDown={event => event.stopPropagation()}>
       <Suspense fallback={<NoteReadContent data={item.data} content={content} searchQuery={searchQuery}
         isEmptyHeading={isEmptyHeading} isCanvasNote={isCanvasNote} onCalloutIconClick={null} />}>
-        <NoteRichEditor itemPresentationKey={ctx.itemPresentationKey}
+        <NoteRichEditor itemPresentationKey={ctx.itemPresentationKey} shouldFocusOnMount={shouldFocusOnMount}
           data={item.data}
           placeholder={isEmptyHeading ? 'Start typing...' : undefined}
           searchQuery={searchQuery} searchMode="word"
@@ -366,7 +375,8 @@ export default function NoteCard({ item, ctx }: CardProps) {
         searchEnabled={isLive} />
       {canEditLayout && <NoteCardLayoutControls item={item} ctx={ctx} onResizeDoubleClick={isNewHeightModel ? handleResizeDoubleClick : undefined} />}
     </div>
-    <NoteReactionControl item={item} ctx={ctx} readOnly={readOnly} />
+    {isLive && isSelected && !isEditing && !readOnly && <LongNoteSuggestion item={item} />}
+    <CardReactionControl item={item} ctx={ctx} />
     <AttachedComments item={item} ctx={ctx} />
     </>
   );

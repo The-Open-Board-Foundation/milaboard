@@ -1,3 +1,4 @@
+import { listColorLabelReferences } from '../labels/color-label-references';
 import { readBoardReferenceData } from './board-reference-data';
 import { BOARD_COLOR_VALUES, BOARD_ICON_OPTIONS, DEFAULT_BOARD_ICON, getBoardTitle } from '../../shared/domain/containerContent';
 import { getBoardAccess } from '../boards/access.service';
@@ -134,7 +135,7 @@ const labelUsageForUser = (userId: any, labelId: any) => {
     const batch = boardIds.slice(start, start + ID_BATCH);
     const rows = db.query(`SELECT DISTINCT board_id, item_id FROM item_label_refs
       WHERE label_id = ? AND board_id IN (${batch.map(() => '?').join(',')})`).all(labelId, ...batch);
-    for (const row of rows) counts.add(`${row.board_id}\0${row.item_id}`);
+    for (const row of [...rows, ...listColorLabelReferences(db, labelId, batch)]) counts.add(`${row.board_id}\0${row.item_id}`);
   }
   if (!owned && counts.size === 0) throw Object.assign(new Error('Label was not found.'), { status: 404 });
   return { labelId, usageCount: counts.size };
@@ -209,13 +210,13 @@ function searchPredicates(terms: any, boardIds: any, ftsQuery: any, labelId: any
     params.push(term);
   }
   if (labelId) {
-    parts.push(`((d.container_id IS NULL AND i.type IN ('link', 'note', 'document') AND EXISTS (
+    parts.push(`((d.container_id IS NULL AND i.type IN ('link', 'note', 'document', 'color') AND EXISTS (
         SELECT 1 FROM json_each(CASE WHEN json_valid(i.data) THEN i.data ELSE '{}' END, '$.labels') label
         WHERE label.value = ?
       )) OR (d.container_id IS NOT NULL AND i.type = 'column' AND EXISTS (
         SELECT 1 FROM json_each(CASE WHEN json_valid(i.data) THEN i.data ELSE '{"cards":[]}' END, '$.cards') card
         WHERE json_extract(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.id') = d.item_id
-          AND json_extract(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.type') IN ('link', 'note', 'document')
+          AND json_extract(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.type') IN ('link', 'note', 'document', 'color')
           AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.data.labels') label WHERE label.value = ?)
       )))`);
     params.push(labelId, labelId);

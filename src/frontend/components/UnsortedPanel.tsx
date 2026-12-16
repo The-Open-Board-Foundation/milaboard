@@ -333,7 +333,9 @@ function UnsortedItemPreview(props: any) {
 
   // Drawings use a scaled stroke preview in Unsorted.
   if (type === 'draw') {
-    return toolRegistry.draw.renderUnsorted(item, { isUnsorted: true, readOnly, commentActions,
+    return toolRegistry.draw.renderUnsorted(item, {
+      isUnsorted: true, isSelected, isEditing: editingItemId === item.id, readOnly, commentActions,
+      setEditing: (editing: boolean) => onSetEditingItem?.(editing ? item.id : null),
       presentationHideComments, updateItemData: onUpdateItemData, theme });
   }
 
@@ -366,6 +368,8 @@ export default function UnsortedPanel({
   doubleClickNotes = true,
   isSpacePressed,
   isOpen,
+  onlineCount = 0,
+  reserveCanvasSpace = false,
   onOpen,
   onClose,
   items,
@@ -599,22 +603,31 @@ export default function UnsortedPanel({
     onClearBoardToolbarDragHover?.();
   };
 
+  const presenceBadge = onlineCount > 0 && (
+    <span className="shrink-0 rounded-full bg-surface px-2 py-1 text-ui-xs text-ink shadow" title="People viewing this board">
+      {onlineCount} online
+    </span>
+  );
+
   if (!isOpen) {
     return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="small"
-        id="unsorted-dropzone"
-        className={`absolute right-5 top-5 z-bar h-auto rounded-ui-sm border-0 bg-unsorted-button pb-1.75 pl-2 pr-2.75 pt-1.25 text-ui-sm font-normal leading-[1.25] text-unsorted-button-text ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
-        onClick={onOpen}
-        onDragEnter={handleDragOver}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <span className="font-bold">{count}</span>{'\u00a0'}Unsorted
-      </Button>
+      <div className="absolute right-5 top-5 z-bar flex items-center gap-2">
+        {presenceBadge}
+        <Button
+          type="button"
+          variant="ghost"
+          size="small"
+          id="unsorted-dropzone"
+          className={`h-auto rounded-ui-sm border-0 bg-unsorted-button pb-1.75 pl-2 pr-2.75 pt-1.25 text-ui-sm font-normal leading-[1.25] text-unsorted-button-text ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
+          onClick={onOpen}
+          onDragEnter={handleDragOver}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          <span className="font-bold">{count}</span>{'\u00a0'}Unsorted
+        </Button>
+      </div>
     );
   }
 
@@ -674,6 +687,7 @@ export default function UnsortedPanel({
   return (
     <div
       id="unsorted-dropzone"
+      data-reserve-canvas-space={reserveCanvasSpace || undefined}
       tabIndex={-1}
       inert={presentationFocusItem ? true : undefined}
       onPointerDownCapture={event => {
@@ -685,22 +699,22 @@ export default function UnsortedPanel({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`absolute inset-y-0 right-0 z-bar flex flex-col shadow-xl mila-unsorted-panel ${isDraggingOver ? 'ring-2 ring-inset ring-white' : ''}`}
+      className={`absolute inset-y-0 right-0 z-bar flex max-w-full flex-col shadow-xl mila-unsorted-panel ${isDraggingOver ? 'ring-2 ring-inset ring-white' : ''}`}
       style={{
         width: `calc(380px * ${Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1})`,
-        maxWidth: '100%',
         backgroundColor: 'var(--mila-board-unsorted-bg)',
         boxShadow: 'inset 1px 0 0 var(--mila-board-unsorted-border), -8px 0 24px color-mix(in srgb, var(--mila-black) 15%, transparent)'
       }}
     >
       {/* Header */}
-      <div className="relative flex shrink-0 items-center justify-center" style={{ height: uiPx(50), boxShadow: '0 1px 0 var(--mila-board-unsorted-border)' }}>
+      <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3" style={{ height: uiPx(50), boxShadow: '0 1px 0 var(--mila-board-unsorted-border)' }}>
+        <div className="flex min-w-0 justify-start">{presenceBadge}</div>
         <span className="font-semibold select-none" style={{ fontSize: uiPx(14), color: 'var(--mila-text-primary)' }}>Unsorted</span>
         <Button
           type="button"
           variant="ghost"
           size="small"
-          className="absolute right-3 hover:opacity-100 opacity-70"
+          className="justify-self-end hover:opacity-100 opacity-70"
           style={{ fontSize: uiPx(12), color: 'var(--mila-board-unsorted-text)' }}
           onClick={onClose}
         >

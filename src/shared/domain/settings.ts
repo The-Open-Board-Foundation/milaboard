@@ -4,9 +4,9 @@ import { normalizeTableCurrency } from './tableCurrency';
 import { RETIRED_TOOLBAR_ITEM_IDS, TOOLBAR_PLACEMENTS } from './toolbar';
 
 export const DEFAULT_TOOLBAR_VISIBLE_ITEMS = Object.freeze(
-  TOOLBAR_PLACEMENTS.filter(item => item.defaultVisible ?? item.section !== 'more').map(item => item.id)
+  TOOLBAR_PLACEMENTS.filter(item => ('defaultVisible' in item ? item.defaultVisible : undefined) ?? item.section !== 'more').map(item => item.id)
 );
-export const TOOLBAR_ITEM_IDS = Object.freeze([
+export const TOOLBAR_ITEM_IDS: readonly string[] = Object.freeze([
   ...TOOLBAR_PLACEMENTS.map(item => item.id),
   ...RETIRED_TOOLBAR_ITEM_IDS
 ]);
@@ -65,6 +65,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     toolbarVisibleItems: DEFAULT_TOOLBAR_VISIBLE_ITEMS,
     templateSuggestions: true,
     syncDuplicateNotes: true,
+    convertLongNotes: true,
+    undoRedoArrows: true,
     dragEffects3d: true,
     preventOverlap: true,
     titleTodoLists: true,
@@ -112,10 +114,12 @@ export const normalizeSettings = (value: unknown = {}) => {
     ...source,
     user: {
       ...DEFAULT_SETTINGS.user,
-      ...sourceUser as Record<string, unknown> & { gridSize?: number; notifications?: { reminderDesktop?: boolean; mentionDesktop?: boolean }; undoRedoArrows?: boolean; name?: string; email?: string },
+      ...sourceUser as Record<string, unknown> & { gridSize?: number; notifications?: { reminderDesktop?: boolean; mentionDesktop?: boolean }; name?: string; email?: string },
       toolbarVisibleItems,
       templateSuggestions: booleanSetting(sourceUser.templateSuggestions, DEFAULT_SETTINGS.user.templateSuggestions),
       syncDuplicateNotes: booleanSetting(sourceUser.syncDuplicateNotes, DEFAULT_SETTINGS.user.syncDuplicateNotes),
+      convertLongNotes: booleanSetting(sourceUser.convertLongNotes, DEFAULT_SETTINGS.user.convertLongNotes),
+      undoRedoArrows: booleanSetting(sourceUser.undoRedoArrows, DEFAULT_SETTINGS.user.undoRedoArrows),
       dragEffects3d: booleanSetting(sourceUser.dragEffects3d, DEFAULT_SETTINGS.user.dragEffects3d),
       preventOverlap: booleanSetting(sourceUser.preventOverlap, DEFAULT_SETTINGS.user.preventOverlap),
       titleTodoLists: booleanSetting(sourceUser.titleTodoLists, DEFAULT_SETTINGS.user.titleTodoLists),

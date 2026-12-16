@@ -11,6 +11,7 @@ import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKe
 import { DEFAULT_SETTINGS } from '../../shared/domain/settings';
 import ToggleIndicator from './ToggleIndicator';
 import BoardExportMenu from '../features/exports/BoardExportMenu';
+import BoardHeaderTitle from './BoardHeaderTitle';
 import { getZoomSliderPosition, getZoomSliderScale } from '../features/canvas/authenticatedZoom';
 import { uiPx } from '../lib/uiScale';
 import { ICON_SIZE } from '../lib/uiScale';
@@ -22,6 +23,9 @@ const getSaveIndicatorOpacity = ({ visible, settled }: { visible: boolean; settl
 
 export default function BoardHeader({
   title,
+  onRenameTitle,
+  renameTitleTriggerRef,
+  onTitleEditingChange,
   saveStatus = null,
   isTemplate = false,
   backgroundColor = 'var(--mila-topbar-bg)',
@@ -279,7 +283,7 @@ export default function BoardHeader({
   return (
     <header
       className="mila-board-header relative z-sticky grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3"
-      style={{ height: uiPx(44), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
+      style={{ height: uiPx(46), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
     >
       <div
         role="status"
@@ -296,10 +300,10 @@ export default function BoardHeader({
       >
         {saveIndicator.label}
       </div>
-      <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-header-title font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center">
-        <span className="truncate">{title}</span>
+      <div className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-header-title font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center">
+        <BoardHeaderTitle title={title} renameTriggerRef={renameTitleTriggerRef} onEditingChange={onTitleEditingChange} onRename={onRenameTitle} />
         {isTemplate && <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 text-ui-2xs font-medium opacity-70">Template</span>}
-      </h1>
+      </div>
 
       {renderHeaderActions()}
 

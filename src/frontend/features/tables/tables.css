@@ -37,6 +37,7 @@
 }
 
 .table-grid {
+  position: relative;
   display: grid;
   width: max-content;
 }
@@ -136,6 +137,9 @@
   font-size: var(--mila-text-xs);
   line-height: 20px;
   text-align: center;
+  border-radius: 6px;
+  background: var(--mila-n-100);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--mila-c-950) 14%, transparent);
 }
 
 .table-column-labels {
@@ -158,6 +162,7 @@
   border: 0;
   background: transparent;
   color: inherit;
+  border-radius: 5px;
   cursor: pointer;
   pointer-events: auto;
 }
@@ -169,18 +174,13 @@
 
 .table-column-labels button.table-axis-selected,
 .table-row-labels button.table-axis-selected {
-  background: var(--mila-n-300);
+  background: color-mix(in srgb, var(--mila-selection-ring) 20%, var(--mila-n-100));
 }
 
 .table-column-labels button:focus-visible,
 .table-row-labels button:focus-visible {
   outline: 2px solid var(--mila-card-text, var(--mila-ink));
   outline-offset: -2px;
-}
-
-.table-row-labels button {
-  overflow: visible;
-  border-bottom: 1px solid var(--mila-c-300);
 }
 
 .table-column-resize-handle {
@@ -206,15 +206,27 @@
 .table-grid-resize-handle {
   position: absolute;
   z-index: 3;
-  right: -5px;
-  bottom: -5px;
-  width: 10px;
-  height: 10px;
+  right: -13px;
+  bottom: -13px;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border: 1px solid var(--mila-card-bg, var(--mila-white));
-  border-radius: 2px;
-  background: var(--mila-card-text, var(--mila-ink));
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   cursor: nwse-resize;
+  touch-action: none;
+}
+
+.table-grid-resize-handle::after {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 11px;
+  height: 11px;
+  color: var(--mila-table-axis-text);
+  background: linear-gradient(135deg, transparent 47%, currentColor 48% 55%, transparent 56% 68%, currentColor 69% 76%, transparent 77%);
+  content: '';
 }
 
 .table-grid-resize-handle:focus-visible {
@@ -249,16 +261,34 @@
   border-right: 0;
 }
 
-.table-cell:focus-visible,
-.table-cell-anchor {
-  position: relative;
+.table-selection-outline {
+  position: absolute;
   z-index: 1;
-  outline: 2px solid var(--mila-card-text, var(--mila-ink));
+  inset: 0;
+  border: 2px solid var(--mila-selection-ring);
+  pointer-events: none;
+}
+
+.table-cell:focus-visible:not(.table-cell-range-selected) {
+  outline: 2px solid var(--mila-selection-ring);
   outline-offset: -2px;
 }
 
-.table-cell-range-selected {
-  background-image: linear-gradient(color-mix(in srgb, var(--mila-card-text, var(--mila-ink)) 14%, transparent), color-mix(in srgb, var(--mila-card-text, var(--mila-ink)) 14%, transparent));
+.table-cell-anchor {
+  position: relative;
+}
+
+.table-cell-anchor::after {
+  position: absolute;
+  z-index: 2;
+  right: 3px;
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mila-selection-ring);
+  content: '';
+  pointer-events: none;
 }
 
 .table-cell-editing {
@@ -361,4 +391,49 @@
   color: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+
+.table-cell-formula-editing {
+  position: relative;
+}
+
+.table-formula-help {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: grid;
+  width: max-content;
+  max-width: min(290px, var(--mila-popup-max-width, 290px));
+  max-height: var(--mila-popup-max-height, 100vh);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--mila-card-border, var(--mila-c-200));
+  border-radius: 6px;
+  color: var(--mila-card-text, var(--mila-ink));
+  background: var(--mila-card-bg, var(--mila-white));
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--mila-c-950) 18%, transparent);
+  font-size: var(--mila-text-xs);
+  line-height: 1.4;
+}
+
+.table-formula-help > * {
+  padding: 5px 8px;
+}
+
+.table-formula-help button {
+  display: grid;
+  text-align: left;
+  border-radius: 4px;
+}
+
+.table-formula-help button:hover,
+.table-formula-help button:focus-visible {
+  background: var(--mila-n-100);
+}
+
+.table-card:not(.table-card-selected) .table-cell {
+  cursor: inherit;
+}
+
+.table-card:not(.table-card-selected) .table-checkbox:disabled {
+  pointer-events: none;
 }

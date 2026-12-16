@@ -714,6 +714,7 @@ function LoadedBoard({ publicPresentation, rememberPreviewFocus,
   const boardBackground = resolveBoardBackground(payload.background, { gridStyle: 'dots', color: 'var(--mila-board-bg)' });
   const boardCanvasProps = ({
     boardRef, transform, items, itemPresentationScope,
+    enableOverview: !ownerPreviewFeedback.canWrite,
     gridSize, gridStyle: boardBackground.gridStyle, boardBackgroundColor: boardBackground.color, cursorMode: 'pointer', selectedIdSet,
     ownerPreviewReply: ownerPreviewFeedback.replyActions,
     ownerPreviewEdit: ownerPreviewFeedback.editActions,

@@ -6,7 +6,7 @@ import ColorSwatchCard from '../../features/colors/ColorSwatchCard';
 import { ICON_SIZE } from '../../lib/uiScale';
 import type { CardDefinition, CardSidebarDefinition, ToolItem } from '../cardConfiguration';
 
-export const colorToolbar = { type: 'color', label: 'Color', icon: Palette, iconClass: 'text-tool-pink', tileClass: 'bg-n-700', available: true, draggable: true } as const;
+export const colorToolbar = { id: 'color', label: 'Color', icon: Palette, iconClass: 'text-tool-pink', tileClass: 'bg-n-700', available: true } as const;
 export const colorSidebar: CardSidebarDefinition = { colorControl: 'swatch',
   selected: slots => <>{slots.color}{slots.shared}</>,
   editing: slots => <>{slots.color}{slots.shared}{slots.formatting}</>
@@ -34,4 +34,4 @@ export class ColorTool extends BoardTool {
 
 }
 
-export const colorCard: CardDefinition = { type: 'color', component: ColorSwatchCard, sidebar: colorSidebar, createTool: () => new ColorTool(), moreToolbars: [colorToolbar] };
+export const colorCard: CardDefinition = { type: 'color', component: ColorSwatchCard, sidebar: colorSidebar, createTool: () => new ColorTool(), toolbar: [colorToolbar] };

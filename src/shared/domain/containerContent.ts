@@ -19,7 +19,15 @@ export const BOARD_ICON_OPTIONS = Object.freeze([
   Object.freeze({ value: 'pen', label: 'Sketch' }),
   Object.freeze({ value: 'folder', label: 'Folder' }),
   Object.freeze({ value: 'layout', label: 'Board' }),
-  Object.freeze({ value: 'gamepad', label: 'Game' })
+  Object.freeze({ value: 'gamepad', label: 'Game' }),
+  Object.freeze({ value: 'briefcase', label: 'Project' }),
+  Object.freeze({ value: 'calendar', label: 'Schedule' }),
+  Object.freeze({ value: 'palette', label: 'Design' }),
+  Object.freeze({ value: 'book', label: 'Reading' }),
+  Object.freeze({ value: 'graduation', label: 'Learning' }),
+  Object.freeze({ value: 'map', label: 'Travel' }),
+  Object.freeze({ value: 'camera', label: 'Photography' }),
+  Object.freeze({ value: 'music', label: 'Music' })
 ]);
 
 // Store only entered text. A visible default is not a saved title or search text.

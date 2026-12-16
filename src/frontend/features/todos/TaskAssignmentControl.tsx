@@ -6,7 +6,6 @@ import { useMentionPickerContext } from '../mentions/MentionPickerContext';
 import { MAX_TODO_ASSIGNEES } from '../../../shared/domain/todoContent';
 import { useTaskAssigneeRoster } from './useTaskAssigneeRoster';
 import { ICON_SIZE } from '../../lib/uiScale';
-import { errorMessage } from '../tables/tableTypes';
 
 /** A board member who can be assigned to a task. */
 export interface RosterPerson {
@@ -27,11 +26,10 @@ interface MentionPickerContextValue {
 interface TaskAssignmentControlProps {
   taskId: string;
   assigneeIds?: string[];
-  showAssignments?: boolean;
   canAssign?: boolean;
   pending?: boolean;
   scopeKey?: string;
-  onSetAssignees?: (assigneeIds: string[], showAssignments?: boolean) => unknown;
+  onSetAssignees?: (assigneeIds: string[], showAssignments: boolean, expectedAssigneeIds: string[]) => unknown;
   onActivate?: () => void;
   mode?: 'inline' | 'toolbar';
 }
@@ -48,8 +46,8 @@ const personLabel = (person: Partial<RosterPerson> | null | undefined) => `${per
 function getMenuPosition(anchor: HTMLElement | null): MenuPosition | null {
   if (!anchor) return null;
   const rect = anchor.getBoundingClientRect();
-  const width = Math.min(272, Math.max(220, window.innerWidth - 16));
-  const height = Math.min(320, Math.max(180, window.innerHeight - 16));
+  const width = Math.max(1, Math.min(272, window.innerWidth - 16));
+  const height = Math.max(1, Math.min(320, window.innerHeight - 16));
   const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
   const below = rect.bottom + 6;
   const top = below + height <= window.innerHeight - 8
@@ -68,7 +66,6 @@ function getAssignmentScope(context: MentionPickerContextValue | null, scopeKey:
 export default function TaskAssignmentControl({
   taskId,
   assigneeIds = [],
-  showAssignments = false,
   canAssign = false,
   pending = false,
   scopeKey = '',
@@ -90,14 +87,21 @@ export default function TaskAssignmentControl({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [position, setPosition] = useState<MenuPosition | null>(null);
   const [saving, setSaving] = useState(false);
+  const [draftIds, setDraftIds] = useState<string[]>([]);
+  const [baselineIds, setBaselineIds] = useState<string[]>([]);
+  const savingRef = useRef(false);
   const selectedIds = Array.isArray(assigneeIds)
     ? [...new Set<string>(assigneeIds.filter(id => typeof id === 'string' && id.length > 0))]
     : [];
-  const selectedSet = new Set<string>(selectedIds);
-  const selectedPeople = selectedIds.map(id => people.find((person: RosterPerson) => person.userId === id)
+  const draftSet = new Set(draftIds);
+  const changed = draftIds.length !== baselineIds.length || baselineIds.some(id => !draftSet.has(id));
+  const rosterById = new Map<string, RosterPerson>(people.map((person: RosterPerson) => [person.userId, person]));
+  const selectedPeople = selectedIds.map(id => rosterById.get(id)
     || { userId: id, firstName: 'Former', lastName: 'member' });
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const filteredPeople = people.filter((person: RosterPerson) => personLabel(person).toLocaleLowerCase().includes(normalizedQuery));
+  const former = selectedPeople.filter(person => !rosterById.has(person.userId));
+  const filteredPeople = [...people, ...former]
+    .filter((person: RosterPerson) => personLabel(person).toLocaleLowerCase().includes(normalizedQuery));
   const { rosterScope, currentScope } = getAssignmentScope(context, scopeKey);
 
   useLayoutEffect(() => {
@@ -139,7 +143,7 @@ export default function TaskAssignmentControl({
     const onPointerDown = (event: Event) => {
       focusIntentRef.current += 1;
       const target = event.target;
-      if (target instanceof Node && (popupRef.current?.contains(target) || openerRef.current?.contains(target))) return;
+      if (savingRef.current || (target instanceof Node && (popupRef.current?.contains(target) || openerRef.current?.contains(target)))) return;
       setOpen(false);
       setAnchor(null);
       setQuery('');
@@ -147,8 +151,10 @@ export default function TaskAssignmentControl({
     };
     const onFocusIn = () => { focusIntentRef.current += 1; };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
       event.stopPropagation();
+      if (savingRef.current) return;
       const focusIntent = focusIntentRef.current;
       const opener = openerRef.current;
       setOpen(false);
@@ -175,19 +181,24 @@ export default function TaskAssignmentControl({
   const assignmentDisabled = !canAssign || pending || saving;
   const isCurrentScope = (scope: string) => mountedRef.current && currentScopeRef.current === scope;
 
-  const changeAssignees = async (nextIds: string[], nextVisibility?: boolean) => {
-    if (assignmentDisabled || typeof onSetAssignees !== 'function') return;
-    if (nextIds.length > MAX_TODO_ASSIGNEES) {
-      setSaveError(`A task can have up to ${MAX_TODO_ASSIGNEES} assignees.`);
+  const saveAssignees = async () => {
+    if (assignmentDisabled || savingRef.current || !changed || typeof onSetAssignees !== 'function') return;
+    if (selectedIds.length !== baselineIds.length || baselineIds.some(id => !selectedIds.includes(id))) {
+      setSaveError('The assignment changed. Reopen the picker to see the current assignees.');
       return;
     }
+    if (draftIds.some(id => !rosterById.has(id))) {
+      setSaveError('Remove former members before saving.');
+      return;
+    }
+    savingRef.current = true;
     const requestedScope = currentScope;
     const focusIntent = focusIntentRef.current;
     const opener = openerRef.current;
     setSaving(true);
     setSaveError(null);
     try {
-      const accepted = await onSetAssignees(nextIds, nextVisibility);
+      const accepted = await onSetAssignees(draftIds, draftIds.length > 0, baselineIds);
       if (isCurrentScope(requestedScope) && !accepted) {
         setSaveError('The assignment was not confirmed. Try again.');
       } else if (isCurrentScope(requestedScope) && accepted) {
@@ -208,9 +219,10 @@ export default function TaskAssignmentControl({
       }
     } catch (error) {
       if (isCurrentScope(requestedScope)) {
-        setSaveError(errorMessage(error, 'The assignment could not be saved.'));
+        setSaveError(error instanceof Error ? error.message : 'The assignment could not be saved.');
       }
     } finally {
+      savingRef.current = false;
       if (isCurrentScope(requestedScope)) setSaving(false);
     }
   };
@@ -235,67 +247,74 @@ export default function TaskAssignmentControl({
 
   const openPicker = (event: MouseEvent<HTMLButtonElement>) => {
     if (!canAssign || !currentScope || pending || saving) return;
+    if (open && event.currentTarget === anchor) {
+      closeWithoutSaving();
+      return;
+    }
     onActivate?.();
     openerRef.current = event.currentTarget;
     setAnchor(event.currentTarget);
     setOpen(true);
+    setBaselineIds(selectedIds);
+    setDraftIds(selectedIds);
     setQuery('');
     setSaveError(null);
-    void loadRoster();
+    void loadRoster({ force: true });
   };
 
-  const chooseAssignee = (userId: string) => {
-    if (selectedIds.length === 1 && selectedIds[0] === userId) {
-      closeWithoutSaving();
+  const toggleAssignee = (userId: string) => {
+    if (!draftSet.has(userId) && draftIds.length >= MAX_TODO_ASSIGNEES) {
+      setSaveError(`A task can have up to ${MAX_TODO_ASSIGNEES} assignees.`);
       return;
     }
-    void changeAssignees([userId]);
+    setSaveError(null);
+    setDraftIds(current => current.includes(userId) ? current.filter(id => id !== userId) : [...current, userId]);
   };
 
   const renderPicker = () => open && anchor && position && createPortal(
     <div ref={popupRef} role="dialog" aria-label="Assign task" data-note-toolbar
       className="fixed z-menu-high flex flex-col overflow-hidden rounded-xl border shadow-xl"
       style={{ ...position, backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }}
-      onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+      onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
+      onBlur={event => {
+        if (savingRef.current || !event.relatedTarget || event.currentTarget.contains(event.relatedTarget)
+            || openerRef.current?.contains(event.relatedTarget)) return;
+        setOpen(false);
+        setAnchor(null);
+      }}>
       <label className="border-b px-3 py-2 text-xs font-medium" style={{ borderColor: 'var(--mila-sidebar-border)' }}>
         Assign to
         <Input autoFocus type="search" value={query} onChange={event => setQuery(event.target.value)}
-          onKeyDown={event => {
-            if ((event.key !== 'Backspace' && event.key !== 'Delete') || query !== ''
-                || event.nativeEvent?.isComposing || event.keyCode === 229
-                || selectedIds.length === 0 || !canAssign || pending || saving) return;
-            event.preventDefault();
-            event.stopPropagation();
-            void changeAssignees([], showAssignments ? true : undefined);
-          }}
           placeholder="Search people" aria-label="Search assignees"
           className="mt-1.5 w-full rounded border px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
           style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }} />
       </label>
-      <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Board members"
-        aria-multiselectable={selectedIds.length > 1 ? 'true' : undefined}>
+      <fieldset className="min-h-0 flex-1 overflow-y-auto">
+        <legend className="sr-only">Board members</legend>
         {loading && <p role="status" className="px-3 py-2 text-xs opacity-70">Loading people…</p>}
-        {loadError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{loadError}</p>}
+        {loadError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">
+          {loadError} <button type="button" className="underline" onClick={() => { void loadRoster({ force: true }); }}>Retry</button>
+        </p>}
         {!loading && !loadError && filteredPeople.map((person: RosterPerson) => {
-          const selected = selectedSet.has(person.userId);
-          return <Button key={person.userId} type="button" variant="ghost" size="small" role="option" aria-selected={selected}
-            disabled={pending || saving} onClick={() => chooseAssignee(person.userId)}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/10 text-xs font-medium" aria-hidden="true">
-              {(person.firstName || person.lastName || '?').slice(0, 1).toUpperCase()}
-            </span>
+          const selected = draftSet.has(person.userId);
+          const isFormer = !rosterById.has(person.userId);
+          return <label key={person.userId} className="flex items-center gap-2 px-3 py-2 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-accent">
+            <input type="checkbox" checked={selected} disabled={assignmentDisabled || (isFormer && !selected)}
+              onChange={() => toggleAssignee(person.userId)} />
             <span className="min-w-0 flex-1 truncate">{personLabel(person)}</span>
             {person.role && <span className="text-ui-2xs opacity-60">{person.role}</span>}
-            <span aria-hidden="true" className="w-4 text-center">{selected ? '✓' : ''}</span>
-          </Button>;
+          </label>;
         })}
         {!loading && !loadError && filteredPeople.length === 0 && <EmptyState title="No people found." className="px-3 py-2 text-xs opacity-70" />}
+      </fieldset>
+      <div className="flex flex-wrap justify-end gap-3 border-t px-3 py-2 text-xs" style={{ borderColor: 'var(--mila-sidebar-border)' }}>
+        {draftIds.length > 0 && <button type="button" disabled={assignmentDisabled} className="mr-auto underline" onClick={() => { setSaveError(null); setDraftIds([]); }}>Clear</button>}
+        <button type="button" disabled={saving} className="underline" onClick={closeWithoutSaving}>Cancel</button>
+        <button type="button" disabled={assignmentDisabled || !changed || Boolean(draftIds.length && (loading || loadError))}
+          className="font-semibold underline disabled:opacity-50" onClick={() => { void saveAssignees(); }}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
       </div>
-      {selectedIds.length > 0 && <Button variant="ghost" size="small" type="button" disabled={pending || saving}
-        className="border-t px-3 py-2 text-left text-xs hover:bg-black/5 disabled:opacity-60"
-        style={{ borderColor: 'var(--mila-sidebar-border)' }} onClick={() => { void changeAssignees([], showAssignments ? true : undefined); }}>
-        Clear assignment
-      </Button>}
       {saveError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{saveError}</p>}
     </div>, document.body
   );

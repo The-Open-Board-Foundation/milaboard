@@ -1,5 +1,4 @@
 import { createElement } from 'react';
-import { cardCapabilities } from '../cardCapabilities';
 import { LayoutTemplate } from 'lucide-react';
 import { createBoardData } from '../../../shared/domain/containerContent';
 import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
@@ -11,7 +10,7 @@ import UnsortedBoardCard from '../../components/UnsortedBoardCard';
 import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 import { BoardNodeCard, ShortcutCard } from './boardViews';
 
-export const boardToolbar = { type: 'board', label: 'Board', icon: BoardToolbarIcon, draggable: true, editOnCreate: true, accent: 'bg-tool-blue text-white' } as const;
+export const boardToolbar = { id: 'board', label: 'Board', icon: BoardToolbarIcon, accent: 'bg-tool-blue text-white' } as const;
 
 export const boardMenu: CardMenuDefinition = { boardReference: true, template: true };
 
@@ -57,6 +56,6 @@ export class ShortcutTool extends BoardNodeTool {
 
 }
 
-export const boardCard: CardDefinition = { type: 'board', capabilities: cardCapabilities.board, component: BoardNodeCard, unsortedComponent: UnsortedBoardCard, sidebar: boardSidebar, createTool: () => new BoardNodeTool(), menu: boardMenu, toolbar: boardToolbar };
+export const boardCard: CardDefinition = { type: 'board', component: BoardNodeCard, unsortedComponent: UnsortedBoardCard, sidebar: boardSidebar, createTool: () => new BoardNodeTool(), menu: boardMenu, editOnCreate: true, toolbar: [boardToolbar] };
 
-export const shortcutCard: CardDefinition = { type: 'shortcut', capabilities: cardCapabilities.shortcut, component: ShortcutCard, unsortedComponent: UnsortedBoardCard, sidebar: boardSidebar, createTool: () => new ShortcutTool(), menu: shortcutMenu, hidden: true };
+export const shortcutCard: CardDefinition = { type: 'shortcut', component: ShortcutCard, unsortedComponent: UnsortedBoardCard, sidebar: boardSidebar, createTool: () => new ShortcutTool(), menu: shortcutMenu, hidden: true };

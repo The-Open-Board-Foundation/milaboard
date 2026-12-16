@@ -22,6 +22,9 @@ export const OWNER_PREVIEW_FEEDBACK_ARCHIVE_STATUS_EVENT = 'milaboard-owner-prev
 export const OWNER_PREVIEW_FEEDBACK_ARCHIVE_CHANGE_EVENT = 'milaboard:owner-preview-feedback-archive-change';
 export const OWNER_PREVIEW_COORDINATION_CHANGE_EVENT = 'milaboard:owner-preview-coordination-change';
 
+const archiveSync = createStorageSync(OWNER_PREVIEW_FEEDBACK_ARCHIVE_CHANGE_EVENT);
+export const subscribeOwnerPreviewFeedbackArchives = archiveSync.subscribe;
+
 const coordinationSync = createStorageSync(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT);
 export const subscribeOwnerPreviewCoordination = coordinationSync.subscribe;
 
@@ -50,10 +53,7 @@ const dispatchArchiveStatus = (input: any, phase: any, message = '') => {
     detail: { actorId, rootId, boardId, kind, scopeId, threadId, messageId, phase, message }
   }));
 };
-const dispatchArchiveChange = (actorId: any) => {
-  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
-  window.dispatchEvent(new CustomEvent(OWNER_PREVIEW_FEEDBACK_ARCHIVE_CHANGE_EVENT, { detail: { actorId } }));
-};
+const dispatchArchiveChange = (actorId: any) => archiveSync.dispatch({ actorId });
 const dispatchCoordinationChange = (actorId: any) => coordinationSync.dispatch({ actorId });
 const markMirrorFailed = (input: any, error: any) => {
   failedMirrorKeys.add(mirrorFailureKey(input));

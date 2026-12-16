@@ -18,7 +18,7 @@ import { isValidMutationUndoGroup } from '../../shared/domain/undoGroup';
 import { hasValidItemSection, itemSection } from '../../shared/domain/itemSections';
 import { isItemTranslateOperation, translateItemPosition } from '../../shared/domain/itemTranslation';
 import { isCommentOperationType } from '../../shared/domain/commentOperations';
-import { isItemReactionOperationType } from '../../shared/domain/itemReactions';
+import { isItemReactionOperationType, validateItemReactionOperation } from '../../shared/domain/itemReactions';
 import { isTablePasteOperationType } from '../../shared/domain/tablePaste';
 import { isTaskAssignmentOperationType, isTaskCutOperationType, validateTaskCutPasteOperation } from '../../shared/domain/taskAssignments';
 import {
@@ -2908,7 +2908,6 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     get recoveryUnavailable() { return !storageReadable; },
     get storageWriteWarning() { return recoveryWriter.storageWriteWarning; },
     get recoveryArchiveError() { return recoveryWriter.recoveryArchiveError; },
-    get recoveryArchiveRevision() { return recoveryWriter.recoveryArchiveRevision; },
     get recoveryRuntimeId() { return recoveryRuntimeId; },
     listRecoveryArchives() { return listRecoveryArchives(actor); },
     get protocolBlocked() { return protocolBlocked; },
@@ -3202,6 +3201,39 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     },
     runTodoTaskDeleteCommand(id: any, command: any, options: any) {
       return runTodoTaskDeleteCommand(id, { ...command, ...options });
+    },
+    async runSelectionReaction(id: string, itemIds: string[], emoji: string, actorId: string, isCurrent: () => boolean) {
+      if (!actorId || !itemIds.length || itemIds.length > MAX_OPERATIONS || new Set(itemIds).size !== itemIds.length
+          || commandEditingBlocked(true) || !isCurrent()) {
+        throw new Error('Reactions are unavailable for this selection.');
+      }
+      const key = boardKey(id);
+      const snapshot = snapshotCommandBoard(key);
+      assertCommandBoardEditable(snapshot.board, 'This board cannot accept reactions.', 'Reload the board before adding reactions.');
+      return runExclusiveCommand(async () => {
+        const board = boards.get(key);
+        if (commandSessionChanged(snapshot, isCurrent, true) || commandBoardChanged(snapshot, board) || !boardAllowed(board)) {
+          throw new Error('The board or selection changed before reactions could be saved.');
+        }
+        assertCommandSettled('Finish saving this board before adding reactions.');
+        const byId = new Map<string, any>(board.desired.map((item: any) => [item.id, item]));
+        const notes = itemIds.map(itemId => byId.get(itemId));
+        if (notes.some(note => note?.type !== 'note')) throw new Error('Some selected notes are no longer available.');
+        const alreadyReacted = (note: any) => note.data?.reactions?.some((reaction: any) =>
+          reaction.emoji === emoji && reaction.userIds?.includes(actorId)) === true;
+        const remove = notes.every(alreadyReacted);
+        const operations = notes.filter(note => remove || !alreadyReacted(note)).map(note => ({
+          type: 'item.react', boardId: board.stableId, itemId: note.id, expectedItemRevision: note.revision, emoji
+        }));
+        if (operations.some(operation => validateItemReactionOperation(operation))) {
+          throw new Error('A selected note or reaction is invalid. Reload the board and try again.');
+        }
+        return submitCommandFlight({
+          root: key, kind: 'edit', captured: { [key]: clone(board.desired) },
+          accessGenerations: accessGenerationSnapshot(),
+          body: singleBoardBody(board, `${board.epoch}:${crypto.randomUUID()}`, operations)
+        }, 'The reactions are saved for recovery and will retry with the same request ID.');
+      });
     },
     runItemReactionCommand(id: any, command: any, options: any) {
       if (!isItemReactionOperationType(command?.type)) return Promise.reject(new Error('Invalid item reaction command.'));
@@ -3680,6 +3712,23 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           if (rescheduleAfterFlight && active && status !== 'conflict' && interactionTokens.size === 0 && (flight || dirty())) schedule();
         });
       return running;
+    },
+    get logoutBlocker() {
+      if (recoveryWriter.storageWriteWarning || recoveryInvalid || !storageReadable || protocolBlocked) {
+        return 'Resolve the board recovery warning before logging out.';
+      }
+      if (!active || store.hasPending || historyActionBusy || preparingConversion || status !== 'saved') {
+        return error || 'Finish any board changes or active interactions, then try logging out again.';
+      }
+      return '';
+    },
+    async flushForLogout() {
+      if (storageReadable && !recoveryInvalid && !protocolBlocked) {
+        if (running) await running;
+        else if (store.canRetryPending) await store.retryPending();
+        else await store.flush();
+      }
+      return store.logoutBlocker;
     },
     retryPending() {
       if (!store.canRetryPending || protocolBlocked) return Promise.resolve(false);

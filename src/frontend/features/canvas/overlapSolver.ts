@@ -1,4 +1,6 @@
-const MAX_CANDIDATES = 150;
+import { createOverlapCandidateIndex, unionBounds } from './overlapCandidateIndex';
+
+const MAX_CHAIN_STEPS = 64;
 
 const validRect = (rect: any) => Boolean(rect)
   && [rect.top, rect.left, rect.right, rect.bottom, rect.width, rect.height].every(Number.isFinite)
@@ -20,7 +22,7 @@ const getSavedOriginalY = (originalYById: any, id: any) => {
   return undefined;
 };
 
-const getShrinkObstacleDelta = ({ sourceDelta, sourceRect, candidates, originalCandidateRects, visitedIds, gridSize }: any) => {
+const getShrinkObstacleDelta = ({ sourceDelta, sourceRect, query, originalCandidateRects, visitedIds, gridSize }: any) => {
   if (sourceDelta > 0) return 0;
 
   const strip = {
@@ -32,7 +34,7 @@ const getShrinkObstacleDelta = ({ sourceDelta, sourceRect, candidates, originalC
     height: -sourceDelta + (2 * gridSize)
   };
   let largestDelta = -Infinity;
-  for (const obstacle of candidates) {
+  for (const obstacle of query(strip)) {
     const rect = originalCandidateRects.get(obstacle.id);
     if (areaIsZero(rect) || obstacle.section !== 'canvas' || obstacle.isLine === true) continue;
     if (intersects(sourceRect, rect) || !intersects(strip, rect) || visitedIds.has(obstacle.id)) continue;
@@ -98,8 +100,7 @@ export const solveMeasuredOverlap = (input: any = {}) => {
     candidates,
     gridSize,
     originY = 0,
-    originalYById = new Map<any, any>(),
-    allowLargeCandidateSet = false
+    originalYById = new Map<any, any>()
   } = input;
   const before = sourceRectOrNull(beforeSourceRect);
   const after = sourceRectOrNull(afterSourceRect);
@@ -110,9 +111,12 @@ export const solveMeasuredOverlap = (input: any = {}) => {
 
   const initialSourceDelta = after.bottom - before.bottom;
   if (initialSourceDelta === 0) return { moves: [], aborted: false, reason: null };
-  if (candidates.length > MAX_CANDIDATES && allowLargeCandidateSet !== true) {
-    return { moves: [], aborted: true, reason: 'candidate-limit' };
-  }
+  const index = createOverlapCandidateIndex((candidates as any[]).flatMap((candidate, order) => {
+    const rect = candidateRects.get(candidate?.id);
+    return rect ? [{ value: candidate, rect, order }] : [];
+  }));
+  let remainingSteps = MAX_CHAIN_STEPS;
+  let chainLimitReached = false;
 
   const visitedIds = new Set<any>([sourceId]);
 
@@ -139,9 +143,14 @@ export const solveMeasuredOverlap = (input: any = {}) => {
     return cleanMove;
   });
 
-  const plan = (currentSourceId: any, oldSourceRect: any, newSourceRect: any, loopCandidates: any, currentSourceIsNew: any) => {
+  const plan = (currentSourceId: any, oldSourceRect: any, newSourceRect: any, minimumTop: number, currentSourceIsNew: any) => {
     const sourceDelta = newSourceRect.bottom - oldSourceRect.bottom;
     if (sourceDelta === 0) return { moves: [], aborted: false };
+
+    if (remainingSteps-- <= 0 || index.exhausted) {
+      chainLimitReached = true;
+      return { moves: [], aborted: true };
+    }
 
     const zones = {
       oldSourceRect,
@@ -150,7 +159,7 @@ export const solveMeasuredOverlap = (input: any = {}) => {
       newPlusThree: extendBottom(newSourceRect, 3 * gridSize),
       newPlusFour: extendBottom(newSourceRect, 4 * gridSize)
     };
-    const recursiveCandidates: any[] = [];
+    const loopCandidates = index.query(unionBounds(zones.oldPlusFour, zones.newPlusFour), minimumTop);
     const plannedMoves: any[] = [];
     let shouldAbort = false;
 
@@ -165,7 +174,6 @@ export const solveMeasuredOverlap = (input: any = {}) => {
         break;
       }
       if (candidate.section !== 'canvas') continue;
-      if (rect.top >= oldSourceRect.bottom) recursiveCandidates.push(candidate);
 
       const kind = candidateMoveKind(sourceDelta, zones, rect);
       if (!kind || !Number.isFinite(candidate.locationY)) continue;
@@ -175,7 +183,7 @@ export const solveMeasuredOverlap = (input: any = {}) => {
     }
 
     if (shouldAbort) return { moves: [], aborted: true };
-    return { moves: [...planDescendantMoves(plannedMoves, recursiveCandidates), ...withoutRecursiveSource(plannedMoves)], aborted: false };
+    return { moves: [...planDescendantMoves(plannedMoves, Math.max(minimumTop, oldSourceRect.bottom)), ...withoutRecursiveSource(plannedMoves)], aborted: false };
   };
 
   const planPushMove = (candidate: any, rect: any, oldSourceRect: any, newSourceRect: any, sourceDelta: any, isGrowthMove: boolean, isShrinkMove: boolean) => {
@@ -185,7 +193,7 @@ export const solveMeasuredOverlap = (input: any = {}) => {
     const obstacleDelta = getShrinkObstacleDelta({
       sourceDelta,
       sourceRect: rect,
-      candidates,
+      query: index.query,
       originalCandidateRects: candidateRects,
       visitedIds,
       gridSize
@@ -218,18 +226,20 @@ export const solveMeasuredOverlap = (input: any = {}) => {
     return move;
   };
 
-  const planDescendantMoves = (plannedMoves: any[], recursiveCandidates: any[]) => {
+  const planDescendantMoves = (plannedMoves: any[], minimumTop: number) => {
     const descendantMoves: any[] = [];
     for (const move of plannedMoves) {
+      if (chainLimitReached || index.exhausted) break;
       if (!move.recursiveSource) continue;
       const { id, before: oldRect, after: newRect } = move.recursiveSource;
-      const descendants = plan(id, oldRect, newRect, recursiveCandidates, false);
+      const descendants = plan(id, oldRect, newRect, minimumTop, false);
       descendantMoves.push(...descendants.moves);
     }
     return descendantMoves;
   };
 
-  const result = plan(sourceId, before, after, candidates, isNew === true);
+  const result = plan(sourceId, before, after, -Infinity, isNew === true);
+  if (chainLimitReached || index.exhausted) return { moves: [], aborted: true, reason: 'local-work-limit' };
   if (result.aborted) return { moves: [], aborted: true, reason: 'pre-existing-overlap' };
 
   return { moves: deduplicateMoves(result.moves), aborted: false, reason: null };

@@ -147,7 +147,7 @@ export function useBoardTemplates({
   const visitKey = actorKey && stableBoardId ? `${actorKey}\u0000${boardKey}\u0000${stableBoardId}` : null;
   const [visitState, setVisitState] = useState(() => ({ visitKey, dismissed: false }));
   const [selectionState, setSelectionState] = useState(() => ({ visitKey, templateId: null as any }));
-  const [exampleState, setExampleState] = useState(() => ({ visitKey, keep: false }));
+  const [exampleState, setExampleState] = useState(() => ({ visitKey, keep: true }));
   const [applyingState, setApplyingState] = useState<any>(null);
   const [errorState, setErrorState] = useState({ visitKey, message: '' });
   const [customState, setCustomState] = useState<any>({ visitKey, templates: EMPTY_CUSTOM_TEMPLATES, loaded: false, error: '' });
@@ -166,7 +166,7 @@ export function useBoardTemplates({
     applyAbortRef.current = null;
     setVisitState({ visitKey, dismissed: false });
     setSelectionState({ visitKey, templateId: null });
-    setExampleState({ visitKey, keep: false });
+    setExampleState({ visitKey, keep: true });
     setApplyingState(null);
     setErrorState({ visitKey, message: '' });
     setCustomState({ visitKey, templates: EMPTY_CUSTOM_TEMPLATES, loaded: false, error: '' });

@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/domain/setting
 import { accountSettingsPath } from '../../shared/api/routes';
 
 const ownerOf = (authState: any) => authState?.homeBoardId || authState?.email || null;
-const newQueue = (owner: any, generation: any) => ({ owner, generation, pending: null as any, latest: null as any, running: false, controller: null as any, error: false });
+const newQueue = (owner: any, generation: any) => ({ owner, generation, pending: null as any, latest: null as any, running: null as Promise<void> | null, controller: null as any, error: false });
 
 export function useServerSettings(authState: any, onUnauthorized: any) {
   const owner = ownerOf(authState);
@@ -32,10 +32,9 @@ export function useServerSettings(authState: any, onUnauthorized: any) {
     }
   }, [owner, authState?.settings, normalized]);
 
-  const runQueue = useCallback(async (queue: any) => {
-    if (queue.running) return;
-    queue.running = true;
-    try {
+  const runQueue = useCallback((queue: ReturnType<typeof newQueue>) => {
+    if (queue.running) return queue.running;
+    queue.running = (async () => {
       while (queue.pending) {
         const job = queue.pending;
         queue.pending = null;
@@ -67,10 +66,11 @@ export function useServerSettings(authState: any, onUnauthorized: any) {
           if (queue.controller === controller) queue.controller = null;
         }
       }
-    } finally {
-      queue.running = false;
+    })().finally(() => {
+      queue.running = null;
       if (queueRef.current === queue && queue.pending && !queue.error) void runQueue(queue);
-    }
+    });
+    return queue.running;
   }, [onUnauthorized]);
 
   const saveSettings = useCallback((nextOrUpdater: any) => {
@@ -102,12 +102,25 @@ export function useServerSettings(authState: any, onUnauthorized: any) {
     void runQueue(queue);
   }, [owner, runQueue]);
 
+  const flushSettings = useCallback(async () => {
+    const queue = queueRef.current;
+    if (!owner || queue.owner !== owner) return false;
+    do {
+      if (queue.running) await queue.running;
+      else if (queue.pending) await runQueue(queue);
+      if (queueRef.current !== queue || queue.error) return false;
+    } while (queue.pending || queue.running);
+    return true;
+  }, [owner, runQueue]);
+
   const currentState = state.owner === owner ? state : { owner, settings: normalized, saveStatus: 'saved', saveError: '' };
   return {
     settings: currentState.settings,
     saveSettings,
     saveStatus: currentState.saveStatus,
     saveError: currentState.saveError,
-    retrySave
+    retrySave,
+    flushSettings,
+    hasPendingSettings: () => Boolean(queueRef.current.latest || queueRef.current.running)
   };
 }

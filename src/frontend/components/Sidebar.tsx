@@ -1,5 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import ImagePicker from './ImagePicker';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageSquare, Trash2 } from 'lucide-react';
 import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, type ResponsiveToolbarEntry } from '../tools/registry';
@@ -21,14 +20,38 @@ import { BoardToolbar } from '../tools/board/boardViews';
 import { LinkSidebarControls } from '../tools/link/linkViews';
 import SidebarActionControl from './SidebarActionControl';
 import RenderBoundary from './RenderBoundary';
+import { ToolbarToolIcon } from './ToolbarTile';
+import { getToolHint, getToolbarPickerTriggerProps } from './toolbarTileProps';
+
+import { onDemandDialog } from './onDemandDialog';
+
+const SidebarMoreTools = onDemandDialog(() => import('./SidebarMoreTools'), 'More tools', props => props.onClose(true));
 
 const SIDEBAR_SLIDE_FALLBACK_MS = 400;
 
-const getToolbarIconShapeClass = (shape?: ResponsiveToolbarEntry['iconShape']) => {
-  if (shape === 'document') return 'mila-toolbar-symbol-document';
-  if (shape === 'medium') return 'mila-toolbar-icon-medium-height';
-  return '';
-};
+function scheduleSidebarSlide(start: () => void, finishWithoutFrames = start) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    finishWithoutFrames();
+    return;
+  }
+  let firstFrame = 0;
+  let secondFrame = 0;
+  const cancelFrames = () => {
+    window.cancelAnimationFrame(firstFrame);
+    window.cancelAnimationFrame(secondFrame);
+  };
+  const timer = window.setTimeout(() => {
+    cancelFrames();
+    finishWithoutFrames();
+  }, SIDEBAR_SLIDE_FALLBACK_MS);
+  firstFrame = window.requestAnimationFrame(() => {
+    secondFrame = window.requestAnimationFrame(start);
+  });
+  return () => {
+    cancelFrames();
+    window.clearTimeout(timer);
+  };
+}
 
 function ColorPresentationControls({ selectionKey, initialColorHex, selectedColorDisplay, captionVisible, disabled, onDisplayChange, onCaptionToggle, onColorCommit }: any) {
   const formatTriggerRef = useRef<any>(null);
@@ -207,16 +230,16 @@ function SidebarPanelSlider({ itemKey, itemPanel, toolsPanel }: any) {
 
   useEffect(() => {
     if (activeKey == null) return undefined;
-    const frame = window.requestAnimationFrame(() => window.requestAnimationFrame(() => setEnteredKey(activeKey)));
-    return () => window.cancelAnimationFrame(frame);
+    return scheduleSidebarSlide(() => setEnteredKey(activeKey));
   }, [activeKey]);
 
   const leavingId = leaving ? `${leaving.key}:${leaving.direction}` : null;
   useEffect(() => {
     if (!leavingId) return undefined;
-    const frame = window.requestAnimationFrame(() => window.requestAnimationFrame(() => setLeaving((current: any) => (current ? { ...current, started: true } : current))));
-    const timer = window.setTimeout(() => setLeaving(null), SIDEBAR_SLIDE_FALLBACK_MS);
-    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer); };
+    return scheduleSidebarSlide(
+      () => setLeaving((current: any) => current && { ...current, started: true }),
+      () => setLeaving(null)
+    );
   }, [leavingId]);
 
   const paneClass = 'mila-sidebar-pane absolute inset-0 flex flex-col items-center justify-start overflow-y-auto overscroll-contain';
@@ -253,32 +276,6 @@ function SidebarPanelSlider({ itemKey, itemPanel, toolsPanel }: any) {
         </div>
       )}
     </div>
-  );
-}
-
-const getToolIconTileClass = (item: any) => {
-  if (item.bareIcon) return 'bg-transparent group-hover/tool:opacity-100 opacity-60';
-  if (item.type === 'heading') return 'bg-transparent border border-dashed border-n-500';
-  return item.accent ? `${item.accent}` : '';
-};
-
-const getToolIconTileStyle = (item: any) => ((!item.bareIcon && !item.accent)
-  ? { backgroundColor: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }
-  : {});
-
-const getToolbarPickerTriggerProps = (action: string | undefined, activeId: string | undefined) => {
-  if (action === 'image') return { 'data-image-picker-trigger': '' };
-  const dialog = action && getBundledToolbarAction(action)?.dialog;
-  if (!dialog) return {};
-  return { ...dialog.triggerAttributes, 'aria-expanded': activeId === action, 'aria-haspopup': 'dialog' as const };
-};
-
-function ToolbarToolIcon({ item }: any) {
-  const Icon = item.icon;
-  return (
-    <span className={`mila-toolbar-icon ${getToolbarIconShapeClass(item.iconShape)} flex items-center justify-center rounded-ui-sm transition-colors ${getToolIconTileClass(item)}`} style={getToolIconTileStyle(item)}>
-      <Icon className={`${item.bareIcon ? '' : getToolbarIconShapeClass(item.iconShape)}`} size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
-    </span>
   );
 }
 
@@ -382,6 +379,7 @@ export default function Sidebar({
   selectedLinkAccentChange,
   bulkItemColorTarget = null,
   multiSelectionActive = false,
+  multiSelectionActions,
   disabled = false
 }: any) {
   const interfaceScale = useInterfaceScale();
@@ -391,11 +389,10 @@ export default function Sidebar({
   const moreTriggerRef = useRef<any>(null);
   const moreFlyoutRef = useRef<any>(null);
   const moreDragActiveRef = useRef(false);
-  const moreFocusedTileRef = useRef<HTMLElement | null>(null);
+  const mainFocusedTileRef = useRef<HTMLElement | null>(null);
   const draggedTileRef = useRef<HTMLElement | null>(null);
   const hasColorSelection = selectedItemPresentation?.type === 'color';
   const uploadInputRef = useRef<any>(null);
-  const [imagePickerTop, setImagePickerTop] = useState<number | null>(null);
   const [actionDialog, setActionDialog] = useState<{ id: string; top: number; scope: string } | null>(null);
   const activeActionDialog = !disabled && actionDialog?.scope === githubBoardScope ? actionDialog : null;
   const closeActionDialog = useCallback(() => setActionDialog(null), []);
@@ -408,7 +405,11 @@ export default function Sidebar({
       onAddCard: onAddGitHubCard,
       onAddColumn: onAddGitHubColumn
     },
-    openIntegrations: onOpenIntegrationsSettings
+    openIntegrations: onOpenIntegrationsSettings,
+    startDrawing: () => onStartDrawing?.(),
+    selectFiles: () => uploadInputRef.current?.click(),
+    boardImages,
+    addImages: files => onAddImageFiles?.(files)
   };
   const toolbarVisibility = Array.isArray(visibleToolbarItems) ? visibleToolbarItems : defaultToolbarVisibleItems;
   const { mainItems, moreItems, toolbarSize } = useMemo(
@@ -444,41 +445,30 @@ export default function Sidebar({
           const top = getPickerTop(trigger, dialog.height);
           if (moreFlyoutRef.current?.contains(trigger)) moreTriggerRef.current?.focus({ preventScroll: true });
           closeMoreToolbar();
-          setImagePickerTop(null);
           setActionDialog(activeActionDialog?.id === item.id ? null : { id: item.id, top, scope: actionContext.boardScope });
         }
       });
       return;
     }
-    if (item.action === 'draw') onStartDrawing();
-    if (item.action === 'upload') uploadInputRef.current?.click();
-    if (item.action === 'image') {
-      const top = getPickerTop(event.currentTarget, 464);
-      closeMoreToolbar();
-      closeActionDialog();
-      setImagePickerTop(current => current === null ? top : null);
-    }
-    if (item.type === 'document') onCreateDocument?.();
-    else if (!item.action && item.draggable) onCreateCard?.(item.type, performance.timeOrigin + event.timeStamp);
+    if (item.activate) item.activate({ createDocument: onCreateDocument });
+    else if (item.draggable) onCreateCard?.(item.type, performance.timeOrigin + event.timeStamp);
   };
 
   useEffect(() => {
     if (isMoreToolbarOpen && (!mainItems.some(item => item.id === 'more') || moreItems.length === 0)) onCloseMoreToolbar?.();
   }, [isMoreToolbarOpen, mainItems, moreItems, onCloseMoreToolbar]);
   useLayoutEffect(() => {
-    const tile = moreFocusedTileRef.current;
-    if (isMoreToolbarOpen && tile && !tile.isConnected && document.activeElement === document.body) {
+    const tile = mainFocusedTileRef.current;
+    if (tile && !tile.isConnected && document.activeElement === document.body) {
       moreTriggerRef.current?.focus({ preventScroll: true });
     }
-  }, [isMoreToolbarOpen, moreItems]);
+  }, [mainItems]);
   useEffect(() => {
     if (isMoreToolbarOpen) return;
     moreDragActiveRef.current = false;
-    moreFocusedTileRef.current = null;
     onMoreToolbarDragStateChange?.(false);
   }, [isMoreToolbarOpen, onMoreToolbarDragStateChange]);
   useEffect(() => () => onMoreToolbarDragStateChange?.(false), [onMoreToolbarDragStateChange]);
-  useAnchoredPopupPosition(isMoreToolbarOpen, moreTriggerRef, moreFlyoutRef, 8, -88);
 
   const closeMoreToolbarOnBlur = (event: any) => {
     if (moreDragActiveRef.current) return;
@@ -511,7 +501,7 @@ export default function Sidebar({
   };
   const githubAttachmentsControl = renderGitHubAttachments();
   const renderSharedControls = () => {
-    const selectedItemSupportsReactions = supportsItemReactions(selectedItemPresentation?.type)
+    const selectedItemSupportsReactions = !multiSelectionActive && supportsItemReactions(selectedItemPresentation?.type)
       && (selectedItemPresentation?.type !== 'document' || selectedItemPresentation.detailView === true);
     const selectedItemReactionControl = selectedItemSupportsReactions
       ? <ItemReactionControl key={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`} mode="toolbar"
@@ -551,7 +541,7 @@ export default function Sidebar({
       mode: activeEditorMode,
       color: cardColorControl,
       shared: linkToolbarControls,
-      formatting: activeEditor && activeEditorMode !== 'table-title' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={presentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} /> : null,
+      formatting: activeEditor && activeEditorMode !== 'table-title' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} showInsert={activeEditorMode === 'note'} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={presentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} /> : null,
       reaction: selectedItemReactionControl,
       extra: null,
       disabled,
@@ -581,7 +571,9 @@ export default function Sidebar({
   };
 
   const renderMultiSelection = () => {
-    if (hasColorSelection) return <div className="flex w-full flex-col items-center gap-1.25">{colorControls}</div>;
+    if (hasColorSelection) return (
+      <div className="flex w-full flex-col items-center gap-1.25">{colorControls}{multiSelectionActions}</div>
+    );
 
     const bulkColorControl = bulkItemColorTarget ? <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
       supportsBackground={bulkItemColorTarget.supportsBackground}
@@ -589,8 +581,8 @@ export default function Sidebar({
       accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
       suggestedColors={itemColorSuggestedColors}
       onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null;
-    return linkToolbarControls
-      ? <div className="flex w-full flex-col items-center gap-1.25">{bulkColorControl}{linkToolbarControls}</div>
+    return linkToolbarControls || multiSelectionActions
+      ? <div className="flex w-full flex-col items-center gap-1.25">{bulkColorControl}{linkToolbarControls}{multiSelectionActions}</div>
       : bulkColorControl;
   };
 
@@ -616,115 +608,20 @@ export default function Sidebar({
     return linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : null;
   };
 
-  const renderMoreToolbar = () => isMoreToolbarOpen && typeof document !== 'undefined' && createPortal(
-    <div
-      ref={moreFlyoutRef}
-      id="sidebar-more-toolbar"
-      data-toolbar-size={toolbarSize}
-      role="group"
-      aria-label="More tools"
-      className="mila-toolbar-more fixed z-bar overflow-y-auto overscroll-contain rounded-ui-md p-0"
-      style={{
-        left: sidebarWidth + 8, top: 8,
-        width: `min(calc(${Math.ceil(moreItems.length / 3) * 84 + 12}px * var(--mila-ui-scale)), calc(100dvw - ${sidebarWidth + 16}px), var(--mila-popup-max-width, 100dvw))`,
-        maxHeight: 'var(--mila-popup-max-height, calc(100dvh - 16px))',
-        backgroundColor: 'var(--mila-more-bg)', boxShadow: '0 14px 32px var(--mila-more-shadow)'
-      }}
-      onBlur={closeMoreToolbarOnBlur}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          closeMoreToolbar(true);
-        }
-      }}
-    >
-      <div className="mila-toolbar-more-grid grid" style={{
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, calc(68px * var(--mila-ui-scale))), 1fr))',
-        margin: 'clamp(6px, 2vw, 12px)',
-        columnGap: 'clamp(4px, 1.5vw, 12px)',
-        rowGap: 'calc(8px * var(--mila-ui-scale))'
-      }}>
-        {moreItems.map(moreItem => {
-          const MoreIcon = moreItem.icon!;
-          const moreDraggable = Boolean(moreItem.draggable) && !disabled;
-          const preserveDrag = moreItem.draggable && moreItem.type === preserveToolbarDragType;
-          return (
-            <button
-              key={moreItem.id}
-              type="button"
-              draggable={moreDraggable || preserveDrag}
-              disabled={disabled && !preserveDrag}
-              aria-disabled={disabled}
-              {...getToolbarPickerTriggerProps(moreItem.action, activeActionDialog?.id)}
-              className={`mila-toolbar-more-item flex min-w-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${moreDraggable ? 'mila-toolbar-draggable' : ''} ${disabled ? 'cursor-not-allowed opacity-50' : moreDraggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
-              onFocus={event => { moreFocusedTileRef.current = event.currentTarget; }}
-              onPointerDown={() => { draggedTileRef.current = null; }}
-              onDragStart={event => {
-                if (!moreDraggable) return;
-                draggedTileRef.current = event.currentTarget;
-                moreDragActiveRef.current = true;
-                onMoreToolbarDragStateChange?.(true);
-                onToolDragStart?.(event, moreItem.type);
-              }}
-              onDragEnd={() => {
-                moreDragActiveRef.current = false;
-                onMoreToolbarDragStateChange?.(false);
-                onToolDragEnd?.();
-                closeMoreToolbar();
-              }}
-              onClick={(event) => {
-                event.stopPropagation();
-                if (disabled) return;
-                handleItemClick(moreItem, event);
-                closeMoreToolbar(event.detail === 0);
-              }}
-            >
-              <span className={`mila-toolbar-icon ${getToolbarIconShapeClass(moreItem.iconShape)} flex items-center justify-center rounded-ui-xs ${moreItem.tileClass || ''}`} style={moreItem.tileClass ? {} : { backgroundColor: 'var(--mila-more-tile-bg)' }}>
-                <MoreIcon size={32} strokeWidth={moreItem.id === 'heading' ? 2.6 : 2} className={`${moreItem.iconClass || ''} ${getToolbarIconShapeClass(moreItem.iconShape)}`} />
-              </span>
-              <span className="mila-toolbar-label" style={{ color: 'var(--mila-more-tile-label)' }}>
-                {moreItem.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>,
-    document.body
-  );
-
   const renderActionDialog = () => {
     if (!activeActionDialog || typeof document === 'undefined') return null;
     const Dialog = getBundledToolbarAction(activeActionDialog.id)?.dialog?.component;
     if (!Dialog) return null;
     return createPortal(
-      <Suspense fallback={null}>
-        <Dialog
-          key={activeActionDialog.id}
-          context={actionContext}
-          left={sidebarWidth + 8}
-          top={activeActionDialog.top}
-          onClose={closeActionDialog}
-        />
-      </Suspense>,
+      <Dialog
+        key={activeActionDialog.id}
+        context={actionContext}
+        left={sidebarWidth + 8}
+        top={activeActionDialog.top}
+        onClose={closeActionDialog}
+      />,
       document.body
     );
-  };
-
-  const renderImagePicker = () => imagePickerTop !== null && !disabled && typeof document !== 'undefined' && createPortal(
-    <ImagePicker
-      left={sidebarWidth + 8}
-      top={imagePickerTop}
-      boardImages={boardImages}
-      onPickFiles={files => onAddImageFiles?.(files)}
-      onClose={() => setImagePickerTop(null)}
-    />,
-    document.body
-  );
-
-  const focusFirstMoreTool = () => {
-    requestAnimationFrame(() => moreFlyoutRef.current?.querySelector('button:not(:disabled)')?.focus());
   };
 
   const renderMoreToolbarTool = (item: any) => {
@@ -749,14 +646,13 @@ export default function Sidebar({
           aria-expanded={isMoreToolbarOpen}
           aria-controls="sidebar-more-toolbar"
           aria-label="More tools"
+          title="More tools"
           className={`mila-toolbar-tool group/tool relative flex w-full flex-col items-center gap-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-edge-focus ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-          onClick={(event) => {
+          onClick={() => {
             if (isMoreToolbarOpen) closeMoreToolbar();
             else {
               closeActionDialog();
-              setImagePickerTop(null);
               onToggleMoreToolbar?.();
-              if (event.detail === 0) focusFirstMoreTool();
             }
           }}
           onKeyDown={(event) => {
@@ -764,9 +660,7 @@ export default function Sidebar({
               event.preventDefault();
               event.stopPropagation();
               closeActionDialog();
-              setImagePickerTop(null);
               onToggleMoreToolbar?.();
-              focusFirstMoreTool();
             }
           }}
         >
@@ -778,7 +672,7 @@ export default function Sidebar({
     );
   };
 
-  const renderToolbarItem = (item: any) => {
+  const renderToolbarItem = (item: ResponsiveToolbarEntry) => {
     if (item.id === 'divider') {
       return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
     }
@@ -792,6 +686,9 @@ export default function Sidebar({
         type="button"
         key={item.id}
         {...getToolbarPickerTriggerProps(item.action, activeActionDialog?.id)}
+        title={getToolHint(item)}
+        aria-description={isDraggable ? 'Click to add or drag onto the board.' : undefined}
+        onFocus={event => { mainFocusedTileRef.current = event.currentTarget; }}
         draggable={isDraggable || preserveActiveDragSource}
         disabled={disabled && !preserveActiveDragSource}
         aria-disabled={disabled}
@@ -873,9 +770,30 @@ export default function Sidebar({
 
         {renderTrash()}
       </div>
-      {renderMoreToolbar()}
+      {isMoreToolbarOpen &&
+        <SidebarMoreTools items={moreItems} anchorRef={moreTriggerRef} popupRef={moreFlyoutRef}
+          sidebarWidth={sidebarWidth} toolbarSize={toolbarSize} disabled={disabled}
+          activeActionId={activeActionDialog?.id} preserveDragType={preserveToolbarDragType}
+          onBlur={closeMoreToolbarOnBlur} onClose={closeMoreToolbar}
+          onPointerDown={() => { draggedTileRef.current = null; }}
+          onDragStart={(event, type) => {
+            draggedTileRef.current = event.currentTarget;
+            moreDragActiveRef.current = true;
+            onMoreToolbarDragStateChange?.(true);
+            onToolDragStart?.(event, type);
+          }}
+          onDragEnd={() => {
+            moreDragActiveRef.current = false;
+            onMoreToolbarDragStateChange?.(false);
+            onToolDragEnd?.();
+            closeMoreToolbar();
+          }}
+          onActivate={(item, event) => {
+            handleItemClick(item, event);
+            closeMoreToolbar(event.detail === 0);
+          }}
+        />}
       {renderActionDialog()}
-      {renderImagePicker()}
     </div>
   );
 }

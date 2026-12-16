@@ -1,3 +1,4 @@
+import type { CardToolbarId } from '../../shared/domain/toolbar';
 import type { BoardItemType } from '../../shared/domain/itemTypes';
 import type { ComponentType, ElementType, MouseEvent, ReactNode } from 'react';
 
@@ -13,13 +14,12 @@ export interface SidebarPresentation {
   titleVisible?: boolean;
   selectedTaskId?: string | null;
   selectedTaskShowDueDate?: boolean;
-  selectedTaskShowAssignments?: boolean;
   setCollapsed?: (collapsed: boolean) => void;
   toggleCaption?: () => unknown;
   toggleDisplayMode?: () => unknown;
   toggleTitle?: () => unknown;
   toggleTaskDueDate?: (show: boolean) => unknown;
-  toggleAssignments?: (show: boolean) => unknown;
+  openAssignments?: () => unknown;
 }
 
 export interface CardSidebarSlots {
@@ -58,20 +58,26 @@ export interface CardMenuDefinition {
   template?: boolean;
 }
 
-export interface ToolbarDefinition {
-  id?: string;
-  type: string;
-  label?: string;
-  icon?: ElementType;
-  draggable?: boolean;
-  available?: boolean;
+export interface ToolbarAppearance {
+  label: string;
+  icon: ElementType;
   accent?: string;
   bareIcon?: boolean;
-  action?: string;
-  settingsGroup?: string;
   iconClass?: string;
   tileClass?: string;
-  editOnCreate?: boolean;
+}
+
+export interface CardToolbarActivation {
+  createDocument?: () => void;
+}
+
+export interface ToolbarDefinition extends ToolbarAppearance {
+  id: CardToolbarId;
+  available?: boolean;
+  /** Return fresh overrides for this creation variant. */
+  createData?: () => ItemData;
+  /** Override a toolbar click. Drag and context menu placement still use the card type. */
+  activate?: (context: CardToolbarActivation) => void;
 }
 
 // What one card type provides. The registry builds every lookup from this.
@@ -86,15 +92,12 @@ export interface CardDefinition {
   createTool: () => CardTool;
   /** Hidden types get no entry in the tools list, only the registry lookup. */
   hidden?: boolean;
-  /** Facts that other code asks for, such as whether the card opens a board. */
-  capabilities?: CardCapabilities;
-  toolbar?: ToolbarDefinition;
-  moreToolbars?: ToolbarDefinition[];
+  editOnCreate?: boolean;
+  toolbar?: readonly ToolbarDefinition[];
 }
 
 export type { Attachment, CanvasTransform, CardPointerEvent, CommentActions, DrawingMode, DrawPoint, DrawStroke, ItemData, ResizeContext, Size, ToolContext, ToolItem, UpdateItemData } from './toolContext';
 import type { ItemData, ToolContext, ToolItem } from './toolContext';
-import type { CardCapabilities } from './cardCapabilities';
 
 /** Props of the component that draws a card. */
 export interface CardProps {

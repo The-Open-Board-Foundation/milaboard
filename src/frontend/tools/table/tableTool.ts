@@ -5,7 +5,7 @@ import { Table2 } from 'lucide-react';
 import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 import { TableCardView, TableSelectedSidebar, TableEditingSidebar } from './tableViews';
 
-export const tableToolbar = { type: 'table', label: 'Table', icon: Table2, draggable: true, editOnCreate: true, available: true } as const;
+export const tableToolbar = { id: 'table', label: 'Table', icon: Table2, available: true } as const;
 
 export const tableSidebar: CardSidebarDefinition = { colorControl: 'none',
   selected: slots => createElement(TableSelectedSidebar, slots),
@@ -27,4 +27,4 @@ export class TableTool extends BoardTool {
 
 }
 
-export const tableCard: CardDefinition = { type: 'table', component: TableCardView, sidebar: tableSidebar, createTool: () => new TableTool(), toolbar: tableToolbar };
+export const tableCard: CardDefinition = { type: 'table', component: TableCardView, sidebar: tableSidebar, createTool: () => new TableTool(), editOnCreate: true, toolbar: [tableToolbar] };

@@ -4,6 +4,7 @@ import { attachmentBasePath } from '../files/attachmentTransport';
 import { createBoardAttachmentArchive } from './boardAttachmentArchive';
 import { api } from '../../lib/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LayoutExportQuality } from './boardLayoutExport';
 import { boardPathFor } from '../../../shared/api/routes';
 function downloadBlob(blob: any, filename: any) {
   const url = URL.createObjectURL(blob);
@@ -38,7 +39,9 @@ function readExportRoot(snapshot: any, scope: any) {
   return {
     boardId: snapshot.stableBoardId,
     title: getBoardTitle(snapshot.title),
-    items: structuredClone(board.items)
+    items: structuredClone(board.items),
+    attachments: board.payload?.attachments || {},
+    background: board.payload?.background?.color
   };
 }
 
@@ -90,6 +93,7 @@ async function loadExportChildBoard(snapshot: any, id: any, signal: AbortSignal)
 
 const DOCUMENT_FORMATS: Record<string, { extension: string; mime: string | null }> = {
   docx: { extension: 'docx', mime: null },
+  pdf: { extension: 'pdf', mime: null },
   markdown: { extension: 'md', mime: 'text/markdown;charset=utf-8' },
   text: { extension: 'txt', mime: 'text/plain;charset=utf-8' },
 };
@@ -109,9 +113,14 @@ async function exportDocumentFile(root: any, snapshot: any, format: string, incl
     loadBoard: (id: any) => loadExportChildBoard(snapshot, id, controller.signal)
   });
   if (!current()) return false;
-  const result = await serializeBoardDocumentAsync(documentData, format, { signal: controller.signal });
+  const result = await serializeBoardDocumentAsync(documentData, format === 'pdf' ? 'text' : format, { signal: controller.signal });
+  if (!current()) return false;
   const { extension, mime } = DOCUMENT_FORMATS[format];
-  const blob = mime ? new Blob([result], { type: mime }) : result;
+  let blob = mime ? new Blob([result], { type: mime }) : result;
+  if (format === 'pdf') {
+    const { createBoardTextPdf } = await import('./documentExport');
+    blob = await createBoardTextPdf(root.title, result, controller.signal);
+  }
   if (!current()) return false;
   downloadBlob(blob, safeDocumentFilename(root.title, extension));
   return true;
@@ -154,8 +163,14 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
   const busy = busyScope?.scopeKey === scopeKey;
   const error = errorState?.scopeKey === scopeKey ? errorState.message : '';
 
-  const exportBoard = useCallback(async ({ format = 'json', includeSubboards = false }: any = {}) => {
+  const exportBoard = useCallback(async ({ format = 'json', includeSubboards = false, quality = 'normal', action }: {
+    format?: string;
+    includeSubboards?: boolean;
+    quality?: LayoutExportQuality;
+    action?: 'cancel';
+  } = {}) => {
     cancel();
+    if (action === 'cancel') return false;
     const generation = generationRef.current;
     const scope = getScope();
     const current = () => mountedRef.current && generationRef.current === generation && isCurrent(scope);
@@ -177,6 +192,19 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
       const root = readExportRoot(snapshot, scope);
       if (format === 'json') return await exportBackupJson(root, current);
       if (format === 'attachments') return await exportAttachmentsArchive(root, snapshot, abortRef, current);
+      if (format === 'layout-png' || format === 'layout-pdf') {
+        const controller = new AbortController();
+        abortRef.current = controller;
+        const { exportBoardLayout } = await import('./boardLayoutExport');
+        if (!current()) return false;
+        const { blob, missing } = await exportBoardLayout({
+          ...root, format, quality,
+          attachmentPath: attachmentBasePath(snapshot.namespace, root.boardId), signal: controller.signal
+        });
+        if (!current()) return false;
+        downloadBlob(blob, safeDocumentFilename(`${root.title}-layout`, format === 'layout-png' ? 'png' : 'pdf'));
+        return { missing };
+      }
       return await exportDocumentFile(root, snapshot, format, includeSubboards, abortRef, current);
     } catch (caught: any) {
       reportExportError(caught);

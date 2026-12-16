@@ -81,6 +81,7 @@ export default function AppearanceTab({ themeMode, appearance, updateUserSetting
               </div>
               <Toggle
                 checked={systemTheme}
+                ariaLabel="Match system theme"
                 onChange={(value: any) => onChangeThemeMode?.(value ? 'system' : selectedThemeMode)}
                 variant="green"
               />

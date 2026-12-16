@@ -138,6 +138,7 @@ export default defineConfig(({ mode }) => {
               assign('board-sync', staticModules('/frontend/hooks/useOperationCoordinator.ts'));
               assign('canvas-gestures', staticModules('/frontend/hooks/usePointerInteractions.ts'));
               assign('board-copy', staticModules('/features/boards/useBoardCopyCommands.ts'));
+              assign('workspace-selection', staticModules('/features/boards/useWorkspaceSelectionActions.ts'));
               assign('workspace-draft-recovery', staticModules('/features/notes/EditorDraftRecoveryContext.tsx'));
               assign('workspace-board-state', staticModules('/frontend/hooks/useBoardData.ts'));
               assign('workspace-board-state', staticModules('/features/trash/useBoardTrash.ts'));

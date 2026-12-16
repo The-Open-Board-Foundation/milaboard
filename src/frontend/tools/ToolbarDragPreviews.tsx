@@ -1,11 +1,12 @@
 import { memo } from 'react';
 import { getCardTool, resolveDropSpec, tools, toolbarVariantPreviews } from './registry';
 import type { CardTool, ItemData } from './cardConfiguration';
+import { TOOLBAR_LINE_PREVIEW_SIZE } from './toolbarDragHotspot';
 
 function renderPreview(id: string, tool: CardTool, dataOverrides: ItemData) {
   const ghostId = `ghost-${id}`;
   const item = { id: ghostId, type: tool.type, x: 0, y: 0, data: { ...tool.getInitialData(), ...dataOverrides } };
-  return <div id={ghostId} key={ghostId} className="opacity-70 scale-100">
+  return <div id={ghostId} key={ghostId} className="w-fit opacity-70">
     {tool.render(item, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}
   </div>;
 }
@@ -19,8 +20,8 @@ function ToolbarDragPreviews() {
         const tool = getCardTool(spec.type);
         return tool ? renderPreview(id, tool, spec.dataOverrides) : null;
       })}
-      <div id="ghost-arrow" className="opacity-70">
-        <svg width="160" height="32" viewBox="0 0 160 32">
+      <div id="ghost-arrow" className="w-fit opacity-70">
+        <svg width={TOOLBAR_LINE_PREVIEW_SIZE.width} height={TOOLBAR_LINE_PREVIEW_SIZE.height} viewBox="0 0 160 32">
           <defs>
             <marker id="ghost-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
               <polygon points="0 0, 10 3.5, 0 7" fill="var(--mila-c-400)" />

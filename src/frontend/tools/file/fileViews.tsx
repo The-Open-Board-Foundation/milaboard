@@ -32,9 +32,10 @@ export function FileContextMenu({
   canPasteStyles,
   onPasteStyles,
   onMoveToBoard,
+  onGroupIntoColumn,
   onSendToFront,
   onSendToBack
-}: ItemMenuProps & { readOnly?: boolean; nested?: boolean }) {
+}: ItemMenuProps & { readOnly?: boolean; nested?: boolean; onGroupIntoColumn?: () => void }) {
   const hasAttachment = typeof item?.data?.attachmentId === 'string' && Boolean(item.data.attachmentId);
   if (readOnly) {
     return <div className="w-full">
@@ -52,6 +53,7 @@ export function FileContextMenu({
         <FileAccessRows item={item} onDownload={onDownload} onCopyLink={onCopyLink} />
         <ContextMenuDivider margin={4} />
       </>}
+      {onGroupIntoColumn && <ContextMenuRow onClick={onGroupIntoColumn}>Group into Column</ContextMenuRow>}
       <LockActionRow locked={Boolean(item?.data?.locked)} onToggleLock={onToggleLock} />
       {!nested && <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted}
         onSendToFront={onSendToFront} onSendToBack={onSendToBack} />}

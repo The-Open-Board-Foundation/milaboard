@@ -7,7 +7,7 @@ import { BoardTool } from '../BoardTool';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { ColumnCard, ColumnSelectedSidebar, ColumnEditingSidebar } from './columnViews';
 
-export const columnToolbar = { type: 'column', label: 'Column', icon: ColumnToolbarIcon, draggable: true, editOnCreate: true } as const;
+export const columnToolbar = { id: 'column', label: 'Column', icon: ColumnToolbarIcon } as const;
 
 export const columnSidebar: CardSidebarDefinition = {
   supportsBackground: true,
@@ -31,4 +31,4 @@ export class ColumnTool extends BoardTool {
 
 }
 
-export const columnCard: CardDefinition = { type: 'column', component: ColumnCard, sidebar: columnSidebar, createTool: () => new ColumnTool(), toolbar: columnToolbar };
+export const columnCard: CardDefinition = { type: 'column', component: ColumnCard, sidebar: columnSidebar, createTool: () => new ColumnTool(), editOnCreate: true, toolbar: [columnToolbar] };

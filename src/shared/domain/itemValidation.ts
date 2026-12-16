@@ -10,6 +10,7 @@ import { isValidCommentCreatorId, validateCommentMessages } from './commentConte
 import { isColumnBackgroundColor, isItemAccentColor, isNoteBackgroundColor } from './itemColor';
 import { validateTableContent } from './tableContent';
 import { isValidColorSwatchData } from './colorSwatch';
+import { isValidMapLocation } from './linkContent';
 import { isValidLinkMedia } from './linkMedia';
 import { isValidLinkImageSize } from './linkImage';
 import { isLabelableItemType, isValidItemLabelIds } from './itemLabels';
@@ -107,7 +108,8 @@ const validateItemFields = (item: ItemRecord, data: ItemRecord): string | null =
   if (item.type !== ITEM_TYPES.COLUMN && data.cards !== undefined) return `Item ${item.id || ''} cannot contain column cards.`;
   if (!isLabelableItemType(item) && data.labels !== undefined) return `Item ${item.id || ''} cannot contain labels.`;
   if (isLabelableItemType(item) && data.labels !== undefined && !isValidItemLabelIds(data.labels)) {
-    const labelType = item.type === ITEM_TYPES.LINK ? 'Link' : item.type === ITEM_TYPES.NOTE ? 'Note' : 'Document';
+    const labelType = item.type === ITEM_TYPES.COLOR ? 'Color swatch'
+      : item.type === ITEM_TYPES.LINK ? 'Link' : item.type === ITEM_TYPES.NOTE ? 'Note' : 'Document';
     return `${labelType} ${item.id || ''} has invalid labels.`;
   }
   if (!supportsAttachedComments(item.type) && data.attachedComments !== undefined) {
@@ -195,6 +197,7 @@ const validateLinkDisplay = (item: ItemRecord, data: ItemRecord): string | null 
       ? isPlainTextNoteWithinLimits(data.caption)
       : !validateNoteContent(data.caption))) return `Link ${id} has invalid caption.`;
   if (!validOptionalBoolean(data, 'showCaption')) return `Link ${id} has invalid caption visibility.`;
+  if (data.mapLocation !== undefined && !isValidMapLocation(data.mapLocation)) return `Link ${id} has an invalid map location.`;
   if (!validOptionalBoolean(data, 'showMedia')) return `Link ${id} has invalid media visibility.`;
   return validateLinkAddress(id, data);
 };
@@ -362,6 +365,7 @@ const validateDrawingStroke = (item: ItemRecord, stroke: unknown): string | null
 };
 
 const validateDrawingData = (item: ItemRecord, data: ItemRecord): string | null => {
+  if (!validOptionalBoolean(data, 'sketch')) return `Drawing ${item.id || ''} has an invalid sketch setting.`;
   if (!validOptionalBoolean(data, 'scaleStrokes')) return `Drawing ${item.id || ''} has invalid stroke scaling.`;
   if (data.scaleStrokes === true && !(typeof data.width === 'number' && data.width > 2)) return `Drawing ${item.id || ''} must have a positive inner width.`;
   if (!DIMENSION_FIELDS.every(field => isPositiveDimension(data[field]))) {

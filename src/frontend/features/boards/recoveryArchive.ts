@@ -1,10 +1,12 @@
-import { createDurableDatabase } from '../../lib/durableClientStorage';
+import { createDurableDatabase, createStorageSync } from '../../lib/durableClientStorage';
 import { parseRecoveryEnvelope } from './recovery';
 
 const DATABASE_NAME = 'milaboard-recovery-archive';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'archives';
 
+
+export const recoveryArchiveSync = createStorageSync('milaboard:board-recovery-archive-change');
 
 const archiveId = (actorId: any, runtimeId: any) => JSON.stringify([actorId, runtimeId]);
 
@@ -70,6 +72,15 @@ export const deleteRecoveryArchive = async (record: any) => {
     return true;
   });
 };
+
+export async function recoveryArchiveMatches(record: any): Promise<boolean> {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_NAME, 'readonly');
+  const request = transaction.objectStore(STORE_NAME).get(record.id);
+  return transactionResult(transaction, request, (current: any) => current?.actorId === record.actorId
+    && current?.runtimeId === record.runtimeId && current?.generation === record.generation
+    && current?.raw === record.raw);
+}
 
 /** List records for one account only. Invalid records are returned for raw export. */
 export const listRecoveryArchives = async (actorId: any) => {

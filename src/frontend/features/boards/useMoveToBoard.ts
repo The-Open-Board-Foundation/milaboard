@@ -37,10 +37,10 @@ function findMovable(items: any[], itemId: string, containerId: string | null | 
   if (containerId) {
     const column = items.find(item => item?.id === containerId && item.type === 'column');
     const card = column?.data?.cards?.find((candidate: any) => candidate?.id === itemId);
-    return card ? { item: card, containerId } : null;
+    return card && !column.data?.locked && !card.data?.locked ? { item: card, containerId } : null;
   }
   const item = items.find(candidate => candidate?.id === itemId);
-  return item ? { item, containerId: null } : null;
+  return item && !item.data?.locked ? { item, containerId: null } : null;
 }
 
 /** Collect every board ID inside the moved items, including boards nested in columns. */

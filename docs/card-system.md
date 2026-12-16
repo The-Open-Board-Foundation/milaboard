@@ -1,125 +1,76 @@
-# Card system
+# Bundled card and toolbar extensions
 
-Every card type is described by one `CardDefinition`. The definition lives in
-the tool file of the card, for example `src/frontend/tools/note/noteTool.ts`.
-`src/frontend/tools/registry.tsx` lists all definitions once. It builds the
-tool lookup and sidebar panels from that list. Shared toolbar placements
-set the order, defaults, and drop targets for bundled tools.
+Card definitions are compiled into the app. A definition supplies a renderer,
+initial data, sidebar controls, and optional menu and toolbar entries. The
+registry checks the definitions when it builds the tool lookup. There is no
+runtime extension loader or API for third-party code.
 
-## Where things are
+## Shared rules
 
-- `tools/cardConfiguration.ts` has the interfaces: `CardDefinition`,
- `CardProps`, `CardTool`, `CardSidebarDefinition`, `CardMenuDefinition`,
- `ToolbarDefinition`.
-- `tools/toolContext.ts` has `ToolItem` and `ToolContext`. `ToolContext` names
- every field the canvas gives to a card.
-- `src/shared/domain/itemTypes.ts` declares board item types and capabilities.
- It controls which types support comments, reactions, GitHub attachments,
- and drops into Unsorted. The frontend capability helpers can run without
- loading the registry.
-- `src/shared/domain/toolbar.ts` defines stable toolbar IDs and placement.
- Each entry sets its section and can specify a drop target and initial data.
- Settings and sidebar layout use the same entries.
-- The card components and their helpers stay in `src/frontend/features`.
+- [itemTypes.ts](../src/shared/domain/itemTypes.ts) declares saved item types
+  and their capabilities. The client and server use it for rules such as
+  column membership, comments, and reactions. The toolbar also checks the
+  target type's Unsorted capability.
+- [toolbar.ts](../src/shared/domain/toolbar.ts) declares stable toolbar IDs,
+  order, placement, default visibility, and the saved item type for each
+  creation tile. Settings can read this list without React or card renderers.
+- [itemValidation.ts](../src/shared/domain/itemValidation.ts) validates saved
+  item data. Server operations also check access and placement. A button or a
+  successful client-side check grants no write permission.
 
-## Fields of a definition
+Keep saved item types and toolbar IDs stable when changing labels, icons, or
+default visibility. An alias creates a card with an existing saved type. For
+example, Audio, Video, and Map create Link cards. Sketch creates a Draw card.
 
-| Field | Meaning |
-|---|---|
-| `type` | The item type name. |
-| `component` | The component that draws the card. It takes `CardProps`. |
-| `unsortedComponent` | Optional component for the Unsorted panel. |
-| `createTool` | Makes the tool object with the initial data and double click rule. |
-| `sidebar` | The sidebar panel for a selected or edited card. |
-| `menu` | Options for the context menu. |
-| `toolbar` | The primary tile. It can create a card or run an action. |
-| `moreToolbars` | Additional tiles. Their placement sets where they appear by default. |
-| `hidden` | The card is omitted from the standard card drag previews. It can still declare a toolbar tile. |
-| `capabilities` | Facts such as `boardReference`, `readOnlyOpen`, `readOnlyMenu`, `line`. |
+## Add a creation variant
 
-## Which fields each type fills
+Add the stable ID and its target type to the shared toolbar list. Then add the
+tile to the owning card definition. Heading is a variant of Note:
 
-| Type | Component | Unsorted component | Create tool | Sidebar | Menu | Toolbar | More toolbars | Hidden | Capabilities |
-|---|---|---|---|---|---|---|---|---|---|
-| note | yes | - | yes | yes | yes | yes | heading | no | - |
-| link | yes | - | yes | yes | yes | yes | audio, video | no | readOnlyMenu |
-| todo | yes | - | yes | yes | - | yes | - | no | - |
-| comment | yes | - | yes | yes | - | yes | - | no | - |
-| document | yes | - | yes | yes | yes | - | document | no | - |
-| file | yes | - | yes | yes | - | yes | - | no | readOnlyOpen, readOnlyMenu |
-| color | yes | - | yes | yes | - | - | color | no | - |
-| table | yes | - | yes | yes | - | yes | - | no | - |
-| board | yes | yes | yes | yes | yes | yes | - | no | boardReference, readOnlyOpen, readOnlyMenu |
-| shortcut | yes | yes | yes | yes | yes | - | - | yes | boardReference, readOnlyOpen, readOnlyMenu |
-| column | yes | - | yes | yes | - | yes | - | no | - |
-| draw | yes | yes | yes | yes | - | yes | sketch | no | - |
-| arrow | yes | - | yes | yes | - | yes | - | yes | line |
+```ts
+// In the shared toolbar list
+cardPlacement('heading', 'note', 'more', { iconShape: 'medium' })
 
-## How to add a card type
+// In the Note tool definition's toolbar array
+{
+  id: 'heading',
+  label: 'Heading',
+  icon: Heading1,
+  createData: () => ({
+    content: {
+      type: 'doc',
+      content: [{ type: 'heading', attrs: { level: 1, textAlign: 'center' } }]
+    },
+    backgroundColor: 'transparent'
+  })
+}
+```
 
-1. Add the type name to `ITEM_TYPES` and its capabilities to `ITEM_CAPABILITIES` in `src/shared/domain/itemTypes.ts`.
-2. Write the component and give it `CardProps`.
-3. In a new tool file, export a `CardDefinition` and add it to
- `cardDefinitions` in `registry.tsx`.
-4. Give each tile an entry in `TOOLBAR_PLACEMENTS`. Keep its ID stable
- because user settings store it. Set `drop` when dragging the tile creates
- a different item type. For example, Heading creates a Note with initial
- heading content.
-5. Run `bun run check`. The card check verifies that each item type has one
- registered definition and that each tile has one placement.
+The registry merges fresh overrides into the tool's initial data and validates
+the result when it resolves a variant. Toolbar clicks, drag previews, and
+context menu creation use the same overrides. A tile may supply an
+`activate` hook for a specific click behavior. Document uses it to open the
+document creation flow. Drag and context menu creation still resolve to the
+Document type.
 
-## Toolbar layout
+## Add a bundled action
 
-The toolbar fits the available sidebar height. It uses compact controls when
-they can keep more tiles in the sidebar. Tiles that no longer fit move into
-More. This includes selected actions such as Upload. Card tiles that the user
-deselects in settings remain in More. The sidebar omits deselected actions and
-retired tiles.
+Register the ID in `BUNDLED_ACTION_PLACEMENTS` and add a handler in
+[bundledActions.ts](../src/frontend/tools/actions/bundledActions.ts).
+The action receives explicit callbacks through `ToolbarActionContext`.
+For a dialog, provide a lazy component and call `toggleDialog` from the
+handler. The sidebar positions the dialog and closes it when the board scope
+changes. The dialog supplies its own focus and dismissal behavior.
 
-## Add a bundled toolbar action
+## Add a saved card type
 
-GitHub is an example of a toolbar action with a lazy dialog.
+Declare the type and capabilities in the shared item model. Add a
+`CardDefinition` in the matching tool module and register it in
+[registry.tsx](../src/frontend/tools/registry.tsx). Add validation and any
+type-specific support needed by import, export, search, placement, and
+read-only rendering. Registering a renderer does not supply these behaviors.
 
-1. Add a stable ID to `bundledActions` in `src/shared/domain/toolbar.ts`.
-   Use the `actions` section. Set `defaultVisible` to choose whether new
-   settings select the action. Its position in the list sets its toolbar
-   and settings order. Keep the ID when you rename the action.
-2. Add an entry with that ID in
-   `src/frontend/tools/actions/bundledActions.ts`. Supply a label, icon,
-   `available` flag, and `invoke` handler. An unavailable action is absent
-   from the toolbar and settings. Its ID stays valid in saved settings.
-3. For an action that opens a dialog, add `dialog` with its preferred
-   height and a component loaded with `lazy(() => import('./YourDialog'))`.
-   Call `toggleDialog()` from `invoke`. The sidebar places the dialog
-   beside the toolbar and closes it when the board scope changes. The
-   dialog implements its own dismissal and focus behavior.
-4. Run `bun run check:cards` and `bun run typecheck`.
-
-The registration accepts code bundled with the app. A new action can use the
-typed toolbar context. Add any new workspace callback to that context
-explicitly. GitHub uses the current board ID and the existing edit capability.
-The server continues to check access for its requests. Toolbar availability
-controls display. It grants no board or integration permissions.
-
-## Type checks that stay outside the definitions
-
-
-Some code still compares an item type with a name, for example
-`item.type === 'note'`. These checks stay for these reasons.
-
-| Where | Reason |
-|---|---|
-| `AuthenticatedWorkspace.tsx`, `hooks/usePointerInteractions.ts`, `hooks/useItemActions.ts`, `hooks/useBoardKeyboardShortcuts.ts`, `hooks/useBoardUtilityShortcuts.ts`, `hooks/useAddAnotherItem.ts` | Commands such as create, convert, drag and keyboard actions. Each branch is different logic for one type. A flag would only move the branch. |
-| `features/boards/useBoardCopyCommands.ts`, `features/boards/*CloneIntents.ts`, `features/boards/recovery*.ts`, `features/boards/serverItemCommands.ts`, `features/boards/itemPlacement.ts` | Copy, clone, paste and recovery rules. They compare a type with the target type. |
-| `hooks/useOperationCoordinator.ts` | Saves operations. It reads fields that exist only for some types. |
-| `features/exports/*` | Export writers. Each writer prints one type its own way. |
-| `features/public-sharing/*`, `features/trash/*`, `components/RecoveryArchivePanel.tsx` | Read-only views that draw a type by name. |
-| `features/canvas/*` | Size and overlap rules per type. They depend on the data of the type. |
-| `features/comments/*`, `features/labels/*`, `features/search/*`, `lib/search.ts`, `lib/boardReferences.ts`, `features/files/*` | Rules that read the data of one type, or compare two types. |
-| `components/UnsortedPanel.tsx`, `components/Sidebar.tsx`, `components/BoardCanvas.tsx`, `components/BoardContextMenu.tsx`, `components/BoardItem.tsx`, `tools/column/columnTool.ts` | The rules that were the same for several types moved into capabilities and sidebar flags. The rest depends on the data of one type, for example a note with auto height, a link with an open editor, or a comment that is collapsed. |
-
-A rule moves into the definition when two or more places ask the same question
-about a type. The questions that moved are: does the card point at a board,
-does it open in a read-only board, does it keep a menu in a read-only board,
-is it a line, does the color control offer a background, and does the card
-have a background color.
+Run `bun run check:cards`, `bun run typecheck`, and `bun run build`.
+The card check checks that each item type has one definition, every toolbar
+ID has one owner or handler, and aliases have creation hooks. Use a production
+build to check that optional dialogs and other heavy features load on demand.

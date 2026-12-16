@@ -2,7 +2,7 @@ import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getSetEditing, getUpdateItemData } from '../../tools/toolContext';
-import { Bell, CalendarDays, Menu, Trash2 } from 'lucide-react';
+import { Bell, CalendarDays, Menu, Trash2, Users } from 'lucide-react';
 import { createId } from '../../../shared/id';
 import { createCommentContent } from '../../../shared/domain/commentContent';
 import { createTodoTask, type TaskDue, type TodoTask, getTodoTaskContent, getTodoTaskShowAssignments, getTodoTaskShowDueDate, getTodoTaskText, normalizeTodoDepths, normalizeTodoTasks } from '../../../shared/domain/todoContent';
@@ -138,7 +138,6 @@ export function TodoCard({ item, ctx }: CardProps) {
   const dimensions = ctx.getItemDimensions?.(item) || getItemDimensions(item);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [assignmentPickerRequest, setAssignmentPickerRequest] = useState<PickerRequest | null>(null);
-  const [assignmentVisibilityError, setAssignmentVisibilityError] = useState<TaskMessage | null>(null);
   const [taskCutError, setTaskCutError] = useState<TaskMessage | null>(null);
   const [taskCutPending, setTaskCutPending] = useState(false);
   const [duePicker, setDuePicker] = useState<DuePickerState | null>(null);
@@ -160,7 +159,7 @@ export function TodoCard({ item, ctx }: CardProps) {
   const itemPresentationActions = useOptionalItemPresentationActions();
   const itemPresentationCallbacksRef = useRef<{
     toggleTitle: () => void;
-    toggleAssignments: (showAssignments: unknown) => Promise<boolean>;
+    openAssignments: () => void;
     toggleTaskDueDate: (showDueDate: unknown) => boolean;
     setAccent: (color: unknown) => void;
     commentOnTask: () => void;
@@ -319,41 +318,13 @@ export function TodoCard({ item, ctx }: CardProps) {
     itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
     openDueDatePicker(taskId, anchor, isSelected && !isEditing ? 'toolbar' : 'inline');
   }, [ctx.itemPresentationKey, isEditing, isSelected, itemPresentationActions, openDueDatePicker, readOnly, taskCutPending]);
-  const toggleSelectedTaskAssignments = useCallback(async (showAssignments: unknown) => {
-    const taskId = selectedTaskId;
-    const actions = ctx.commentActions;
-    const assignmentUnavailable = () => readOnly || taskCutPending || actions?.canWriteItems !== true;
-    if (assignmentUnavailable() || !taskId || typeof showAssignments !== 'boolean'
-        || typeof actions?.sendTaskAssignment !== 'function' || !actions.isCurrent?.()) return false;
-    const isCurrentSelection = () => {
-      const current = assignmentSelectionRef.current;
-      return actions.isCurrent?.() === true && current.itemId === item.id && current.taskId === taskId;
-    };
-    const reportAssignmentResult = (accepted: unknown) => {
-      if (!accepted && isCurrentSelection()) {
-        setAssignmentVisibilityError({ taskId, message: 'The assignment setting was not confirmed. Try again.' });
-      }
-      if (accepted && showAssignments && isCurrentSelection()) {
-        setAssignmentPickerRequest({ taskId, token: createId() });
-      }
-    };
-    setAssignmentVisibilityError(null);
-    setAssignmentPickerRequest(null);
-    try {
-      const accepted = await actions.sendTaskAssignment({
-        ...taskMutationAddress(item.id, ctx.columnId),
-        taskId,
-        assigneeIds: [],
-        showAssignments
-      });
-      reportAssignmentResult(accepted);
-      return accepted;
-    } catch (error) {
-      // A thrown value is usually an Error. The message shows only when it exists.
-      if (isCurrentSelection()) setAssignmentVisibilityError({ taskId, message: (error as Error | undefined)?.message || 'The assignment setting could not be saved.' });
-      return false;
-    }
-  }, [ctx.columnId, ctx.commentActions, item.id, readOnly, selectedTaskId, taskCutPending]);
+  const openAssignments = useCallback((taskId: string | null = selectedTaskId) => {
+    if (!taskId || readOnly || taskCutPending || !isTaskAssigningAvailable(ctx)
+        || !ctx.commentActions?.isCurrent?.()) return;
+    setActiveTaskId(taskId);
+    itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
+    setAssignmentPickerRequest({ taskId, token: createId() });
+  }, [ctx, itemPresentationActions, readOnly, selectedTaskId, taskCutPending]);
   const cutTaskRow = useCallback(async ({ taskId, expectedTask, mutationId, isCurrentEditor }: { taskId: string; expectedTask: object; mutationId?: string; isCurrentEditor?: () => boolean }) => {
     const actions = ctx.commentActions;
     const isCurrentTask = () => actions?.isCurrent?.() === true
@@ -386,27 +357,17 @@ export function TodoCard({ item, ctx }: CardProps) {
     }
   }, [ctx.columnId, ctx.commentActions, item.id, readOnly]);
   useEffect(() => {
-    if (!assignmentPickerRequest) return undefined;
+    if (!assignmentPickerRequest) return;
     const { taskId, token } = assignmentPickerRequest;
-    if (assignmentSelectionRef.current.itemId !== item.id || assignmentSelectionRef.current.taskId !== taskId) {
-      setAssignmentPickerRequest((current: PickerRequest | null) => current?.token === token ? null : current);
-      return undefined;
-    }
-    const task = tasks.find(entry => entry.id === taskId);
-    if (!getTodoTaskShowAssignments(task)) return undefined;
+    if (activeTaskId !== taskId || !tasks.some(task => task.id === taskId)) return;
     const frame = requestAnimationFrame(() => {
-      const current = assignmentSelectionRef.current;
-      if (current.itemId !== item.id || current.taskId !== taskId) {
-        setAssignmentPickerRequest((request: PickerRequest | null) => request?.token === token ? null : request);
-        return;
-      }
       const row = [...(todoRootRef.current?.querySelectorAll<HTMLElement>('[data-todo-task-id]') || [])]
         .find(entry => entry.dataset.todoTaskId === taskId);
       row?.querySelector<HTMLElement>('[data-task-assignment-trigger]')?.click();
       setAssignmentPickerRequest((request: PickerRequest | null) => request?.token === token ? null : request);
     });
     return () => cancelAnimationFrame(frame);
-  }, [activeTaskId, assignmentPickerRequest, isEditing, isSelected, item.id, tasks]);
+  }, [activeTaskId, assignmentPickerRequest, tasks]);
   const setTaskTitleVisible = useCallback(({ acknowledge = false }: { acknowledge?: boolean } = {}) => {
     if (readOnly) return;
     const wasVisible = titleVisibilityRef.current;
@@ -440,11 +401,10 @@ export function TodoCard({ item, ctx }: CardProps) {
     containerId: ctx.columnId || null,
     selectedTaskId,
     selectedTaskAssigneeIds: tasks.find(task => task.id === activeTaskId)?.assigneeIds || [],
-    selectedTaskShowAssignments: getTodoTaskShowAssignments(tasks.find(task => task.id === activeTaskId)),
     selectedTaskShowDueDate: getTodoTaskShowDueDate(tasks.find(task => task.id === activeTaskId)),
     commentOnTask: () => itemPresentationCallbacksRef.current?.commentOnTask?.(),
     toggleTaskDueDate: (showDueDate: unknown) => itemPresentationCallbacksRef.current?.toggleTaskDueDate?.(showDueDate),
-    toggleAssignments: (showAssignments: unknown) => itemPresentationCallbacksRef.current?.toggleAssignments?.(showAssignments),
+    openAssignments: () => itemPresentationCallbacksRef.current?.openAssignments?.(),
     toggleTitle: () => itemPresentationCallbacksRef.current?.toggleTitle?.(),
     setAccent: (color: unknown) => itemPresentationCallbacksRef.current?.setAccent?.(color)
   }), [activeTaskId, ctx.columnId, item.id, selectedTaskId, tasks]);
@@ -474,12 +434,12 @@ export function TodoCard({ item, ctx }: CardProps) {
   useLayoutEffect(() => {
     itemPresentationCallbacksRef.current = {
       toggleTitle: toggleTaskTitle,
-      toggleAssignments: toggleSelectedTaskAssignments,
+      openAssignments,
       toggleTaskDueDate: toggleSelectedTaskDueDate,
       setAccent: setTaskAccent,
       commentOnTask,
     };
-  }, [commentOnTask, setTaskAccent, toggleSelectedTaskAssignments, toggleSelectedTaskDueDate, toggleTaskTitle]);
+  }, [commentOnTask, setTaskAccent, openAssignments, toggleSelectedTaskDueDate, toggleTaskTitle]);
 
   useLayoutEffect(() => {
     const key = ctx.itemPresentationKey;
@@ -745,11 +705,10 @@ export function TodoCard({ item, ctx }: CardProps) {
   );
 
   const renderAssignments = (task: TodoTask, ghost: boolean) => (
-    getTodoTaskShowAssignments(task) && <TaskAssignmentControl
+    (getTodoTaskShowAssignments(task) || (!ghost && activeTaskId === task.id && isTaskAssigningAvailable(ctx))) && <TaskAssignmentControl
       key={`${getTaskScopeKey(ctx, item.id)}:${task.id}`}
       taskId={task.id}
       assigneeIds={task.assigneeIds}
-      showAssignments={getTodoTaskShowAssignments(task)}
       onActivate={() => {
         setActiveTaskId(task.id);
         itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
@@ -757,18 +716,20 @@ export function TodoCard({ item, ctx }: CardProps) {
       canAssign={!ghost && !taskCutPending && !isEditing && isTaskAssigningAvailable(ctx)}
       pending={taskCutPending || ctx.commentActions?.hasPending === true}
       scopeKey={`${getTaskScopeKey(ctx, item.id)}:${task.id}`}
-      onSetAssignees={(assigneeIds: string[], showAssignments?: boolean) => taskCutPending ? false : ctx.commentActions?.sendTaskAssignment?.({
+      onSetAssignees={(assigneeIds, showAssignments, expectedAssigneeIds) => taskCutPending ? false : ctx.commentActions?.sendTaskAssignment?.({
         itemId: ctx.columnId || item.id,
         cardId: ctx.columnId ? item.id : undefined,
         taskId: task.id,
-        assigneeIds,
-        ...(showAssignments !== undefined ? { showAssignments } : {})
+        assigneeIds, expectedAssigneeIds, showAssignments
       })} />
   );
 
   const renderTaskActions = (task: TodoTask, taskReadOnly: boolean) => (
     !taskReadOnly && <div className="absolute left-full top-1.75 flex items-start gap-2 opacity-0 transition-opacity group-hover/task:opacity-100 group-focus-within/task:opacity-100" style={{ color: 'var(--mila-column-subtitle)' }}>
       <button type="button" aria-label={task.due ? 'Change due date' : 'Add due date'} title={task.due ? 'Change due date' : 'Add due date'} className="rounded focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}><CalendarDays size={ICON_SIZE.sm} /></button>
+      {!taskCutPending && !isEditing && isTaskAssigningAvailable(ctx) && <button type="button" aria-label="Assign task" title="Assign task"
+        className="rounded focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.stopPropagation()}
+        onClick={event => { event.stopPropagation(); openAssignments(task.id); }}><Users size={ICON_SIZE.sm} /></button>}
       {task.completed && <button type="button" aria-label="Delete task" className="hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeTask(task.id); }}><Trash2 size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
       {!taskCutPending && tasks.length > 1 && onCardDragStart && <button type="button" aria-label="Drag to reorder task" title="Drag to reorder" className="cursor-grab active:cursor-grabbing hover:opacity-100" style={{ touchAction: 'none' }} onPointerDown={event => { if (event.button === 0) onCardDragStart(event, item, task); }}><Menu size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
     </div>
@@ -882,12 +843,6 @@ export function TodoCard({ item, ctx }: CardProps) {
     getItemAccentColor(todoData.color) && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: getItemAccentColor(todoData.color) ?? undefined }} />
   );
 
-  const renderAssignmentError = () => (
-    assignmentVisibilityError?.taskId === activeTaskId && isSelected && <p role="alert" className="mt-2 text-xs text-danger-text">
-      {assignmentVisibilityError.message}
-    </p>
-  );
-
   const classes = getTodoCardClass(isBeingDragged, isOverValidDropTarget, isSelected);
 
   return (
@@ -904,8 +859,6 @@ export function TodoCard({ item, ctx }: CardProps) {
         {layoutTasks.map(renderTask)}
 
         {taskDeleteError && <p role="alert" className="mt-2 text-xs text-danger-text">{taskDeleteError}</p>}
-
-        {renderAssignmentError()}
 
         {renderDeleteCompletedSuggestion()}
 

@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { MAX_CANVAS_ITEMS } from './usePreventOverlap';
+import { CANVAS_OVERVIEW_THRESHOLD } from './canvasPerformanceLimits';
 
 // Text previews lay out text. Full cards can also mount and measure editors.
 const CARDS_PER_FRAME = { compact: 288, overview: 88, full: 16 };
@@ -23,7 +23,7 @@ const EMPTY_MODES = new Map<string, CardMode>();
 function hasDenseCompactCards(modes: ReadonlyMap<string, CardMode>) {
   let count = 0;
   for (const mode of modes.values()) {
-    if (mode === 'compact' && ++count >= MAX_CANVAS_ITEMS) return true;
+    if (mode === 'compact' && ++count >= CANVAS_OVERVIEW_THRESHOLD) return true;
   }
   return false;
 }

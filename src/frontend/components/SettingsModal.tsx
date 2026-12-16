@@ -25,20 +25,8 @@ const LocalizationTab = lazy(() => import('../features/settings/LocalizationTab'
 // writes back through onSaveUserSettings, with no local mirror state to drift.
 
 const DEFAULT_NOTIFICATIONS = {
-  inviteDesktop: false,
-  inviteEmail: true,
   mentionDesktop: false,
-  mentionEmail: true,
-  taskDesktop: false,
-  taskEmail: true,
-  commentDesktop: false,
-  commentEmail: false,
-  reminderDesktop: false,
-  reminderEmail: true,
-  summaryDesktop: false,
-  summaryEmail: true,
-  productDesktop: false,
-  productEmail: false
+  reminderDesktop: false
 };
 
 const DEFAULT_PREFERENCES = {
@@ -46,18 +34,12 @@ const DEFAULT_PREFERENCES = {
   dragEffects3d: DEFAULT_SETTINGS.user.dragEffects3d,
   templateSuggestions: DEFAULT_SETTINGS.user.templateSuggestions,
   syncDuplicateNotes: DEFAULT_SETTINGS.user.syncDuplicateNotes,
-  convertLongNotes: true,
+  convertLongNotes: DEFAULT_SETTINGS.user.convertLongNotes,
   titleTodoLists: DEFAULT_SETTINGS.user.titleTodoLists,
   deleteCompletedTasks: DEFAULT_SETTINGS.user.deleteCompletedTasks,
   inkEffect: DEFAULT_SETTINGS.user.inkEffect,
   doubleClickNotes: DEFAULT_SETTINGS.user.doubleClickNotes,
-  undoRedoArrows: true
-};
-
-const DEFAULT_PRIVACY = {
-  saveViewingHistory: true,
-  analytics: false,
-  discoverable: false
+  undoRedoArrows: DEFAULT_SETTINGS.user.undoRedoArrows
 };
 
 const DEFAULT_APPEARANCE = {
@@ -218,7 +200,7 @@ export default function SettingsModal({
   const [desktopReminderStatus, setDesktopReminderStatus] = useState('');
   const [desktopMentionStatus, setDesktopMentionStatus] = useState('');
   const [desktopReminderPermission, setDesktopReminderPermission] = useState(() => (
-    typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unsupported'
+    typeof window !== 'undefined' && window.isSecureContext && 'Notification' in window ? window.Notification.permission : 'unsupported'
   ));
   useEffect(() => {
     if (!isOpen) return;
@@ -284,7 +266,6 @@ export default function SettingsModal({
   const notifications = withDefaults(DEFAULT_NOTIFICATIONS, userSettings?.notifications);
   const localization = withDefaults(DEFAULT_LOCALIZATION, userSettings?.localization);
   const preferences = withDefaults(DEFAULT_PREFERENCES, userSettings);
-  const privacy = withDefaults(DEFAULT_PRIVACY, userSettings);
   const appearance = withDefaults(DEFAULT_APPEARANCE, userSettings);
   const visibleToolbarItems = Array.isArray(userSettings?.toolbarVisibleItems) ? userSettings.toolbarVisibleItems : defaultToolbarVisibleItems;
 
@@ -303,7 +284,7 @@ export default function SettingsModal({
   const updateNotification = (key: any, value: any) => {
     onSaveUserSettings((current: Record<string, any> = {}) => ({
       ...current,
-      notifications: { ...withDefaults(DEFAULT_NOTIFICATIONS, current.notifications), [key]: value }
+      notifications: { ...DEFAULT_NOTIFICATIONS, ...current.notifications, [key]: value }
     }));
   };
 
@@ -661,12 +642,12 @@ export default function SettingsModal({
                 {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}
                 {activeTab === 'delete' && <DeleteAccountTab deleteEmail={deleteEmail} displayEmail={displayEmail} setDeleteEmail={setDeleteEmail} setDeleteError={setDeleteError} deleteAccount={deleteAccount} cancelDeleteAccount={cancelDeleteAccount} deletePassword={deletePassword} setDeletePassword={setDeletePassword} deleteError={deleteError} isDeletingAccount={isDeletingAccount} />}
                 {activeTab === 'integrations' && <Suspense fallback={null}><IntegrationsTab callbackResult={githubResult} /></Suspense>}
-                {activeTab === 'emails' && <Suspense fallback={null}><EmailsTab notifications={notifications} updateNotification={updateNotification} updateMentionDesktop={updateMentionDesktop} updateReminderDesktop={updateReminderDesktop} desktopMentionStatus={desktopMentionStatus} desktopReminderStatus={desktopReminderStatus} desktopReminderPermission={desktopReminderPermission} /></Suspense>}
+                {activeTab === 'emails' && <Suspense fallback={null}><EmailsTab notifications={notifications} updateMentionDesktop={updateMentionDesktop} updateReminderDesktop={updateReminderDesktop} desktopMentionStatus={desktopMentionStatus} desktopReminderStatus={desktopReminderStatus} desktopReminderPermission={desktopReminderPermission} /></Suspense>}
                 {activeTab === 'appearance' && <Suspense fallback={null}><AppearanceTab themeMode={themeMode} appearance={appearance} updateUserSetting={updateUserSetting} onChangeThemeMode={onChangeThemeMode} /></Suspense>}
                 {activeTab === 'preferences' && <Suspense fallback={null}><PreferencesTab preferences={preferences} canvasSettings={canvasSettings} updateUserSetting={updateUserSetting} updateCanvasSetting={updateCanvasSetting} /></Suspense>}
                 {activeTab === 'localization' && <Suspense fallback={null}><LocalizationTab localization={localization} updateLocalization={updateLocalization} /></Suspense>}
                 {activeTab === 'toolbar' && <Suspense fallback={null}><ToolbarTab visibleToolbarItems={visibleToolbarItems} toggleToolbarItem={toggleToolbarItem} updateToolbarItems={updateToolbarItems} /></Suspense>}
-                {activeTab === 'privacy' && <Suspense fallback={null}><PrivacyTab privacy={privacy} updateUserSetting={updateUserSetting} handleExportJSON={handleExportJSON} exportBusy={exportBusy} exportDisabled={exportDisabled} exportError={exportError} onDismissExportError={onDismissExportError} fileInputRef={fileInputRef} handleImportJSON={handleImportJSON} isReadOnly={isReadOnly} importBusy={importBusy} importStatus={importStatus} importError={importError} boardId={boardId} clearConfirmBoardId={clearConfirmBoardId} setClearConfirmBoardId={setClearConfirmBoardId} clearBoard={clearBoard} /></Suspense>}
+                {activeTab === 'privacy' && <Suspense fallback={null}><PrivacyTab handleExportJSON={handleExportJSON} exportBusy={exportBusy} exportDisabled={exportDisabled} exportError={exportError} onDismissExportError={onDismissExportError} fileInputRef={fileInputRef} handleImportJSON={handleImportJSON} isReadOnly={isReadOnly} importBusy={importBusy} importStatus={importStatus} importError={importError} boardId={boardId} clearConfirmBoardId={clearConfirmBoardId} setClearConfirmBoardId={setClearConfirmBoardId} clearBoard={clearBoard} /></Suspense>}
               </div>
             </div>
           </div>

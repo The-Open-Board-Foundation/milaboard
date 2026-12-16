@@ -189,7 +189,10 @@ const replaceFormulaContent = (cell: TableCell, rowDelta: number, columnDelta: n
 };
 
 /** Copy a rectangular cell selection as plain TSV plus a validated internal rich-cell payload. */
-export const copyTableSelection = (table: TableData, selection: { startRow: number; startColumn: number; endRow?: number; endColumn?: number }) => {
+export const copyTableSelection = (table: TableData,
+  selection: { startRow: number; startColumn: number; endRow?: number; endColumn?: number },
+  getPlainText?: (cell: TableCell, rowId: string, columnId: string) => string
+) => {
   requireValidTable(table);
   const { startRow, startColumn, rowCount, columnCount } = validateSelection(table, selection);
   const cells: TableCell[][] = [];
@@ -198,10 +201,12 @@ export const copyTableSelection = (table: TableData, selection: { startRow: numb
     const cellRow: TableCell[] = [];
     const textRow: string[] = [];
     for (let columnOffset = 0; columnOffset < columnCount; columnOffset += 1) {
-      const cell = table.cells?.[table.rows[startRow + rowOffset].id]?.[table.columns[startColumn + columnOffset].id] || {};
+      const rowId = table.rows[startRow + rowOffset].id;
+      const columnId = table.columns[startColumn + columnOffset].id;
+      const cell = table.cells?.[rowId]?.[columnId] || {};
       const copy = structuredClone(cell);
       cellRow.push(copy);
-      textRow.push(serializeTsvCell(cellText(copy)));
+      textRow.push(serializeTsvCell(getPlainText ? getPlainText(cell, rowId, columnId) : cellText(cell)));
     }
     cells.push(cellRow);
     textRows.push(textRow.join('\t'));
@@ -219,6 +224,24 @@ export const copyTableSelection = (table: TableData, selection: { startRow: numb
   const text = textRows.join('\n');
   if (utf8Length(text) > MAX_ITEM_DATA_BYTES) throw new RangeError('Copied table text is too large.');
   return { text, internal };
+};
+
+/** Convert plain clipboard text to cells without creating formulas. */
+export const createTableValuesClipboard = (text: string) => {
+  const cells = parseTableTsv(text).map(row => row.map(cell =>
+    cellText(cell).startsWith('=') ? { ...cell, type: 'text' } : cell));
+  return {
+    text,
+    internal: {
+      type: TABLE_CLIPBOARD_TYPE,
+      version: TABLE_CLIPBOARD_VERSION,
+      sourceRow: 0,
+      sourceColumn: 0,
+      rowCount: cells.length,
+      columnCount: cells[0].length,
+      cells
+    }
+  };
 };
 
 /** Paste and tile clipboard cells within a selected rectangle, growing the grid when needed. */

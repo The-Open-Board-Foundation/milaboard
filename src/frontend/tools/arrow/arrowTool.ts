@@ -1,12 +1,11 @@
 import { createElement } from 'react';
-import { cardCapabilities } from '../cardCapabilities';
 import { ArrowUpRight } from 'lucide-react';
 import { BoardTool } from '../BoardTool';
 import { ICON_SIZE } from '../../lib/uiScale';
 import type { CardDefinition, CardSidebarDefinition } from '../cardConfiguration';
 import { ArrowCard } from './arrowViews';
 
-export const arrowToolbar = { type: 'arrow', label: 'Line', icon: ArrowUpRight, draggable: true, bareIcon: true } as const;
+export const arrowToolbar = { id: 'arrow', label: 'Line', icon: ArrowUpRight, bareIcon: true } as const;
 
 export const arrowSidebar: CardSidebarDefinition = { selected: slots => slots.extra, editing: slots => slots.extra };
 
@@ -22,4 +21,4 @@ export class ArrowTool extends BoardTool {
 
 }
 
-export const arrowCard: CardDefinition = { type: 'arrow', capabilities: cardCapabilities.arrow, component: ArrowCard, sidebar: arrowSidebar, createTool: () => new ArrowTool(), toolbar: arrowToolbar, hidden: true };
+export const arrowCard: CardDefinition = { type: 'arrow', component: ArrowCard, sidebar: arrowSidebar, createTool: () => new ArrowTool(), toolbar: [arrowToolbar], hidden: true };

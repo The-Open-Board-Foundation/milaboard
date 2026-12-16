@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { BOARD_ITEM_TYPES } from '../src/shared/domain/itemTypes';
-import { cardCapabilities } from '../src/frontend/tools/cardCapabilities';
 import { bundledToolbarActions } from '../src/frontend/tools/actions/bundledActions';
 import { BUNDLED_ACTION_PLACEMENTS, TOOLBAR_PLACEMENTS, RETIRED_TOOLBAR_ITEM_IDS } from '../src/shared/domain/toolbar';
 
@@ -14,6 +13,7 @@ interface Definition { name: string; type: string; file: string; fields: Map<str
 const definitions: Definition[] = [];
 const toolbarConstants = new Map<string, ts.Expression>();
 const registeredToolbarIds = new Set<string>();
+const placementsById = new Map(TOOLBAR_PLACEMENTS.map(placement => [placement.id as string, placement]));
 
 function fieldsOf(expression: ts.ObjectLiteralExpression) {
   return new Map(expression.properties.flatMap(property =>
@@ -21,17 +21,23 @@ function fieldsOf(expression: ts.ObjectLiteralExpression) {
       ? [[property.name.text, property.initializer] as const] : []));
 }
 
-function checkToolbar(expression: ts.Expression, owner: string) {
+function checkToolbar(expression: ts.Expression, owner: Definition) {
   const resolved = ts.isIdentifier(expression) ? toolbarConstants.get(expression.text) : expression;
   const tile = resolved && ts.isAsExpression(resolved) ? resolved.expression : resolved;
   const fields = tile && ts.isObjectLiteralExpression(tile) ? fieldsOf(tile) : null;
-  const id = fields?.get('id') ?? fields?.get('type');
+  const id = fields?.get('id');
   if (!id || !ts.isStringLiteral(id)) {
-    problems.push(`${owner} has a toolbar tile without a checkable ID.`);
+    problems.push(`${owner.name} has a toolbar tile without a checkable ID.`);
     return;
   }
   if (registeredToolbarIds.has(id.text)) problems.push(`Multiple toolbar tiles use "${id.text}".`);
   registeredToolbarIds.add(id.text);
+  const placement = placementsById.get(id.text);
+  if (placement?.kind !== 'card' || placement.type !== owner.type) {
+    problems.push(`Toolbar tile "${id.text}" does not target its owner "${owner.type}".`);
+  }
+  if (!fields?.has('label') || !fields.has('icon')) problems.push(`Toolbar tile "${id.text}" needs a label and icon.`);
+  if (id.text !== owner.type && !fields?.has('createData')) problems.push(`Toolbar alias "${id.text}" needs a creation hook.`);
 }
 
 function collectConstants(statement: ts.Statement) {
@@ -85,45 +91,20 @@ for (const definition of definitions) {
   for (const field of ['sidebar', 'component', 'createTool']) {
     if (!definition.fields.has(field)) problems.push(`${definition.name} (${definition.file}) has no ${field}.`);
   }
-  const capability = definition.fields.get('capabilities');
-  const declared = cardCapabilities[definition.type as keyof typeof cardCapabilities];
-  if (declared?.boardReference || declared?.readOnlyOpen || declared?.readOnlyMenu || declared?.line) {
-    if (!capability || !ts.isPropertyAccessExpression(capability)
-        || !ts.isIdentifier(capability.expression) || capability.expression.text !== 'cardCapabilities'
-        || capability.name.text !== definition.type) {
-      problems.push(`${definition.name} must use its entry in cardCapabilities.`);
-    }
-  } else if (capability && !declared) {
-    problems.push(`${definition.name} has capabilities but no cardCapabilities entry.`);
-  }
-  const hidden = definition.fields.get('hidden');
-  if (hidden && hidden.kind !== ts.SyntaxKind.TrueKeyword && hidden.kind !== ts.SyntaxKind.FalseKeyword) {
-    problems.push(`${definition.name} has a hidden value that cannot be checked.`);
-  }
   const toolbar = definition.fields.get('toolbar');
-  const more = definition.fields.get('moreToolbars');
-  if (more && !ts.isArrayLiteralExpression(more)) problems.push(`${definition.name} must list its More tiles in an array.`);
-  const hasToolbar = toolbar && toolbar.kind !== ts.SyntaxKind.NullKeyword && !(ts.isIdentifier(toolbar) && toolbar.text === 'undefined');
-  const hasMore = more && ts.isArrayLiteralExpression(more) && more.elements.some(entry =>
-    entry.kind !== ts.SyntaxKind.NullKeyword && !(ts.isIdentifier(entry) && entry.text === 'undefined'));
-  if (toolbar && hasToolbar) checkToolbar(toolbar, definition.name);
-  if (more && ts.isArrayLiteralExpression(more)) {
-    for (const tile of more.elements) checkToolbar(tile, definition.name);
+  if (toolbar && !ts.isArrayLiteralExpression(toolbar)) {
+    problems.push(`${definition.name} must list its toolbar tiles in an array.`);
+  } else if (toolbar) {
+    for (const tile of toolbar.elements) checkToolbar(tile, definition);
   }
-  if (hidden?.kind !== ts.SyntaxKind.TrueKeyword && !hasToolbar && !hasMore) {
-    problems.push(`${definition.name} is visible but has no toolbar tile.`);
-  }
-}
-for (const type of Object.keys(cardCapabilities)) {
-  if (!itemTypes.includes(type)) problems.push(`Capabilities use unknown item type "${type}".`);
 }
 
 const toolbarIds = new Set<string>(RETIRED_TOOLBAR_ITEM_IDS);
 for (const placement of TOOLBAR_PLACEMENTS) {
   if (toolbarIds.has(placement.id)) problems.push(`Duplicate toolbar ID "${placement.id}".`);
   toolbarIds.add(placement.id);
-  if (placement.drop && !itemTypes.includes(placement.drop.type)) {
-    problems.push(`Toolbar ID "${placement.id}" targets unknown item type "${placement.drop.type}".`);
+  if (placement.kind === 'card' && !itemTypes.includes(placement.type)) {
+    problems.push(`Toolbar ID "${placement.id}" targets unknown item type "${placement.type}".`);
   }
 }
 
@@ -152,13 +133,7 @@ for (const definition of definitions) {
   if (!registered.has(definition.name)) problems.push(`${definition.name} is not in the registry list.`);
 }
 
-const standaloneToolbar = toolbarConstants.get('standaloneToolbarDefinitions');
-if (!standaloneToolbar || !ts.isArrayLiteralExpression(standaloneToolbar)) {
-  problems.push('standaloneToolbarDefinitions must be an array literal.');
-} else {
-  for (const tile of standaloneToolbar.elements) checkToolbar(tile, 'Standalone toolbar');
-}
-const actionPlacementIds = new Set(BUNDLED_ACTION_PLACEMENTS.map(placement => placement.id));
+const actionPlacementIds = new Set<string>(BUNDLED_ACTION_PLACEMENTS.map(placement => placement.id));
 for (const [id, plugin] of Object.entries(bundledToolbarActions)) {
   if (!actionPlacementIds.delete(id)) problems.push(`Bundled action "${id}" has no action placement.`);
   if (registeredToolbarIds.has(id)) problems.push(`Bundled action "${id}" duplicates a toolbar tile.`);

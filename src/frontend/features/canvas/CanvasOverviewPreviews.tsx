@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { getOverviewAppearance } from './overviewCardAppearance';
 import { ViewportPositionContext } from './canvasCardViewport';
-import { registerOverviewPointerTarget } from './overviewPointerTargets';
+import { createOverviewHitTest, registerOverviewPointerTarget } from './overviewPointerTargets';
 
 export type OverviewViewport = { w: number; h: number };
 export type OverviewPreview = ReturnType<typeof getOverviewAppearance> & {
@@ -116,15 +116,15 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
     }
   }, [geometry, getColors, scale, selected, bufferWidth, bufferHeight]);
 
-  const pick = useMemo(() => (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
-    const rect = canvas.getBoundingClientRect();
-    const px = (clientX - rect.left) * geometry.width / rect.width + geometry.left;
-    const py = (clientY - rect.top) * geometry.height / rect.height + geometry.top;
-    for (let index = geometry.cards.length - 1; index >= 0; index--) {
-      const card = geometry.cards[index];
-      if (px >= card.px && px <= card.px + card.w && py >= card.py && py <= card.py + card.h) return card.preview;
-    }
-    return undefined;
+  const pick = useMemo(() => {
+    const hitTest = createOverviewHitTest(geometry.cards);
+    return (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return undefined;
+      const px = (clientX - rect.left) * geometry.width / rect.width + geometry.left;
+      const py = (clientY - rect.top) * geometry.height / rect.height + geometry.top;
+      return hitTest(px, py)?.preview;
+    };
   }, [geometry]);
   useLayoutEffect(() => {
     const canvas = ref.current;

@@ -1,51 +1,40 @@
 import { uiPx } from '../../lib/uiScale';
-import { NotificationRow } from './SettingsPanelParts';
-import { Divider } from '@the-open-board-foundation/milaboard-design/react';
+import { PreferenceRow } from '@the-open-board-foundation/milaboard-design/react';
 
-export default function EmailsTab({ notifications, updateNotification, updateMentionDesktop, updateReminderDesktop, desktopMentionStatus, desktopReminderStatus, desktopReminderPermission }: any) { return (
-      <div style={{ maxWidth: uiPx(532) }}>
-        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(29), fontSize: uiPx(22) }}>
-          Emails & notifications
-        </h2>
+export default function EmailsTab({
+  notifications, updateMentionDesktop, updateReminderDesktop, desktopMentionStatus,
+  desktopReminderStatus, desktopReminderPermission
+}: any) {
+  const unsupported = desktopReminderPermission === 'unsupported';
+  const permissionBlocked = desktopReminderPermission === 'denied';
+  const rows = [
+    { title: 'Mentions', description: 'Alert me when someone mentions me.', checked: notifications.mentionDesktop, onChange: updateMentionDesktop, status: desktopMentionStatus },
+    { title: 'Task reminders', description: 'Alert me when a task reminder is due.', checked: notifications.reminderDesktop, onChange: updateReminderDesktop, status: desktopReminderStatus }
+  ];
 
-        <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', marginBottom: uiPx(14) }}>
-          <div className="text-ui-lg font-bold text-label">We'll notify you when someone...</div>
-          <div className="text-center text-ui-sm font-bold text-muted">Desktop</div>
-          <div className="text-center text-ui-sm font-bold text-label">Email</div>
-        </div>
-
-        <div style={{ display: 'grid', gap: 0 }}>
-          <NotificationRow label="Invites you to a new board" desktopKey="inviteDesktop" emailKey="inviteEmail" notifications={notifications} onChangeNotification={updateNotification} />
-          <NotificationRow label="Mentions you by name" desktopKey="mentionDesktop" emailKey="mentionEmail" notifications={notifications} onChangeNotification={updateNotification} desktopAvailable onDesktopChange={updateMentionDesktop} />
-          <NotificationRow label="Assigns a task to you" desktopKey="taskDesktop" emailKey="taskEmail" notifications={notifications} onChangeNotification={updateNotification} />
-          <NotificationRow label="Adds a comment to a board you share" desktopKey="commentDesktop" emailKey="commentEmail" notifications={notifications} onChangeNotification={updateNotification} />
-        </div>
-
-        <Divider style={{ margin: `${uiPx(38)} 0 ${uiPx(31)}` }} />
-
-        <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', marginBottom: uiPx(14) }}>
-          <div className="text-ui-lg font-bold text-label">We'll send you...</div>
-          <div className="text-center text-ui-sm font-bold text-muted">Desktop</div>
-          <div className="text-center text-ui-sm font-bold text-label">Email</div>
-        </div>
-
-        <div style={{ display: 'grid', gap: 0 }}>
-          <NotificationRow label="Reminders for tasks" desktopKey="reminderDesktop" emailKey="reminderEmail" notifications={notifications} onChangeNotification={updateNotification} desktopAvailable onDesktopChange={updateReminderDesktop} />
-          <NotificationRow label="A daily summary of changes in boards you share" desktopKey="summaryDesktop" emailKey="summaryEmail" notifications={notifications} onChangeNotification={updateNotification} />
-          <NotificationRow label="Feature announcements, tips & product news" desktopKey="productDesktop" emailKey="productEmail" notifications={notifications} onChangeNotification={updateNotification} />
-        </div>
-
-        <p className="mt-4.5 text-ui-sm text-body" role="status" aria-live="polite">
-          {desktopMentionStatus || desktopReminderStatus || (notifications.mentionDesktop && desktopReminderPermission === 'granted'
-            ? 'Desktop mention alerts are on while Milaboard is open.'
-            : notifications.reminderDesktop && desktopReminderPermission === 'granted'
-              ? 'Task desktop reminders are on while Milaboard is open.'
-              : (notifications.mentionDesktop || notifications.reminderDesktop) && desktopReminderPermission === 'denied'
-                ? 'Desktop alerts are enabled here, but browser permission is blocked.'
-                : desktopReminderPermission === 'unsupported'
-                  ? 'This browser or connection does not support desktop notifications.'
-                  : 'Desktop task reminders and mention alerts work while Milaboard is open.')}
+  return (
+    <div style={{ maxWidth: uiPx(532) }}>
+      <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(29), fontSize: uiPx(22) }}>
+        Emails &amp; notifications
+      </h2>
+      <section aria-label="Desktop notifications" className="grid gap-3">
+        <h3 className="text-ui-lg font-bold text-label">Desktop notifications</h3>
+        <p className="text-ui-sm text-body">
+          {unsupported ? 'This browser or connection does not support desktop notifications.'
+            : 'Desktop alerts appear while Milaboard is open. Your browser must allow notifications.'}
         </p>
-      </div>
-    );
+        {!unsupported && rows.map(({ title, description, checked, onChange, status }) => (
+          <div key={title}>
+            <PreferenceRow title={title} description={description} checked={Boolean(checked)} onCheckedChange={onChange} variant="success" />
+            {status && <p className="mt-1 text-ui-sm text-body" role="status">{status}</p>}
+          </div>
+        ))}
+        {permissionBlocked && <p className="text-ui-sm text-body">Notifications are blocked in your browser settings.</p>}
+      </section>
+      <section aria-label="Email notifications" className="mt-6 grid gap-2">
+        <h3 className="text-ui-lg font-bold text-label">Email notifications</h3>
+        <p className="text-ui-sm text-body">This app does not send email alerts for board activity, reminders, summaries, or product news. Invitation and account emails require a server with email delivery configured.</p>
+      </section>
+    </div>
+  );
 }

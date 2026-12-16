@@ -119,15 +119,28 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
     }
   }, [boardKey, canWrite, isItemReactionCurrent, operationCoordinator, scopeKey]);
 
-  const sendTaskAssignment = useCallback(async ({ itemId, cardId, taskId, assigneeIds, showAssignments }: any) => {
+  const sendTaskAssignment = useCallback(async ({ itemId, cardId, taskId, assigneeIds, showAssignments, expectedAssigneeIds }: any) => {
     if (!canWrite || !isItemReactionCurrent()) throw new Error('Task assignments are not available on this board.');
+    const assignmentIsCurrent = () => {
+      if (!isItemReactionCurrent()) return false;
+      const board = operationCoordinator.getBoard(boardKey);
+      const root = board?.items?.find((item: any) => item.id === itemId);
+      const todo = cardId
+        ? root?.type === 'column' ? root.data?.cards?.find((card: any) => card.id === cardId) : null
+        : root;
+      const task = todo?.type === 'todo' ? todo.data?.tasks?.find((entry: any) => entry.id === taskId) : null;
+      if (!task || !Array.isArray(expectedAssigneeIds)) return Boolean(task);
+      const current = task.assigneeIds || [];
+      return current.length === expectedAssigneeIds.length && expectedAssigneeIds.every((id: string) => current.includes(id));
+    };
+    if (!assignmentIsCurrent()) throw new Error('The task assignment changed. Reopen the picker and try again.');
     const token: Record<string, any> = {};
     setPendingCommand({ scopeKey, token });
     try {
       return await operationCoordinator.runTaskAssignmentCommand(boardKey, {
         type: 'task.assign', itemId, ...(cardId ? { cardId } : {}), taskId, assigneeIds,
         ...(showAssignments !== undefined ? { showAssignments } : {})
-      }, { isCurrent: isItemReactionCurrent });
+      }, { isCurrent: assignmentIsCurrent });
     } finally {
       setPendingCommand((current: any) => current?.token === token ? null : current);
     }

@@ -4,6 +4,8 @@ import { getAvailableWidth, getInterfaceScale, getUpdateItemData } from '../../t
 import { COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU, createColorSwatchCaption, getColorSwatchDisplayValue, getColorSwatchHex, normalizeColorSwatchColor, parseColorSwatchValue } from '../../../shared/domain/colorSwatch';
 import { ResizeGrabber } from '../../tools/shared';
 import NoteContentView from '../notes/NoteContentView';
+import CardReactionControl from '../items/CardReactionControl';
+import LinkLabelChips from '../labels/LinkLabelChips';
 import AttachedComments from '../comments/AttachedComments';
 import { useColorSwatchPreview } from './ColorSwatchPreviewContext';
 
@@ -312,6 +314,8 @@ export default function ColorSwatchCard({ item, ctx }: CardProps) {
           onChange={updateCaption}
         />
       )}
+      <LinkLabelChips item={item} className="px-3 pb-2" searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />
+      <CardReactionControl item={item} ctx={ctx} />
       <AttachedComments item={item} ctx={ctx} />
       {canResizeSwatch(ctx, readOnly) && (
         <ResizeGrabber

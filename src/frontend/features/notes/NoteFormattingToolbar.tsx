@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignCenter, Bold, CalendarDays, Code2, Italic, Link2, List, ListOrdered, Minus, Plus, Strikethrough, Type, Underline } from 'lucide-react';
+import { AlignCenter, Bold, CalendarDays, Code2, Ellipsis, Italic, Link2, List, ListOrdered, Minus, Plus, Strikethrough, Type, Underline } from 'lucide-react';
 import { isSafeNoteLink } from '../../../shared/domain/noteContent';
 import { useEditorRevision } from './useNoteEditing';
 import ContextMenuSurface from '../../components/ContextMenuSurface';
@@ -10,6 +10,8 @@ import TaskListTitleButton from '../todos/TaskListTitleButton';
 import TextMarkPalette from './TextMarkPalette';
 import { uiPx } from '../../lib/uiScale';
 import { ICON_SIZE } from '../../lib/uiScale';
+import DocumentInsertMenu from '../documents/DocumentInsertMenu';
+import { usePopupPosition } from '../../hooks/usePopupPosition';
 
 const styleOptions = [
   ['Large heading', 'heading', 1],
@@ -37,28 +39,6 @@ const actions = [
 function applyStyle(editor: any, type: any, value: any) {
   const style = type === 'heading' ? `heading${value}` : type === 'paragraph' ? 'normal' : type;
   editor.chain().focus().setNoteTextStyle(style).run();
-}
-
-function useMenuPosition(open: any, anchorRef: any, menuRef: any) {
-  useEffect(() => {
-    if (!open || !anchorRef.current || !menuRef.current) return undefined;
-    const update = () => {
-      if (!anchorRef.current || !menuRef.current) return;
-      const anchor = anchorRef.current.getBoundingClientRect();
-      const menu = menuRef.current.getBoundingClientRect();
-      const left = Math.max(8, Math.min(anchor.right + 8, window.innerWidth - menu.width - 8));
-      const top = Math.max(8, Math.min(anchor.top, window.innerHeight - menu.height - 8));
-      menuRef.current.style.left = `${left}px`;
-      menuRef.current.style.top = `${top}px`;
-    };
-    update();
-    window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
-    return () => {
-      window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
-    };
-  }, [open, anchorRef, menuRef]);
 }
 
 const STYLE_LABELS: [string, Record<string, unknown> | undefined, string][] = [
@@ -112,15 +92,14 @@ function LinkMenuContent({ editor, inputRef, value, error, onChange, onSave, onC
 
 const TODO_ACTION_LABELS = ['Bold', 'Italic', 'Strikethrough', 'Underline', 'Inline code'];
 
-function StyleTriggerButton({ isTodo, currentStyle, expanded, anchorRef, onOpen }: any) {
+function StyleTriggerButton({ isTodo, currentStyle, expanded, menuId, onOpen }: any) {
   return <button
     type="button"
-    ref={node => { if (node && expanded) anchorRef.current = node; }}
     aria-label={`${isTodo ? 'Task text style' : 'Text style'}: ${currentStyle}`}
     aria-haspopup="menu"
     aria-expanded={expanded}
-    aria-controls="note-formatting-menu"
-    className="flex h-13.75 w-14.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs leading-tight hover:bg-black/5 focus-visible:outline focus-visible:outline-2"
+    aria-controls={expanded ? menuId : undefined}
+    className="mila-editor-tool mila-editor-tool-labeled"
     onPointerDown={event => event.preventDefault()}
     onClick={event => onOpen('style', event)}
     title="Text style"
@@ -134,39 +113,34 @@ function TodoToolbarButtons({ titleVisible, onSetTitle, onSetDueDate }: any) {
   </>;
 }
 
-function ToolbarActionGroup({ editor, isTodo, linkExpanded, onOpen }: any) {
-  const visibleActions = isTodo ? actions.filter(action => TODO_ACTION_LABELS.includes(action.label)) : actions;
-  return <div className="flex w-full flex-col items-center gap-0.25">
-    {visibleActions.map(({ label, icon: Icon, run, active }: any) => (
-      <button
-        key={label}
-        type="button"
-        aria-label={label}
-        aria-pressed={active(editor)}
-        title={label}
-        className={`flex h-10 w-13.5 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${active(editor) ? 'bg-black/10' : ''}`}
-        onPointerDown={event => event.preventDefault()}
-        onClick={() => run(editor)}
-      ><Icon size={ICON_SIZE.lg} strokeWidth={1.8} /></button>
-    ))}
-    <button
-      type="button"
-      data-note-link-trigger
-      aria-label="Link"
-      aria-pressed={editor.isActive('link')}
-      aria-haspopup="dialog"
-      aria-expanded={linkExpanded}
-      aria-controls="note-formatting-menu"
-      title="Link"
-      className={`flex h-10 w-13.5 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${editor.isActive('link') ? 'bg-black/10' : ''}`}
-      onPointerDown={event => event.preventDefault()}
-      onClick={event => onOpen('link', event)}
-    ><Link2 size={ICON_SIZE.lg} strokeWidth={1.8} /></button>
-  </div>;
+function ToolbarActionGroup({ editor, onOpen, openMenu, menuId }: any) {
+  return <>
+    <div className="mila-editor-marks" role="group" aria-label="Text marks">
+      {actions.slice(0, 4).map(({ label, icon: Icon, run, active }) => (
+        <button key={label} type="button" aria-label={label} aria-pressed={active(editor)} title={label}
+          className="mila-editor-tool" onPointerDown={event => event.preventDefault()} onClick={() => run(editor)}>
+          <Icon size={ICON_SIZE.md} strokeWidth={1.8} />
+        </button>
+      ))}
+    </div>
+    <button type="button" data-note-link-trigger aria-label="Link" aria-pressed={editor.isActive('link')}
+      aria-haspopup="dialog" aria-expanded={openMenu === 'link'} aria-controls={openMenu === 'link' ? menuId : undefined}
+      title="Link" className="mila-editor-tool mila-editor-tool-labeled"
+      onPointerDown={event => event.preventDefault()} onClick={event => onOpen('link', event)}>
+      <Link2 size={ICON_SIZE.md} strokeWidth={1.8} /><span>Link</span>
+    </button>
+    <button type="button" aria-label="More formatting" aria-haspopup="menu" aria-expanded={openMenu === 'more'}
+      aria-controls={openMenu === 'more' ? menuId : undefined} title="More formatting"
+      className="mila-editor-tool mila-editor-tool-labeled"
+      onPointerDown={event => event.preventDefault()} onClick={event => onOpen('more', event)}>
+      <Ellipsis size={ICON_SIZE.md} strokeWidth={1.8} /><span>More</span>
+    </button>
+  </>;
 }
 
-export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitle = undefined, titleVisible = false, onSetDueDate = undefined, portalZIndex = 100, shortcutPriority = false }: any) {
+export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitle = undefined, titleVisible = false, onSetDueDate = undefined, portalZIndex = 100, shortcutPriority = false, showInsert = false }: any) {
   useEditorRevision(editor);
+  const menuId = useId();
   const [openMenu, setOpenMenu] = useState(null);
   const [linkValue, setLinkValue] = useState('');
   const [linkError, setLinkError] = useState('');
@@ -184,6 +158,10 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
   const open = (name: any, event: any) => {
     event.preventDefault();
     event.stopPropagation();
+    if (openMenu === name) {
+      closeMenu('trigger');
+      return;
+    }
     restoreRef.current = event.currentTarget;
     anchorRef.current = event.currentTarget;
     if (name === 'link') {
@@ -198,7 +176,7 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
     });
   };
 
-  useMenuPosition(Boolean(openMenu), anchorRef, menuRef);
+  usePopupPosition({ open: Boolean(openMenu), anchorRef, popupRef: menuRef, narrowPlacement: 'bottom-start', positionKey: openMenu ?? undefined });
   useEffect(() => {
     if (!openMenu) return undefined;
     const onPointerDown = (event: any) => {
@@ -264,21 +242,22 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
   return (
     <>
     <div ref={toolbarRef} data-note-toolbar data-note-toolbar-priority={shortcutPriority ? 'true' : undefined}
-      className="flex max-h-[calc(100vh-100px)] w-full flex-col items-center gap-1.25 overflow-y-auto" onKeyDown={event => event.stopPropagation()}>
-      <StyleTriggerButton isTodo={isTodo} currentStyle={currentStyle} expanded={openMenu === 'style'} anchorRef={anchorRef} onOpen={open} />
+      className="mila-editor-formatting flex w-full flex-col items-center gap-1" onKeyDown={event => event.stopPropagation()}>
+      <StyleTriggerButton isTodo={isTodo} currentStyle={currentStyle} expanded={openMenu === 'style'} menuId={menuId} onOpen={open} />
       {isTodo && <TodoToolbarButtons titleVisible={titleVisible} onSetTitle={onSetTitle} onSetDueDate={onSetDueDate} />}
-      <ToolbarActionGroup editor={editor} isTodo={isTodo} linkExpanded={openMenu === 'link'} onOpen={open} />
+      {showInsert && <DocumentInsertMenu editor={editor} variant="note" disabled={!editor.isEditable} />}
+      <ToolbarActionGroup editor={editor} openMenu={openMenu} menuId={menuId} onOpen={open} />
     </div>
       {openMenu && createPortal(
         <ContextMenuSurface
           ref={menuRef}
-          id="note-formatting-menu"
+          id={menuId}
           role={isLinkMenu ? 'dialog' : 'menu'}
           aria-label={isLinkMenu ? 'Edit link' : `Note ${openMenu}`}
           data-note-toolbar
           data-note-toolbar-menu
           className="fixed z-popover w-57.5 shadow-lg"
-          style={{ top: 8, left: 72, zIndex: portalZIndex, maxHeight: `min(80vh, ${uiPx(600)})`, overflowY: 'auto' }}
+          style={{ top: 8, left: 72, zIndex: portalZIndex, maxHeight: `min(var(--mila-popup-max-height, 80vh), ${uiPx(600)})`, overflowY: 'auto' }}
           onKeyDown={event => {
             if (isLinkMenu && event.target === linkInputRef.current) {
               event.stopPropagation();
@@ -294,6 +273,13 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
           onPointerDown={event => event.stopPropagation()}
         >
           {openMenu === 'style' && <StyleMenuContent editor={editor} mode={mode} onStyle={applyStyleChoice} onMarkColor={applyMarkColor} />}
+          {openMenu === 'more' && actions.slice(4).filter(action => !isTodo || TODO_ACTION_LABELS.includes(action.label))
+            .map(({ label, icon: Icon, active, run }) => (
+              <ContextMenuRow key={label} role="menuitemcheckbox" aria-checked={active(editor)}
+                onClick={() => { run(editor); closeMenu('editor'); }}>
+                <Icon size={ICON_SIZE.md} />{label}
+              </ContextMenuRow>
+            ))}
           {openMenu === 'link' && <LinkMenuContent editor={editor} inputRef={linkInputRef} value={linkValue} error={linkError}
             onChange={(value: string) => { setLinkValue(value); setLinkError(''); }} onSave={saveLink} onClose={() => closeMenu('editor')} />}
         </ContextMenuSurface>, document.body

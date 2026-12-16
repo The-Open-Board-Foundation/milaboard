@@ -190,6 +190,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
       className="document-board-link-picker fixed z-menu-top"
       role="dialog"
       aria-label="Link to board"
+      data-note-toolbar
       data-document-board-link-picker
       data-document-insert-menu
       onPointerDown={event => event.stopPropagation()}

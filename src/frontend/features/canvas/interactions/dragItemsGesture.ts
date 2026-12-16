@@ -110,7 +110,8 @@ export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commen
     }
 
     const candidates = allItems.filter((candidate: any) => isDraggableCandidate(candidate, dragIds));
-    const draggedItemsData = buildDraggedItemsData(candidates, { originWorld: toWorld(e), boardRef, latest, getItemSize });
+    const originWorld = toWorld(e);
+    const draggedItemsData = buildDraggedItemsData(candidates, { originWorld, boardRef, latest, getItemSize });
 
     if (draggedItemsData.length === 0) {
       if (pendingSelectId) setSelectedItemIds([pendingSelectId]);
@@ -120,6 +121,7 @@ export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commen
     beginInteraction('drag_pickup', {
       startX: e.clientX,
       startY: e.clientY,
+      startWorld: originWorld,
       items: draggedItemsData,
       itemSnapshots: candidates,
       originSection: sourceSection,

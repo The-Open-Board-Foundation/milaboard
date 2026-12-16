@@ -9,7 +9,7 @@ import { buildDocx } from './documentDocx';
 type PdfRuntime = typeof import('pdfmake/src/browser-extensions/index.js').default;
 let pdfRuntime: Promise<PdfRuntime> | undefined;
 
-function loadPdfRuntime() {
+export function loadPdfRuntime() {
   pdfRuntime ??= import('pdfmake/src/browser-extensions/index.js')
     .then(({ default: pdfMake }) => pdfMake)
     .catch(error => {
@@ -204,4 +204,21 @@ export async function createDocumentExport({ title, content }: any, format: any)
   }
   if (blob.size > MAX_EXPORT_OUTPUT_BYTES) throw new RangeError('This document exceeds the 10 MiB export limit.');
   return { blob, filename: `${filenameBase}.${extension}` };
+}
+
+
+export async function createBoardTextPdf(title: string, text: string, signal: AbortSignal) {
+  checkBytes(text);
+  signal.throwIfAborted();
+  const pdfMake = await loadPdfRuntime();
+  await loadDocumentPdfFonts(pdfMake, { includeCjk: cjkCharacter.test(text) });
+  signal.throwIfAborted();
+  const content = text.split('\n').map(line => ({ text: appendPdfTextRuns([], line || ' ') }));
+  const blob = await pdfMake.createPdf({
+    info: { title }, defaultStyle: { font: 'Inter', fontSize: 10, color: '#323b4a' },
+    pageSize: 'A4', pageMargins: 42, content
+  }).getBlob();
+  signal.throwIfAborted();
+  if (blob.size > MAX_EXPORT_OUTPUT_BYTES) throw new RangeError('This document exceeds the 10 MiB export limit.');
+  return blob;
 }

@@ -1,20 +1,25 @@
 import { createElement, Fragment } from 'react';
-import { cardCapabilities } from '../cardCapabilities';
-import { Link2, Music, Video } from 'lucide-react';
+import { Link2, MapPin, Music, Video } from 'lucide-react';
 import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
 import { getLinkImageResizeData, getRichMediaResizeData, getRichMediaNonMediaHeight } from './linkResize';
 import { BoardTool } from '../BoardTool';
 import { ICON_SIZE } from '../../lib/uiScale';
 import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
-import { LinkCardView } from './linkViews';
+import { LinkOrMapCardView } from './MapCardView';
 
-export const linkToolbar = { type: 'link', label: 'Link', icon: Link2, draggable: true, editOnCreate: true } as const;
+export const linkToolbar = { id: 'link', label: 'Link', icon: Link2 } as const;
 
 export const linkMenu: CardMenuDefinition = { copyLinkAddress: true };
 
-export const audioToolbar = { type: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-tool-green', available: true, draggable: true } as const;
+const createMediaLinkData = (linkType: 'audio' | 'video') => ({
+  linkType, url: null, width: 338, widthGU: 34, height: 68, minHeight: 58
+});
 
-export const videoToolbar = { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-tool-sky', available: true, draggable: true } as const;
+export const audioToolbar = { id: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-tool-green', createData: () => createMediaLinkData('audio') } as const;
+
+export const videoToolbar = { id: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-tool-sky', createData: () => createMediaLinkData('video') } as const;
+
+export const mapToolbar = { id: 'map', label: 'Map', icon: MapPin, createData: () => ({ mapLocation: '', width: 338, widthGU: 34, height: 136, minHeight: 136 }) } as const;
 
 export const linkSidebar: CardSidebarDefinition = {
   selected: slots => createElement(Fragment, null, slots.color, slots.shared),
@@ -50,4 +55,4 @@ export class LinkTool extends BoardTool {
 
 }
 
-export const linkCard: CardDefinition = { type: 'link', capabilities: cardCapabilities.link, component: LinkCardView, sidebar: linkSidebar, createTool: () => new LinkTool(), menu: linkMenu, toolbar: linkToolbar, moreToolbars: [audioToolbar, videoToolbar] };
+export const linkCard: CardDefinition = { type: 'link', component: LinkOrMapCardView, sidebar: linkSidebar, createTool: () => new LinkTool(), menu: linkMenu, editOnCreate: true, toolbar: [linkToolbar, audioToolbar, videoToolbar, mapToolbar] };

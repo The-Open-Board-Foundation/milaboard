@@ -10,11 +10,15 @@ import { NoteToolbarIcon } from '../toolbarIcons';
 import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 import { NoteSelectedSidebar, NoteEditingSidebar } from './noteViews';
 
-export const noteToolbar = { type: 'note', label: 'Note', icon: NoteToolbarIcon, draggable: true, editOnCreate: true } as const;
+export const noteToolbar = { id: 'note', label: 'Note', icon: NoteToolbarIcon } as const;
 
 export const noteMenu: CardMenuDefinition = { syncedCopy: true, conversionLabel: 'Convert to Document' };
 
-export const headingToolbar = { type: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-n-500', available: true, draggable: true } as const;
+export const headingToolbar = { id: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-n-500',
+  createData: () => ({
+    content: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1, textAlign: 'center' } }] },
+    backgroundColor: 'transparent'
+  }) } as const;
 
 export const noteSidebar: CardSidebarDefinition = { supportsBackground: true,
   selected: slots => createElement(NoteSelectedSidebar, slots),
@@ -67,4 +71,4 @@ export class NoteTool extends BoardTool {
 
 }
 
-export const noteCard: CardDefinition = { type: 'note', component: NoteCard, sidebar: noteSidebar, createTool: () => new NoteTool(), menu: noteMenu, toolbar: noteToolbar, moreToolbars: [headingToolbar] };
+export const noteCard: CardDefinition = { type: 'note', component: NoteCard, sidebar: noteSidebar, createTool: () => new NoteTool(), menu: noteMenu, editOnCreate: true, toolbar: [noteToolbar, headingToolbar] };

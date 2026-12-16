@@ -1,3 +1,4 @@
+import { listColorLabelReferences } from '../labels/color-label-references';
 import { deepEqual } from '../../shared/domain/deepEqual';
 import { createLogger, formatError } from '../utils/logger';
 import { createUndoHandlers } from './operations/undo';
@@ -266,10 +267,14 @@ function canReuseVisibleLabelReference(actorId: any, labelId: any, cache: any) {
   if (cache.has(labelId)) return cache.get(labelId);
   const active = db.query('SELECT 1 FROM label_catalog WHERE id = ? AND deleted_at IS NULL').get(labelId);
   if (!active) { cache.set(labelId, false); return false; }
-  const candidates = db.query('SELECT DISTINCT board_id FROM item_label_refs WHERE label_id = ?').all(labelId);
-  for (const { board_id: boardId } of candidates) {
+  const visible = ({ board_id: boardId }: { board_id: string }) => {
     const access = getBoardAccess(actorId, boardId);
-    if (access && !access.trashed) { cache.set(labelId, true); return true; }
+    return Boolean(access && !access.trashed);
+  };
+  const indexed = db.query('SELECT DISTINCT board_id FROM item_label_refs WHERE label_id = ?').all(labelId);
+  if (indexed.some(visible) || listColorLabelReferences(db, labelId).some(visible)) {
+    cache.set(labelId, true);
+    return true;
   }
   cache.set(labelId, false);
   return false;

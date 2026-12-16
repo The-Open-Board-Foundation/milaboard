@@ -131,7 +131,6 @@ export function useTableResize({
     const deltaY = (clientY - session.startY) / screenScales.vertical;
     const snapDelta = session.resizeContext?.snapDelta;
     const snappedX = session.resizeContext?.snapEnabled && typeof snapDelta === 'function' ? snapDelta(deltaX) : deltaX;
-    const snappedY = session.resizeContext?.snapEnabled && typeof snapDelta === 'function' ? snapDelta(deltaY) : deltaY;
 
     if (session.kind === 'column') {
       const columnIndex = session.data.columns.findIndex((column: TableColumn) => column.id === session.columnId);
@@ -145,8 +144,9 @@ export function useTableResize({
     }
 
     const dimensions = getTableDimensions(session.data);
-    const counts = getTableResizeCounts(session.data, Math.max(0, dimensions.width + snappedX), Math.max(0, session.totalRenderedHeight + snappedY), {
-      renderedRowHeights: session.renderedRowHeights
+    const counts = getTableResizeCounts(session.data, Math.max(0, dimensions.width + deltaX), Math.max(0, session.totalRenderedHeight + deltaY), {
+      renderedRowHeights: session.renderedRowHeights,
+      retainIntersected: true
     });
     setPreview(getPreviewAxes(session.data, counts.rowCount, counts.columnCount));
   }, [getScreenScales]);
@@ -314,7 +314,6 @@ export function useTableResize({
       const deltaX = (upEvent.clientX - session.startX) / screenScales.horizontal;
       const deltaY = (upEvent.clientY - session.startY) / screenScales.vertical;
       const snappedX = session.resizeContext?.snapEnabled && typeof snapDelta === 'function' ? snapDelta(deltaX) : deltaX;
-      const snappedY = session.resizeContext?.snapEnabled && typeof snapDelta === 'function' ? snapDelta(deltaY) : deltaY;
       const signature = session.signature;
       const columnId = session.columnId;
       const dataAtStart = session.data;
@@ -327,22 +326,23 @@ export function useTableResize({
         if (!mountedRef.current || !latest || latest.readOnly || !latest.enabled || latest.itemId !== session.itemId
             || latest.itemPresentationKey !== session.itemPresentationKey) return false;
         return latest.updateItemData(session.itemId, (currentData: ItemData) => {
-        if (!mountedRef.current || latestRef.current?.readOnly || !latestRef.current?.enabled
-            || latestRef.current?.itemId !== session.itemId || latestRef.current?.itemPresentationKey !== session.itemPresentationKey
-            || axisSignature(asTableData(currentData)) !== signature) return currentData;
-        if (session.kind === 'column') {
-          const column = dataAtStart.columns.find((entry: TableColumn) => entry.id === columnId);
-          if (!column || !columnId) return currentData;
-          const gridSize = session.resizeContext?.snapEnabled ? session.resizeContext?.gridSize || 1 : 0;
-          const width = getTableResizedColumnWidth(column.width, snappedX, gridSize);
-          return resizeTableColumn(currentData, columnId, width);
-        }
-        const dimensions = getTableDimensions(dataAtStart);
-        const counts = getTableResizeCounts(dataAtStart, Math.max(0, dimensions.width + snappedX), Math.max(0, session.totalRenderedHeight + snappedY), {
-          renderedRowHeights: session.renderedRowHeights
+          if (!mountedRef.current || latestRef.current?.readOnly || !latestRef.current?.enabled
+              || latestRef.current?.itemId !== session.itemId || latestRef.current?.itemPresentationKey !== session.itemPresentationKey
+              || axisSignature(asTableData(currentData)) !== signature) return currentData;
+          if (session.kind === 'column') {
+            const column = dataAtStart.columns.find((entry: TableColumn) => entry.id === columnId);
+            if (!column || !columnId) return currentData;
+            const gridSize = session.resizeContext?.snapEnabled ? session.resizeContext?.gridSize || 1 : 0;
+            const width = getTableResizedColumnWidth(column.width, snappedX, gridSize);
+            return resizeTableColumn(currentData, columnId, width);
+          }
+          const dimensions = getTableDimensions(dataAtStart);
+          const counts = getTableResizeCounts(dataAtStart, Math.max(0, dimensions.width + deltaX), Math.max(0, session.totalRenderedHeight + deltaY), {
+            renderedRowHeights: session.renderedRowHeights,
+            retainIntersected: true
+          });
+          return resizeTableGrid(currentData, counts.rowCount, counts.columnCount);
         });
-        return resizeTableGrid(currentData, counts.rowCount, counts.columnCount);
-      });
       }).catch(error => {
         const latest = latestRef.current;
         if (mountedRef.current && latest?.itemId === session.itemId && latest?.itemPresentationKey === session.itemPresentationKey) {

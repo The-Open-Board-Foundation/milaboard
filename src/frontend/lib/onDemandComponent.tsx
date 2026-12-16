@@ -3,13 +3,13 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 // Load after the placeholder commits so the component can mount as soon as its module is ready.
 export function onDemandComponent<Props extends object>(
   load: () => Promise<{ default: ComponentType<Props> }>,
-  options: { loading?: ReactNode | ((props: Props) => ReactNode); onError?: (retry: () => void) => ReactNode } = {}
+  options: { loading?: ReactNode | ((props: Props) => ReactNode); onError?: (retry: () => void, props: Props) => ReactNode } = {}
 ) {
   let loaded: ComponentType<Props> | undefined;
   let pending: Promise<ComponentType<Props>> | undefined;
 
   function loadComponent() {
-    pending ??= load().then(
+    pending ??= Promise.resolve().then(load).then(
       ({ default: Component }) => {
         loaded = Component;
         return Component;
@@ -38,7 +38,7 @@ export function onDemandComponent<Props extends object>(
 
     if (Component) return <Component {...props} />;
     if (failure) {
-      if (options.onError) return options.onError(() => setFailure(null));
+      if (options.onError) return options.onError(() => setFailure(null), props);
       throw failure.error;
     }
     return typeof options.loading === 'function' ? options.loading(props) : options.loading ?? null;

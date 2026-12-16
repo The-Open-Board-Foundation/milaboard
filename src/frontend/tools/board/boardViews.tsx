@@ -7,7 +7,7 @@ import { uploadAttachment } from '../../features/files/attachmentTransport';
 import { generateDualColorList } from '../../../shared/domain/boardAutoColor';
 import { getDefaultBoardColorPalette, isValidBoardColorPalette } from '../../../shared/domain/boardDefaultColorPalette';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
-import { boardColorOptions, boardIconOptions, getBoardIcon } from '../../lib/boardOptions';
+import { boardColorOptions, getSuggestedBoardIconOptions, getBoardIcon } from '../../lib/boardOptions';
 import { FALLBACK_PICKER_HEX } from '../../lib/colors';
 import { useAnchoredPopupPosition } from '../../hooks/useAnchoredPopupPosition';
 import ContextMenuSurface from '../../components/ContextMenuSurface';
@@ -230,7 +230,7 @@ export function BoardToolbar({ board, attachmentBasePath = '', suggestedColors, 
         <div className="grid grid-cols-5 gap-2" aria-label="Suggested colors">{palette?.map((color: string) => swatch(color))}</div>
         <label className="relative mt-4 flex h-8 cursor-pointer items-center justify-center gap-2 rounded-ui-sm border border-edge text-ui-xs hover:bg-black/10 focus-within:outline focus-within:outline-2"><Palette size={ICON_SIZE.md} />Custom color…<input type="color" aria-label="Custom board color" value={/^#[\da-f]{6}$/i.test(board.data.color || '') ? board.data.color : FALLBACK_PICKER_HEX} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={event => setColor(event.currentTarget.value)} /></label>
       </> : <>
-        <div className="grid grid-cols-4 gap-2">{boardIconOptions.map(option => <button key={option.value} type="button" aria-label={`Set board icon ${option.label}`} aria-pressed={!coverUrl && board.data.icon === option.value} className="flex h-8 w-8 items-center justify-center rounded hover:bg-black/10 focus-visible:outline focus-visible:outline-2" onClick={() => { onChange({ icon: option.value, coverAttachmentId: null, coverImage: null }); setPicker(null); }}>{createElement(option.icon, { size: ICON_SIZE.md })}</button>)}</div>
+        <div className="grid grid-cols-4 gap-2">{getSuggestedBoardIconOptions(board.data.label).map(option => <button key={option.value} type="button" aria-label={`Set board icon ${option.label}`} aria-pressed={!coverUrl && board.data.icon === option.value} className="flex h-8 w-8 items-center justify-center rounded hover:bg-black/10 focus-visible:outline focus-visible:outline-2" onClick={() => { onChange({ icon: option.value, coverAttachmentId: null, coverImage: null }); setPicker(null); }}>{createElement(option.icon, { size: ICON_SIZE.md })}</button>)}</div>
         {attachmentBasePath && <>
           <div className="my-3 h-px bg-edge" />
           <input ref={coverInputRef} type="file" accept="image/*" className="hidden" aria-label="Upload board cover image" onChange={handleCoverFileChange} />
@@ -301,8 +301,10 @@ export function BoardNodeMenu({
       <ContextMenuDivider margin={4} />
       <RenameActionRow item={contextItem} onRename={onRename} />
       <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onCreateShortcut={onCreateShortcut} onFindOriginalBoard={onFindOriginalBoard} />
-      <ContextMenuDivider margin={4} />
-      <ContextMenuRow onClick={onGroupIntoColumn}>Group into Column</ContextMenuRow>
+      {onGroupIntoColumn && <>
+        <ContextMenuDivider margin={4} />
+        <ContextMenuRow onClick={onGroupIntoColumn}>Group into Column</ContextMenuRow>
+      </>}
       <ContextMenuDivider margin={4} />
       <LockActionRow locked={Boolean(data.locked)} onToggleLock={onToggleLock} />
       <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
@@ -319,7 +321,7 @@ export function BoardNodeMenu({
         <div>
           <div className="mb-2 text-xs font-semibold uppercase tracking-wider" style={{ opacity: 0.7 }}>Icon</div>
           <div className="grid grid-cols-4 gap-1.5">
-            {boardIconOptions.map((option) => {
+            {getSuggestedBoardIconOptions(data.label).map((option) => {
               const Icon = option.icon;
               return <button type="button" role="menuitem" tabIndex={-1} key={option.value} aria-label={`Set board icon ${option.label}`} aria-pressed={!data.coverAttachmentId && !data.coverImage && data.icon === option.value} className={`flex h-8 items-center justify-center rounded border ${!data.coverAttachmentId && !data.coverImage && data.icon === option.value ? 'border-accent text-accent' : 'border-transparent'}`} onClick={() => onUpdateItemData(contextItem.id, { ...data, icon: option.value, coverAttachmentId: null, coverImage: null })}><Icon size={ICON_SIZE.md} /></button>;
             })}

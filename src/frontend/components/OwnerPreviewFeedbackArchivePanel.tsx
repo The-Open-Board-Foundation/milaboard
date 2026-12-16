@@ -2,7 +2,8 @@ import { Banner, Button, Checkbox } from '@the-open-board-foundation/milaboard-d
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   deleteOwnerPreviewFeedbackArchive,
-  listOwnerPreviewFeedbackArchives
+  listOwnerPreviewFeedbackArchives,
+  subscribeOwnerPreviewFeedbackArchives
 } from '../features/public-sharing/ownerPreviewFeedbackArchive';
 import { parseOwnerPreviewFeedbackRaw } from '../features/public-sharing/ownerPreviewFeedbackRecord';
 import { parseOwnerPreviewEditRaw } from '../features/public-sharing/ownerPreviewEditRecord';
@@ -73,7 +74,7 @@ const getDeletePrompt = (outcomeUnknown: boolean, hasUnresolvedRequest: boolean)
   return 'Delete this exact archived Preview record? This removes the browser recovery copy permanently.';
 };
 
-export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', revision = 0 }: any) {
+export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '' }: any) {
   const actorId = previewActorId;
   const actorRef = useRef(actorId);
   const requestGenerationRef = useRef(0);
@@ -102,14 +103,18 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
     let active = true;
     queueMicrotask(() => { if (active) void loadArchives(); });
     return () => { active = false; requestGenerationRef.current += 1; };
-  }, [loadArchives, revision]);
+  }, [loadArchives]);
 
   useEffect(() => {
     const handleArchiveChange = (event: any) => {
       if (event?.detail?.actorId === actorId) void loadArchives();
     };
-    window.addEventListener('milaboard:owner-preview-feedback-archive-change', handleArchiveChange);
-    return () => window.removeEventListener('milaboard:owner-preview-feedback-archive-change', handleArchiveChange);
+    const unsubscribe = subscribeOwnerPreviewFeedbackArchives(handleArchiveChange);
+    window.addEventListener('focus', loadArchives);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', loadArchives);
+    };
   }, [actorId, loadArchives]);
 
   const records = archiveState.actorId === actorId ? archiveState.records : [];

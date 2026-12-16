@@ -1,17 +1,17 @@
 import { createElement, Fragment } from 'react';
 import type { DrawPoint, DrawStroke } from '../cardConfiguration';
-import { Brush, Pen, Pencil } from 'lucide-react';
+import { Brush, Pen } from 'lucide-react';
 import { getDefaultItemDimensions, getItemDimensions, getSafeItemDimension } from '../../../shared/domain/itemGeometry';
 import { getAnnotationInnerScale } from '../../lib/annotationGeometry';
 import { createDrawingTargetSnapshot } from './drawingTargetSnapshot';
 import { BoardTool } from '../BoardTool';
 import { ICON_SIZE } from '../../lib/uiScale';
 import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
+import SketchCard from './SketchCard';
 import { DrawCard, UnsortedDrawCard } from './drawViews';
 
-export const drawToolbar = { type: 'draw', label: 'Draw', icon: Pencil, draggable: false, action: 'draw', settingsGroup: 'actions' } as const;
 
-export const sketchToolbar = { id: 'sketch', type: 'draw', label: 'Sketch', icon: Brush, iconClass: 'text-n-200', action: 'draw', available: true } as const;
+export const sketchToolbar = { id: 'sketch', label: 'Sketch', icon: Brush, createData: () => ({ sketch: true, strokes: [], width: 338, height: 208, originalWidth: 336, originalHeight: 206, scaleStrokes: true }) } as const;
 
 export const drawSidebar: CardSidebarDefinition = {
   selected: slots => createElement(Fragment, null, slots.color, slots.shared),
@@ -30,6 +30,10 @@ export class DrawTool extends BoardTool {
   }
 
   onDoubleClick(item: ToolItem, ctx: ToolContext) {
+    if (item.data.sketch === true) {
+      if (!ctx.readOnly && !item.data.locked) ctx.setEditing?.(true);
+      return;
+    }
     const toolData = item.data;
     const dimensions = getItemDimensions(item);
     const originalWidth = getSafeItemDimension(toolData.originalWidth, dimensions.width);
@@ -54,4 +58,4 @@ export class DrawTool extends BoardTool {
 
 }
 
-export const drawCard: CardDefinition = { type: 'draw', component: DrawCard, unsortedComponent: UnsortedDrawCard, sidebar: drawSidebar, createTool: () => new DrawTool(), toolbar: drawToolbar, moreToolbars: [sketchToolbar] };
+export const drawCard: CardDefinition = { type: 'draw', component: props => createElement(props.item.data.sketch === true ? SketchCard : DrawCard, props), unsortedComponent: props => createElement(props.item.data.sketch === true ? SketchCard : UnsortedDrawCard, props), sidebar: drawSidebar, createTool: () => new DrawTool(), toolbar: [sketchToolbar] };

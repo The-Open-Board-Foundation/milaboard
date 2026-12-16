@@ -1,7 +1,7 @@
 import { walkBoardItemTree } from './boardItems';
 
 const LABEL_ID_PATTERN = /^lbl_[0-9A-Za-z_-]{1,128}$/;
-const LABELABLE_ITEM_TYPES = new Set<unknown>(['link', 'note', 'document']);
+const LABELABLE_ITEM_TYPES = new Set<unknown>(['link', 'note', 'document', 'color']);
 
 export const isLabelableItemType = (value: unknown) => LABELABLE_ITEM_TYPES.has(
   typeof value === 'string' ? value : value && typeof value === 'object' && 'type' in value ? value.type : undefined

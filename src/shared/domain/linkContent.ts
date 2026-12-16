@@ -25,3 +25,21 @@ export const getLinkCaptionText = (data: unknown) => {
 export const getVisibleLinkCaptionContent = (data: unknown) => (
   isObject(data) && data.showCaption === false ? null : getLinkCaptionContent(data)
 );
+
+
+export const MAX_MAP_LOCATION_LENGTH = 200;
+
+export const isValidMapLocation = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= MAX_MAP_LOCATION_LENGTH
+    && Array.from(value).every(character => {
+      const code = character.codePointAt(0) || 0;
+      return code >= 32 && code !== 127;
+    });
+
+/** Build a map search address without fetching location data. */
+export function getMapSearchUrl(location: unknown) {
+  if (!isValidMapLocation(location) || !location.trim()) return null;
+  const url = new URL('https://www.openstreetmap.org/search');
+  url.searchParams.set('query', location.trim());
+  return url.href;
+}

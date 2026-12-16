@@ -8,7 +8,7 @@ import { TodoToolbarIcon } from '../toolbarIcons';
 import type { CardDefinition, CardSidebarDefinition } from '../cardConfiguration';
 import { TodoSelectedSidebar } from './todoViews';
 
-export const todoToolbar = { type: 'todo', label: 'To-do', icon: TodoToolbarIcon, draggable: true, editOnCreate: true } as const;
+export const todoToolbar = { id: 'todo', label: 'To-do', icon: TodoToolbarIcon } as const;
 
 export const todoSidebar: CardSidebarDefinition = {
   selected: slots => createElement(TodoSelectedSidebar, slots),
@@ -32,4 +32,4 @@ export class TodoTool extends BoardTool {
 
 }
 
-export const todoCard: CardDefinition = { type: 'todo', component: TodoCard, sidebar: todoSidebar, createTool: () => new TodoTool(), toolbar: todoToolbar };
+export const todoCard: CardDefinition = { type: 'todo', component: TodoCard, sidebar: todoSidebar, createTool: () => new TodoTool(), editOnCreate: true, toolbar: [todoToolbar] };

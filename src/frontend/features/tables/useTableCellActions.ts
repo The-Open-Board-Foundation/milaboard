@@ -21,6 +21,7 @@ interface SelectedCell {
 }
 
 interface TableCellActionsOptions {
+  getPlainText?: (cell: TableCell, rowId: string, columnId: string) => string;
   item: ToolItem;
   itemPresentationKey: string | undefined;
   selection: unknown;
@@ -34,6 +35,7 @@ interface TableCellActionsOptions {
 }
 
 interface ActionsLatest {
+  getPlainText?: (cell: TableCell, rowId: string, columnId: string) => string;
   item: ToolItem;
   selection: unknown;
   readOnly: boolean | undefined;
@@ -44,7 +46,7 @@ interface ActionsLatest {
   containerId: string | null;
 }
 import { getNoteText } from '../../../shared/domain/noteContent';
-import { clearTableSelection, copyTableSelection, validateInternalTableClipboard } from '../../../shared/domain/tableClipboard';
+import { clearTableSelection, copyTableSelection, createTableValuesClipboard, validateInternalTableClipboard } from '../../../shared/domain/tableClipboard';
 import { patchTableCells } from '../../../shared/domain/tableContent';
 import { isTableNumericCellType, validateTableCellFormat } from '../../../shared/domain/tableCellFormat';
 import { insertTableColumns, insertTableRows, deleteTableColumns, deleteTableRows } from '../../../shared/domain/tableStructure';
@@ -119,10 +121,11 @@ const READ_ONLY_ACTIONS = {
   deleteColumn: null,
   clearCells: null,
   cutCells: null,
-  pasteCells: null
+  pasteCells: null,
+  pasteValues: null
 };
 
-export function useTableCellActions({ item, itemPresentationKey, selection, readOnly, updateItemData, finishActiveEditor, onError, currencyDefault = 'USD', commentActions = null, containerId = null }: TableCellActionsOptions) {
+export function useTableCellActions({ getPlainText, item, itemPresentationKey, selection, readOnly, updateItemData, finishActiveEditor, onError, currencyDefault = 'USD', commentActions = null, containerId = null }: TableCellActionsOptions) {
   const latestRef = useRef<ActionsLatest | null>(null);
   const revisionRef = useRef(0);
   const priorSelectionRef = useRef('');
@@ -136,8 +139,8 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
       revisionRef.current += 1;
     }
     errorCallbackRef.current = onError;
-    latestRef.current = { item, selection, readOnly, updateItemData, itemPresentationKey, currencyDefault, commentActions, containerId };
-  }, [item, itemPresentationKey, onError, readOnly, selection, updateItemData, currencyDefault, commentActions, containerId]);
+    latestRef.current = { getPlainText, item, selection, readOnly, updateItemData, itemPresentationKey, currencyDefault, commentActions, containerId };
+  }, [getPlainText, item, itemPresentationKey, onError, readOnly, selection, updateItemData, currencyDefault, commentActions, containerId]);
 
   useLayoutEffect(() => {
     mountedRef.current = true;
@@ -435,7 +438,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     const bounds = resolveSelection(asTableData(current.item.data), current.selection);
     if (!bounds) return false;
     try {
-      const payload = copyTableSelection(current.item.data, bounds);
+      const payload = copyTableSelection(current.item.data, bounds, current.getPlainText);
       await writeClipboard(payload);
       clearErrorIfCurrent(ticket);
       return true;
@@ -449,7 +452,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     const target = await prepare();
     if (!target) return false;
     try {
-      const payload = copyTableSelection(target.current.item.data, target.bounds);
+      const payload = copyTableSelection(target.current.item.data, target.bounds, target.current.getPlainText);
       const sourceSnapshot = snapshotCells(asTableData(target.current.item.data), target.bounds);
       await writeClipboard(payload);
       const cleared = await clearCopiedCells(target, sourceSnapshot);
@@ -486,11 +489,11 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     }
   }, [captureTarget, clearErrorIfCurrent, isTargetCurrent, prepare, reportError]);
 
-  const pasteCells = useCallback(async () => {
+  const pasteCells = useCallback(async (valuesOnly = false) => {
     const ticket = captureTarget();
     if (!isTargetCurrent(ticket)) return false;
     try {
-      if (navigator.clipboard?.read) {
+      if (!valuesOnly && navigator.clipboard?.read) {
         const items = await navigator.clipboard.read();
         if (!isTargetCurrent(ticket)) return false;
         for (const item of items) {
@@ -501,7 +504,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
       }
       if (navigator.clipboard?.readText) {
         const text = await navigator.clipboard.readText();
-        return isTargetCurrent(ticket) ? pastePayload(text, ticket) : false;
+        return isTargetCurrent(ticket) ? pastePayload(valuesOnly ? createTableValuesClipboard(text) : text, ticket) : false;
       }
       throw new Error('Clipboard access is not available.');
     } catch (error) {
@@ -516,7 +519,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     const bounds = resolveSelection(asTableData(current.item.data), current.selection);
     if (!bounds) return;
     try {
-      const payload = copyTableSelection(current.item.data, bounds);
+      const payload = copyTableSelection(current.item.data, bounds, current.getPlainText);
       const ticket = captureTarget();
       const sourceSnapshot = cut && !current.readOnly ? snapshotCells(asTableData(current.item.data), bounds) : null;
       event.clipboardData?.setData('text/plain', payload.text);
@@ -555,7 +558,8 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
   return {
     ...(readOnly ? READ_ONLY_ACTIONS : {
       setCellType, setCellNumberFormat, setCellDateFormat, setCellBackground, setCellBold, setCellTextColor,
-      setCellHighlight, setCellAlignment, insertRow, insertColumn, deleteRow, deleteColumn, clearCells, cutCells, pasteCells
+      setCellHighlight, setCellAlignment, insertRow, insertColumn, deleteRow, deleteColumn, clearCells, cutCells, pasteCells,
+      pasteValues: () => pasteCells(true)
     }),
     copyCells,
     handleCopyEvent,

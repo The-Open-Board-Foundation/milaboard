@@ -29,28 +29,6 @@ const Toggle = ({ checked, onChange, variant = 'orange', disabled = false, ariaL
 
 const ShortcutHint = ({ keys }: any) => <DesignShortcutHint keys={keys} />;
 
-const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeNotification, desktopAvailable = false, onDesktopChange = undefined }: any) => (
-  <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', minHeight: uiPx(30) }}>
-    <div className="text-ui-lg text-label">{label}{!desktopAvailable && <span className="ml-2 text-xs">Not available</span>}</div>
-    <div className="flex justify-center">
-      <Toggle
-        disabled={!desktopAvailable}
-        checked={Boolean(notifications[desktopKey])}
-        onChange={(value: any) => desktopAvailable ? onDesktopChange?.(value) : onChangeNotification(desktopKey, value)}
-        variant="desktop"
-      />
-    </div>
-    <div className="flex justify-center">
-      <Toggle
-        disabled
-        checked={Boolean(notifications[emailKey])}
-        onChange={(value: any) => onChangeNotification(emailKey, value)}
-        variant="green"
-      />
-    </div>
-  </div>
-);
-
 const SettingsRow = ({ label, children }: any) => (
   <SettingRow label={label} className="mila-settings-row text-ui-lg">
     {children}
@@ -172,4 +150,4 @@ const ThemePreview = ({ mode, label, selected, onSelect }: any) => {
 };
 
 
-export { AccountProviderLink, EmailFlowInput, Toggle, ShortcutHint, NotificationRow, SettingsRow, SectionDivider, InterfacePreview, ThemePreview };
+export { AccountProviderLink, EmailFlowInput, Toggle, ShortcutHint, SettingsRow, SectionDivider, InterfacePreview, ThemePreview };

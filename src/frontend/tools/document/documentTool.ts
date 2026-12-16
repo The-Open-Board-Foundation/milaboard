@@ -5,10 +5,10 @@ import { createNoteContent } from '../../../shared/domain/noteContent';
 import { BoardTool } from '../BoardTool';
 import DocumentCard from '../../features/documents/DocumentCard';
 import { ICON_SIZE } from '../../lib/uiScale';
-import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
+import type { CardToolbarActivation, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 import { DocumentSelectedSidebar, DocumentEditingSidebar } from './documentViews';
 
-export const documentToolbar = { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-n-200', available: true, draggable: true } as const;
+export const documentToolbar = { id: 'document', label: 'Document', icon: FileText, iconClass: 'text-n-200', activate: ({ createDocument }: CardToolbarActivation) => createDocument?.() } as const;
 
 export const documentMenu: CardMenuDefinition = { syncedCopy: true, rename: true, conversionLabel: 'Convert to Note' };
 
@@ -32,4 +32,4 @@ export class DocumentTool extends BoardTool {
 
 }
 
-export const documentCard: CardDefinition = { type: 'document', component: DocumentCard, sidebar: documentSidebar, createTool: () => new DocumentTool(), menu: documentMenu, moreToolbars: [documentToolbar] };
+export const documentCard: CardDefinition = { type: 'document', component: DocumentCard, sidebar: documentSidebar, createTool: () => new DocumentTool(), menu: documentMenu, toolbar: [documentToolbar] };

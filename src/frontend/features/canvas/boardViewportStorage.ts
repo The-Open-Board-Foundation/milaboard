@@ -1,6 +1,10 @@
 const STORAGE_KEY = 'milaboard.boardViewports.v1';
 const MAX_SAVED_BOARDS = 100;
 
+export function getBoardViewportStorageKey(actor: string, boardKey: string): string {
+  return actor && boardKey ? JSON.stringify([actor, boardKey]) : '';
+}
+
 export interface SavedBoardViewport {
   x: number;
   y: number;
@@ -18,7 +22,7 @@ const isValidViewport = (value: unknown): value is SavedBoardViewport => {
     typeof candidate.x === 'number' && Number.isFinite(candidate.x) &&
     typeof candidate.y === 'number' && Number.isFinite(candidate.y) &&
     typeof candidate.scale === 'number' && Number.isFinite(candidate.scale) &&
-    candidate.scale >= 0.1 && candidate.scale <= 4
+    candidate.scale > 0 && candidate.scale <= 4
   );
 };
 
@@ -48,7 +52,7 @@ export function saveBoardViewport(boardKey: string, viewport: SavedBoardViewport
     store[boardKey] = {
       x: Math.round(viewport.x * 100) / 100,
       y: Math.round(viewport.y * 100) / 100,
-      scale: Math.round(viewport.scale * 10000) / 10000,
+      scale: viewport.scale,
       updatedAt: Date.now()
     };
     const keys = Object.keys(store);

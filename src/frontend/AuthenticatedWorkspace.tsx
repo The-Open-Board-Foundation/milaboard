@@ -1,5 +1,6 @@
 import { useWorkspacePresence } from './features/boards/useWorkspacePresence';
 import ToolbarDragPreviews from './tools/ToolbarDragPreviews';
+import { getToolbarDragHotspot, TOOLBAR_LINE_PREVIEW_SIZE } from './tools/toolbarDragHotspot';
 import type { DraggedColumnCard, DraggedTodoTask } from './tools/toolContext';
 import { updateGitCardItem } from '../shared/domain/gitCardItems';
 import { MAX_ITEM_DATA_BYTES } from '../shared/domain/limits';
@@ -17,7 +18,7 @@ import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, getBoardTitle } from '../share
 import { selectBoardAutoColor, selectBoardAutoIcon } from '../shared/domain/boardAutoColor';
 import { resolveLabelLocale } from '../shared/domain/labelColor';
 import { resolveBoardBackground } from '../shared/domain/boardBackground';
-import  { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import  { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type KeyboardEvent } from 'react';
 import TopBar from './components/TopBar';
 import BoardHeader from './components/BoardHeader';
 import AccountMenu from './components/AccountMenu';
@@ -104,9 +105,14 @@ import { findClearCanvasPosition } from './features/boards/itemPlacement';
 import { matchesDrawingTargetSnapshot, translateDrawingStrokes } from './tools/draw/drawingTargetSnapshot';
 import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteBackgroundColor, isItemAccentColor } from '../shared/domain/itemColor';
 import { canBeColumnCard, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
-import { planLineConnections } from '../shared/domain/lineConnections';
 import { api } from './lib/api';
-import { onDemandComponent } from './lib/onDemandComponent';
+import { onDemandDialog } from './components/onDemandDialog';
+import ModalShell from './components/ModalShell';
+import SelectionToolbarActions from './components/SelectionToolbarActions';
+import { useWorkspaceSelectionActions, type SelectionAlignment } from './features/boards/useWorkspaceSelectionActions';
+import { LongNoteSuggestionProvider } from './features/notes/LongNoteSuggestion';
+import { useBoardTitleRename } from './features/boards/useBoardTitleRename';
+import { useWorkspaceLogout } from './hooks/useWorkspaceLogout';
 import { clearEditorLinkInvitation } from './lib/editorLinkInvitation';
 import {
   getBoardIdFromPath,
@@ -123,10 +129,10 @@ import { createId } from '../shared/id';
 import { createCommentContent } from '../shared/domain/commentContent';
 import type { TouchPoint } from './features/canvas/useCanvasTouchNavigation';
 import { useCanvasViewport } from './features/canvas/useCanvasViewport';
-import { computeInitialBoardViewport, loadSavedBoardViewport, saveBoardViewport } from './features/canvas/boardViewportStorage';
+import { computeInitialBoardViewport, getBoardViewportStorageKey, loadSavedBoardViewport, saveBoardViewport } from './features/canvas/boardViewportStorage';
 import { getCanvasContentBounds } from './features/canvas/canvasBounds';
 import { useMeasuredItemGeometry } from './features/canvas/useMeasuredItemGeometry';
-import { exceedsOverlapItemLimit, usePreventOverlap } from './features/canvas/usePreventOverlap';
+import { usePreventOverlap } from './features/canvas/usePreventOverlap';
 import { isCanvasNavigationEditorOrOverlayTarget, isCanvasNavigationTargetExcluded } from './features/canvas/navigationGuards';
 import { getDefaultItemDimensions, getItemDimensions as getSavedItemDimensions } from '../shared/domain/itemGeometry';
 import { NoteEditingProvider } from './features/notes/NoteEditingContext';
@@ -163,21 +169,20 @@ import { COLOR_SWATCH_DRAG_MIME } from '../shared/domain/clipboardTypes';
 import { hasMenuInReadOnlyBoard, opensInReadOnlyBoard } from './tools/cardCapabilities';
 
 // Modal/gate views are code-split: they're not needed for the initial board render.
-const TrashPanel = onDemandComponent(() => import('./features/trash/TrashPanel'));
-const SharingModal = onDemandComponent(() => import('./components/SharingModal'));
-const KeyboardShortcutsModal = onDemandComponent(() => import('./components/KeyboardShortcutsModal'));
-const NotificationInbox = onDemandComponent(() => import('./features/notifications/NotificationInbox'));
+const TrashPanel = onDemandDialog(() => import('./features/trash/TrashPanel'), 'Trash', props => props.onClose());
+const SharingModal = onDemandDialog(() => import('./components/SharingModal'), 'Sharing', props => props.onClose());
+const KeyboardShortcutsModal = onDemandDialog(() => import('./components/KeyboardShortcutsModal'), 'Keyboard shortcuts', props => props.onClose());
+const NotificationInbox = onDemandDialog(() => import('./features/notifications/NotificationInbox'), 'Notifications', props => props.onClose());
 const RecoveryArchivePanel = lazy(() => import('./components/RecoveryArchivePanel'));
 const OwnerPreviewFeedbackArchivePanel = lazy(() => import('./components/OwnerPreviewFeedbackArchivePanel'));
-const SettingsModal = onDemandComponent(() => import('./components/SettingsModal'));
-const SearchPalette = onDemandComponent(() => import('./components/SearchPalette'), {
-  loading: <div role="status" aria-live="polite" className="fixed right-2 top-12 z-modal rounded-ui-sm border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>
-});
-const MoveToBoardPicker = onDemandComponent(() => import('./components/MoveToBoardPicker'));
-const FilePreviewModal = onDemandComponent(() => import('./features/files/FilePreviewModal'));
-const DocumentEditor = onDemandComponent(() => import('./features/documents/DocumentEditor'));
-const BoardTemplateChooser = onDemandComponent(() => import('./features/templates/BoardTemplateChooser'));
-const SyncDuplicatePrompt = onDemandComponent(() => import('./features/notes/SyncDuplicatePrompt'));
+const SettingsModal = onDemandDialog(() => import('./components/SettingsModal'), 'Settings', props => props.onClose());
+const SearchPalette = onDemandDialog(() => import('./components/SearchPalette'), 'Search', props => props.onClose(), <div role="status" aria-live="polite" className="fixed right-2 top-12 z-modal rounded-ui-sm border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>
+);
+const MoveToBoardPicker = onDemandDialog(() => import('./components/MoveToBoardPicker'), 'Move to board', props => props.onClose());
+const FilePreviewModal = onDemandDialog(() => import('./features/files/FilePreviewModal'), 'File preview', props => props.onClose());
+const DocumentEditor = onDemandDialog(() => import('./features/documents/DocumentEditor'), 'Document editor', props => props.onClose?.());
+const BoardTemplateChooser = onDemandDialog(() => import('./features/templates/BoardTemplateChooser'), 'Board templates', props => props.onClose?.());
+const SyncDuplicatePrompt = onDemandDialog(() => import('./features/notes/SyncDuplicatePrompt'), 'Synced note choice', props => props.onDismiss());
 
 const applyBoardAutoStyleOnName = (prevData: any, nextData: any, context: any) => {
   if (!context || prevData?.label?.trim() || !nextData?.label?.trim()) return nextData;
@@ -475,31 +480,6 @@ function useWorkspaceAttachmentLimit(attachmentActorKey: string | null) {
   return maxAttachmentBytes;
 }
 
-function useWorkspaceContextSelection(allItems: any[], selectedItemIds: string[], contextMenu: any) {
-  const contextItem = contextMenu.itemId
-    ? (contextMenu.columnId
-      ? allItems.find((item: any) => item.id === contextMenu.columnId)?.data?.cards?.find((card: any) => card.id === contextMenu.itemId)
-      : allItems.find((item: any) => item.id === contextMenu.itemId))
-    : null;
-  const contextSelection = useMemo(() => {
-    const itemById = new Map<any, any>(allItems.map((item: any) => [item.id, item]));
-    const selected = selectedItemIds.map((id: any) => itemById.get(id));
-    return selected.length > 0 && selected.every(Boolean) ? selected : [];
-  }, [allItems, selectedItemIds]);
-  const contextSelectionHasUnsorted = contextSelection.some((item: any) => itemSection(item) === SECTION_UNSORTED);
-  const contextSelectionCanGroup = contextSelection.length > 0
-    && contextSelection.every((item: any) => canBeColumnCard(item));
-  const contextSelectionAllLocked = contextSelection.length > 0
-    && contextSelection.every((item: any) => item.data?.locked === true);
-  const contextSelectionCanConnectWithLines = useMemo(() => (
-    contextMenu.visible && Boolean(contextMenu.itemId) && !contextMenu.columnId
-      && selectedItemIds.length > 1
-      ? planLineConnections(allItems, selectedItemIds) !== null
-      : false
-  ), [allItems, contextMenu.columnId, contextMenu.itemId, contextMenu.visible, selectedItemIds]);
-  return { contextItem, contextSelectionCanGroup, contextSelectionAllLocked, contextSelectionHasUnsorted, contextSelection, contextSelectionCanConnectWithLines };
-}
-
 function isEditableUploadScope(current: any, boardKey: any, actorIdentity: any) {
   return Boolean(current) && current.boardKey === boardKey && current.loadedBoardKey === boardKey
     && current.actorIdentity === actorIdentity && !current.isReadOnly && Boolean(current.boardLoaded);
@@ -636,7 +616,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const handleUnauthorized = useCallback(() => setAuthState(false), [setAuthState]);
   const operationCoordinator = useOperationCoordinator({ authState, onUnauthorized: handleUnauthorized });
   const { undo: coordinatorUndo, redo: coordinatorRedo, canUndo, canRedo } = operationCoordinator;
-  const { settings, saveSettings, saveStatus: settingsSaveStatus, saveError: settingsSaveError, retrySave: retrySettingsSave } = useServerSettings(authState, handleUnauthorized);
+  const { settings, saveSettings, saveStatus: settingsSaveStatus, saveError: settingsSaveError, retrySave: retrySettingsSave, flushSettings, hasPendingSettings } = useServerSettings(authState, handleUnauthorized);
   const userSettings = settings.user;
   const use24HourTime = is24HourTime(userSettings.localization.time);
   const tableLocale = resolveTableLocale(userSettings.localization.numbersDates);
@@ -885,7 +865,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     operationCoordinator,
     onNotice: setItemActionNotice
   });
-  const keyboardStateRef = useRef(null);
+  const keyboardStateRef = useRef<any>(null);
   const filePreviewNavigationRef = useRef<any>(null);
   const popStateRequestRef = useRef(0);
   const pendingHistoryRollbackRef = useRef<any>(null);
@@ -911,8 +891,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, []);
   const reportNavigationBlocked = useCallback((message: any) => setRefreshMessage(message), []);
   const clearNavigationMessage = useCallback(() => setRefreshMessage(''), []);
+  const boardTitleEditingRef = useRef(false);
+  const onBoardTitleEditingChange = useCallback((editing: boolean) => {
+    boardTitleEditingRef.current = editing;
+  }, []);
+  const finishEditorForNavigation = useCallback((scope: string | null) => {
+    return boardTitleEditingRef.current ? Promise.resolve(false) : finishActiveEditor(scope);
+  }, [finishActiveEditor]);
   const editorNavigation = useEditorNavigationGuard({
-    finishActiveEditor,
+    finishActiveEditor: finishEditorForNavigation,
     getScope: navigationScope,
     getFinishScope: navigationEditorScope,
     onBlocked: reportNavigationBlocked
@@ -992,8 +979,17 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const serverReadOnly = (() => !boardCanEdit || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.recoveryUnavailable)();
   const visualReadOnly = (() => serverReadOnly || (presentationActive && presentationSettings.preventEditing === true))();
   const isReadOnly = (() => visualReadOnly || operationCoordinator.contentLocked)();
-  const setAllItems = useCallback((updater: any, imported = false) => isReadOnly ? false : rawSetItems(updater, imported), [rawSetItems, isReadOnly]);
-  const [movePicker, setMovePicker] = useState<{ x: number; y: number; itemId: string; columnId: string | null } | null>(null);
+  const markLocalLayoutChangesRef = useRef<((before: any[], after: any[]) => void) | null>(null);
+  const setAllItems = useCallback((updater: any, imported = false) => {
+    if (isReadOnly) return false;
+    return rawSetItems((before: any[]) => {
+      const after = typeof updater === 'function' ? updater(before) : updater;
+      if (!imported && Array.isArray(after) && !dragState.current) {
+        markLocalLayoutChangesRef.current?.(before, after);
+      }
+      return after;
+    }, imported);
+  }, [dragState, rawSetItems, isReadOnly]);
   const moveToBoard = useMoveToBoard({ stateRef, operationCoordinator, setAllItems, onNotice: setItemActionNotice });
   const { canvasItems: items, unsortedItems, setCanvasItems: setItems } = useBoardSections({
     items: allItems,
@@ -1013,11 +1009,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     });
   }, [workspaceStore, items, selectedItemIds, nestedSelection, transform, editingItemId]);
 
+  const viewportStorageKey = getBoardViewportStorageKey(authUserId || operationActorIdentity, coordinatorBoardKey);
   useEffect(() => {
-    if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !coordinatorBoardKey) return;
-    if (restoredViewportBoardKeyRef.current === coordinatorBoardKey) return;
-    restoredViewportBoardKeyRef.current = coordinatorBoardKey;
-    const saved = loadSavedBoardViewport(coordinatorBoardKey);
+    if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !viewportStorageKey) return;
+    if (restoredViewportBoardKeyRef.current === viewportStorageKey) return;
+    restoredViewportBoardKeyRef.current = viewportStorageKey;
+    const saved = loadSavedBoardViewport(viewportStorageKey);
     if (saved) {
       setTransform(saved, 'default');
       return;
@@ -1032,18 +1029,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       const bounds = getCanvasContentBounds(items, userSettings.gridSize || 10, resolveCurrentDimensions);
       setTransform(computeInitialBoardViewport(bounds, size, interfaceScale), 'default');
     }
-  }, [boardLoaded, boardRef, boardViewportLoadSeq, coordinatorBoardKey, interfaceScale, items, loadedBoardKey, resolveCurrentDimensions, setTransform, userSettings.gridSize, viewportSize]);
+  }, [boardLoaded, boardRef, boardViewportLoadSeq, coordinatorBoardKey, interfaceScale, items, loadedBoardKey, resolveCurrentDimensions, setTransform, userSettings.gridSize, viewportSize, viewportStorageKey]);
 
   useEffect(() => {
-    if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !coordinatorBoardKey) return undefined;
-    if (restoredViewportBoardKeyRef.current !== coordinatorBoardKey) return undefined;
+    if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !viewportStorageKey) return undefined;
+    if (restoredViewportBoardKeyRef.current !== viewportStorageKey) return undefined;
     const timer = window.setTimeout(() => {
-      if (restoredViewportBoardKeyRef.current === coordinatorBoardKey) {
-        saveBoardViewport(coordinatorBoardKey, transform);
+      if (restoredViewportBoardKeyRef.current === viewportStorageKey) {
+        saveBoardViewport(viewportStorageKey, transform);
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [boardLoaded, coordinatorBoardKey, loadedBoardKey, transform]);
+  }, [boardLoaded, coordinatorBoardKey, loadedBoardKey, transform, viewportStorageKey]);
   function getToolbarDragScope() {
     const activeToolbarDragType = boardLoaded && loadedBoardKey === coordinatorBoardKey
       && toolbarDragState?.actorIdentity === workspaceActorIdentity
@@ -1165,7 +1162,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     });
     return () => { active = false; };
   }, [allItems, boardLoaded, coordinatorBoardKey, editingItemId, isReadOnly, loadedBoardKey]);
-  const [isUnsortedOpen, setIsUnsortedOpen] = useUnsortedPanelVisibility(coordinatorBoardKey, items, unsortedItems);
+  const [isUnsortedOpen, setIsUnsortedOpen] = useUnsortedPanelVisibility(loadedBoardKey === coordinatorBoardKey ? coordinatorBoardKey : null, items.length, unsortedItems.length, Boolean(draggedIds));
   const coordinatorBoard = operationCoordinator.getBoard(coordinatorBoardKey);
   const isColumnContainer = (() => coordinatorBoard?.payload?.containerMode === 'column')();
   function getHistoryReadOnly() {
@@ -1413,21 +1410,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     isCommentEditorActive,
     onUnauthorized: handleUnauthorized
   });
-  const overlapItemLimitExceeded = useMemo(() => exceedsOverlapItemLimit(items), [items]);
   const geometryBoardKey = (() => `${operationActorIdentity || 'anonymous'}:${boardNamespace}:${currentBoardId}`)();
   const {
     getItemDimensions,
     getSnapshotItemDimensions,
     reportItemSize,
+    markLocalLayoutChanges,
     getNextPendingTransition,
-    hasPendingTransition,
     isPendingTransitionCurrent,
     consumeTransition,
     discardPendingTransitions,
     geometryVersion,
     hasCurrentMeasurement
   } = useMeasuredItemGeometry(geometryBoardKey, items, interfaceScale,
-    userSettings.preventOverlap === true && !overlapItemLimitExceeded);
+    userSettings.preventOverlap === true && !isReadOnly);
+  useLayoutEffect(() => { markLocalLayoutChangesRef.current = markLocalLayoutChanges; }, [markLocalLayoutChanges]);
   useLayoutEffect(() => { geometryDimensionsRef.current = getItemDimensions; }, [getItemDimensions]);
 
   const handleRefresh = useCallback(async () => {
@@ -1516,10 +1513,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const gridSize = canvasSettings.gridSize;
 
+  const useExpandedDocumentPadding = transform.scale >= interfaceScale;
   useLayoutEffect(() => {
     if (!boardLoaded) return;
     updateCanvasDocumentSize(items, gridSize);
-  }, [boardLoaded, geometryVersion, gridSize, items, transform.scale, updateCanvasDocumentSize, viewportSize.height, viewportSize.width]);
+  }, [boardLoaded, geometryVersion, gridSize, items, useExpandedDocumentPadding, updateCanvasDocumentSize, viewportSize.height, viewportSize.width]);
 
   const previousZoomViewportSizeRef = useRef<any>(null);
   useLayoutEffect(() => {
@@ -1653,14 +1651,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     boardKey: coordinatorBoardKey,
     items,
     getNextPendingTransition,
-    hasPendingTransition,
     isPendingTransitionCurrent,
     consumeTransition,
     discardPendingTransitions,
     geometryVersion,
     gridSize,
     enabled: userSettings.preventOverlap === true,
-    overItemLimit: overlapItemLimitExceeded,
+    getItemDimensions,
     boardLoaded,
     loadedBoardKey,
     readOnly: isReadOnly,
@@ -4273,7 +4270,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       setNestedSelection(null);
     }, [])
   });
-  const convertNoteOrDocument = useCallback(async (item: any) => {
+  const convertNoteOrDocument = useCallback(async (item: any, { openDocument = true } = {}) => {
     const source: any = stateRef.current;
     if (!source || source.isReadOnly || !['note', 'document'].includes(item?.type) || !item.id) return false;
     const { actorIdentity, boardKey } = source;
@@ -4287,7 +4284,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (!isCurrent()) return false;
     try {
       await operationCoordinator.convertNote(boardKey, item.id, targetType, { isCurrent });
-      if (isCurrent() && targetType === 'document') {
+      if (openDocument && isCurrent() && targetType === 'document') {
         const liveItems = operationCoordinator.getBoard(boardKey)?.items || stateRef.current?.allItems || [];
         const converted = findWorkspaceItem(liveItems, item.id);
         if (converted?.type === 'document') void filePreviewNavigationRef.current?.openFile(converted);
@@ -4607,7 +4604,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     }]);
     setSelectedItemIds([arrowId]);
   }
-  const placeCanvasToolbarItem = (dragType: any, worldX: any, worldY: any, clientY: number | null, createdAt: any, suppliedColorData: any = null, viewport?: ToolbarViewport) => {
+  const placeCanvasToolbarItem = (dragType: any, worldX: any, worldY: any, clientY: number | null, createdAt: any, suppliedColorData: any = null, viewport?: ToolbarViewport, hotspot?: { x: number; y: number }) => {
     const current: any = stateRef.current;
     if (!canPlaceToolbarItem(current)) return;
     const dropSpec = resolveDropSpec(dragType);
@@ -4635,8 +4632,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       return;
     }
 
-    const targetColumn = clientY === null || type === 'column' ? null
-      : findItemAt(worldX, worldY, (item: any) => item.type === 'column');
+    const targetColumn = clientY === null || !canBeColumnCard({ type }) ? null
+      : findItemAt(worldX, worldY, (item: any) => item.type === 'column' && !item.data?.locked);
     if (targetColumn && clientY !== null) {
       insertIntoColumn(targetColumn, clientY);
       return;
@@ -4645,28 +4642,32 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     function insertIntoColumn(targetColumn: any, dropClientY: number) {
       const slot = getColumnDropSlot(boardRef.current, targetColumn.id, dropClientY);
       const newCard = { id: createId(), type, data: { ...initialData, createdAt } };
-      setItems((prev: any) => prev.map((item: any) => item.id === targetColumn.id
-        ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], [newCard], slot) } }
-        : item));
-      if (tool.selectOnCreate && dragType !== type && !columnDisplay.getCollapsed(targetColumn)) {
-        setSelectedItemIds([]);
-        setNestedSelection({ columnId: targetColumn.id, cardId: newCard.id });
-        setEditingItemId(newCard.id);
-      } else if (tool.selectOnCreate) {
-        setSelectedItemIds([targetColumn.id]);
-        if (dragType !== type) setEditingItemId(null);
-      } else {
-        setSelectedItemIds([]);
-        setNestedSelection(null);
-        setEditingItemId(null);
-      }
+      const added = setAllItems((prev: any) => {
+        const destination = prev.find((item: any) => item.id === targetColumn.id && item.type === 'column'
+          && itemSection(item) === SECTION_CANVAS && !item.data?.locked);
+        if (!destination) return prev;
+        return prev.map((item: any) => item === destination
+          ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], [newCard], slot) } }
+          : item);
+      });
+      if (!added) return;
+      const editOnCreate = tool.selectOnCreate && tool.editOnCreate;
+      if (editOnCreate) columnDisplay.revealColumn(targetColumn.id);
+      const selectCard = tool.selectOnCreate && (editOnCreate || !columnDisplay.getCollapsed(targetColumn));
+      setSelectedItemIds(tool.selectOnCreate && !selectCard ? [targetColumn.id] : []);
+      setNestedSelection(selectCard ? { columnId: targetColumn.id, cardId: newCard.id } : null);
+      setEditingItemId(editOnCreate ? newCard.id : null);
     }
 
-    const origin = { x: worldX - itemWidth / 2, y: worldY - itemHeight / 2 };
+    const scale = current.transform.scale;
+    const anchor = viewport ? { x: itemWidth * scale / 2, y: itemHeight * scale / 2 }
+      : hotspot ?? getToolbarDragHotspot(type, itemWidth, itemHeight, scale);
+    const origin = { x: worldX - anchor.x / scale, y: worldY - anchor.y / scale };
     const position = viewport ? getToolbarClickPosition(origin, itemWidth, itemHeight, viewport)
       : { x: snapToGrid(origin.x), y: snapToGrid(origin.y) };
     const newItem = { id: createId(), type, ...position, data: { ...initialData, createdAt } };
-    setItems((prev: any) => [...prev, newItem]);
+    if (!setItems((prev: any) => [...prev, newItem])) return;
+    setNestedSelection(null);
     setSelectedItemIds(tool.selectOnCreate ? [newItem.id] : []);
     setEditingItemId(tool.selectOnCreate && tool.editOnCreate ? newItem.id : null);
   };
@@ -4696,6 +4697,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   // --- DRAG & DROP FROM SIDEBAR ---
   const handleDragStart = (e: any, type: any) => {
+    if (!canPlaceToolbarItem(stateRef.current)) {
+      e.preventDefault();
+      return;
+    }
     boardReferenceToolbarDrop.clearPermissionCache();
     clearBoardDropHover();
     e.dataTransfer.setData('application/board-item', type);
@@ -4704,13 +4709,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const color = type === 'color' ? getToolbarColor() : null;
     const creationData = color?.data ?? null;
     if (creationData) e.dataTransfer.setData(COLOR_SWATCH_DRAG_MIME, JSON.stringify(creationData));
+    const spec = resolveDropSpec(type);
+    const tool = toolRegistry[spec.type];
+    const scale = latestTransformRef.current.scale;
+    const dimensions = spec.type === 'arrow' ? TOOLBAR_LINE_PREVIEW_SIZE : (() => {
+      const { w, h } = getItemSize({ type: spec.type, data: { ...tool?.getInitialData(), ...spec.dataOverrides, ...creationData } });
+      return { width: w, height: h };
+    })();
+    const hotspot = getToolbarDragHotspot(spec.type, dimensions.width, dimensions.height, scale);
     setToolbarDragSession(isSupportedUnsortedToolbarDrop(type)
-      ? { type, boardKey: coordinatorBoardKey, sourceBoardKey, colorCycleKey: color?.cycleKey, token: createId(), actorIdentity: stateRef.current?.actorIdentity, authUserId: authState?.userId || null, hasNavigated: false, creationData }
+      ? { type, boardKey: sourceBoardKey, sourceBoardKey, colorCycleKey: color?.cycleKey, token: createId(), actorIdentity: stateRef.current?.actorIdentity, authUserId: authState?.userId || null, hasNavigated: false, creationData, hotspot }
       : null);
     function setToolbarDragImage() {
-      const spec = resolveDropSpec(type);
       const ghost = document.getElementById(`ghost-${type}`) || document.getElementById(`ghost-${spec.type}`);
-      if (ghost && toolRegistry[spec.type]) {
+      if (ghost && tool) {
         if (type === 'color' && creationData) {
           const media = ghost.querySelector('.color-swatch-card__media');
           const value = ghost.querySelector('.color-swatch-card__value');
@@ -4722,9 +4734,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           }
           if (caption) caption.textContent = getColorSwatchName(creationData.color);
         }
-        const data = { ...toolRegistry[spec.type].getInitialData(), ...spec.dataOverrides };
-        const { w, h } = getItemSize({ type: spec.type, data });
-        e.dataTransfer.setDragImage(ghost, w / 2, h / 2);
+        ghost.style.zoom = String(scale);
+        e.dataTransfer.setDragImage(ghost, hotspot.x, hotspot.y);
       }
     }
 
@@ -4758,7 +4769,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (!dragType) return;
     if (dragType === 'comment' && commentToolbarDrop.drop(e, activeToolbarDragToken)) return;
     commentToolbarDrop.clear();
-    const creationData = dragType === 'color' ? readColorSwatchDragData(e, toolbarDragStateRef.current) : null;
+    const session = toolbarDragStateRef.current;
+    const hotspot = session?.type === dragType ? session.hotspot : undefined;
+    const creationData = dragType === 'color' ? readColorSwatchDragData(e, session) : null;
     const { x: worldX, y: worldY } = toWorld(e);
     const createdAt = performance.timeOrigin + e.timeStamp;
     const { clientY } = e;
@@ -4768,7 +4781,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       const targetId = getBoardReferenceId(targetReference.item);
       const scope = captureDropSourceScope(stateRef.current);
       const fallback = () => {
-        if (isDropSourceScopeCurrent(stateRef.current, scope)) placeCanvasToolbarItem(dragType, worldX, worldY, clientY, createdAt, creationData);
+        if (isDropSourceScopeCurrent(stateRef.current, scope)) placeCanvasToolbarItem(dragType, worldX, worldY, clientY, createdAt, creationData, undefined, hotspot);
       };
       void (async () => {
         const result = await boardReferenceToolbarDrop.prepareDrop({ itemId, boardId: targetId, rawType: dragType, containerId });
@@ -4779,7 +4792,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       })();
       return;
     }
-    placeCanvasToolbarItem(dragType, worldX, worldY, clientY, createdAt, creationData);
+    placeCanvasToolbarItem(dragType, worldX, worldY, clientY, createdAt, creationData, undefined, hotspot);
   };
 
   const handleTrashRestoreDrop = async (event: any, section: any) => {
@@ -4865,7 +4878,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     function updateCanvasColumnHover() {
       clearBoardDropHover();
       const hoverColumn = hasToolbarItem && activeToolbarDragType !== 'column' && !isReadOnly
-        ? findItemAt(worldX, worldY, (item: any) => item.type === 'column')
+        ? findItemAt(worldX, worldY, (item: any) => item.type === 'column' && !item.data?.locked)
         : null;
       if (hoverColumn) {
         setDropTargetColumnId(hoverColumn.id, getColumnDropSlot(boardRef.current, hoverColumn.id, event.clientY).index);
@@ -4906,22 +4919,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
     const noteTool = toolRegistry['note'];
     if (!noteTool) return;
+    if (!canPlaceToolbarItem(stateRef.current) || findItemAt(worldX, worldY, (item: any) => item.type !== 'arrow')) return;
     const initialData = noteTool.getInitialData();
-    const { w: itemWidth, h: itemHeight } = getItemSize({ type: 'note', data: initialData });
-
-    const targetX = snapToGrid(worldX - itemWidth / 2);
-    const targetY = snapToGrid(worldY - itemHeight / 2);
 
     const newNoteId = createId();
     const newNote = {
       id: newNoteId,
       type: 'note',
-      x: targetX,
-      y: targetY,
+      x: snapToGrid(worldX),
+      y: snapToGrid(worldY),
       data: { ...initialData, createdAt: Date.now() }
     };
 
-    setItems((prev: any) => [...prev, newNote]);
+    if (!setItems((prev: any) => [...prev, newNote])) return;
+    setNestedSelection(null);
     setSelectedItemIds([newNoteId]);
     setEditingItemId(noteTool.editOnCreate ? newNoteId : null);
   };
@@ -4976,8 +4987,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const {
     contextItem, contextSelectionCanGroup, contextSelectionAllLocked, contextSelectionHasUnsorted,
-    contextSelection, contextSelectionCanConnectWithLines
-  } = useWorkspaceContextSelection(allItems, selectedItemIds, contextMenu);
+    contextSelection, contextSelectionCanStack, canConnect, canAlign, selectedNotes, align, react, copyToDocument,
+    movePicker, openMovePicker, closeMovePicker, chooseMoveBoard
+  } = useWorkspaceSelectionActions({
+    allItems, selectedItemIds, nestedSelection, contextMenu, canWrite: canWriteLoadedBoard,
+    boardIdentity, stateRef, coordinator: operationCoordinator, finishActiveEditor, getItemDimensions,
+    setAllItems, columnLineCache, interfaceScale, moveToBoard, closeContextMenu, onNotice: setItemActionNotice,
+    onDocumentCopied: () => setIsUnsortedOpen(true)
+  });
+
   function getDragVisualPosition() {
     const dragPointerType = dragVisualInput?.pointerType || null;
     const dragMovementX = dragVisualInput
@@ -5091,6 +5109,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="TopBar">
               <TopBar
               breadcrumbs={breadcrumbs}
+              onRenameCurrentBoard={canRenameCurrentBoard ? () => renameTitleTriggerRef.current?.click() : undefined}
               homeBoardId={homeBoardId}
               saveStatus={boardSaveStatus}
               onOpenBoard={openWorkspaceBoard}
@@ -5177,6 +5196,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     );
   }
 
+  const renameTitleTriggerRef = useRef<HTMLButtonElement>(null);
+  const canRenameCurrentBoard = !isHomeBoard && canWriteLoadedBoard && !drawingMode && !presentationActive;
+  const renameBoardTitle = useBoardTitleRename({
+    stateRef, coordinator: operationCoordinator, finishActiveEditor, refreshBoard,
+    styleBoardTitle: applyBoardAutoStyleOnName, onNotice: setItemActionNotice
+  });
+
   function renderBoardHeader() {
     return (
       !isHomeBoard && <div className="shrink-0">
@@ -5184,6 +5210,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               <BoardHeader
               key={boardIdentity}
               title={getBoardTitle(breadcrumbs[breadcrumbs.length - 1]?.title)}
+              onRenameTitle={canRenameCurrentBoard ? renameBoardTitle : undefined}
+              renameTitleTriggerRef={renameTitleTriggerRef}
+              onTitleEditingChange={onBoardTitleEditingChange}
               saveStatus={boardSaveStatus}
               isTemplate={coordinatorBoard?.payload?.isTemplate === true}
               backgroundColor={backgroundValue?.color || canvasSettings.boardBackgroundColor || 'var(--mila-topbar-bg)'}
@@ -5327,7 +5356,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 selectedItems={contextSelection}
                 selectionHasUnsorted={contextSelectionHasUnsorted}
                 selectionCanGroup={contextSelectionCanGroup}
-                selectionCanConnectWithLines={contextSelectionCanConnectWithLines}
+                selectionCanConnectWithLines={canConnect}
+                selectionCanStack={contextSelectionCanStack}
                 selectionAllLocked={contextSelectionAllLocked}
                 boardBackgroundColor={boardBackgroundColor}
                 gridStyle={boardBackground.gridStyle}
@@ -5348,6 +5378,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                   : deleteSelection}
                 onSelectAll={selectAllItems}
                 onCreateItem={createFromContextMenu}
+                doubleClickNotes={userSettings.doubleClickNotes !== false}
                 onSetBoardBackground={setBoardBackgroundColor}
                 onToggleDotGrid={toggleDotGrid}
                 onResetBoardBackground={resetBoardBackground}
@@ -5369,9 +5400,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onRename={contextMenu.columnId ? contextMenu.onRenameNested : renameItem}
                 onConvertColumn={convertColumn}
                 onConvertNoteOrDocument={convertNoteOrDocument}
-                onMoveToBoard={!isReadOnly && !sharedBoardMode && accessRole === 'owner' && contextMenu.itemId
-                  ? () => { setMovePicker({ x: contextMenu.x, y: contextMenu.y, itemId: contextMenu.itemId, columnId: contextMenu.columnId || null }); closeContextMenu(); }
-                  : undefined}
+                onCopyToDocument={copyToDocument}
+                onMoveToBoard={!sharedBoardMode && accessRole === 'owner' ? openMovePicker : undefined}
                 onToggleLock={contextMenu.columnId
                   ? () => { toggleNestedCardLock({ columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
                   : toggleLockSelection}
@@ -5463,7 +5493,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   function renderReadOnlyNotice() {
     return (
-      serverReadOnly && <div className="absolute left-1/2 top-2 z-raised -translate-x-1/2 rounded-full bg-ink/90 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Legacy recovery data is present · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Recovery storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Recovery data is invalid · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>
+      !logoutPending && serverReadOnly && <div className="absolute left-1/2 top-2 z-raised -translate-x-1/2 rounded-full bg-ink/90 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Legacy recovery data is present · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Recovery storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Recovery data is invalid · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>
     );
   }
 
@@ -5546,7 +5576,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                     y: rect.top,
                     itemId: selectedItemPresentation.itemId,
                     columnId: null,
-                    ...(selectedItemPresentation.type === 'column' ? { sidebarColumnMenu: true } : { sidebarNoteMenu: true })
+                    sidebarColumnMenu: selectedItemPresentation.type === 'column'
                   });
                 }}
                 onMoreSelectedBoard={(event: any) => {
@@ -5558,6 +5588,22 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onLineChange={handleLineChange}
                 onLineLabel={handleLineLabel}
                 multiSelectionActive={selectedItemIds.length > 1 && !nestedSelection}
+                multiSelectionActions={canWriteLoadedBoard && (selectedNotes || canAlign) ? (
+                  <SelectionToolbarActions key={JSON.stringify([boardIdentity, selectedItemIds])}
+                    scope={JSON.stringify([boardIdentity, selectedItemIds])} actorId={authUserId}
+                    canReact={commentActions.canWriteItems} pending={commentActions.hasPending}
+                    onReact={selectedNotes ? react : undefined}
+                    onAlign={canAlign ? (direction: SelectionAlignment) => {
+                      void align(direction).catch(() => setItemActionNotice('The selected cards could not be aligned.'));
+                    } : undefined}
+                    onConnect={canConnect ? connectSelectionWithLines : undefined}
+                    onMore={(event: any) => {
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      setContextMenu({ visible: true, x: rect.right + 4, y: rect.top, itemId: selectedItemIds[0], columnId: null });
+                    }}
+                    onTrash={deleteSelection}
+                  />
+                ) : null}
                 bulkItemColorTarget={bulkItemColorTarget}
                 selectedItemPresentation={getSidebarItemPresentation()}
                 itemReactionActorId={authUserId}
@@ -5825,6 +5871,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 doubleClickNotes={userSettings.doubleClickNotes !== false}
                 isSpacePressed={isSpacePressed}
                 isOpen={showUnsortedPanel}
+                reserveCanvasSpace
+                onlineCount={new Set(Object.values<any>(presence || {}).map(member => member.userId)).size}
                 presentationActive={presentationActive}
                 presentationSettings={presentationSettings}
                 presentationFocusItem={presentationFocusItem}
@@ -5893,12 +5941,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       <div className="flex-1 min-h-0 flex flex-row overflow-hidden relative" style={{ backgroundColor: boardBackgroundColor || undefined }}>
             <ColorSwatchPreviewProvider scopeKey={colorPickerScopeKey}>
               {renderReadOnlyNotice()}
-              {Object.keys(presence || {}).length > 0 && (
-                <div className="absolute right-3 top-2 z-raised rounded-full px-3 py-1 text-ui-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} title="People viewing this board">
-                  {new Set<any>(Object.values<any>(presence).map((member: any) => member.userId)).size} online
-                </div>
-              )}
-              {isReadOnly && loadError && <div className="absolute inset-0 z-panel flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">{sharedBoardMode ? 'This shared board is no longer available.' : 'This board is no longer available.'}</p><p className="mt-2 text-sm opacity-70">{sharedBoardMode ? 'Access may have been removed.' : 'Check the board link or return to Home.'}</p><button className="mt-4 rounded bg-accent px-4 py-2 text-sm text-white" onClick={async () => { const ticket = await prepareEditorNavigationTicket(); if (!ticket || !isEditorNavigationCurrent(ticket)) return; dismissFilePreviewForNavigation(); setSharedBoardMode(false); pushWorkspaceHistoryEntry(getBoardPathForId('home', undefined, homeBoardId)); recordCommittedLocation(); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
+              {!logoutPending && isReadOnly && loadError && <div className="absolute inset-0 z-panel flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">{sharedBoardMode ? 'This shared board is no longer available.' : 'This board is no longer available.'}</p><p className="mt-2 text-sm opacity-70">{sharedBoardMode ? 'Access may have been removed.' : 'Check the board link or return to Home.'}</p><button className="mt-4 rounded bg-accent px-4 py-2 text-sm text-white" onClick={async () => { const ticket = await prepareEditorNavigationTicket(); if (!ticket || !isEditorNavigationCurrent(ticket)) return; dismissFilePreviewForNavigation(); setSharedBoardMode(false); pushWorkspaceHistoryEntry(getBoardPathForId('home', undefined, homeBoardId)); recordCommittedLocation(); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
               {isMoreToolbarOpen && (
                 <div className="fixed inset-0 z-under-bar" style={{ pointerEvents: isMoreToolbarDragging ? 'none' : undefined }} onPointerDown={() => setIsMoreToolbarOpen(false)} />
               )}
@@ -5921,12 +5964,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             y={movePicker.y}
             actorKey={workspaceSearchActorKey}
             currentBoardId={stableBoardId}
-            onClose={() => setMovePicker(null)}
-            onPick={boardId => {
-              const request = movePicker;
-              setMovePicker(null);
-              void moveToBoard({ itemId: request.itemId, containerId: request.columnId, boardId });
-            }}
+            onClose={closeMovePicker}
+            onPick={chooseMoveBoard}
           />
         )}
         {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={closeKeyboardShortcuts} />}
@@ -5937,13 +5976,86 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     );
   }
 
+  const { requestLogout, logoutPending, logoutError } = useWorkspaceLogout({
+    logout, finishActiveEditor, flushSettings, hasPendingSettings,
+    flushBoard: operationCoordinator.flushForLogout,
+    getBoardBlocker: () => operationCoordinator.logoutBlocker,
+    getBlocker: () => {
+      if (boardTitleEditingRef.current) return 'Save or cancel the board title before logging out.';
+      if (drawingMode) return 'Save or close the drawing before logging out.';
+      if (uploads.some((upload: { status: string }) => upload.status === 'uploading' || upload.status === 'queued')) {
+        return 'Wait for uploads to finish before logging out.';
+      }
+      const replyDrafts = editorDraftRecovery.listAllCommentReplyDrafts();
+      if (editorDraftRecovery.storageError || !replyDrafts.complete
+          || editorDraftRecovery.drafts.some((draft: any) => draft.volatile)
+          || replyDrafts.records.some((draft: any) => draft.volatile)) {
+        return 'Resolve the local editor recovery warning before logging out.';
+      }
+      return '';
+    }
+  });
+
+  const syncPromptKey = JSON.stringify([boardIdentity, copyCommands.syncPromptTargetIds]);
+  const [dismissedSyncPrompt, setDismissedSyncPrompt] = useState('');
+
+  function handleTableCardKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
+        || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+        || (event.key !== 'Escape' && event.key !== 'Enter')) return;
+    if (logoutPending || getBoardKeyboardShortcutsDisabled() || boardTemplates.open || drawingMode || dragState.current) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || document.activeElement !== target || !event.currentTarget.contains(target)) return;
+    const tableSelector = '.table-card[data-table-owner-id]';
+    const itemSelector = '[data-board-item-id], [data-unsorted-item-id]';
+    const targetItemId = target.dataset.boardItemId ?? target.dataset.unsortedItemId ?? target.dataset.columnCardId;
+    const card = target.matches(tableSelector) ? target : event.key === 'Enter' && targetItemId
+      ? target.querySelector<HTMLElement>(`${tableSelector}[data-table-owner-id="${CSS.escape(targetItemId)}"]`)
+      : null;
+    const itemId = card?.dataset.tableOwnerId;
+    if (!card || !itemId || !canSelectItems) return;
+
+    const state = keyboardStateRef.current;
+    if (!state) return;
+    const itemElement = card.closest(itemSelector);
+    const containerId = itemElement?.getAttribute('data-board-item-id') ?? itemElement?.getAttribute('data-unsorted-item-id');
+    const container = state.allItems.find((item: any) => item.id === containerId);
+    const nested = card.closest('[data-column-card-id]')?.getAttribute('data-column-card-id') === itemId;
+    const table = nested ? container?.data?.cards?.find((item: any) => item.id === itemId) : container;
+    if (table?.id !== itemId || table.type !== 'table') return;
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      setSelectedItemIds([]);
+      setNestedSelection(null);
+      clearAttachedThreadSelection();
+      boardRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (isReadOnly) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    void finishActiveEditor().then((finished: boolean) => {
+      const current = keyboardStateRef.current;
+      if (!finished || !current || current.boardIdentity !== state.boardIdentity || current.isReadOnly
+          || !current.canSelectItems || !card.isConnected || document.activeElement !== target) return;
+      clearAttachedThreadSelection();
+      setEditingItemId(null);
+      setSelectedItemIds(nested ? [] : [itemId]);
+      setNestedSelection(nested ? { columnId: containerId, cardId: itemId } : null);
+      card.focus({ preventScroll: true });
+    }).catch(() => setItemActionNotice('Finish the open editor before selecting the table.'));
+  }
+
   function renderWorkspaceAlerts() {
     return (
       <>
-        {authError && (
+        {!logoutPending && (logoutError || authError) && (
           <div role="alert" className="fixed bottom-4 right-4 z-modal max-w-sm rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
-            <p>{authError}</p>
-            <button onClick={logout} className="mt-2 rounded bg-white/15 px-3 py-1 text-xs font-semibold hover:bg-white/25">Try log out again</button>
+            <p>{logoutError || authError}</p>
+            <button onClick={requestLogout} className="mt-2 rounded bg-white/15 px-3 py-1 text-xs font-semibold hover:bg-white/25">Try log out again</button>
           </div>
         )}
         {settingsSaveStatus === 'error' && !isSettingsOpen && (
@@ -5972,7 +6084,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             </button>
           </div>
         )}
-        {copyCommands.syncPromptOpen && <SyncDuplicatePrompt targetIds={copyCommands.syncPromptTargetIds} onChoose={copyCommands.resolveSyncPreference} />}
+        {copyCommands.syncPromptOpen && dismissedSyncPrompt !== syncPromptKey && <SyncDuplicatePrompt targetIds={copyCommands.syncPromptTargetIds} onChoose={copyCommands.resolveSyncPreference} onDismiss={() => setDismissedSyncPrompt(syncPromptKey)} />}
       </>
     );
   }
@@ -6013,8 +6125,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       >
       <InterfaceScaleContext.Provider value={interfaceScale}>
       <FileCardActionsContext.Provider value={fileCardActions}>
+      <LongNoteSuggestionProvider enabled={userSettings.convertLongNotes && !isReadOnly && !drawingMode && !presentationActive
+        && (selectedItemIds.length === 1 || Boolean(nestedSelection))}
+        scope={boardIdentity} onConvert={item => convertNoteOrDocument(item, { openDocument: false })}>
       <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${serverReadOnly ? 'readonly' : accessRole}`} value={labelContext}>
-      <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
+      {logoutPending && <ModalShell portal ariaLabel="Logging out" onClose={() => {}} closeDisabled>
+        <p role="status" className="p-5">Saving changes before logging out…</p>
+      </ModalShell>}
+      <div inert={logoutPending} onKeyDown={handleTableCardKey} className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
 
         <AttachmentUploadQueue uploads={uploads.filter((upload: any) => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
         {renderDocumentEditor()}
@@ -6052,7 +6170,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         {renderSaveRecovery()}
         <Suspense fallback={null}><RecoveryArchivePanel
           actorId={homeBoardId || authEmail || ''}
-          revision={operationCoordinator.recoveryArchiveRevision}
           showUnavailable={Boolean(operationCoordinator.storageWriteWarning)}
           archiveError={operationCoordinator.recoveryArchiveError}
           currentRuntimeId={operationCoordinator.recoveryRuntimeId}
@@ -6060,7 +6177,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         /></Suspense>
         <Suspense fallback={null}><OwnerPreviewFeedbackArchivePanel
           previewActorId={authUserId || ''}
-          revision={operationCoordinator.recoveryArchiveRevision}
         /></Suspense>
 
         <EditorDraftRecoveryPanel boardScope={boardIdentity} items={allItems} boardLoaded={currentBoardLoaded} />
@@ -6079,7 +6195,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             accountName={accountName}
             accountEmail={authEmail}
             onOpenSettings={openSettings}
-            onLogout={logout}
+            onLogout={() => { closeAccountMenu({ restoreFocus: true }); void requestLogout(); }}
             onClose={closeAccountMenu}
           />
         )}
@@ -6099,6 +6215,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         {renderSettings()}
       </div>
       </LinkLabelProvider>
+      </LongNoteSuggestionProvider>
       </FileCardActionsContext.Provider>
       </InterfaceScaleContext.Provider>
       </SyncedNoteLocationsProvider>

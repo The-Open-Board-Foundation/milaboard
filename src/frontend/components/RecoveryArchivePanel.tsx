@@ -1,6 +1,6 @@
 import { Banner, Button } from '@the-open-board-foundation/milaboard-design/react';
-import { useEffect, useId, useMemo, useState } from 'react';
-import { deleteRecoveryArchive, listRecoveryArchives } from '../features/boards/recoveryArchive';
+import { useEffect, useId, useState } from 'react';
+import { deleteRecoveryArchive, listRecoveryArchives, recoveryArchiveMatches, recoveryArchiveSync } from '../features/boards/recoveryArchive';
 import { parseRecoveryEnvelope } from '../features/boards/recovery';
 import { MAX_BOARD_REQUEST_BYTES } from '../../shared/domain/limits';
 import { getItemSearchText } from '../../shared/domain/itemText';
@@ -119,12 +119,6 @@ const sameScope = (left: any, right: any) => Boolean(left && right
   && left.boardKey === right.boardKey && left.stableBoardId === right.stableBoardId
   && left.namespace === right.namespace);
 const sameJson = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);
-
-const archiveStillMatches = async (actorId: any, record: any) => {
-  const currentRecords: any = await listRecoveryArchives(actorId);
-  return currentRecords.some((current: any) => current.id === record.id && current.actorId === record.actorId
-    && current.generation === record.generation && current.raw === record.raw);
-};
 
 const recoveredChangeLabel = (kind: any) => {
   if (kind === 'todo-task') return 'To-do task text';
@@ -356,7 +350,7 @@ function RecoveryChangeArticle({ change, disabled, onApply }: any) {
   );
 }
 
-export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavailable = false, archiveError = '', currentRuntimeId = '', getRestoreContext }: any) {
+export default function RecoveryArchivePanel({ actorId, showUnavailable = false, archiveError = '', currentRuntimeId = '', getRestoreContext }: any) {
   const editorDraftRecovery: any = useEditorDraftRecovery();
   const reviewId = useId();
   const [reviewActor, setReviewActor] = useState('');
@@ -366,33 +360,61 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
   const [inspection, setInspection] = useState<any>({ actorId: '', id: '', generation: null, raw: null, result: null });
   const [restorePlan, setRestorePlan] = useState<any>(null);
 
-  useEffect(() => {
-    let current = true;
-    if (!actorId) return () => { current = false; };
-    listRecoveryArchives(actorId).then(next => {
-      if (!current) return;
-      setArchiveState({ actorId, records: next, loadError: '' });
-    }).catch(() => {
-      if (current) setArchiveState({ actorId, records: [], loadError: 'Recovery archives are unavailable in this browser.' });
-    });
-    return () => { current = false; };
-  }, [actorId, revision]);
-
-  // This tab mirrors its own unsaved work here while a save is in flight. Showing
-  // that copy would flash the panel on every edit. Only copies from an earlier
-  // page load or another tab need the user's attention.
-  const records = useMemo(() => (archiveState.actorId === actorId ? archiveState.records : [])
-    .filter((record: any) => !currentRuntimeId || record.runtimeId !== currentRuntimeId)
-    .map((record: any) => ({ record, ...getArchiveRecordSummary(record) })),
-    [archiveState, actorId, currentRuntimeId]);
-  const loadError = archiveState.actorId === actorId ? archiveState.loadError : '';
   const reviewOpen = reviewActor === actorId;
+  useEffect(() => {
+    if (!actorId) return;
+    let active = true;
+    let generation = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      const request = ++generation;
+      listRecoveryArchives(actorId).then(next => {
+        if (!active || request !== generation) return;
+        // The current tab mirrors pending changes here, but only other
+        // writers' copies need review. Reuse summaries for unchanged copies.
+        setArchiveState((previous: any) => {
+          const prior = new Map<string, any>(previous.actorId === actorId
+            ? previous.records.map((entry: any) => [entry.record.id, entry]) : []);
+          const records = next.filter((record: any) => record.runtimeId !== currentRuntimeId).map((record: any) => {
+            const cached = prior.get(record.id);
+            return cached && cached.record.generation === record.generation && cached.record.raw === record.raw
+              ? cached : { record, ...getArchiveRecordSummary(record) };
+          });
+          return { actorId, records, loadError: '' };
+        });
+      }).catch(() => {
+        if (active && request === generation) {
+          setArchiveState({ actorId, records: [], loadError: 'Recovery archives are unavailable in this browser.' });
+        }
+      });
+    };
+    const stopListening = recoveryArchiveSync.subscribe(event => {
+      const data = (event as CustomEvent).detail;
+      if (data?.actorId !== actorId || data.runtimeId === currentRuntimeId || (!reviewOpen && !data.listChanged)) return;
+      // Coalesce writes from another tab while keeping an open review current.
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        refresh();
+      }, 250);
+    });
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      stopListening();
+      window.removeEventListener('focus', refresh);
+    };
+  }, [actorId, currentRuntimeId, reviewOpen]);
+
+  const records = archiveState.actorId === actorId ? archiveState.records : [];
+  const loadError = archiveState.actorId === actorId ? archiveState.loadError : '';
   const hasUnverifiedArchive = records.some(({ valid }: { valid: boolean }) => !valid);
 
   const currentRestoreContext = typeof getRestoreContext === 'function' ? getRestoreContext() : null;
 
   const makeRestorePlan = async (record: any, expectedScope: any = null) => {
-    if (!record || record.actorId !== actorId || !await archiveStillMatches(actorId, record)) {
+    if (!record || record.actorId !== actorId || !await recoveryArchiveMatches(record)) {
       throw new Error('This archive changed. Refresh the recovery list and inspect it again.');
     }
     const initialContext = getInitialRestoreContext(getRestoreContext, actorId, expectedScope);
@@ -402,7 +424,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
     };
     const context = await fetchFreshRestoreBoard(initialContext, scope, getRestoreContext);
     assertActiveRestoreScope(context, scope, actorId);
-    if (!await archiveStillMatches(actorId, record)) throw new Error('This archive changed. Refresh the recovery list and inspect it again.');
+    if (!await recoveryArchiveMatches(record)) throw new Error('This archive changed. Refresh the recovery list and inspect it again.');
     const { envelope, archivedBoard } = parseArchivedBoardForContext(record, context);
     const board = context.coordinator.getBoard(context.boardKey);
     if (!board || board.revision !== context.board.revision) throw new Error('The current board changed. Refresh it and inspect the archive again.');
@@ -552,7 +574,10 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
         setMessage('This archive changed and was not deleted. Refresh the page and check it again.');
         return;
       }
-      setArchiveState((current: any) => ({ ...current, records: current.records.filter((entry: any) => entry.id !== record.id) }));
+      recoveryArchiveSync.dispatch({ actorId, runtimeId: record.runtimeId, listChanged: true });
+      setArchiveState((current: any) => current.actorId === actorId
+        ? { ...current, records: current.records.filter((entry: any) => entry.record.id !== record.id) }
+        : current);
     } catch {
       setMessage('This archive could not be deleted. It was left unchanged.');
     } finally {

@@ -156,7 +156,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     const isAudio = item.data.linkType === 'audio';
     const isVideo = item.data.linkType === 'video';
     const isMediaLink = isAudio || isVideo;
-    const mediaLinkPrompt = isVideo ? 'Paste a link from YouTube or Vimeo' : 'Paste a link from Spotify or Soundcloud';
+    const mediaLinkPrompt = isVideo ? 'Paste a video link (YouTube or Vimeo)' : 'Paste an audio link (Spotify or SoundCloud)';
     const LinkTypeIcon = isAudio ? Music : isVideo ? Video : Link2;
     const accentColor = getItemAccentColor(item.data.color);
     const colorBar = accentColor ? <div aria-hidden="true" className="link-color-bar" style={{ backgroundColor: accentColor }} /> : null;

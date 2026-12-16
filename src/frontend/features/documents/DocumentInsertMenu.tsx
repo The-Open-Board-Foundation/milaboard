@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
+import { Plus } from 'lucide-react';
+import { ICON_SIZE } from '../../lib/uiScale';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
 import EmojiPicker from '../notes/LazyEmojiPicker';
 import DocumentBoardLinkPicker from './DocumentBoardLinkPicker';
@@ -14,6 +16,8 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { TextRange } from '../notes/noteTypes';
 
 interface InsertMenuPanelProps {
+  menuId: string;
+  variant: 'document' | 'note';
   triggerRef: RefObject<HTMLButtonElement | null>;
   editor: Editor | null;
   selectionRef: RefObject<TextRange | null>;
@@ -22,9 +26,9 @@ interface InsertMenuPanelProps {
   onOpenBoardLink: () => void;
 }
 
-function InsertMenuPanel({ triggerRef, editor, selectionRef, onClose, onOpenEmoji, onOpenBoardLink }: InsertMenuPanelProps) {
+function InsertMenuPanel({ menuId, variant, triggerRef, editor, selectionRef, onClose, onOpenEmoji, onOpenBoardLink }: InsertMenuPanelProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
-  usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-start', gap: 4 });
+  usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: variant === 'note' ? 'right-start' : 'bottom-start', narrowPlacement: 'bottom-start', gap: 4 });
 
   useLayoutEffect(() => {
     focusFirstMenuControl(menuRef.current);
@@ -70,10 +74,12 @@ function InsertMenuPanel({ triggerRef, editor, selectionRef, onClose, onOpenEmoj
   return createPortal(
     <ContextMenuSurface
       ref={menuRef}
-      id="document-insert-menu"
-      data-document-insert-menu
+      id={menuId}
+      data-document-insert-menu={variant === 'document' ? '' : undefined}
+      data-note-toolbar={variant === 'note' ? '' : undefined}
+      data-note-toolbar-menu={variant === 'note' ? '' : undefined}
       role="menu"
-      aria-label="Insert into document"
+      aria-label={variant === 'note' ? 'Insert into note' : 'Insert into document'}
       className="fixed w-55"
       style={{ zIndex: 'var(--z-menu)' }}
       onKeyDown={event => handleContextMenuKeyDown(event, menuRef.current, {
@@ -83,14 +89,15 @@ function InsertMenuPanel({ triggerRef, editor, selectionRef, onClose, onOpenEmoj
       onPointerDown={event => event.stopPropagation()}
     >
       <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={onOpenEmoji}>Emoji</ContextMenuRow>
-      <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertDivider}>Divider line</ContextMenuRow>
-      <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={onOpenBoardLink}>Link to board</ContextMenuRow>
-      <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertMention}>Mention</ContextMenuRow>
+      {editor?.schema.nodes.horizontalRule && <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertDivider}>Divider line</ContextMenuRow>}
+      {editor?.schema.nodes.boardLink && <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={onOpenBoardLink}>Link to board</ContextMenuRow>}
+      {editor?.schema.nodes.mention && <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertMention}>Mention</ContextMenuRow>}
     </ContextMenuSurface>, document.body
   );
 }
 
-export default function DocumentInsertMenu({ editor, disabled = false }: { editor: Editor | null; disabled?: boolean }) {
+export default function DocumentInsertMenu({ editor, disabled = false, variant = 'document' }: { editor: Editor | null; disabled?: boolean; variant?: 'document' | 'note' }) {
+  const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const selectionRef = useRef<TextRange | null>(null);
   const selectionEditorRef = useRef<Editor | null>(null);
@@ -187,15 +194,17 @@ export default function DocumentInsertMenu({ editor, disabled = false }: { edito
       variant="ghost"
       aria-haspopup="menu"
       aria-expanded={open && !disabled}
-      aria-controls="document-insert-menu"
+      aria-controls={open ? menuId : undefined}
       disabled={disabled}
-      className="rounded px-3 py-2 text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
+      className={variant === 'note' ? 'mila-editor-tool mila-editor-tool-labeled' : 'rounded px-3 py-2 text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50'}
+      title={variant === 'note' ? 'Insert into note' : undefined}
       onPointerDown={event => event.preventDefault()}
       onClick={toggle}
       onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); toggle(); } }}
-    >Insert<span aria-hidden="true" className="ml-1">⌄</span></Button>
-    {open && !disabled && <InsertMenuPanel triggerRef={triggerRef} editor={editor} selectionRef={selectionRef} onClose={close} onOpenEmoji={openEmoji} onOpenBoardLink={openBoardLink} />}
-    {emojiOpen && !disabled && <EmojiPicker anchor={emojiAnchor} selectedIcon={null} ariaLabel="Insert emoji" storagePrefix="mila:document-emoji" variant="compact" onSelect={insertEmoji} onClose={closeEmoji} />}
+    >{variant === 'note' && <Plus size={ICON_SIZE.md} aria-hidden="true" />}<span>Insert</span>
+      {variant === 'document' && <span aria-hidden="true" className="ml-1">⌄</span>}</Button>
+    {open && !disabled && <InsertMenuPanel menuId={menuId} variant={variant} triggerRef={triggerRef} editor={editor} selectionRef={selectionRef} onClose={close} onOpenEmoji={openEmoji} onOpenBoardLink={openBoardLink} />}
+    {emojiOpen && !disabled && <EmojiPicker anchor={emojiAnchor} selectedIcon={null} ariaLabel="Insert emoji" storagePrefix={variant === 'note' ? 'mila:note-emoji' : 'mila:document-emoji'} variant="compact" onSelect={insertEmoji} onClose={closeEmoji} />}
     {boardLinkOpen && !disabled && <DocumentBoardLinkPicker anchorRef={triggerRef} onClose={closeBoardLink} onChoose={insertBoardLink} />}
   </>;
 }

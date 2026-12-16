@@ -39,7 +39,7 @@ export default function PreferencesTab({ preferences, canvasSettings, updateUser
           />
 
           <div className="pt-0.5">
-            <div className="mb-2 text-ui-lg font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">Show "helpers" on cards</div>
+            <div className="mb-2 text-ui-lg font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">Card helpers</div>
             <div className="grid gap-1.25">
               <PreferenceRow
                 description='When a note is duplicated, ask "Keep this copy in sync?"'
@@ -50,7 +50,6 @@ export default function PreferencesTab({ preferences, canvasSettings, updateUser
               <PreferenceRow
                 description='When a note becomes too long, ask "Convert to a document?"'
                 checked={preferences.convertLongNotes}
-                disabled
                 onChange={(value: any) => updateUserSetting('convertLongNotes', value)}
                 compact
               />
@@ -83,7 +82,7 @@ export default function PreferencesTab({ preferences, canvasSettings, updateUser
           />
           <PreferenceRow
             title="Show undo/redo arrows"
-            description="A visual alternative to the standard ctrl+Z keyboard shortcut"
+            description="Show Undo and Redo in the board toolbar. Keyboard shortcuts stay available."
             checked={preferences.undoRedoArrows}
             onChange={(value: any) => updateUserSetting('undoRedoArrows', value)}
           />

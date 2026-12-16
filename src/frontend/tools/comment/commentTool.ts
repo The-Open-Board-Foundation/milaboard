@@ -9,7 +9,7 @@ import { CommentToolbarIcon } from '../toolbarIcons';
 import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 import { CommentSelectedSidebar, CommentEditingSidebar } from './commentViews';
 
-export const commentToolbar = { type: 'comment', label: 'Comment', icon: CommentToolbarIcon, draggable: true, editOnCreate: true, available: true, accent: 'bg-tool-comment text-white' } as const;
+export const commentToolbar = { id: 'comment', label: 'Comment', icon: CommentToolbarIcon, available: true, accent: 'bg-tool-comment text-white' } as const;
 
 export const commentSidebar: CardSidebarDefinition = {
   selected: slots => createElement(CommentSelectedSidebar, slots),
@@ -31,4 +31,4 @@ export class CommentTool extends BoardTool {
 
 }
 
-export const commentCard: CardDefinition = { type: 'comment', component: CommentCard, sidebar: commentSidebar, createTool: () => new CommentTool(), toolbar: commentToolbar };
+export const commentCard: CardDefinition = { type: 'comment', component: CommentCard, sidebar: commentSidebar, createTool: () => new CommentTool(), editOnCreate: true, toolbar: [commentToolbar] };

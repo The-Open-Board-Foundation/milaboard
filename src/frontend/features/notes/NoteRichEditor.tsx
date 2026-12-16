@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { Extension, type Editor, type Content } from '@tiptap/core';
+import type { Editor, Content } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { DOMParser as ProseMirrorDOMParser, Slice, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
-import { Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { getNoteContent, getNoteText, isPlainTextNoteWithinLimits, validateNoteContent } from '../../../shared/domain/noteContent';
 import { isValidTaskDue } from '../../../shared/domain/taskDueDate';
 import { MAX_ITEM_DATA_BYTES } from '../../../shared/domain/limits';
@@ -358,7 +358,7 @@ function splitTaskAtSelection(editor: Editor): [NoteNode, NoteNode] | null {
 }
 
 
-interface NoteRichEditorProps {data?: unknown, content?: NoteNode | string | null, value?: unknown, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, focusOnMount?: boolean, itemPresentationKey?: string | null, activeRecoveryScopeKey?: string|null, recoveryTaskId?: string|null, recoveryRowId?: string|null, recoveryColumnId?: string|null, recoverySourceData?: ItemData, searchQuery?: string|null, searchMode?: 'phrase'|'word', onChange?(content: NoteNode | string, height?: number, reason?: 'document'|'measure'): void, onCompositionDraft?: (snapshot:{content:object,domText:string}) => boolean, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?(before: NoteNode, after: NoteNode): void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, todoTaskClipboard?: TodoClipboardTask|null, todoTaskCutPending?: boolean, createTodoTaskCutReference?: (details:{content:object,completed:boolean})=>CutReference|null, onTodoTaskCut?: (request: {taskId:string,expectedTask:object,mutationId?:string,isCurrentEditor:()=>boolean}) => Promise<boolean>|boolean, onTodoTaskCutFailure?: (taskId:string,message:string)=>void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}
+interface NoteRichEditorProps {data?: unknown, content?: NoteNode | string | null, value?: unknown, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, focusOnMount?: boolean, shouldFocusOnMount?: () => boolean, itemPresentationKey?: string | null, activeRecoveryScopeKey?: string|null, recoveryTaskId?: string|null, recoveryRowId?: string|null, recoveryColumnId?: string|null, recoverySourceData?: ItemData, searchQuery?: string|null, searchMode?: 'phrase'|'word', onChange?(content: NoteNode | string, height?: number, reason?: 'document'|'measure'): void, onCompositionDraft?: (snapshot:{content:object,domText:string}) => boolean, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?(before: NoteNode, after: NoteNode): void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, todoTaskClipboard?: TodoClipboardTask|null, todoTaskCutPending?: boolean, createTodoTaskCutReference?: (details:{content:object,completed:boolean})=>CutReference|null, onTodoTaskCut?: (request: {taskId:string,expectedTask:object,mutationId?:string,isCurrentEditor:()=>boolean}) => Promise<boolean>|boolean, onTodoTaskCutFailure?: (taskId:string,message:string)=>void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}
 
 const EDITOR_PROP_DEFAULTS = {
   mode: 'note',
@@ -748,7 +748,7 @@ function captureCommentComposition(editor: Editor, dom: HTMLElement, domText: st
 
 
 export default function NoteRichEditor(props: NoteRichEditorProps) {
-  const { data, content: suppliedContent, value, placeholder, mode, editable, focusOnMount, itemPresentationKey, activeRecoveryScopeKey, recoveryTaskId, recoveryRowId, recoveryColumnId, recoverySourceData, searchQuery, searchMode, onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, calloutPickerRequest, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange } = resolveEditorProps(props);
+  const { data, content: suppliedContent, value, placeholder, mode, editable, focusOnMount, shouldFocusOnMount, itemPresentationKey, activeRecoveryScopeKey, recoveryTaskId, recoveryRowId, recoveryColumnId, recoverySourceData, searchQuery, searchMode, onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, calloutPickerRequest, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange } = resolveEditorProps(props);
   const { registerEditor, unregisterEditor, trackEditorFinish } = useNoteEditing();
   const editorDraftRecovery: { saveDraft?: (draft: {
     boardScope: string; containerId: string | null; itemId: string; baseContent: object;
@@ -842,21 +842,10 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
     return flattened;
   }, [reportValidationError]);
 
-  // These refs are read only when ProseMirror filters a later transaction.
-  // eslint-disable-next-line react-hooks/refs
-  const taskCutGuardExtension = mode === 'todo' ? Extension.create({
-    name: 'todoTaskCutPendingGuard',
-    addProseMirrorPlugins: () => [new Plugin({
-      filterTransaction: transaction => !latest.current.todoTaskCutPending
-        || !transaction.docChanged || allowingTaskCutSyncRef.current
-    })]
-  }) : null;
-
   const clipboardContext: ClipboardContext = { mode, latest, rejectedPasteRef, acceptTaskPaste, reportValidationError };
 
   const editor: Editor = useEditor({
-    extensions: [...getBaseExtensions(mode),
-      ...(taskCutGuardExtension ? [taskCutGuardExtension] : []), NoteContentGuard.configure({
+    extensions: [...getBaseExtensions(mode), NoteContentGuard.configure({
       onValidationError: reportValidationError,
       validateContent: getContentValidator(mode)
     })],
@@ -1070,6 +1059,26 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
   }, [applyEmptyTextStyleSilently, editor, emptyTextStyle, mode, readEmptyTextStyle, reportEmptyTextStyle]);
 
   useLayoutEffect(() => {
+    if (!editor || mode !== 'todo') return;
+    const key = new PluginKey('todoTaskCutPendingGuard');
+    const guard = new Plugin({
+      key,
+      filterTransaction: transaction => !latest.current.todoTaskCutPending
+        || !transaction.docChanged || allowingTaskCutSyncRef.current
+    });
+    const mountGuard = () => {
+      const view = getMountedEditorView(editor);
+      if (view && !key.get(view.state)) editor.registerPlugin(guard);
+    };
+    mountGuard();
+    editor.on('mount', mountGuard);
+    return () => {
+      editor.off('mount', mountGuard);
+      if (getMountedEditorView(editor)) editor.unregisterPlugin(key);
+    };
+  }, [editor, mode]);
+
+  useLayoutEffect(() => {
     finishEditorRef.current = () => {
       if (getMountedEditorView(editor)?.composing) return false;
       return trackEditorFinish(editor, latest.current.onFinish?.(), itemPresentationKey);
@@ -1156,24 +1165,21 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
     const view = getMountedEditorView(editor);
     if (!editor || mode !== 'note' || !view?.dom?.isConnected) return undefined;
     const requestedOrdinal = initialCalloutRequestRef.current;
-    if (typeof requestedOrdinal !== 'number' || !Number.isInteger(requestedOrdinal)) {
-      editor.commands.focus('end');
-      return undefined;
-    }
-    const openRequestedCallout = () => {
-      // Keep the request until this frame runs. StrictMode can cancel the first
-      // effect frame during its setup/cleanup check.
+    if (typeof requestedOrdinal !== 'number' || !Number.isInteger(requestedOrdinal)) return undefined;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active || !view.dom.isConnected) return;
       initialCalloutRequestRef.current = null;
-      const position = findCalloutPosition(editor, requestedOrdinal);
-      const nodeDOM = position !== null ? view.nodeDOM(position) : null;
-      const anchor = nodeDOM instanceof Element ? nodeDOM.querySelector('.note-callout-icon') : null;
-      if (position !== null && anchor instanceof HTMLElement) openCalloutPickerAt(position, anchor);
-      else editor.commands.focus('end');
+      if (!shouldFocusOnMount || shouldFocusOnMount()) {
+        const position = findCalloutPosition(editor, requestedOrdinal);
+        const nodeDOM = position !== null ? view.nodeDOM(position) : null;
+        const anchor = nodeDOM instanceof Element ? nodeDOM.querySelector('.note-callout-icon') : null;
+        if (position !== null && anchor instanceof HTMLElement) openCalloutPickerAt(position, anchor);
+      }
       latest.current.onCalloutPickerRequestHandled?.();
-    };
-    const frame = requestAnimationFrame(openRequestedCallout);
-    return () => cancelAnimationFrame(frame);
-  }, [editor, mode, openCalloutPickerAt]);
+    });
+    return () => { active = false; };
+  }, [editor, mode, openCalloutPickerAt, shouldFocusOnMount]);
 
   useEffect(() => {
     const view = getMountedEditorView(editor);
@@ -1183,15 +1189,41 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
   }, [editor, mode]);
 
   useEffect(() => {
-    const dom = getMountedEditorView(editor)?.dom;
-    if (!editor || mode !== 'note' || !dom?.isConnected || editor.isFocused) return undefined;
-    const activeElement = dom.ownerDocument.activeElement;
-    if (activeElement && activeElement !== dom.ownerDocument.body
-        && activeElement !== dom.ownerDocument.documentElement
-        && activeElement !== dom && !dom.contains(activeElement)) return undefined;
-    editor.commands.focus();
-    return undefined;
-  }, [editor, mode]);
+    if (!editor || mode !== 'note' || !editable) return;
+    let effectActive = true;
+    let queued = false;
+    let finished = false;
+    const focusMountedNote = () => {
+      queued = false;
+      if (!effectActive || finished) return;
+      const view = getMountedEditorView(editor);
+      if (!view?.dom.isConnected || view.composing || !editor.isEditable) return;
+      const doc = view.dom.ownerDocument;
+      const active = doc.activeElement;
+      if (view.dom.contains(active)) {
+        finished = true;
+        return;
+      }
+      const allowed = shouldFocusOnMount ? shouldFocusOnMount() : !active || active === doc.body || active === doc.documentElement;
+      finished = true;
+      if (!allowed) return;
+      view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
+      view.focus();
+    };
+    const requestFocus = () => {
+      if (!effectActive || queued || finished) return;
+      queued = true;
+      queueMicrotask(focusMountedNote);
+    };
+    requestFocus();
+    editor.on('create', requestFocus);
+    editor.on('mount', requestFocus);
+    return () => {
+      effectActive = false;
+      editor.off('create', requestFocus);
+      editor.off('mount', requestFocus);
+    };
+  }, [editable, editor, mode, shouldFocusOnMount]);
 
   useEffect(() => {
     if (!editor || (mode !== 'table-title' && !data)) return;
