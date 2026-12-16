@@ -10,12 +10,13 @@ import { TRASH_DRAG_TYPE } from '../features/trash/trashDragGesture';
 import { uiPx } from '../lib/uiScale';
 import { getBoardReferenceDropTarget } from '../features/boards/boardReferenceDropTarget';
 import { getUnsortedDropPosition } from '../features/unsorted/dropPosition';
+import { useRevealUnsortedItem } from '../features/unsorted/useRevealUnsortedItem';
 import { COLOR_SWATCH_DRAG_MIME } from '../../shared/domain/clipboardTypes';
 import { isBoardReferenceType } from '../tools/cardCapabilities';
-import { Button, EmptyState } from '@the-open-board-foundation/milaboard-design/react';
-
+import type { ToolItem } from '../tools/cardConfiguration';
 
 const VIRTUAL_LIST_MIN_ITEMS = 40;
+const DEFAULT_LIST_CONTENT_WIDTH = 338;
 
 function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClassName, innerStyle, children,
   observeRow, virtual, initiallyNear, keepMounted, item, attachments }: any) {
@@ -79,7 +80,12 @@ function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClass
 // Each type needs its own Unsorted context and, for some cards, a wrapper.
 const NOT_HANDLED = Symbol('not handled');
 
-function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, attachments, attachmentBasePath, getFileDownloadUrl, showDownloadLinks = true, publicFileDetailNavigation = false, onShowContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, deleteCompletedTasks = true, commentActions, interfaceScale, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem }: any, unsortedResizeContext: any) {
+function getFittedUnsortedDimensions(item: ToolItem, availableWidth: number) {
+  const dimensions = getItemDimensions(item);
+  return { ...dimensions, width: Math.min(dimensions.width, availableWidth) };
+}
+
+function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, attachments, attachmentBasePath, getFileDownloadUrl, showDownloadLinks = true, publicFileDetailNavigation = false, onShowContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, deleteCompletedTasks = true, commentActions, interfaceScale, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, availableWidth }: any, unsortedResizeContext: any) {
   // Comments need the Unsorted resize and interaction context.
   if (type === 'comment') {
     return toolRegistry.comment.render(item, {
@@ -108,7 +114,7 @@ function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, e
       isEditing: editingItemId === item.id,
       isColumnCard: false,
       isUnsorted: true,
-      availableWidth: 276,
+      availableWidth,
       readOnly,
       getItemDimensions,
       resizeContext: unsortedResizeContext,
@@ -140,6 +146,7 @@ function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, e
         : onOpenFilePreview,
       isUnsorted: true,
       onShowContextMenu,
+      availableWidth,
       readOnly,
       isSelected,
       isEditing: editingItemId === item.id,
@@ -161,7 +168,7 @@ function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, e
       isUnsorted: true,
       isColumnCard: false,
       interfaceScale,
-      availableWidth: 276,
+      availableWidth,
       readOnly,
       getItemDimensions,
       setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
@@ -188,7 +195,7 @@ function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, e
       readOnly,
       isBeingDragged: false,
       isOverValidDropTarget: false,
-      getItemDimensions,
+      getItemDimensions: candidate => getFittedUnsortedDimensions(candidate, availableWidth),
       onCardDragStart: undefined,
       itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
       titleTodoLists,
@@ -203,16 +210,16 @@ function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, e
   return NOT_HANDLED;
 }
 
-function renderUnsortedColumn({ item, isSelected, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, searchContext, attachments, attachmentBasePath, getFileDownloadUrl, onShowCardContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, onCardDragStart, columnDisplay, draggedColumnCard, draggedTodoTask, nestedSelection, setNestedSelection, drawingMode, deleteCompletedTasks = true, doubleClickNotes = true, isSpacePressed, setDrawingMode, boardRef, transform, commentActions, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationActive, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null }: any, unsortedResizeContext: any) {
+function renderUnsortedColumn({ item, isSelected, allowSelectedNoteClick, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, searchContext, attachments, attachmentBasePath, getFileDownloadUrl, onShowCardContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, onCardDragStart, columnDisplay, draggedColumnCard, draggedTodoTask, nestedSelection, setNestedSelection, drawingMode, deleteCompletedTasks = true, doubleClickNotes = true, isSpacePressed, setDrawingMode, boardRef, transform, commentActions, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationActive, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null, availableWidth }: any, unsortedResizeContext: any) {
   const editingCardId = editingItemId && (Array.isArray(item.data?.cards) ? item.data.cards : []).some((card: any) => card.id === editingItemId)
     ? editingItemId
     : null;
-  const displayDimensions = (candidate: any) => {
-    const dimensions = getItemDimensions(candidate);
-    return candidate.id === item.id ? { ...dimensions, width: Math.min(dimensions.width, 272) } : dimensions;
-  };
+  const displayDimensions = (candidate: ToolItem) => candidate.id === item.id
+    ? getFittedUnsortedDimensions(candidate, availableWidth)
+    : getItemDimensions(candidate);
   return toolRegistry.column.render(item, {
     isSelected,
+    allowSelectedNoteClick,
     isEditing: editingItemId === item.id,
     editingCardId,
     setEditingItem: readOnly ? undefined : onSetEditingItem,
@@ -267,7 +274,7 @@ function renderUnsortedColumn({ item, isSelected, childCounts, openBoard, onBoar
 }
 
 function UnsortedItemPreview(props: any) {
-  const { item, isSelected, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, onShowContextMenu, onOpenFilePreview, itemPresentationScope, commentActions, resizeContext, interfaceScale, presentationActive, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null } = props;
+  const { item, isSelected, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, onShowContextMenu, onOpenFilePreview, itemPresentationScope, commentActions, resizeContext, interfaceScale, presentationActive, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null, availableWidth } = props;
   const type = item.type || 'note';
   const displayText = getItemDisplayText(item);
   const unsortedResizeContext = resizeContext ? { ...resizeContext, viewportScale: interfaceScale } : undefined;
@@ -296,6 +303,9 @@ function UnsortedItemPreview(props: any) {
       isSelected,
       isEditing: editingItemId === item.id,
       isUnsorted: true,
+      allowSelectedNoteClick: props.allowSelectedNoteClick,
+      drawingMode: props.drawingMode,
+      presentationActive,
       setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
       onDelete: () => onDeleteItem?.(item.id),
@@ -313,7 +323,7 @@ function UnsortedItemPreview(props: any) {
       isSelected,
       isEditing: editingItemId === item.id,
       isUnsorted: true,
-      availableWidth: 276,
+      availableWidth,
       interfaceScale,
       setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
@@ -354,6 +364,9 @@ const getActiveToolbarDropPreview = (preview: any, dragToken: any, dropTargetIte
   if (dropTargetItemId && preview?.targetItemId && dropTargetItemId === preview.targetItemId) return null;
   return preview;
 };
+
+const isUnsortedControlOrCard = (target: Element | null) =>
+  Boolean(target?.closest('[data-unsorted-item-id], button, input, textarea, select, a, [role="button"], [role="menu"], [role="dialog"], [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], [data-column-card-id]'));
 
 const isUnsortedListItem = (item: any) => item && typeof item === 'object' && item.type !== 'arrow';
 
@@ -426,6 +439,8 @@ export default function UnsortedPanel({
   activeToolbarDragToken = null,
   toolbarDropTargetItemId = null,
   onShowContextMenu,
+  onShowBlankContextMenu,
+  revealItemId,
   onShowCardContextMenu,
   commentActions,
   presentationActive = false,
@@ -439,7 +454,16 @@ export default function UnsortedPanel({
   const count = items.filter(isUnsortedListItem).length;
   const [toolbarDropPreview, setToolbarDropPreview] = useState<any>(null);
   const [unsortedListContentWidth, setUnsortedListContentWidth] = useState(0);
+  const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
+  const itemWidth = unsortedListContentWidth > 0 ? unsortedListContentWidth / scale : DEFAULT_LIST_CONTENT_WIDTH;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeButtonUsedRef = useRef(false);
   const unsortedListRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (isOpen || !closeButtonUsedRef.current) return;
+    closeButtonUsedRef.current = false;
+    if (document.activeElement === document.body) triggerRef.current?.focus({ preventScroll: true });
+  }, [isOpen]);
   const rowObserverRef = useRef<IntersectionObserver | null>(null);
   const rowVisibilityRef = useRef(new WeakMap<Element, (visible: boolean) => void>());
   const observeRow = useCallback((row: Element, setNear: (visible: boolean) => void) => {
@@ -490,6 +514,8 @@ export default function UnsortedPanel({
     observer.observe(list);
     return () => observer.disconnect();
   }, [interfaceScale, isOpen, visibleItems.length]);
+
+  useRevealUnsortedItem(unsortedListRef, isOpen ? revealItemId : null, visibleItems.length);
 
   const showToolbarDropPreview: any = isOpen && hasSupportedToolbarDrag
     ? getActiveToolbarDropPreview(toolbarDropPreview, activeToolbarDragToken, toolbarDropTargetItemId)
@@ -606,21 +632,21 @@ export default function UnsortedPanel({
   };
 
   const presenceBadge = onlineCount > 0 && (
-    <span className="shrink-0 rounded-full bg-surface px-2 py-1 text-ui-xs text-ink shadow" title="People viewing this board">
+    <span className="max-w-full truncate rounded-full bg-surface px-2 py-1 text-ui-xs text-ink shadow" title={`${onlineCount} people viewing this board`}>
       {onlineCount} online
     </span>
   );
 
   if (!isOpen) {
     return (
-      <div className="absolute right-5 top-5 z-bar flex items-center gap-2">
+      <div className="mila-unsorted-trigger-position absolute z-bar flex items-center gap-2">
         {presenceBadge}
-        <Button
+        <button
+          ref={triggerRef}
           type="button"
-          variant="ghost"
-          size="small"
           id="unsorted-dropzone"
-          className={`h-auto rounded-ui-sm border-0 bg-unsorted-button pb-1.75 pl-2 pr-2.75 pt-1.25 text-ui-sm font-normal leading-[1.25] text-unsorted-button-text ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
+          data-note-toolbar
+          className={`mila-unsorted-trigger rounded-ui-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-current ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
           onClick={onOpen}
           onDragEnter={handleDragOver}
           onDragOver={handleDragOver}
@@ -628,7 +654,7 @@ export default function UnsortedPanel({
           onDrop={handleDrop}
         >
           <span className="font-bold">{count}</span>{'\u00a0'}Unsorted
-        </Button>
+        </button>
       </div>
     );
   }
@@ -667,7 +693,7 @@ export default function UnsortedPanel({
   );
 
   const renderEmptyList = () => (
-    <div data-unsorted-list className="relative flex flex-1 items-center justify-center" style={{ padding: `${uiPx(20)} ${uiPx(20)} ${uiPx(7.5)}` }}>
+    <div data-unsorted-list className="mila-unsorted-empty relative flex flex-1 items-center justify-center">
       {(showToolbarDropPreview?.empty || itemDropPreview?.empty) && (
         <div
           aria-hidden="true"
@@ -680,7 +706,7 @@ export default function UnsortedPanel({
           }}
         />
       )}
-      <EmptyState title="A place to put things while you decide where they should go" className="relative text-center select-none" />
+      <p className="relative select-none">A place to put things while you decide<br />where they should go</p>
     </div>
   );
 
@@ -692,36 +718,39 @@ export default function UnsortedPanel({
       data-reserve-canvas-space={reserveCanvasSpace || undefined}
       tabIndex={-1}
       inert={presentationFocusItem ? true : undefined}
+      onContextMenu={event => {
+        if (event.defaultPrevented || !onShowBlankContextMenu) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (!event.currentTarget.contains(target) || isUnsortedControlOrCard(target)) return;
+        onShowBlankContextMenu(event);
+      }}
       onPointerDownCapture={event => {
         const target = event.target instanceof Element ? event.target : null;
-        if (target?.closest('[data-unsorted-item-id], button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], [data-column-card-id]')) return;
+        if ((event.button === 2 && onShowBlankContextMenu) || isUnsortedControlOrCard(target)) return;
         if (onClearUnsortedSelection?.() !== false) event.currentTarget.focus({ preventScroll: true });
       }}
       onDragEnter={handleDragOver}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`absolute inset-y-0 right-0 z-bar flex max-w-full flex-col shadow-xl mila-unsorted-panel ${isDraggingOver ? 'ring-2 ring-inset ring-white' : ''}`}
-      style={{
-        width: `calc(380px * ${Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1})`,
-        backgroundColor: 'var(--mila-board-unsorted-bg)',
-        boxShadow: 'inset 1px 0 0 var(--mila-board-unsorted-border), -8px 0 24px color-mix(in srgb, var(--mila-black) 15%, transparent)'
-      }}
+      className={`mila-unsorted-panel absolute inset-y-0 right-0 z-bar flex max-w-full flex-col ${isDraggingOver ? 'outline outline-2 -outline-offset-2 outline-white' : ''}`}
     >
       {/* Header */}
-      <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3" style={{ height: uiPx(50), boxShadow: '0 1px 0 var(--mila-board-unsorted-border)' }}>
-        <div className="flex min-w-0 justify-start">{presenceBadge}</div>
-        <span className="font-semibold select-none" style={{ fontSize: uiPx(14), color: 'var(--mila-text-primary)' }}>Unsorted</span>
-        <Button
+      <div className="mila-unsorted-header grid shrink-0 items-center">
+        <div className="mila-unsorted-presence flex min-w-0 justify-start">{presenceBadge}</div>
+        <h2 className="mila-unsorted-title select-none">Unsorted</h2>
+        <button
           type="button"
-          variant="ghost"
-          size="small"
-          className="justify-self-end hover:opacity-100 opacity-70"
-          style={{ fontSize: uiPx(12), color: 'var(--mila-board-unsorted-text)' }}
-          onClick={onClose}
+          data-note-toolbar
+          data-unsorted-close
+          className="mila-unsorted-close justify-self-end rounded-ui-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+          onClick={async () => {
+            closeButtonUsedRef.current = true;
+            if (await onClose() === false) closeButtonUsedRef.current = false;
+          }}
         >
           Close
-        </Button>
+        </button>
       </div>
 
       {/* Item list / empty state */}
@@ -729,20 +758,32 @@ export default function UnsortedPanel({
         <div
           ref={unsortedListRef}
           data-unsorted-list
-          className="relative flex-1 overflow-y-auto flex flex-col"
-          style={{
-            padding: `${uiPx(20)} ${uiPx(21)} ${uiPx(7.5)}`,
-            rowGap: 'calc(10px * var(--mila-ui-scale) + 2px)'
-          }}
+          className="mila-unsorted-list relative flex min-h-0 flex-1 flex-col overflow-y-auto"
         >
           {visibleItems.map((item: any, index: any) => {
             const surfaceOwnedByTool = item?.type === 'note' || item?.type === 'column' || item?.type === 'table' || item?.type === 'color';
             const isSelected = selectedIdSet.has(item.id);
             const canEnterNote = item.type === 'note' && !readOnly && !drawingMode && !presentationActive && editingItemId !== item.id;
+            const allowSelectedNoteClick = canSelectItems && !readOnly && !drawingMode && !presentationActive
+              && !editingItemId && selectedIdSet.size <= 1
+              && (item.type === 'note' ? isSelected && !nestedSelection : item.type === 'column' && nestedSelection?.columnId === item.id);
+            const trackNoteClick = item.type === 'note' && allowSelectedNoteClick;
+            const onRowPointerDown = (event: React.PointerEvent<HTMLElement>) => {
+              const target = event.target instanceof Element ? event.target : null;
+              const boardReferenceTarget = target?.closest('[data-board-reference-item]');
+              const isBoardReference = isBoardReferenceType(item.type);
+              const controlTarget = target?.closest('input, textarea, select, button, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], [data-column-card-id]');
+              if (event.button !== 0 || !canSelectItems || editingItemId === item.id
+                  || (boardReferenceTarget && isBoardReference && (event.ctrlKey || event.metaKey))
+                  || (controlTarget && !(boardReferenceTarget && isBoardReference && controlTarget === boardReferenceTarget))) return;
+              if (onPrepareUnsortedItemPointerDown?.(event, item) === false) return;
+              onItemPointerDown?.(event, item);
+              event.currentTarget.focus({ preventScroll: true });
+            };
             return (
             <ScaledUnsortedItem
               key={typeof item?.id === 'string' ? item.id : index}
-              scale={interfaceScale}
+              scale={scale}
               virtual={virtual}
               initiallyNear={index < 12}
               observeRow={observeRow}
@@ -751,9 +792,7 @@ export default function UnsortedPanel({
                 || toolbarDropTargetItemId === item.id}
               item={item}
               attachments={attachments}
-              width={unsortedListContentWidth > 0
-                ? unsortedListContentWidth / (Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1)
-                : 276}
+              width={itemWidth}
               initialHeight={getItemDimensions(item).height}
               itemProps={{
                 'data-unsorted-item-id': item?.id,
@@ -768,18 +807,9 @@ export default function UnsortedPanel({
                   event.stopPropagation();
                   onSetEditingItem?.(item.id);
                 },
-                onPointerDownCapture: (event: any) => {
-                const target = event.target instanceof Element ? event.target : null;
-                const boardReferenceTarget = target?.closest('[data-board-reference-item]');
-                const isBoardReference = isBoardReferenceType(item.type);
-                const controlTarget = target?.closest('input, textarea, select, button, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], [data-column-card-id]');
-                if (event.button !== 0 || !canSelectItems || editingItemId === item.id
-                    || (boardReferenceTarget && isBoardReference && (event.ctrlKey || event.metaKey))
-                    || (controlTarget && !(boardReferenceTarget && isBoardReference && controlTarget === boardReferenceTarget))) return;
-                if (onPrepareUnsortedItemPointerDown?.(event, item) === false) return;
-                onItemPointerDown?.(event, item);
-                event.currentTarget.focus({ preventScroll: true });
-                },
+                // Let the selected note record the gesture before the pickup handler stops propagation.
+                onPointerDownCapture: trackNoteClick ? undefined : onRowPointerDown,
+                onPointerDown: trackNoteClick ? onRowPointerDown : undefined,
                 onClick: (event: any) => {
                 if (!presentationActive) return;
                 event.stopPropagation();
@@ -791,7 +821,7 @@ export default function UnsortedPanel({
               innerStyle={surfaceOwnedByTool ? { backgroundColor: 'transparent', borderWidth: 0, borderStyle: 'none', boxShadow: 'none' } : { backgroundColor: 'var(--mila-column-card-bg)', borderColor: 'var(--mila-column-card-border)', borderWidth: 1, borderStyle: 'solid' }}
             >
                 <ItemRenderBoundary resetType={item?.type} resetKey={item?.data}>
-                <UnsortedItemPreview item={item} isSelected={isSelected} childCounts={childCounts} openBoard={openBoard} onBoardReferenceGesture={onBoardReferenceGesture} theme={theme} readOnly={readOnly} editingItemId={editingItemId} onSetEditingItem={onSetEditingItem} onUpdateItemData={onUpdateItemData} onDeleteItem={onDeleteItem} searchContext={searchContext} attachments={attachments} attachmentBasePath={attachmentBasePath} getFileDownloadUrl={getFileDownloadUrl} showDownloadLinks={showDownloadLinks} publicFileDetailNavigation={publicFileDetailNavigation} onShowContextMenu={onShowContextMenu} onShowCardContextMenu={onShowCardContextMenu} onOpenFilePreview={onOpenFilePreview} itemPresentationScope={itemPresentationScope} taskAssignmentCopySource={taskAssignmentCopySource} onCardDragStart={onCardDragStart} columnDisplay={columnDisplay} draggedTodoTask={draggedTodoTask?.containerId === item.id ? draggedTodoTask : null} draggedColumnCard={draggedColumnCard?.columnId === item.id ? draggedColumnCard : null} nestedSelection={nestedSelection} setNestedSelection={setNestedSelection} drawingMode={drawingMode} deleteCompletedTasks={deleteCompletedTasks} doubleClickNotes={doubleClickNotes} isSpacePressed={isSpacePressed} setDrawingMode={setDrawingMode} boardRef={boardRef} transform={transform} commentActions={commentActions} resizeContext={resizeContext} interfaceScale={interfaceScale} use24HourTime={use24HourTime} tableLocale={tableLocale} currencyDefault={currencyDefault} titleTodoLists={titleTodoLists} beginContentInteraction={beginContentInteraction} endContentInteraction={endContentInteraction} presentationActive={presentationActive} presentationFocusEnabled={presentationFocusEnabled} presentationHideComments={presentationHideComments} onFocusPresentationItem={onFocusPresentationItem} toolbarDropTargetItemId={toolbarDropTargetItemId} />
+                <UnsortedItemPreview item={item} allowSelectedNoteClick={allowSelectedNoteClick} availableWidth={itemWidth} isSelected={isSelected} childCounts={childCounts} openBoard={openBoard} onBoardReferenceGesture={onBoardReferenceGesture} theme={theme} readOnly={readOnly} editingItemId={editingItemId} onSetEditingItem={onSetEditingItem} onUpdateItemData={onUpdateItemData} onDeleteItem={onDeleteItem} searchContext={searchContext} attachments={attachments} attachmentBasePath={attachmentBasePath} getFileDownloadUrl={getFileDownloadUrl} showDownloadLinks={showDownloadLinks} publicFileDetailNavigation={publicFileDetailNavigation} onShowContextMenu={onShowContextMenu} onShowCardContextMenu={onShowCardContextMenu} onOpenFilePreview={onOpenFilePreview} itemPresentationScope={itemPresentationScope} taskAssignmentCopySource={taskAssignmentCopySource} onCardDragStart={onCardDragStart} columnDisplay={columnDisplay} draggedTodoTask={draggedTodoTask?.containerId === item.id ? draggedTodoTask : null} draggedColumnCard={draggedColumnCard?.columnId === item.id ? draggedColumnCard : null} nestedSelection={nestedSelection} setNestedSelection={setNestedSelection} drawingMode={drawingMode} deleteCompletedTasks={deleteCompletedTasks} doubleClickNotes={doubleClickNotes} isSpacePressed={isSpacePressed} setDrawingMode={setDrawingMode} boardRef={boardRef} transform={transform} commentActions={commentActions} resizeContext={resizeContext} interfaceScale={interfaceScale} use24HourTime={use24HourTime} tableLocale={tableLocale} currencyDefault={currencyDefault} titleTodoLists={titleTodoLists} beginContentInteraction={beginContentInteraction} endContentInteraction={endContentInteraction} presentationActive={presentationActive} presentationFocusEnabled={presentationFocusEnabled} presentationHideComments={presentationHideComments} onFocusPresentationItem={onFocusPresentationItem} toolbarDropTargetItemId={toolbarDropTargetItemId} />
               </ItemRenderBoundary>
             </ScaledUnsortedItem>
             );

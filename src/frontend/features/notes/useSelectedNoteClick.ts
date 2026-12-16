@@ -7,7 +7,7 @@ export type NoteClickPoint = { left: number; top: number };
 const hasModifier = (event: MouseEvent | PointerEvent) =>
   event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
 
-const isNoteControl = (target: EventTarget | null) => isCanvasNavigationTargetExcluded(target)
+export const isNoteControl = (target: EventTarget | null) => isCanvasNavigationTargetExcluded(target)
   || (target instanceof Element && Boolean(target.closest('[data-note-toolbar], [data-attached-comment-request]')));
 
 /** Record selection before the board's pointer-down handler can change it. */

@@ -1185,14 +1185,14 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     return Boolean(targets?.some(({ item }: any) => hasPasteStyleChange(item, packet.style)));
   }, [clipboardRef, operationCoordinator, readOnly, snapshot]);
 
-  const canPasteItems = useCallback((stateOverride: any = null) => {
+  const canPasteItems = useCallback((stateOverride: any = null, section?: typeof SECTION_UNSORTED) => {
     const current = stateOverride || snapshot();
     const packet = clipboardRef.current;
     if (packet?.version !== 1 || !packet.entries?.length || !packet.source || !clipboardViewCanPaste(current, readOnly)) return false;
     if (packet.source.actorIdentity !== current.actorIdentity
       || (packet.source.ownerUserId !== current.ownerUserId && !isSupportedCrossOwnerLabelCopy(packet, current))
       || operationCoordinator.hasActiveInteraction) return false;
-    return true;
+    return section !== SECTION_UNSORTED || packet.entries.every((entry: any) => entry.item.type !== 'arrow');
   }, [clipboardRef, operationCoordinator, readOnly, snapshot]);
 
   const pasteStyles = useCallback(() => {

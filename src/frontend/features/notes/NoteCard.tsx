@@ -1,6 +1,6 @@
 import NoteRichEditor from './OnDemandNoteRichEditor';
 import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
-import { useSelectedNoteClick, type NoteClickPoint } from './useSelectedNoteClick';
+import { isNoteControl, useSelectedNoteClick, type NoteClickPoint } from './useSelectedNoteClick';
 import { useBufferedNoteEditorFocusIntent } from './useNoteEditorFocusIntent';
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
@@ -41,11 +41,11 @@ function isEmptyHeadingContent(content: any) {
     && !(content.content[0]?.content || []).length;
 }
 
-function getNextNoteHeight(data: any, contentHeight: number | undefined, usesCanvasSpacing: boolean) {
+function getNextNoteHeight(data: any, contentHeight: number | undefined) {
   const minimumHeight = Number.isFinite(data.minHeight) ? data.minHeight : 0;
-  const defaultHeight = usesCanvasSpacing ? getDefaultItemDimensions('note').height : 68;
+  const defaultHeight = getDefaultItemDimensions('note').height;
   if (contentHeight === undefined || !Number.isFinite(contentHeight)) return data.height || defaultHeight;
-  return Math.max(defaultHeight, minimumHeight, contentHeight + (usesCanvasSpacing ? 0 : 44));
+  return Math.max(defaultHeight, minimumHeight, contentHeight);
 }
 
 const positiveFiniteOrNull = (value: unknown) => (Number.isFinite(value) && (value as number) > 0 ? value as number : null);
@@ -185,13 +185,12 @@ function EmptyHeadingPlaceholder({ heading }: { heading: any }) {
   return <div className="note-rich-content w-full min-h-[24px] text-sm break-words" style={PLACEHOLDER_STYLE}><Tag style={{ textAlign: align === 'center' || align === 'left' ? align : undefined }}>Start typing...</Tag></div>;
 }
 
-function NoteReadContent({ data, content, searchQuery, isEmptyHeading, usesCanvasSpacing, onCalloutIconClick }: any) {
+function NoteReadContent({ data, content, searchQuery, isEmptyHeading, onCalloutIconClick }: any) {
   if (getNoteText(data) || content.content?.some(hasCallout)) {
     return <NoteContentView data={data} className="w-full min-h-[24px] text-sm break-words" searchQuery={searchQuery} onCalloutIconClick={onCalloutIconClick} />;
   }
   if (isEmptyHeading) return <EmptyHeadingPlaceholder heading={content.content[0]} />;
-  if (usesCanvasSpacing) return <div className="note-rich-content w-full" style={PLACEHOLDER_STYLE}><p>Start typing...</p></div>;
-  return <span className="w-full" style={PLACEHOLDER_STYLE}>Start typing...</span>;
+  return <div className="note-rich-content w-full" style={PLACEHOLDER_STYLE}><p>Start typing...</p></div>;
 }
 
 function NoteSyncedBadgeControl({ item, isLive, syncedNoteLocations }: { item: CardProps['item']; isLive: boolean; syncedNoteLocations: ReturnType<typeof useSyncedNoteLocations> }) {
@@ -202,7 +201,7 @@ function NoteSyncedBadgeControl({ item, isLive, syncedNoteLocations }: { item: C
     onToggle={(target: HTMLElement) => syncedNoteLocations?.toggle(item, target)} />;
 }
 
-function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, setCalloutPickerRequest, itemActions, setEditing, onChange, onFinish, onOpenCalloutPicker, isEmptyHeading, usesCanvasSpacing, paddingClass }: any) {
+function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, setCalloutPickerRequest, itemActions, setEditing, onChange, onFinish, onOpenCalloutPicker, isEmptyHeading }: any) {
   const { isEditing, isUnsorted, readOnly, onDelete } = ctx;
   const editorHost = useRef<HTMLDivElement>(null);
   const scope: string = ctx.itemPresentationKey ?? item.id;
@@ -227,9 +226,9 @@ function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, s
   );
 
   if (isEditing && !readOnly) {
-    return <div ref={editorHost} className={`w-full min-w-0 flex items-center ${paddingClass}`} onPointerDown={event => event.stopPropagation()}>
+    return <div ref={editorHost} className="w-full min-w-0 flex items-center" onPointerDown={event => event.stopPropagation()}>
       <NoteRichEditor loading={<NoteReadContent data={item.data} content={content} searchQuery={searchQuery}
-        isEmptyHeading={isEmptyHeading} usesCanvasSpacing={usesCanvasSpacing} onCalloutIconClick={null} />} itemPresentationKey={ctx.itemPresentationKey} shouldFocusOnMount={shouldFocusOnMount} takePendingText={takePendingText}
+        isEmptyHeading={isEmptyHeading} onCalloutIconClick={null} />} itemPresentationKey={ctx.itemPresentationKey} shouldFocusOnMount={shouldFocusOnMount} takePendingText={takePendingText}
           focusPoint={clickPoint?.scope === scope ? clickPoint.point : null}
           data={item.data}
           placeholder={isEmptyHeading ? 'Start typing...' : undefined}
@@ -238,10 +237,18 @@ function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, s
           calloutPickerRequest={calloutPickerRequest} onCalloutPickerRequestHandled={() => setCalloutPickerRequest(null)} />
     </div>;
   }
-  return <div className={`w-full min-w-0 flex items-center ${paddingClass} cursor-pointer overflow-hidden select-none`}
+  return <div className="w-full min-w-0 flex items-center cursor-pointer overflow-hidden select-none"
     {...clickHandlers}
-    onDoubleClick={event => { if (isUnsorted && !readOnly) { event.stopPropagation(); itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); setEditing(true); } }}>
-    <NoteReadContent data={item.data} content={content} searchQuery={searchQuery} isEmptyHeading={isEmptyHeading} usesCanvasSpacing={usesCanvasSpacing} onCalloutIconClick={readOnly ? null : onOpenCalloutPicker} />
+    onDoubleClick={event => {
+      if (!isUnsorted) return;
+      event.stopPropagation();
+      if (event.defaultPrevented || readOnly || ctx.drawingMode || ctx.presentationActive || ctx.isBeingDragged
+          || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey
+          || event.shiftKey || isNoteControl(event.target)) return;
+      itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
+      setEditing(true);
+    }}>
+    <NoteReadContent data={item.data} content={content} searchQuery={searchQuery} isEmptyHeading={isEmptyHeading} onCalloutIconClick={readOnly ? null : onOpenCalloutPicker} />
   </div>;
 }
 
@@ -257,8 +264,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
   const { searchContext } = useLinkLabelContext();
   const searchQuery = getCardTextSearchQuery(ctx, searchContext);
   const isCanvasNote = !isColumnCard && !isUnsorted;
-  const isColumnNote = Boolean(isColumnCard && !isUnsorted);
-  const usesCanvasSpacing = !isUnsorted;
+  const isColumnNote = Boolean(isColumnCard);
   const content = useMemo(() => getNoteContent(noteData) || createNoteContent(), [noteData]);
   const isEmptyHeading = isEmptyHeadingContent(content);
   const itemActions = useOptionalItemPresentationActions();
@@ -303,11 +309,11 @@ export default function NoteCard({ item, ctx }: CardProps) {
   const showHeightOverflow = useHeightOverflow(noteCardRef, isEditing, item.data.autoHeight, item.data.content, item.data.maxHeightGU, item.id);
 
   const updateContentAndHeight = (nextContent: unknown, contentHeight: number | undefined, reason = 'document') => {
-    const keepMeasuredHeight = !isColumnNote && typeof item.data.autoHeight !== 'boolean';
+    const keepMeasuredHeight = isCanvasNote && typeof item.data.autoHeight !== 'boolean';
     if (reason === 'measure' && !keepMeasuredHeight) return;
     const contentChanged = JSON.stringify(nextContent) !== JSON.stringify(content);
     if (!contentChanged && !keepMeasuredHeight) return;
-    const nextHeight = getNextNoteHeight(item.data, contentHeight, usesCanvasSpacing);
+    const nextHeight = getNextNoteHeight(item.data, contentHeight);
     if (contentChanged || nextHeight !== item.data.height || Object.hasOwn(item.data, 'text')) {
       updateItemData(item.id, (currentData: ItemData) => {
         const nextData: ItemData = { ...currentData, content: nextContent, height: nextHeight };
@@ -339,7 +345,6 @@ export default function NoteCard({ item, ctx }: CardProps) {
   const transparent = background === 'transparent';
   const isLive = !ctx.isPreview && !ctx.isTrashPreview;
   const canEditLayout = !readOnly && !isUnsorted;
-  const paddingClass = isUnsorted ? 'p-3' : '';
   const heightConstraints = getNoteHeightConstraints(item.data);
   const isNewHeightModel = heightConstraints.isModelNote;
   const style = buildNoteCardStyle({ dimensions, isUnsorted, isColumnNote, isNewHeightModel, heightConstraints, data: item.data, isEditing, background, foreground, transparent, isColumnCard, isSelected });
@@ -352,7 +357,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
         itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
       }
     }}
-      className={`relative box-border overflow-hidden shadow-sm ${isCanvasNote ? 'mila-canvas-note' : 'border'} ${isColumnNote ? 'mila-column-note' : ''} ${usesCanvasSpacing ? 'mila-note-card-typography' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
+      className={`relative box-border overflow-hidden shadow-sm mila-note-card-typography ${isCanvasNote ? 'mila-canvas-note' : ''} ${isColumnNote ? 'border mila-column-note' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
       style={style}>
       <NoteCardDecorations accent={accent} background={background} interfaceScale={interfaceScale} showHeightOverflow={showHeightOverflow}
         showOverflowFade={!isEditing && !isUnsorted && hasHeightLimit(item.data.autoHeight, item.data.maxHeightGU)} />
@@ -360,7 +365,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
       <NoteCardBody item={item} ctx={ctx} content={content} searchQuery={searchQuery}
         calloutPickerRequest={calloutPickerRequest} setCalloutPickerRequest={setCalloutPickerRequest}
         itemActions={itemActions} setEditing={setEditing} onChange={updateContentAndHeight} onFinish={finishEditing}
-        onOpenCalloutPicker={openCalloutPicker} isEmptyHeading={isEmptyHeading} usesCanvasSpacing={usesCanvasSpacing} paddingClass={paddingClass} />
+        onOpenCalloutPicker={openCalloutPicker} isEmptyHeading={isEmptyHeading} />
       <GitAttachmentBadges item={item} />
       <LinkLabelChips item={item} className="mila-note-label-chips" style={{ margin: '0 24px 12px' }}
         searchEnabled={isLive} />

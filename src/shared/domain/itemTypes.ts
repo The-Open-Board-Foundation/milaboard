@@ -39,7 +39,7 @@ export const ITEM_CAPABILITIES: Readonly<Record<BoardItemType, CardCapabilities>
   comment: { unsorted: true },
   draw: { attachedComments: true },
   document: { attachedComments: true, reactions: true, gitAttachments: true, unsorted: true },
-  file: { readOnlyOpen: true, readOnlyMenu: true, attachedComments: true, reactions: true },
+  file: { readOnlyOpen: true, readOnlyMenu: true, attachedComments: true, reactions: true, unsorted: true },
   link: { readOnlyMenu: true, attachedComments: true, reactions: true, unsorted: true },
   note: { attachedComments: true, reactions: true, gitAttachments: true, unsorted: true },
   shortcut: { boardReference: true, readOnlyOpen: true, readOnlyMenu: true },

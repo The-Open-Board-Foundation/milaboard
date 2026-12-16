@@ -49,7 +49,7 @@ export default function UnsortedBoardCard({ item, ctx }: CardProps) {
           }}
         >Template</span>
       ) : (
-        <span className="mila-board-node-column-count whitespace-nowrap text-xs leading-[12px]" style={{ color: 'var(--mila-board-node-count)' }}>
+        <span className="mila-board-node-column-count break-words text-xs leading-[12px]" style={{ color: 'var(--mila-board-node-count)' }}>
           {boardId ? formatContentCounts(itemCount) : 'Board unavailable'}
         </span>
       )}

@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import {
   Check, ChevronRight
 } from 'lucide-react';
-import { cardMenus, contextMenuCreatables, filePlaceholderMenuAction } from '../tools/registry';
+import { cardMenus, contextMenuCreatables, filePlaceholderMenuAction, isSupportedUnsortedToolbarDrop } from '../tools/registry';
 import { BoardNodeMenu } from '../tools/board/boardViews';
 import { NoteSidebarMenu } from '../tools/note/noteViews';
 import GitHubAttachmentsControl from '../features/items/GitHubAttachmentsControl';
@@ -34,6 +34,8 @@ import { focusContextMenu, handleContextMenuKeyDown } from './contextMenuKeyboar
 import { ICON_SIZE } from '../lib/uiScale';
 import { FALLBACK_PICKER_HEX } from '../lib/colors';
 import { isBoardReferenceType } from '../tools/cardCapabilities';
+
+const UNSORTED_CREATABLES = contextMenuCreatables.filter(entry => isSupportedUnsortedToolbarDrop(entry.type));
 
 const BOARD_BG_SWATCHES = ['#292929', '#f4f4f0', '#313f4a', '#353535', '#4f4f4f'];
 
@@ -67,6 +69,15 @@ export default function BoardContextMenu({
   canChangeBoardTemplate = false, getBoardTemplateState, onSetBoardTemplate, boardImages = [], gridSize,
   contextContainer, allowTrashShortcut = true, sidebarNoteGitHub
 }: any) {
+  const isUnsortedMenu = contextMenu.unsorted === true;
+  const openerRef = useRef<HTMLElement | null>(null);
+  const handedOffFocus = useRef(false);
+  const createItem = (type: string, data?: ItemData, options?: { selectOnCreate: boolean }) => {
+    handedOffFocus.current = true;
+    const target = contextMenu.creationFocusTarget ?? openerRef.current;
+    if (target instanceof HTMLElement && target.isConnected) target.focus({ preventScroll: true });
+    onCreateItem(type, data, options);
+  };
   const contextContainerLocked = Boolean(contextContainer?.data?.locked);
   const stackBlocked = selectionHasUnsorted || !selectionCanStack;
   const [submenu, setSubmenu] = useState<'create' | 'background' | null>(null);
@@ -201,31 +212,35 @@ export default function BoardContextMenu({
       {canUndo && <ContextMenuRow onClick={onUndo}><span>Undo</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>Z</Kbd></span></ContextMenuRow>}
       {canRedo && <ContextMenuRow onClick={onRedo}><span>Redo</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>⇧</Kbd><Kbd>Z</Kbd></span></ContextMenuRow>}
       {(canPaste || canUndo || canRedo) && <ContextMenuDivider margin={6} />}
-      <ContextMenuRow onClick={onSelectAll}><span>Select All</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>A</Kbd></span></ContextMenuRow>
-      <ContextMenuDivider margin={6} />
+      {onSelectAll && <>
+        <ContextMenuRow onClick={onSelectAll}><span>Select All</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>A</Kbd></span></ContextMenuRow>
+        <ContextMenuDivider margin={6} />
+      </>}
       <ContextMenuDisclosure {...submenuProps('create')} label={<><span>Create New…</span><ChevronRight size={ICON_SIZE.sm} /></>}>
-        {contextMenuCreatables.map(entry => <ContextMenuRow key={entry.type} onClick={() => onCreateItem(entry.type)}>
+        {(isUnsortedMenu ? UNSORTED_CREATABLES : contextMenuCreatables).map(entry => <ContextMenuRow key={entry.type} onClick={() => createItem(entry.type)}>
           <span>{entry.label}</span>
-          {entry.type === 'note' && doubleClickNotes && <span className="ml-auto text-ui-xs"><Kbd>Double-click</Kbd></span>}
+          {!isUnsortedMenu && entry.type === 'note' && doubleClickNotes && <span className="ml-auto text-ui-xs"><Kbd>Double-click</Kbd></span>}
         </ContextMenuRow>)}
         <ContextMenuDivider margin={4} />
-        <ContextMenuRow onClick={() => onCreateItem(filePlaceholderMenuAction.type, filePlaceholderMenuAction.data, {
+        <ContextMenuRow onClick={() => createItem(filePlaceholderMenuAction.type, filePlaceholderMenuAction.data, {
           selectOnCreate: filePlaceholderMenuAction.selectOnCreate
         })}>{filePlaceholderMenuAction.label}</ContextMenuRow>
       </ContextMenuDisclosure>
-      <ContextMenuDivider margin={6} />
-      <ContextMenuDisclosure {...submenuProps('background')} id="board-background-options" label={<><span>Change Board Background</span><ChevronRight size={ICON_SIZE.sm} /></>}>
-        <div className="flex items-center gap-1.25 px-1 py-1">
-          {BOARD_BG_SWATCHES.map((color) => <button type="button" role="menuitem" tabIndex={-1} key={color} aria-label={`Set board background ${color}`} aria-pressed={boardBackgroundColor === color} className={`h-5 w-5 rounded-full border border-[var(--mila-ctx-border)] ${boardBackgroundColor === color ? 'ring-2 ring-accent ring-offset-1' : ''}`} style={{ backgroundColor: color }} onClick={() => onSetBoardBackground(color)} />)}
-        </div>
-        <label className="relative flex h-7 w-full cursor-pointer items-center px-2 text-left text-ui-md focus-within:outline focus-within:outline-2 focus-within:outline-accent">
-          Choose Custom Color...
-          <input type="color" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Choose custom board background color" value={boardColorInputValue} onChange={(event) => onSetBoardBackground(event.target.value)} />
-        </label>
-        <ContextMenuDivider />
-        <ContextMenuRow onClick={onToggleDotGrid}><span>Show Dot Grid</span>{gridStyle === 'dots' && <Check size={ICON_SIZE.md} className="ml-auto" />}</ContextMenuRow>
-        {canResetBoardBackground && <><ContextMenuDivider /><ContextMenuRow onClick={onResetBoardBackground}>Revert to Default</ContextMenuRow></>}
-      </ContextMenuDisclosure>
+      {!isUnsortedMenu && <>
+        <ContextMenuDivider margin={6} />
+        <ContextMenuDisclosure {...submenuProps('background')} id="board-background-options" label={<><span>Change Board Background</span><ChevronRight size={ICON_SIZE.sm} /></>}>
+          <div className="flex items-center gap-1.25 px-1 py-1">
+            {BOARD_BG_SWATCHES.map((color) => <button type="button" role="menuitem" tabIndex={-1} key={color} aria-label={`Set board background ${color}`} aria-pressed={boardBackgroundColor === color} className={`h-5 w-5 rounded-full border border-[var(--mila-ctx-border)] ${boardBackgroundColor === color ? 'ring-2 ring-accent ring-offset-1' : ''}`} style={{ backgroundColor: color }} onClick={() => onSetBoardBackground(color)} />)}
+          </div>
+          <label className="relative flex h-7 w-full cursor-pointer items-center px-2 text-left text-ui-md focus-within:outline focus-within:outline-2 focus-within:outline-accent">
+            Choose Custom Color...
+            <input type="color" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Choose custom board background color" value={boardColorInputValue} onChange={(event) => onSetBoardBackground(event.target.value)} />
+          </label>
+          <ContextMenuDivider />
+          <ContextMenuRow onClick={onToggleDotGrid}><span>Show Dot Grid</span>{gridStyle === 'dots' && <Check size={ICON_SIZE.md} className="ml-auto" />}</ContextMenuRow>
+          {canResetBoardBackground && <><ContextMenuDivider /><ContextMenuRow onClick={onResetBoardBackground}>Revert to Default</ContextMenuRow></>}
+        </ContextMenuDisclosure>
+      </>}
     </div>
   );
 
@@ -242,11 +257,14 @@ export default function BoardContextMenu({
   const isColumnItemMenu = isItemMenu && contextItem?.type === 'column';
   const isMultiSelectionMenu = !readOnly && isItemMenu && !isNestedMenu && selectedItems.length > 1;
   const itemMenu = cardMenus[contextItem?.type];
-  const boardColorInputValue = getBoardColorInputValue(boardBackgroundColor);
+  const boardColorInputValue = isUnsortedMenu ? undefined : getBoardColorInputValue(boardBackgroundColor);
   useLayoutEffect(() => {
     const opener = sidebarCardAnchor ?? document.activeElement;
+    openerRef.current = opener instanceof HTMLElement ? opener : null;
+    handedOffFocus.current = false;
     focusContextMenu(menuRef.current, contextMenu.pointerOpened === true);
     return () => {
+      if (handedOffFocus.current) return;
       const restoreFocus = () => {
         if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) {
           opener.focus({ preventScroll: true });
@@ -262,7 +280,7 @@ export default function BoardContextMenu({
   return (
     <>
       <div className="fixed inset-0 z-panel" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
-      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={sidebarCardAnchor ? contextItem?.type === 'table' ? 'Table actions' : 'Note actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
+      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={sidebarCardAnchor ? contextItem?.type === 'table' ? 'Table actions' : 'Note actions' : isUnsortedMenu ? 'Unsorted actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
         {renderMenuRows()}
       </ContextMenuSurface>
     </>

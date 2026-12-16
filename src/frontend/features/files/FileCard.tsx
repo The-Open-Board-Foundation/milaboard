@@ -11,6 +11,7 @@ import { isRasterImageMime } from './rasterImageUtils';
 import { useFileDropTarget } from './useFileDropTarget';
 import AttachedComments from '../comments/AttachedComments';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { getAvailableWidth } from '../../tools/toolContext';
 import type { FileData } from './fileTypes';
 
 const formatSize = (size: unknown) => {
@@ -39,6 +40,8 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
   const canEdit = !readOnly && !ctx.isPreview;
   const downloadUrl = getFileUrl(item, ctx, attachment);
   const dimensions = getFileDimensions(item, ctx);
+  const availableWidth = ctx.isUnsorted && !ctx.isColumnCard ? getAvailableWidth(ctx) : null;
+  const displayWidth = availableWidth === null ? dimensions.width : Math.min(dimensions.width, availableWidth);
   const placeholderDrop = useFileDropTarget({
     enabled: canEdit && fileData.attachmentId === null && Boolean(uploadPlaceholder),
     onFiles: files => uploadPlaceholder?.(item.id, files)
@@ -79,7 +82,7 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
     return (
       <div data-image-replacement-target={item.id} className={`relative flex flex-col items-center justify-center border shadow-sm ${namedPlaceholder ? 'px-3 py-3 text-center' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
         style={{
-          width: dimensions.width,
+          width: displayWidth,
           minHeight: dimensions.height,
           height: namedPlaceholder ? undefined : dimensions.height,
           backgroundColor: 'var(--mila-file-placeholder-bg)',
@@ -100,7 +103,7 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
               onChange={event => { sendFiles(event.target.files); event.target.value = ''; }} />}
           </div>
         ) : (
-          <div className="relative flex h-20 w-20 items-center justify-center">
+          <div className={`relative flex h-20 w-20 items-center justify-center ${availableWidth === null ? '' : 'max-w-full'}`}>
             {renderPlaceholderIcon()}
             {canUpload && <input type="file" multiple aria-label="Upload files to placeholder"
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
@@ -120,7 +123,7 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
     return (
       <>
         <div className={`group/file relative flex min-h-[96px] flex-col justify-center border px-4 py-3 shadow-sm ${isSelected ? 'mila-card-selected' : ''}`}
-          style={{ width: dimensions.width, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
+          style={{ width: displayWidth, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
           onDoubleClick={openPreview}
           onContextMenu={event => {
             if (!ctx.isUnsorted || ctx.isColumnCard || !ctx.onShowContextMenu) return;
@@ -164,8 +167,11 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
   if (fileData.attachmentId === null) return renderPlaceholder();
 
   if (attachment && downloadUrl && isRasterImageMime(attachment.mimeType)) {
+    const imageDimensions = displayWidth < dimensions.width
+      ? { width: displayWidth, height: dimensions.height * (displayWidth / dimensions.width) }
+      : dimensions;
     return <ImageFileCard item={item} ctx={ctx} attachment={attachment} downloadUrl={downloadUrl} title={title}
-      dimensions={dimensions} onPasswordRequired={fileActions?.onPasswordRequired} onOpenPreview={openPreview} onReplaceImage={fileActions?.replaceImage} />;
+      dimensions={imageDimensions} onPasswordRequired={fileActions?.onPasswordRequired} onOpenPreview={openPreview} onReplaceImage={fileActions?.replaceImage} />;
   }
 
   return renderFile();

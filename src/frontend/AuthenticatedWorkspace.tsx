@@ -1185,7 +1185,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     });
     return () => { active = false; };
   }, [allItems, boardLoaded, coordinatorBoardKey, editingItemId, isReadOnly, loadedBoardKey]);
-  const [isUnsortedOpen, setIsUnsortedOpen] = useUnsortedPanelVisibility(loadedBoardKey === coordinatorBoardKey ? coordinatorBoardKey : null, items.length, unsortedItems.length, Boolean(draggedIds));
+  const [isUnsortedOpen, setIsUnsortedOpen] = useUnsortedPanelVisibility(
+    loadedBoardKey === coordinatorBoardKey ? coordinatorBoardKey : null, items.length, unsortedItems.length, Boolean(draggedIds), viewportStorageKey
+  );
   const coordinatorBoard = operationCoordinator.getBoard(coordinatorBoardKey);
   const isColumnContainer = (() => coordinatorBoard?.payload?.containerMode === 'column')();
   function getHistoryReadOnly() {
@@ -1817,7 +1819,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   });
   function getContextMenuPasteActions() {
     const canPasteContextMenu = contextMenu.visible
-      ? copyCommands.canPasteItems(stylePasteAvailabilityState)
+      ? copyCommands.canPasteItems(stylePasteAvailabilityState, contextMenu.unsorted ? SECTION_UNSORTED : undefined)
       : false;
     const canPasteStyles = contextMenu.visible
       ? copyCommands.canPasteStyles(stylePasteAvailabilityState)
@@ -2950,6 +2952,58 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (contextMenu.visible) closeContextMenu();
     return true;
   }, [canSelectItems, clearAttachedThreadSelection, closeContextMenu, contextMenu.visible, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity]);
+
+  async function closeUnsortedPanel() {
+    const source = stateRef.current;
+    if (!source?.boardLoaded || source.loadedBoardKey !== source.boardKey) return false;
+    const unsortedIds = new Set<string>();
+    for (const item of source.allItems) {
+      if (itemSection(item) !== SECTION_UNSORTED) continue;
+      unsortedIds.add(item.id);
+      if (item.type === 'column' && Array.isArray(item.data?.cards)) {
+        for (const card of item.data.cards) unsortedIds.add(card.id);
+      }
+    }
+
+    const presentationInPanel = (key: string | null) => {
+      const entry = itemPresentationActions.getItemPresentation(key);
+      return entry && (unsortedIds.has(entry.itemId) || (entry.containerId && unsortedIds.has(entry.containerId)));
+    };
+    const editorInPanel = unsortedIds.has(source.editingItemId) || presentationInPanel(activeEditorActions.itemPresentationKey)
+      || (activeEditorMode === 'comment' && unsortedIds.has(source.attachedThreadSelection?.rootItemId));
+    if (editorInPanel) {
+      try {
+        if (await finishActiveEditor(source.boardIdentity) === false) return false;
+        const afterEditor = stateRef.current;
+        if (afterEditor?.boardIdentity !== source.boardIdentity || afterEditor.actorIdentity !== source.actorIdentity
+            || afterEditor.loadedBoardKey !== source.boardKey) return false;
+        if (selectedItemPresentation?.type === 'table' && unsortedIds.has(selectedItemPresentation.itemId)
+            && await selectedItemPresentation.finishEditing?.() === false) return false;
+      } catch {
+        if (stateRef.current?.boardIdentity === source.boardIdentity) setItemActionNotice('Finish editing before closing Unsorted.');
+        return false;
+      }
+    }
+
+    const current = stateRef.current;
+    if (!current?.boardLoaded || current.boardIdentity !== source.boardIdentity || current.actorIdentity !== source.actorIdentity
+        || current.loadedBoardKey !== source.boardKey
+        || (current.editingItemId !== source.editingItemId && unsortedIds.has(current.editingItemId))) return false;
+    if (unsortedIds.has(current.editingItemId)) setEditingItemId(null);
+    if (current.selectedItemIds.some((id: string) => unsortedIds.has(id))) {
+      setSelectedItemIds((ids: string[]) => ids.filter(id => !unsortedIds.has(id)));
+    }
+    if (unsortedIds.has(current.nestedSelection?.columnId)) setNestedSelection(null);
+    if (unsortedIds.has(current.attachedThreadSelection?.rootItemId)) clearAttachedThreadSelection();
+    if (presentationInPanel(itemPresentationActions.getActiveItemPresentationKey())) itemPresentationActions.setActiveItemPresentation(null);
+    if (contextMenu.unsorted || unsortedIds.has(contextMenu.columnId || contextMenu.itemId)) closeContextMenu();
+    const focus = document.activeElement;
+    if (focus?.closest('#unsorted-dropzone') && !focus.closest('[data-unsorted-close]')) {
+      boardRef.current?.focus({ preventScroll: true });
+    }
+    setIsUnsortedOpen(false);
+    return true;
+  }
 
   // Once the session is known, give the root route its account-specific home URL.
   useEffect(() => {
@@ -4235,7 +4289,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     openHome: (() => sharedBoardMode ? openHomeBoard : undefined)(),
     openFile: filePreviewNavigation.openFile,
     moveItemsToUnsorted,
-    toggleUnsorted: () => setIsUnsortedOpen(!isUnsortedOpen),
+    toggleUnsorted: () => { if (isUnsortedOpen) void closeUnsortedPanel(); else setIsUnsortedOpen(true); },
     startDrawing,
     disabled: getBoardUtilityShortcutsDisabled()
   });
@@ -4484,7 +4538,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return added === false ? 0 : cards.length;
   };
 
-  const createUnsortedItemFromToolbar = useCallback((rawType: any, beforeId: any = null, suppliedColorData: any = null) => {
+  const [unsortedReveal, setUnsortedReveal] = useState<{ boardKey: string; actor: string; id: string } | null>(null);
+  const createUnsortedItemFromToolbar = useCallback((
+    rawType: string, beforeId: any = null, suppliedColorData: any = null,
+    { dataOverrides, selectOnCreate, reveal = false, focusEditor = true }: {
+      dataOverrides?: Record<string, unknown>; selectOnCreate?: boolean; reveal?: boolean; focusEditor?: boolean;
+    } = {}
+  ) => {
     if (!isSupportedUnsortedToolbarDrop(rawType)) return false;
 
     const source: any = stateRef.current;
@@ -4510,13 +4570,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       section: SECTION_UNSORTED,
       x: 0,
       y: 0,
-      data: { ...tool.getInitialData(), ...spec.dataOverrides, ...colorData, createdAt: Date.now() }
+      data: { ...tool.getInitialData(), ...spec.dataOverrides, ...colorData, ...dataOverrides, createdAt: Date.now() }
     };
     if (spec.type === 'board' && item.data.label?.trim()) Object.assign(item.data, selectBoardAutoColor({ title: item.data.label,
       locale: source.locale, createdAt: source.createdAt, palette: source.defaultColorPalette,
       items: source.allItems || source.items }));
 
-    setAllItems((previous: any) => {
+    const added = setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.actorIdentity !== actorIdentity || current.boardKey !== boardKey
           || current.loadedBoardKey !== boardKey || current.isReadOnly || !current.boardLoaded) return previous;
@@ -4532,10 +4592,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         : unsortedIndexes.length ? unsortedIndexes[unsortedIndexes.length - 1] + 1 : 0;
       return [...previous.slice(0, insertAt), item, ...previous.slice(insertAt)];
     });
+    if (added === false) return false;
+    const select = selectOnCreate ?? tool.selectOnCreate;
     setIsUnsortedOpen(true);
     setNestedSelection(null);
-    setSelectedItemIds(tool.selectOnCreate ? [id] : []);
-    setEditingItemId(tool.selectOnCreate && tool.editOnCreate ? id : null);
+    setSelectedItemIds(select ? [id] : []);
+    setEditingItemId(select && tool.editOnCreate && focusEditor ? id : null);
+    if (reveal) setUnsortedReveal({ boardKey, actor: actorIdentity, id });
     return true;
   }, [boardLoaded, clearToolbarDrag, isReadOnly, setAllItems, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, stateRef]);
 
@@ -5371,7 +5434,64 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     );
   }
 
+  const canOpenUnsortedMenu = canWriteLoadedBoard && showUnsortedPanel && !drawingMode && !presentationActive;
+  if (contextMenu.unsorted && (!canOpenUnsortedMenu || contextMenu.boardKey !== coordinatorBoardKey
+      || contextMenu.actor !== itemPresentationActorIdentity)) {
+    setContextMenu({ visible: false, x: 0, y: 0, itemId: null, columnId: null });
+  }
+  const showUnsortedMenu = (event: React.MouseEvent<HTMLElement>) => {
+    if (!canOpenUnsortedMenu) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({
+      visible: true, x: event.clientX, y: event.clientY, fromPoint: true, pointerOpened: event.button === 2,
+      itemId: null, columnId: null, unsorted: true, boardKey: coordinatorBoardKey, actor: itemPresentationActorIdentity,
+      creationFocusTarget: event.currentTarget
+    });
+  };
+
+  const runUnsortedAction = async (action: () => void) => {
+    closeContextMenu();
+    const isCurrentUnsortedMenu = () => {
+      const current: any = stateRef.current;
+      return current?.boardKey === contextMenu.boardKey && current.actorIdentity === contextMenu.actor
+        && current.canWriteBoardItems && !current.drawingMode && !current.presentationActive;
+    };
+    if (!isCurrentUnsortedMenu()) return;
+    const ticket = await prepareEditorNavigationTicket();
+    if (ticket && isEditorNavigationCurrent(ticket) && isCurrentUnsortedMenu()) action();
+  };
+
   function renderContextMenu() {
+    if (contextMenu.unsorted) {
+      if (!contextMenu.visible || !canOpenUnsortedMenu || contextMenu.boardKey !== coordinatorBoardKey
+          || contextMenu.actor !== itemPresentationActorIdentity) return null;
+      const canSelectUnsorted = visibleUnsortedItems.some((item: any) => item.type !== 'arrow');
+      return <BoardContextMenu contextMenu={contextMenu} onClose={closeContextMenu}
+        canUndo={canUndo && !historyReadOnly} onUndo={() => runUnsortedAction(handleUndo)}
+        canRedo={canRedo && !historyReadOnly} onRedo={() => runUnsortedAction(handleRedo)}
+        onSelectAll={canSelectUnsorted ? () => runUnsortedAction(() => {
+          clearAttachedThreadSelection();
+          setNestedSelection(null);
+          setSelectedItemIds(selectSectionItems(stateRef.current.allItems, SECTION_UNSORTED)
+            .filter(item => item.type !== 'arrow').map(item => item.id));
+        }) : undefined}
+        onCreateItem={(type: string, dataOverrides?: Record<string, unknown>, options?: { selectOnCreate?: boolean }) => {
+          const initialFocus = document.activeElement;
+          return runUnsortedAction(() => {
+            createUnsortedItemFromToolbar(type, null, null, {
+              dataOverrides, selectOnCreate: options?.selectOnCreate, reveal: true,
+              focusEditor: document.activeElement === initialFocus
+            });
+          });
+        }}
+        canPaste={canPasteContextMenu}
+        onPaste={() => runUnsortedAction(() => {
+          if (copyCommands.canPasteItems(null, SECTION_UNSORTED)) {
+            copyCommands.run(copyCommands.paste({ section: SECTION_UNSORTED }));
+          }
+        })} />;
+    }
     return (
       contextMenu.visible && !presentationActive && (!isReadOnly || hasMenuInReadOnlyBoard(contextItem?.type)) && (
               <BoardContextMenu
@@ -5913,7 +6033,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                   e.preventDefault();
                   if (drawingMode) return;
                   setNestedSelection(null);
-                  setContextMenu({ visible: true, x: e.clientX, y: e.clientY, fromPoint: true, pointerOpened: e.button === 2, itemId: null, columnId: null });
+                  setContextMenu({ visible: true, x: e.clientX, y: e.clientY, fromPoint: true, pointerOpened: e.button === 2, itemId: null, columnId: null, creationFocusTarget: boardRef.current });
                 }}
                 onItemPointerDown={canSelectItems ? handleItemPointerDown : undefined}
                 enableOverview
@@ -5954,7 +6074,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 itemPresentationScope={boardIdentity}
                 taskAssignmentCopySource={taskAssignmentCopySource}
                 onOpen={() => setIsUnsortedOpen(true)}
-                onClose={() => setIsUnsortedOpen(false)}
+                onClose={closeUnsortedPanel}
                 items={visibleUnsortedItems}
                 columnDisplay={columnDisplay}
                 draggedTodoTask={draggedTodoTask}
@@ -5998,6 +6118,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 activeToolbarDragToken={activeToolbarDragToken}
                 toolbarDropTargetItemId={dropTargetBoardItemId}
                 onShowContextMenu={showItemContextMenu}
+                onShowBlankContextMenu={canOpenUnsortedMenu ? showUnsortedMenu : undefined}
+                revealItemId={unsortedReveal?.boardKey === coordinatorBoardKey && unsortedReveal?.actor === itemPresentationActorIdentity
+                  ? unsortedReveal.id : null}
                 onShowCardContextMenu={showCardContextMenu}
                 editingItemId={editingItemId}
                 onSetEditingItem={setAnyEditingItem}
