@@ -11,7 +11,7 @@ type FocusIntent = {
   stopBuffering: () => void;
 };
 
-function canBufferKey(event: KeyboardEvent) {
+export function isPrintableEditorKey(event: KeyboardEvent) {
   return !event.defaultPrevented && !event.isComposing && event.keyCode !== 229
     && !event.altKey && !event.ctrlKey && !event.metaKey
     && Array.from(event.key).length === 1 && !/[\p{C}\p{Zl}\p{Zp}]/u.test(event.key);
@@ -66,7 +66,7 @@ function useEditorFocusIntent(
         cancel();
         return;
       }
-      if (!canBufferKey(event) || !shouldFocusOnMount()) return;
+      if (!isPrintableEditorKey(event) || !shouldFocusOnMount()) return;
       const active = doc.activeElement;
       const host = editorHost.current;
       if (!host?.isConnected || isCanvasNavigationTargetExcluded(event.target) || isCanvasNavigationTargetExcluded(active)) return;

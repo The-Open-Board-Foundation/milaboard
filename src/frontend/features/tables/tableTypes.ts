@@ -52,6 +52,7 @@ export interface EditingCell {
   columnId: string;
   baselineCell: string | null;
   formulaEntry?: boolean;
+  typedReplacement?: boolean;
   today: string;
   locale: string;
 }

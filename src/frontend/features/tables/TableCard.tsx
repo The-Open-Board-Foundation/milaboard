@@ -9,10 +9,11 @@ import { getSetEditing, getUpdateItemData } from '../../tools/toolContext';
 import type { NoteNode } from '../notes/noteTypes';
 import type { EditingCell, TableCell, TableColumn, TableData, TableLatestState, TableRow } from './tableTypes';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
-import { getNoteText, validateNoteContent } from '../../../shared/domain/noteContent';
+import { createNoteContent, getNoteText, validateNoteContent } from '../../../shared/domain/noteContent';
 import { getTableDimensions, TABLE_DEFAULT_ROW_HEIGHT, toggleTableCheckbox, toggleTableCaptionVisibility, toggleTableTitleVisibility, validateTableContent } from '../../../shared/domain/tableContent';
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext';
 import { useNoteEditing } from '../notes/useNoteEditing';
+import { isPrintableEditorKey } from '../notes/useNoteEditorFocusIntent';
 import { getTableCellPresentation } from './tableCellPresentation';
 import { formatTableCellValue } from './tableCellFormatting';
 import { getTableCellTextStyle, normalizeTableCellTextStyle, replaceTableCellText } from '../../../shared/domain/tableTextStyle';
@@ -48,6 +49,8 @@ const isSingleCell = (bounds: ReturnType<typeof resolveTableSelection>) =>
   Boolean(bounds && bounds.startRow === bounds.endRow && bounds.startColumn === bounds.endColumn);
 
 const cellKey = (rowId: string, columnId: string) => `${rowId}\u0000${columnId}`;
+const TYPED_CELL_BUFFER_LIMIT = 1024;
+type CellEditStart = { content: TableCell['content']; formulaEntry?: boolean; typedReplacement?: boolean };
 const columnLabel = (index: number) => {
   let value = index + 1;
   let label = '';
@@ -100,6 +103,7 @@ export function TableCard({ item, ctx }: CardProps) {
   const [editing, setEditingCell] = useState<EditingCell | null>(null);
   const [editingMetadata, setEditingMetadata] = useState<'title' | 'caption' | null>(null);
   const [draft, setDraft] = useState<NoteNode | string | null>(null);
+  const [pendingTypedText, setPendingTypedText] = useState<string | null>(null);
   const [draftEmptyTextStyle, setDraftEmptyTextStyle] = useState<{ bold: boolean; textColor: string | null; highlight: string | null }>({ bold: false, textColor: null, highlight: null });
   const [error, setError] = useState('');
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number; pointerOpened: boolean } | null>(null);
@@ -109,6 +113,7 @@ export function TableCard({ item, ctx }: CardProps) {
   const cellPressRef = useRef(false);
   const editSessionRef = useRef(0);
   const latestDraftRef = useRef<NoteNode | string | null>(null);
+  const pendingTypedTextRef = useRef<string | null>(null);
   const latestEmptyTextStyleRef = useRef<{ bold: boolean; textColor: string | null; highlight: string | null }>({ bold: false, textColor: null, highlight: null });
   const finishCellRef = useRef<(() => Promise<boolean> | boolean) | null>(null);
   const finishPromiseRef = useRef<Promise<boolean> | null>(null);
@@ -228,7 +233,7 @@ export function TableCard({ item, ctx }: CardProps) {
     return true;
   }, [finishActiveEditor, itemPresentationActions]);
 
-  const openCell = useCallback(async (rowIndex: number, columnIndex: number, rowId: string, columnId: string, contentOverride: TableCell['content'] | null = null) => {
+  const openCell = useCallback(async (rowIndex: number, columnIndex: number, rowId: string, columnId: string, start?: CellEditStart) => {
     if (latestRef.current.readOnly) return;
     const ownerId = latestRef.current.item.id;
     const scopeKey = latestRef.current.itemPresentationKey;
@@ -240,8 +245,9 @@ export function TableCard({ item, ctx }: CardProps) {
     if (isEditingOtherCell(latestRef.current.editing, rowId, columnId)
         && (!(await finishCellRef.current?.()) || editSessionRef.current !== session)) return;
     if (!isOwnerCurrent() || editSessionRef.current !== session) return;
-    const content = initialCellEditContent(getTableCellAt(latestRef.current.data, rowId, columnId), contentOverride, tableLocale);
+    const content = initialCellEditContent(getTableCellAt(latestRef.current.data, rowId, columnId), start?.content ?? null, tableLocale);
     editSessionRef.current += 1;
+    itemPresentationActions?.setActiveItemPresentation(scopeKey);
     setSelectedTableCell(rowIndex, columnIndex);
     latestDraftRef.current = content;
     setDraft(content);
@@ -250,9 +256,10 @@ export function TableCard({ item, ctx }: CardProps) {
     const initialEmptyTextStyle = normalizeTableCellTextStyle(getTableCellTextStyle(baselineCell));
     latestEmptyTextStyleRef.current = initialEmptyTextStyle;
     setDraftEmptyTextStyle(initialEmptyTextStyle);
-    setEditingCell({ rowIndex, columnIndex, rowId, columnId, baselineCell: snapshotCell(baselineCell), formulaEntry: contentOverride !== null, today: getLocalTableToday(), locale: tableLocale });
+    setEditingCell({ rowIndex, columnIndex, rowId, columnId, baselineCell: snapshotCell(baselineCell),
+      formulaEntry: start?.formulaEntry, typedReplacement: start?.typedReplacement, today: getLocalTableToday(), locale: tableLocale });
     setItemEditing(true);
-  }, [activeDateEditing, finishActiveEditor, finishDateEditing, setItemEditing, setSelectedTableCell, tableLocale]);
+  }, [activeDateEditing, finishActiveEditor, finishDateEditing, itemPresentationActions, setItemEditing, setSelectedTableCell, tableLocale]);
 
   const openCellEditor = useCallback(async (rowIndex: number, columnIndex: number, rowId: string, columnId: string, anchor: HTMLElement | null) => {
     const initial = latestRef.current;
@@ -275,9 +282,15 @@ export function TableCard({ item, ctx }: CardProps) {
     if (finishPromiseRef.current) return finishPromiseRef.current;
     const current = latestRef.current;
     if (!current.editing) return true;
-    if (current.readOnly || getNoteText({ content: latestDraftRef.current }).trim() === '=') {
+    const activeCell = current.editing;
+    const pending = activeCell.typedReplacement ? pendingTypedTextRef.current : null;
+    const content = pending === null ? latestDraftRef.current ?? current.draft
+      : replaceTableCellText(getTableCellAt(current.data, activeCell.rowId, activeCell.columnId), pending).content;
+    if (current.readOnly || getNoteText({ content }).trim() === '=') {
       latestRef.current = { ...current, editing: null, draft: null };
       latestDraftRef.current = null;
+      pendingTypedTextRef.current = null;
+      setPendingTypedText(null);
       setDraft(null);
       setError('');
       setEditingCell(null);
@@ -285,14 +298,13 @@ export function TableCard({ item, ctx }: CardProps) {
       return true;
     }
     const session = editSessionRef.current;
-    const content = latestDraftRef.current ?? current.draft;
     const emptyTextStyle = latestEmptyTextStyleRef.current;
     const validationError = validateNoteContent(content);
     if (validationError) {
       setError(validationError);
       return false;
     }
-    const { item: activeItem, editing: activeCell, updateItemData } = current;
+    const { item: activeItem, updateItemData } = current;
     const scopeKey = current.itemPresentationKey;
     if (!isSameTableScope(latestRef.current, activeItem.id, scopeKey)) return false;
     if (!hasTableCellPosition(current.data, activeCell.rowId, activeCell.columnId)) {
@@ -325,6 +337,8 @@ export function TableCard({ item, ctx }: CardProps) {
         return false;
       }
       if (isSameTableScope(latestRef.current, activeItem.id, scopeKey) && editSessionRef.current === session) {
+        pendingTypedTextRef.current = null;
+        setPendingTypedText(null);
         setEditingCell(null);
         current.setItemEditing(false);
         setError('');
@@ -443,7 +457,7 @@ export function TableCard({ item, ctx }: CardProps) {
     const columnId = current.data.columns[columnIndex]?.id;
     const cell = getTableCellAt(current.data, rowId, columnId);
     const content = tableCellText(cell).startsWith('=') ? cell.content : replaceTableCellText(cell, '=').content as NoteNode;
-    await openCell(rowIndex, columnIndex, rowId, columnId, content);
+    await openCell(rowIndex, columnIndex, rowId, columnId, { content, formulaEntry: true });
     return true;
   }, [finishActiveEditor, item.id, itemPresentationKey, openCell, readOnly, selected, selectedBounds]);
 
@@ -455,19 +469,25 @@ export function TableCard({ item, ctx }: CardProps) {
       (cell ?? owner)?.focus({ preventScroll: true });
     });
   }, []);
+  const commitFocusRef = useRef<{ cell: HTMLElement; focused: Element } | null>(null);
+  useLayoutEffect(() => {
+    if (editing) return;
+    const request = commitFocusRef.current;
+    commitFocusRef.current = null;
+    if (!isSelected || !request || !rootRef.current?.contains(request.cell)) return;
+    const active = request.cell.ownerDocument.activeElement;
+    if (active === request.focused || active === request.cell.ownerDocument.body) {
+      request.cell.focus({ preventScroll: true });
+    }
+  }, [editing, isSelected]);
+
   const finishCellAndRestoreFocus = async () => {
     const focused = document.activeElement;
-    const owner = rootRef.current;
     const cell = focused?.closest<HTMLElement>('.table-cell-editing');
+    const request = focused && cell && rootRef.current?.contains(cell) ? { cell, focused } : null;
+    if (request) commitFocusRef.current = request;
     const finished = await finishCell();
-    if (finished && cell && owner?.contains(cell)) {
-      requestAnimationFrame(() => {
-        if (!cell.isConnected || !latestRef.current.isSelected) return;
-        if (document.activeElement === document.body || document.activeElement === focused) {
-          cell.focus({ preventScroll: true });
-        }
-      });
-    }
+    if (!finished && commitFocusRef.current === request) commitFocusRef.current = null;
     return finished;
   };
   const toggleTitle = useCallback(() => toggleMetadataVisibility('title'), [toggleMetadataVisibility]);
@@ -629,18 +649,42 @@ export function TableCard({ item, ctx }: CardProps) {
     if (!activeCell || current.readOnly || current.item.id !== item.id || current.itemPresentationKey !== itemPresentationKey) return;
     editSessionRef.current += 1;
     latestDraftRef.current = null;
+    pendingTypedTextRef.current = null;
+    setPendingTypedText(null);
     latestRef.current = { ...current, editing: null, draft: null };
     setDraft(null);
     setEditingCell(null);
     setError('');
     current.setItemEditing(false);
-    requestAnimationFrame(() => {
+    queueMicrotask(() => {
       const cell = rootRef.current?.querySelector(`[aria-rowindex="${activeCell.rowIndex + 1}"][aria-colindex="${activeCell.columnIndex + 1}"]`);
       if (cell instanceof HTMLElement) cell.focus({ preventScroll: true });
     });
   };
 
-  const formulaDraft = editing ? getNoteText({ content: draft }) : '';
+  const shouldFocusTypedEditor = useCallback(() => {
+    const active = document.activeElement;
+    return !latestRef.current.readOnly
+      && (active === document.body || Boolean(formulaAnchorRef.current?.contains(active)));
+  }, []);
+
+  const takePendingTypedText = useCallback(() => {
+    if (!shouldFocusTypedEditor()) {
+      void finishCell();
+      return '';
+    }
+    const text = pendingTypedTextRef.current;
+    pendingTypedTextRef.current = null;
+    setPendingTypedText(null);
+    return text ?? '';
+  }, [finishCell, shouldFocusTypedEditor]);
+
+  const bufferTypedText = (text: string) => {
+    pendingTypedTextRef.current = text.slice(0, TYPED_CELL_BUFFER_LIMIT);
+    setPendingTypedText(pendingTypedTextRef.current);
+  };
+
+  const formulaDraft = editing ? pendingTypedText ?? getNoteText({ content: draft }) : '';
 
   const renderCell = (row: TableRow, rowIndex: number, column: TableColumn, columnIndex: number) => {
     const cell = getTableCellAt(data, row.id, column.id);
@@ -687,8 +731,11 @@ export function TableCard({ item, ctx }: CardProps) {
             });
           }} />
           : isActive && !readOnly ? (
-          <NoteRichEditor loading={<NoteContentView data={{ content: draft }} />} key={cellKey(row.id, column.id)} mode="table" itemPresentationKey={itemPresentationKey} recoveryRowId={row.id} recoveryColumnId={column.id} recoverySourceData={item.data}
+          <NoteRichEditor loading={<NoteContentView data={{ content: pendingTypedText === null ? draft : replaceTableCellText(cell, pendingTypedText).content }} />}
+              key={cellKey(row.id, column.id)} mode="table" itemPresentationKey={itemPresentationKey} recoveryRowId={row.id} recoveryColumnId={column.id} recoverySourceData={item.data}
               content={draft} editable emptyTextStyle={draftEmptyTextStyle}
+              shouldFocusOnMount={editing?.typedReplacement ? shouldFocusTypedEditor : undefined}
+              takePendingText={editing?.typedReplacement ? takePendingTypedText : undefined}
               onEmptyTextStyleChange={style => {
                 const normalized = normalizeTableCellTextStyle(style);
                 latestEmptyTextStyleRef.current = normalized;
@@ -726,10 +773,53 @@ export function TableCard({ item, ctx }: CardProps) {
         onContextMenu={openContextMenu}
         onCopy={event => { if (!isActive) cellActions.handleCopyEvent(event); }}
         onCut={event => { if (!isActive) cellActions.handleCutEvent(event); }}
-        onPaste={event => { if (!isActive) cellActions.handlePasteEvent(event); }}
+        onPaste={event => {
+          if (!isActive) cellActions.handlePasteEvent(event);
+          else if (event.target === event.currentTarget && pendingTypedTextRef.current !== null) {
+            const text = event.clipboardData.getData('text/plain');
+            if (!text) return;
+            event.preventDefault();
+            event.stopPropagation();
+            bufferTypedText(pendingTypedTextRef.current + text);
+          }
+        }}
+        onBlur={event => {
+          if (isActive && event.target === event.currentTarget && pendingTypedTextRef.current !== null
+              && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) void finishCell();
+        }}
         onKeyDown={event => {
           const checkboxControl = event.target instanceof Element && event.target.closest('.table-checkbox');
           if (checkboxControl) return;
+          if (!readOnly && event.target === event.currentTarget
+              && event.currentTarget.ownerDocument.activeElement === event.currentTarget && !event.defaultPrevented) {
+            const printable = isPrintableEditorKey(event.nativeEvent);
+            const pending = pendingTypedTextRef.current;
+            const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey
+              && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229;
+            const finishOrBackspace = !event.shiftKey && (event.key === 'Enter' || event.key === 'Backspace');
+            if (isActive && pending !== null && (printable || unmodified && (event.key === 'Tab' || finishOrBackspace))) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!finishPromiseRef.current) {
+                if (event.key === 'Enter') void finishCellAndRestoreFocus();
+                else if (event.key === 'Tab') void navigateCell(event.shiftKey ? -1 : 1);
+                else bufferTypedText(event.key === 'Backspace' ? Array.from(pending).slice(0, -1).join('') : pending + event.key);
+              }
+              return;
+            }
+            if (printable && !editing && !editingMetadata && !activeDateEditing && !isActive
+                && (cell.type !== 'checkbox' || event.key === '=')) {
+              event.preventDefault();
+              event.stopPropagation();
+              bufferTypedText(event.key);
+              void openCell(rowIndex, columnIndex, row.id, column.id, {
+                content: createNoteContent(),
+                formulaEntry: event.key === '=',
+                typedReplacement: true
+              });
+              return;
+            }
+          }
           if (event.key === 'Escape' && !event.defaultPrevented && !isActive && selectedBounds) {
             event.preventDefault();
             event.stopPropagation();
@@ -880,7 +970,7 @@ export function TableCard({ item, ctx }: CardProps) {
   return (
     <div ref={rootRef} tabIndex={selectedBounds ? -1 : 0} aria-label="Table card"
       onKeyDownCapture={event => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing || !editing) return;
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !editing) return;
         event.preventDefault();
         event.stopPropagation();
         discardRichDraft();

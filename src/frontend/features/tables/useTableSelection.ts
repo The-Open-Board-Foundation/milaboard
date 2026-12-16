@@ -125,9 +125,9 @@ export function useTableSelection(data: TableData, rootRef: RefObject<HTMLElemen
       selectionRef.current = next;
       setSelection(next);
     }
-    if (focusRow != null && focusColumn != null && Number.isSafeInteger(focusRow) && Number.isSafeInteger(focusColumn)) requestAnimationFrame(() => {
+    if (focusRow != null && focusColumn != null && Number.isSafeInteger(focusRow) && Number.isSafeInteger(focusColumn)) {
       rootRef?.current?.querySelector<HTMLElement>(`[aria-rowindex="${focusRow + 1}"][aria-colindex="${focusColumn + 1}"]`)?.focus?.({ preventScroll: true });
-    });
+    }
   }, [rootRef]);
 
   const selectCell = useCallback((row: number, column: number, { extend = false, focus = false }: SelectOptions = {}) => {

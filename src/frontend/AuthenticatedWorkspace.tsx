@@ -145,6 +145,7 @@ import { SyncedNoteLocationsProvider } from './features/notes/SyncedNoteLocation
 import { MentionPickerProvider } from './features/mentions/MentionPickerProvider';
 import { TaskAssigneeRosterProvider } from './features/todos/TaskAssigneeRosterProvider';
 import { useNoteEditing } from './features/notes/useNoteEditing';
+import { isPrintableEditorKey } from './features/notes/useNoteEditorFocusIntent';
 import { useItemPresentationActions } from './features/items/ItemPresentationActionsContext';
 import { ItemPresentationActionsProvider } from './features/items/ItemPresentationActionsProvider';
 import { itemPresentationKey, nestedItemPresentationKey, itemPresentationKeyMatchesScope } from './features/items/itemPresentationKeys';
@@ -6224,8 +6225,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const syncPromptKey = JSON.stringify([boardIdentity, copyCommands.syncPromptTargetIds]);
   const [dismissedSyncPrompt, setDismissedSyncPrompt] = useState('');
 
-  function handleTableCardKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
+  function handleTableCardKey(event: KeyboardEvent<HTMLDivElement>, recoverGridFocus = false) {
+    if (recoverGridFocus ? !isPrintableEditorKey(event.nativeEvent)
+        : event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
         || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
         || (event.key !== 'Escape' && event.key !== 'Enter')) return;
     if (logoutPending || getBoardKeyboardShortcutsDisabled() || boardTemplates.open || drawingMode || dragState.current) return;
@@ -6234,7 +6236,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const tableSelector = '.table-card[data-table-owner-id]';
     const itemSelector = '[data-board-item-id], [data-unsorted-item-id]';
     const targetItemId = target.dataset.boardItemId ?? target.dataset.unsortedItemId ?? target.dataset.columnCardId;
-    const card = target.matches(tableSelector) ? target : event.key === 'Enter' && targetItemId
+    const card = recoverGridFocus
+      ? target.matches('[role="gridcell"]') && (event.key === '=' || !target.querySelector('.table-checkbox'))
+        ? target.closest<HTMLElement>(`${tableSelector}:not(.table-card-selected)`) : null
+      : target.matches(tableSelector) ? target : event.key === 'Enter' && targetItemId
       ? target.querySelector<HTMLElement>(`${tableSelector}[data-table-owner-id="${CSS.escape(targetItemId)}"]`)
       : null;
     const itemId = card?.dataset.tableOwnerId;
@@ -6249,6 +6254,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const table = nested ? container?.data?.cards?.find((item: any) => item.id === itemId) : container;
     if (table?.id !== itemId || table.type !== 'table') return;
 
+    if (recoverGridFocus) {
+      if (isReadOnly) return;
+      clearAttachedThreadSelection();
+      setSelectedItemIds(nested ? [] : [itemId]);
+      setNestedSelection(nested ? { columnId: containerId, cardId: itemId } : null);
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -6357,7 +6369,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       {logoutPending && <ModalShell portal ariaLabel="Logging out" onClose={() => {}} closeDisabled>
         <p role="status" className="p-5">Saving changes before logging out…</p>
       </ModalShell>}
-      <div inert={logoutPending} onKeyDown={handleTableCardKey} className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
+      <div inert={logoutPending} onKeyDownCapture={event => handleTableCardKey(event, true)} onKeyDown={handleTableCardKey} className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
 
         <AttachmentUploadQueue uploads={uploads.filter((upload: any) => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
         {renderDocumentEditor()}

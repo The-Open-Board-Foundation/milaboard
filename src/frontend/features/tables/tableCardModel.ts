@@ -116,6 +116,9 @@ export const applyCellDraft = (data: ItemData, currentCell: TableCell, content: 
     delete formulaCell.autoValueType;
     return replaceEditedCell(data, activeCell, formulaCell);
   }
+  if (activeCell.typedReplacement && cellType === 'datetime') {
+    return replaceEditedCell(data, activeCell, applyTableDateInput(styledCell, styledCell.content, { today: activeCell.today, locale: activeCell.locale }));
+  }
   if (!draftText.startsWith('=') && cellType === 'auto') return applyAutoCellDraft(data, currentCell, styledCell, draftText, activeCell);
   if (!draftText.startsWith('=') && cellType === 'number') return applyNumberCellDraft(data, currentCell, styledCell, draftText, activeCell);
   return setTableCellContent(data as TableData, activeCell.rowId, activeCell.columnId, styledCell.content);

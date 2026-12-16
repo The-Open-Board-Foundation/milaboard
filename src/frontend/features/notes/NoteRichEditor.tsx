@@ -1206,13 +1206,14 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
 
   useEffect(() => {
     const view = getMountedEditorView(editor);
-    if (!editor || mode === 'note' || mode === 'comment' || !latest.current.editable || !editor.isEditable || !view || view.composing) return undefined;
+    if (!editor || mode === 'note' || mode === 'comment' || (mode === 'table' && takePendingText)
+        || !latest.current.editable || !editor.isEditable || !view || view.composing) return undefined;
     editor.commands.focus('end');
     return undefined;
-  }, [editor, mode]);
+  }, [editor, mode, takePendingText]);
 
   useEffect(() => {
-    if (!editor || mode !== 'note' || !editable) return;
+    if (!editor || (mode !== 'note' && !(mode === 'table' && takePendingText)) || !editable) return;
     let effectActive = true;
     let queued = false;
     let finished = false;
@@ -1232,7 +1233,9 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
         const selection = point
           ? TextSelection.near(view.state.doc.resolve(point.pos))
           : TextSelection.atEnd(view.state.doc);
-        view.dispatch(view.state.tr.setSelection(selection));
+        const transaction = view.state.tr.setSelection(selection);
+        if (mode === 'table') transaction.setStoredMarks(view.state.storedMarks);
+        view.dispatch(transaction);
         view.focus();
       }
       const text = takePendingText?.();
