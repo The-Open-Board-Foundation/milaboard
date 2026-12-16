@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { onDemandComponent } from './lib/onDemandComponent';
 import { api } from './lib/api';
 import { useAuth } from './hooks/useAuth';
 import './lib/editorLinkInvitation';
@@ -12,15 +13,15 @@ function PageLoadFailure() {
     </div>
   </main>;
 }
-const LandingPage = lazy(() => import('./components/LandingPage').catch(() => ({ default: PageLoadFailure })));
-const LoginPage = lazy(() => import('./components/LoginPage').catch(() => ({ default: PageLoadFailure })));
-const ForgotPasswordPage = lazy(() => import('./components/ForgotPasswordPage').catch(() => ({ default: PageLoadFailure })));
-const ResetPasswordPage = lazy(() => import('./components/ResetPasswordPage').catch(() => ({ default: PageLoadFailure })));
-const AuthenticatedWorkspace = lazy(() => import('./AuthenticatedWorkspace').catch(() => ({ default: PageLoadFailure })));
-const QuickNotesCapture = lazy(() => import('./features/quick-notes/QuickNotesCapture').catch(() => ({ default: PageLoadFailure })));
-const PublicBoardViewer = lazy(() => import('./features/public-sharing/PublicBoardViewer').catch(() => ({ default: PageLoadFailure })));
-
 const loadingView = <div className="min-h-screen w-full" style={{ backgroundColor: 'var(--mila-page-bg)' }} aria-busy="true" />;
+const pageLoadOptions = { loading: loadingView, onError: () => <PageLoadFailure /> };
+const LandingPage = onDemandComponent(() => import('./components/LandingPage'), pageLoadOptions);
+const LoginPage = onDemandComponent(() => import('./components/LoginPage'), pageLoadOptions);
+const ForgotPasswordPage = onDemandComponent(() => import('./components/ForgotPasswordPage'), pageLoadOptions);
+const ResetPasswordPage = onDemandComponent(() => import('./components/ResetPasswordPage'), pageLoadOptions);
+const AuthenticatedWorkspace = onDemandComponent(() => import('./AuthenticatedWorkspace'), pageLoadOptions);
+const QuickNotesCapture = onDemandComponent(() => import('./features/quick-notes/QuickNotesCapture'), pageLoadOptions);
+const PublicBoardViewer = onDemandComponent(() => import('./features/public-sharing/PublicBoardViewer'), pageLoadOptions);
 
 function PublicRoutes({ registrationAllowed, registrationRequiresCode, passwordResetEnabled, googleLoginEnabled, appleLoginEnabled, onLogin }: any) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
@@ -36,11 +37,9 @@ function PublicRoutes({ registrationAllowed, registrationRequiresCode, passwordR
     setPathname(window.location.pathname);
   };
 
-  return <Suspense fallback={loadingView}>
-    {pathname === '/' ? <LandingPage registrationAllowed={registrationAllowed} onNavigate={navigate} />
+  return pathname === '/' ? <LandingPage registrationAllowed={registrationAllowed} onNavigate={navigate} />
       : pathname === '/forgotten-password' ? <ForgotPasswordPage passwordResetEnabled={passwordResetEnabled} />
-        : <LoginPage registrationAllowed={registrationAllowed} registrationRequiresCode={registrationRequiresCode} onLogin={onLogin} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} />}
-  </Suspense>;
+        : <LoginPage registrationAllowed={registrationAllowed} registrationRequiresCode={registrationRequiresCode} onLogin={onLogin} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} />;
 }
 
 function AuthenticatedApp() {
@@ -87,18 +86,14 @@ function AuthenticatedApp() {
     const requestedReturn = query.get('returnTo') || '';
     const validReturn = requestedReturn === '/' || /^\/(?:shared\/[0-9A-Za-z_-]{1,128}|[0-9A-Za-z_-]{1,128}\/[a-z0-9-]+)(?:[?#].*)?$/.test(requestedReturn);
     const returnTo = validReturn ? requestedReturn : (authState.homeBoardId ? `/${encodeURIComponent(authState.homeBoardId)}/home` : '/');
-    return <Suspense fallback={loadingView}>
-      <QuickNotesCapture
-        key={actorKey}
-        userId={authState.userId}
-        themeMode={authState.settings?.themeMode || 'system'}
-        onBack={() => { window.location.assign(returnTo); }}
-      />
-    </Suspense>;
+    return <QuickNotesCapture
+      key={actorKey}
+      userId={authState.userId}
+      themeMode={authState.settings?.themeMode || 'system'}
+      onBack={() => { window.location.assign(returnTo); }}
+    />;
   }
-  return <Suspense fallback={loadingView}>
-    <AuthenticatedWorkspace key={actorKey} authState={authState} setAuthState={setAuthState} logout={logout} authError={authError} />
-  </Suspense>;
+  return <AuthenticatedWorkspace key={actorKey} authState={authState} setAuthState={setAuthState} logout={logout} authError={authError} />;
 }
 
 export default function App() {
@@ -109,9 +104,9 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
   const isPreviewBoardRoute = /^\/publish-preview\//.test(pathname);
-  if (isPreviewBoardRoute) return <Suspense fallback={loadingView}><PublicBoardViewer mode="preview" /></Suspense>;
+  if (isPreviewBoardRoute) return <PublicBoardViewer mode="preview" />;
   const isPublicBoardRoute = /^\/publish\//.test(pathname);
-  if (isPublicBoardRoute) return <Suspense fallback={loadingView}><PublicBoardViewer mode="public" /></Suspense>;
-  if (pathname === '/reset-password') return <Suspense fallback={loadingView}><ResetPasswordPage /></Suspense>;
+  if (isPublicBoardRoute) return <PublicBoardViewer mode="public" />;
+  if (pathname === '/reset-password') return <ResetPasswordPage />;
   return <AuthenticatedApp />;
 }

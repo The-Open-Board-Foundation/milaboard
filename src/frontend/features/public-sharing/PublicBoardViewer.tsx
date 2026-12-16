@@ -11,6 +11,7 @@ import { useCanvasViewport } from '../canvas/useCanvasViewport';
 import { useTheme } from '../../hooks/useTheme';
 import PublicPasswordPrompt from './PublicPasswordPrompt';
 import ImageViewerContent from '../files/ImageViewerContent';
+import OnDemandPdfPreview from '../files/OnDemandPdfPreview';
 import ImageNavigationControls from '../files/ImageNavigationControls';
 import { getAdjacentImage, getOrderedBoardImages, imageNavigationKey } from '../files/imageNavigation';
 import { useImageBackgroundClose } from '../files/useImageBackgroundClose';
@@ -30,7 +31,6 @@ const EMPTY_SET = new Set<any>();
 const errorText = 'This public board is unavailable. Its link may be invalid or disabled.';
 const PASSWORD_REQUIRED = 'PUBLIC_LINK_PASSWORD_REQUIRED';
 const PASSWORD_INCORRECT = 'PUBLIC_LINK_PASSWORD_INCORRECT';
-const PdfCanvasPreview = lazy(() => import('../files/PdfCanvasPreview'));
 const findFileItem = (items: any, itemId: any) => {
   for (const item of Array.isArray(items) ? items : []) {
     if (item?.id === itemId && item.type === 'file') return item;
@@ -162,11 +162,11 @@ function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired,
   const downloadUrl = item.type === 'file' ? `${boardFilesPath(route)}/${encodeURIComponent(item.id)}` : '';
   const title = item.data?.title || (isDocument ? 'Document' : attachment?.name || 'File');
   const renderContent = () => isDocument ? <NoteContentView data={item.data} />
-          : isPdf ? <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfCanvasPreview key={`${route.mode}:${route.path}:${item.id}:${attachment?.id || ''}`}
+          : isPdf ? <OnDemandPdfPreview loading={<p role="status">Loading PDF viewer…</p>} key={`${route.mode}:${route.path}:${item.id}:${attachment?.id || ''}`}
             url={attachmentPdfPreviewUrl(boardFilesPath(route), item.id)}
             scopeKey={`${route.mode}:${route.path}:${item.id}:${attachment?.id || ''}`}
             onPasswordRequired={route.mode === 'public' ? onPasswordRequired : undefined}
-          /></Suspense>
+          />
           : isRaster ? <ImageViewerContent
             item={item}
             url={downloadUrl}

@@ -47,7 +47,6 @@ import BoardCanvas from './components/BoardCanvas';
 import BoardItem from './components/BoardItem';
 import { createAnnotationData, getAnnotationCrop, groupAnnotationStrokes } from './lib/annotationGeometry';
 import UnsortedPanel from './components/UnsortedPanel';
-const TrashPanel = lazy(() => import('./features/trash/TrashPanel'));
 import SaveRecoveryBanner from './components/SaveRecoveryBanner';
 import EditorDraftRecoveryPanel from './features/notes/EditorDraftRecoveryPanel';
 import { EditorDraftRecoveryProvider } from './features/notes/EditorDraftRecoveryContext';
@@ -107,6 +106,7 @@ import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNo
 import { canBeColumnCard, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
 import { planLineConnections } from '../shared/domain/lineConnections';
 import { api } from './lib/api';
+import { onDemandComponent } from './lib/onDemandComponent';
 import { clearEditorLinkInvitation } from './lib/editorLinkInvitation';
 import {
   getBoardIdFromPath,
@@ -163,18 +163,21 @@ import { COLOR_SWATCH_DRAG_MIME } from '../shared/domain/clipboardTypes';
 import { hasMenuInReadOnlyBoard, opensInReadOnlyBoard } from './tools/cardCapabilities';
 
 // Modal/gate views are code-split: they're not needed for the initial board render.
-const SharingModal = lazy(() => import('./components/SharingModal'));
-const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal'));
-const NotificationInbox = lazy(() => import('./features/notifications/NotificationInbox'));
+const TrashPanel = onDemandComponent(() => import('./features/trash/TrashPanel'));
+const SharingModal = onDemandComponent(() => import('./components/SharingModal'));
+const KeyboardShortcutsModal = onDemandComponent(() => import('./components/KeyboardShortcutsModal'));
+const NotificationInbox = onDemandComponent(() => import('./features/notifications/NotificationInbox'));
 const RecoveryArchivePanel = lazy(() => import('./components/RecoveryArchivePanel'));
 const OwnerPreviewFeedbackArchivePanel = lazy(() => import('./components/OwnerPreviewFeedbackArchivePanel'));
-const SettingsModal = lazy(() => import('./components/SettingsModal'));
-const SearchPalette = lazy(() => import('./components/SearchPalette'));
-const MoveToBoardPicker = lazy(() => import('./components/MoveToBoardPicker'));
-const FilePreviewModal = lazy(() => import('./features/files/FilePreviewModal'));
-const DocumentEditor = lazy(() => import('./features/documents/DocumentEditor'));
-const BoardTemplateChooser = lazy(() => import('./features/templates/BoardTemplateChooser'));
-const SyncDuplicatePrompt = lazy(() => import('./features/notes/SyncDuplicatePrompt'));
+const SettingsModal = onDemandComponent(() => import('./components/SettingsModal'));
+const SearchPalette = onDemandComponent(() => import('./components/SearchPalette'), {
+  loading: <div role="status" aria-live="polite" className="fixed right-2 top-12 z-modal rounded-ui-sm border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>
+});
+const MoveToBoardPicker = onDemandComponent(() => import('./components/MoveToBoardPicker'));
+const FilePreviewModal = onDemandComponent(() => import('./features/files/FilePreviewModal'));
+const DocumentEditor = onDemandComponent(() => import('./features/documents/DocumentEditor'));
+const BoardTemplateChooser = onDemandComponent(() => import('./features/templates/BoardTemplateChooser'));
+const SyncDuplicatePrompt = onDemandComponent(() => import('./features/notes/SyncDuplicatePrompt'));
 
 const applyBoardAutoStyleOnName = (prevData: any, nextData: any, context: any) => {
   if (!context || prevData?.label?.trim() || !nextData?.label?.trim()) return nextData;
@@ -4992,7 +4995,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   function renderDocumentEditor() {
     return (
-      filePreviewNavigation.isOpen && filePreviewNavigation.isDocument && <Suspense fallback={null}><DocumentEditor
+      filePreviewNavigation.isOpen && filePreviewNavigation.isDocument && <DocumentEditor
               item={filePreviewNavigation.document}
               readOnly={isReadOnly}
               onUpdateData={(dataPatch: any) => updateDocumentData(filePreviewNavigation.document?.id, dataPatch)}
@@ -5009,13 +5012,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               error={filePreviewNavigation.error}
               onRetry={filePreviewNavigation.retry}
               returnFocusRef={filePreviewNavigation.returnFocusRef}
-            /></Suspense>
+            />
     );
   }
 
   function renderFilePreview() {
     return (
-      filePreviewNavigation.isOpen && !filePreviewNavigation.isDocument && <Suspense fallback={null}><FilePreviewModal
+      filePreviewNavigation.isOpen && !filePreviewNavigation.isDocument && <FilePreviewModal
               path={filePreviewNavigation.path}
               attachment={filePreviewNavigation.attachment}
               item={filePreviewNavigation.item}
@@ -5042,7 +5045,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               }}
               onRetry={filePreviewNavigation.retry}
               returnFocusRef={filePreviewNavigation.returnFocusRef}
-            /></Suspense>
+            />
     );
   }
 
@@ -5199,19 +5202,17 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   function renderSearch() {
     return (
       isSearchOpen && (
-              <Suspense fallback={<div role="status" aria-live="polite" className="fixed right-2 top-12 z-modal rounded-ui-sm border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>}>
-                <SearchPalette
-                  actorKey={workspaceSearchActorKey}
-                  optimisticBoard={optimisticSearchBoard}
-                  triggerRef={searchTriggerRef}
-                  initialQuery={activeSearchLaunch?.labelName ?? routeSearchParams.get('filter_query') ?? ''}
-                  initialLabelId={initialSearchLabelId}
-                  onClose={closeSearchPalette}
-                  onLabelFilterCleared={() => { searchLabelFilterClearedRef.current = true; }}
-                  onChoose={searchNavigation.chooseSearchResult}
-                />
-              </Suspense>
-            )
+        <SearchPalette
+          actorKey={workspaceSearchActorKey}
+          optimisticBoard={optimisticSearchBoard}
+          triggerRef={searchTriggerRef}
+          initialQuery={activeSearchLaunch?.labelName ?? routeSearchParams.get('filter_query') ?? ''}
+          initialLabelId={initialSearchLabelId}
+          onClose={closeSearchPalette}
+          onLabelFilterCleared={() => { searchLabelFilterClearedRef.current = true; }}
+          onChoose={searchNavigation.chooseSearchResult}
+        />
+      )
     );
   }
 
@@ -5267,7 +5268,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   function renderSharing() {
     return (
-      sharedModalOpen && <Suspense fallback={null}><SharingModal key={isReadOnly || sharingModalMode !== 'share' ? 'shared' : currentBoardId} boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} ownerUser={{ userId: authState?.userId, name: accountName || authState?.username || userSettings?.name, email: authState?.email || userSettings?.email, avatarColor: userSettings?.avatarColor, avatarEmoji: userSettings?.avatarEmoji }} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onUnauthorized={handleUnauthorized} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={async (id: any) => {
+      sharedModalOpen && <SharingModal key={isReadOnly || sharingModalMode !== 'share' ? 'shared' : currentBoardId} boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} ownerUser={{ userId: authState?.userId, name: accountName || authState?.username || userSettings?.name, email: authState?.email || userSettings?.email, avatarColor: userSettings?.avatarColor, avatarEmoji: userSettings?.avatarEmoji }} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onUnauthorized={handleUnauthorized} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={async (id: any) => {
               const ticket = await prepareEditorNavigationTicket();
               if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
               dismissFilePreviewForNavigation();
@@ -5277,13 +5278,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               setSharedBoardMode(true);
               setCurrentBoardId(id);
               return true;
-            }} /></Suspense>
+            }} />
     );
   }
 
   function renderTrash() {
     return (
-      isTrashOpen && <Suspense fallback={null}><TrashPanel
+      isTrashOpen && <TrashPanel
               {...trashPanel}
               theme={theme}
               tableLocale={tableLocale}
@@ -5299,7 +5300,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               onUndo={handleUndo}
               onRedo={handleRedo}
               onClose={() => setTrashOpenIdentity(null)}
-            /></Suspense>
+            />
     );
   }
 
@@ -5388,65 +5389,61 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   function renderBoardTemplates() {
     return (
       boardTemplates.open && (
-              <Suspense fallback={null}>
-                <BoardTemplateChooser
-                  open={boardTemplates.open}
-                  templates={boardTemplates.templates}
-                  categories={boardTemplates.categories}
-                  selectedTemplateId={boardTemplates.selectedTemplateId}
-                  onSelectTemplate={boardTemplates.selectTemplate}
-                  keepExampleContent={boardTemplates.keepExampleContent}
-                  onKeepExampleContentChange={boardTemplates.setKeepExampleContent}
-                  onApply={boardTemplates.apply}
-                  onClose={boardTemplates.close}
-                  applying={boardTemplates.applying}
-                  customTemplatesLoading={boardTemplates.customTemplatesLoading}
-                  customTemplatesError={boardTemplates.customTemplatesError}
-                  customPreviewLoading={boardTemplates.customPreviewLoading}
-                  customPreviewError={boardTemplates.customPreviewError}
-                  onRetryCustomTemplates={boardTemplates.retryCustomTemplates}
-                  onRetryCustomPreview={boardTemplates.retryCustomPreview}
-                  disabled={isReadOnly || !boardLoaded || loadedBoardKey !== coordinatorBoardKey}
-                  error={boardTemplates.error}
-                />
-              </Suspense>
-            )
+        <BoardTemplateChooser
+          open={boardTemplates.open}
+          templates={boardTemplates.templates}
+          categories={boardTemplates.categories}
+          selectedTemplateId={boardTemplates.selectedTemplateId}
+          onSelectTemplate={boardTemplates.selectTemplate}
+          keepExampleContent={boardTemplates.keepExampleContent}
+          onKeepExampleContentChange={boardTemplates.setKeepExampleContent}
+          onApply={boardTemplates.apply}
+          onClose={boardTemplates.close}
+          applying={boardTemplates.applying}
+          customTemplatesLoading={boardTemplates.customTemplatesLoading}
+          customTemplatesError={boardTemplates.customTemplatesError}
+          customPreviewLoading={boardTemplates.customPreviewLoading}
+          customPreviewError={boardTemplates.customPreviewError}
+          onRetryCustomTemplates={boardTemplates.retryCustomTemplates}
+          onRetryCustomPreview={boardTemplates.retryCustomPreview}
+          disabled={isReadOnly || !boardLoaded || loadedBoardKey !== coordinatorBoardKey}
+          error={boardTemplates.error}
+        />
+      )
     );
   }
 
   function renderSettings() {
     return (
       isSettingsOpen && (
-              <Suspense fallback={null}>
-                <SettingsModal
-                  isOpen={isSettingsOpen}
-                  onClose={closeSettings}
-                  activeTab={settingsTab}
-                  onChangeActiveTab={changeSettingsTab}
-                  userSettings={userSettings}
-                  accountName={accountName}
-                  accountEmail={authState?.email}
-                  onUpdateAccount={updateAccount}
-                  onDeleteAccount={deleteAccount}
-                  onSaveUserSettings={saveUserSettings}
-                  settingsSaveStatus={settingsSaveStatus}
-                  settingsSaveError={settingsSaveError}
-                  onRetrySettingsSave={retrySettingsSave}
-                  canvasSettings={canvasSettings}
-                  onSaveCanvasSettings={saveCanvasSettings}
-                  setItems={setAllItems}
-                  boardId={boardIdentity}
-                  isReadOnly={isReadOnly || !boardLoaded}
-                  onExportJSON={() => boardExport.exportBoard({ format: 'json' })}
-                  exportBusy={boardExport.busy}
-                  exportDisabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
-                  exportError={boardExport.error}
-                  onDismissExportError={boardExport.dismissError}
-                  themeMode={themeMode}
-                  onChangeThemeMode={setThemeMode}
-                />
-              </Suspense>
-            )
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={closeSettings}
+          activeTab={settingsTab}
+          onChangeActiveTab={changeSettingsTab}
+          userSettings={userSettings}
+          accountName={accountName}
+          accountEmail={authState?.email}
+          onUpdateAccount={updateAccount}
+          onDeleteAccount={deleteAccount}
+          onSaveUserSettings={saveUserSettings}
+          settingsSaveStatus={settingsSaveStatus}
+          settingsSaveError={settingsSaveError}
+          onRetrySettingsSave={retrySettingsSave}
+          canvasSettings={canvasSettings}
+          onSaveCanvasSettings={saveCanvasSettings}
+          setItems={setAllItems}
+          boardId={boardIdentity}
+          isReadOnly={isReadOnly || !boardLoaded}
+          onExportJSON={() => boardExport.exportBoard({ format: 'json' })}
+          exportBusy={boardExport.busy}
+          exportDisabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
+          exportError={boardExport.error}
+          onDismissExportError={boardExport.dismissError}
+          themeMode={themeMode}
+          onChangeThemeMode={setThemeMode}
+        />
+      )
     );
   }
 
@@ -5885,22 +5882,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return (
       <>
         {movePicker && (
-          <Suspense fallback={null}>
-            <MoveToBoardPicker
-              x={movePicker.x}
-              y={movePicker.y}
-              actorKey={workspaceSearchActorKey}
-              currentBoardId={stableBoardId}
-              onClose={() => setMovePicker(null)}
-              onPick={boardId => {
-                const request = movePicker;
-                setMovePicker(null);
-                void moveToBoard({ itemId: request.itemId, containerId: request.columnId, boardId });
-              }}
-            />
-          </Suspense>
+          <MoveToBoardPicker
+            x={movePicker.x}
+            y={movePicker.y}
+            actorKey={workspaceSearchActorKey}
+            currentBoardId={stableBoardId}
+            onClose={() => setMovePicker(null)}
+            onPick={boardId => {
+              const request = movePicker;
+              setMovePicker(null);
+              void moveToBoard({ itemId: request.itemId, containerId: request.columnId, boardId });
+            }}
+          />
         )}
-        {isKeyboardShortcutsOpen && <Suspense fallback={null}><KeyboardShortcutsModal onClose={closeKeyboardShortcuts} /></Suspense>}
+        {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={closeKeyboardShortcuts} />}
         {searchNavigation.searchContext?.query && <div role="status" className="fixed bottom-4 left-1/2 z-overlay flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl"><span className="truncate">Showing results for “{searchNavigation.searchContext.query}”</span><button type="button" className="shrink-0 underline" onClick={clearSearchUrl}>Clear</button></div>}
         {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-overlay -translate-x-1/2 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
 
@@ -5943,9 +5938,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             </button>
           </div>
         )}
-        {copyCommands.syncPromptOpen && <Suspense fallback={null}>
-          <SyncDuplicatePrompt targetIds={copyCommands.syncPromptTargetIds} onChoose={copyCommands.resolveSyncPreference} />
-        </Suspense>}
+        {copyCommands.syncPromptOpen && <SyncDuplicatePrompt targetIds={copyCommands.syncPromptTargetIds} onChoose={copyCommands.resolveSyncPreference} />}
       </>
     );
   }
@@ -5992,7 +5985,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
         {renderQuickNotes()}
 
-        {isNotificationsOpen && <Suspense fallback={null}><NotificationInbox
+        {isNotificationsOpen && <NotificationInbox
           isOpen={isNotificationsOpen}
           items={notifications.items}
           unreadCount={notifications.unreadCount}
@@ -6010,7 +6003,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onMarkRead={markNotificationRead}
           onClose={closeNotifications}
           triggerRef={notificationTriggerRef}
-        /></Suspense>}
+        />}
 
         {renderSaveRecovery()}
         <Suspense fallback={null}><RecoveryArchivePanel

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Crop, Download, ExternalLink, FileText, Pencil, X } from 'lucide-react';
 import { attachmentDownloadUrl, attachmentPdfPreviewUrl, attachmentPreviewUrl, isPdfAttachment } from './attachmentTransport';
@@ -11,8 +11,7 @@ import { useImageBackgroundClose } from './useImageBackgroundClose';
 import { useImageViewerChrome } from './useImageViewerChrome';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { Button, Spinner } from '@the-open-board-foundation/milaboard-design/react';
-
-const PdfCanvasPreview = lazy(() => import('./PdfCanvasPreview'));
+import OnDemandPdfPreview from './OnDemandPdfPreview';
 
 function getDownloadUrl(path: string, attachmentId?: string) {
   return attachmentId && path ? attachmentDownloadUrl(path, attachmentId) : '';
@@ -175,7 +174,7 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
       return <div className="flex flex-col items-start gap-3"><p role="alert" className="text-danger-text">{error || 'This file is not available.'}</p><Button variant="secondary" size="small" type="button" onClick={onRetry}>Retry</Button></div>;
     }
     if (isPdf) {
-      return <Suspense fallback={<p role="status"><Spinner size="sm" label="Loading PDF viewer" /></p>}><PdfCanvasPreview key={requestKey} url={attachmentPdfPreviewUrl(path, attachmentId)} scopeKey={requestKey} /></Suspense>;
+      return <OnDemandPdfPreview loading={<p role="status"><Spinner size="sm" label="Loading PDF viewer" /></p>} key={requestKey} url={attachmentPdfPreviewUrl(path, attachmentId)} scopeKey={requestKey} />;
     }
     if (isRaster) return renderRaster();
     if (preview?.error) return <p role="alert" className="text-danger-text">{preview.error}</p>;
