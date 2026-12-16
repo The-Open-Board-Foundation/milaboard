@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { usePopupPosition } from '../../hooks/usePopupPosition';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { uiPx } from '../../lib/uiScale';
 import { getBoardPathForId, getSharedBoardPath } from '../../lib/routes';
@@ -11,45 +12,14 @@ const description = (count: any) => count === 1
 
 export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, sharedBoardMode, homeBoardId }: any) {
   const popupRef = useRef<any>(null);
-  const [position, setPosition] = useState({ left: 0, top: 0, arrowLeft: 0, arrowSide: 'top', ready: false });
+  usePopupPosition({
+    popupRef, anchorElement: entry.anchor, placement: 'bottom-center', gap: 18, arrow: true
+  });
 
   useLayoutEffect(() => {
-    const place = () => {
-      const anchor = entry.anchor;
-      const popup: any = popupRef.current;
-      if (!anchor?.isConnected || !popup) {
-        onClose();
-        return;
-      }
-      const anchorRect = anchor.getBoundingClientRect();
-      const popupRect = popup.getBoundingClientRect();
-      const margin = 8;
-      const left = Math.min(
-        Math.max(margin, anchorRect.left + anchorRect.width / 2 - popupRect.width / 2),
-        Math.max(margin, window.innerWidth - popupRect.width - margin)
-      );
-      const arrowHeight = 8;
-      const arrowDistance = 10;
-      const below = anchorRect.bottom + arrowHeight + arrowDistance;
-      const showBelow = below + popupRect.height <= window.innerHeight - margin;
-      const top = showBelow
-        ? below
-        : Math.max(margin, anchorRect.top - popupRect.height - arrowHeight - arrowDistance);
-      const arrowLeft = Math.min(Math.max(8, anchorRect.left + anchorRect.width / 2 - left - 6.5), popupRect.width - 21);
-      setPosition({ left, top, arrowLeft, arrowSide: showBelow ? 'top' : 'bottom', ready: true });
-    };
-    place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
-    observer?.observe(entry.anchor);
-    if (popupRef.current) observer?.observe(popupRef.current);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-      observer?.disconnect();
-    };
-  }, [entry.anchor, entry.status, entry.locations, entry.hasInaccessibleCopies, onClose]);
+    if (!entry.anchor?.isConnected) onClose();
+    else popupRef.current?.focus({ preventScroll: true });
+  }, [entry.anchor, onClose]);
 
   useEffect(() => {
     const closeOutside = (event: any) => {
@@ -111,21 +81,20 @@ export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, 
     <div
       id="synced-note-locations-popup"
       ref={popupRef}
-      role="status"
-      aria-live="polite"
-      className="fixed z-menu box-border"
+      role="dialog"
+      aria-label="Synced copies"
+      tabIndex={-1}
+      className="mila-synced-locations fixed z-menu box-border"
       style={{
-        left: position.left,
-        top: position.top,
         width: uiPx(200),
-        maxWidth: 'calc(100vw - 16px)',
+        maxWidth: 'var(--mila-popup-max-width, calc(100vw - 16px))',
+        maxHeight: 'var(--mila-popup-max-height, calc(100vh - 16px))',
         borderRadius: uiPx(6),
         backgroundColor: 'var(--mila-white)',
         color: 'var(--mila-ink)',
         fontSize: uiPx(12),
         lineHeight: 1.4,
         boxShadow: 'var(--mila-ctx-shadow)',
-        visibility: position.ready ? 'visible' : 'hidden',
         padding: multiBoard ? 0 : uiPx(12),
         minHeight: uiPx(35),
         display: 'flex',
@@ -138,18 +107,10 @@ export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, 
       onDoubleClick={event => event.stopPropagation()}
       onKeyDown={event => event.stopPropagation()}
     >
-      <span aria-hidden="true" className="pointer-events-none absolute" style={{
-        left: position.arrowLeft,
-        ...(position.arrowSide === 'top' ? { top: -8 } : { bottom: -8 }),
-        width: 0,
-        height: 0,
-        borderLeft: '6.5px solid transparent',
-        borderRight: '6.5px solid transparent',
-        ...(position.arrowSide === 'top' ? { borderBottom: '8px solid var(--mila-white)' } : { borderTop: '8px solid var(--mila-white)' })
-      }} />
+      <span aria-hidden="true" className="mila-synced-locations-arrow pointer-events-none absolute" />
       {multiBoard ? <>
         <div className="text-center" style={{ padding: `${uiPx(12)} ${uiPx(20)}` }}>{description(locations.length)}</div>
-        <div className="overflow-y-auto" style={{ maxHeight: uiPx(350), overscrollBehavior: 'contain' }}>
+        <div className="min-h-0 overflow-y-auto" style={{ maxHeight: uiPx(350), overscrollBehavior: 'contain' }}>
           {otherBoards.map((location, index) => {
             const path = sharedBoardMode ? getSharedBoardPath(location.boardId)
               : getBoardPathForId(location.boardId, location.boardTitle, homeBoardId);
@@ -169,7 +130,7 @@ export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, 
             </a>;
           })}
         </div>
-      </> : text}
+      </> : <span role="status">{text}</span>}
     </div>
   );
 }

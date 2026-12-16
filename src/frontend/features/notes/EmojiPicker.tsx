@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePopupPosition } from '../../hooks/usePopupPosition';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search } from 'lucide-react';
 import { CALLOUT_EMOJI_CATALOG, getEmojiWithSkinTone } from '../../../shared/domain/emojiCatalog';
@@ -38,7 +39,6 @@ export default function EmojiPicker({ anchor, selectedIcon, onSelect, onClose, a
   const [recents, setRecents] = useState(() => readJson(`${storagePrefix}-recents`, isRecentList, RECENT_DEFAULTS));
   const [toneOptionsOpen, setToneOptionsOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState('frequent');
-  const [position, setPosition] = useState({ top: 16, left: 16, ready: false, side: 'right', arrowTop: 24 });
   const normalizedQuery = query.trim().toLocaleLowerCase('en');
   const filtered = useMemo(() => BASE_EMOJI_CATALOG.filter(entry => !normalizedQuery || entry.searchText.includes(normalizedQuery)), [normalizedQuery]);
   const visibleCategories = useMemo(() => CATEGORIES.map(([key, label]) => ({
@@ -51,7 +51,11 @@ export default function EmojiPicker({ anchor, selectedIcon, onSelect, onClose, a
       : filtered.filter(entry => entry.category === key)
   })).filter(category => category.entries.length), [filtered, normalizedQuery, recents, variant]);
 
-  useEffect(() => { if (position.ready) searchRef.current?.focus(); }, [position.ready]);
+  usePopupPosition({
+    popupRef: rootRef, anchorElement: anchor, placement: variant === 'compact' ? 'bottom-start' : 'right-center',
+    gap: variant === 'compact' ? 4 : variant === 'reaction' ? 34.125 : 15, margin: 16, scaleGap: true, arrow: true
+  });
+  useLayoutEffect(() => { searchRef.current?.focus({ preventScroll: true }); }, []);
 
   useEffect(() => {
     const scrollRoot = rootRef.current?.querySelector('.callout-emoji-results');
@@ -83,35 +87,11 @@ export default function EmojiPicker({ anchor, selectedIcon, onSelect, onClose, a
   }, [visibleCategories]);
 
   useEffect(() => {
-    const place = () => {
-      const box = rootRef.current?.getBoundingClientRect();
-      const anchorBox = anchor?.getBoundingClientRect();
-      if (!box || !anchorBox) return;
-      const scale = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mila-ui-scale')) || 1;
-      const gap = (variant === 'compact' ? 4 : variant === 'reaction' ? 34.125 : 15) * scale;
-      const pad = 16;
-      let left = variant === 'compact' ? anchorBox.left : anchorBox.right + gap;
-      if (variant !== 'compact' && left + box.width > innerWidth - pad) left = anchorBox.left - gap - box.width;
-      left = Math.max(pad, Math.min(left, innerWidth - box.width - pad));
-      const requestedTop = variant === 'compact' ? anchorBox.bottom + gap : anchorBox.top + anchorBox.height / 2 - box.height / 2;
-      const top = Math.max(pad, Math.min(requestedTop, innerHeight - box.height - pad));
-      const next: Record<string, any> = { top, left, ready: true, side: left < anchorBox.left ? 'left' : 'right', arrowTop: Math.max(14, Math.min(anchorBox.top + anchorBox.height / 2 - top, box.height - 14)) };
-      setPosition((previous: any) => Object.keys(next).every(key => previous[key] === next[key]) ? previous : next);
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    if (rootRef.current) observer.observe(rootRef.current);
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => { observer.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
-  }, [anchor, variant]);
-
-  useEffect(() => {
     const onPointerDown = (event: any) => {
       if (!rootRef.current?.contains(event.target) && !anchor?.contains(event.target)) onClose?.('outside');
     };
     const onKeyDown = (event: any) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation?.();
@@ -147,8 +127,7 @@ export default function EmojiPicker({ anchor, selectedIcon, onSelect, onClose, a
   </div>;
 
   return createPortal(
-    <div ref={rootRef} className={`callout-emoji-picker callout-emoji-picker-${position.side || 'right'}${variant === 'compact' ? ' emoji-picker-compact' : ''}${variant === 'reaction' ? ' emoji-picker-reaction' : ''}`} data-note-toolbar role="dialog" aria-label={ariaLabel}
-      style={({ top: position.top, left: position.left, '--picker-arrow-top': `${position.arrowTop || 24}px`, visibility: position.ready ? 'visible' : 'hidden' } as import('react').CSSProperties)}
+    <div ref={rootRef} className={`callout-emoji-picker${variant === 'compact' ? ' emoji-picker-compact' : ''}${variant === 'reaction' ? ' emoji-picker-reaction' : ''}`} data-note-toolbar role="dialog" aria-label={ariaLabel}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
       {variant === 'compact' ? <>
         <div className="emoji-picker-compact-header">

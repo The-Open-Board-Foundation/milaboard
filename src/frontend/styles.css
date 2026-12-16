@@ -645,13 +645,6 @@
   transition: transform var(--mila-sidebar-slide-duration) var(--mila-sidebar-slide-ease), visibility 0s linear var(--mila-sidebar-slide-duration);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mila-sidebar-pane,
-  .mila-sidebar-pane[data-offscreen] {
-    transition: none;
-  }
-}
-
 .mila-toolbar-tool {
   padding: var(--mila-toolbar-row-padding);
 }
@@ -1588,9 +1581,9 @@ body {
     padding: calc(6px * var(--mila-ui-scale));
     font-size: var(--mila-text-lg);
     line-height: 1;
-    max-width: calc(100vw - 16px);
+    max-width: var(--mila-popup-max-width, calc(100vw - 16px));
     animation: mila-popover-in var(--mila-duration-fast) cubic-bezier(0.16, 1, 0.3, 1) both;
-    max-height: calc(100vh - 16px);
+    max-height: var(--mila-popup-max-height, calc(100vh - 16px));
     overflow-y: auto;
     background-color: var(--mila-ctx-bg);
     border-color: var(--mila-ctx-border);
@@ -1747,7 +1740,7 @@ body {
 
 .mila-drag-visual-inner {
   transform-origin: 50% 50%;
-  transition: transform 150ms ease;
+  transition: transform var(--mila-duration-fast) ease;
 }
 
 .mila-drag-visual-over-board {
@@ -1909,6 +1902,12 @@ body {
     --mila-duration-normal: 0s;
     --mila-duration-slow: 0s;
   }
+  .mila-sidebar-pane,
+  .mila-sidebar-pane[data-offscreen],
+  .mila-drag-visual-inner {
+    transition: none;
+  }
+  .mila-board-node-icon-dwell,
   .mila-backdrop-enter,
   .mila-backdrop-exit,
   .mila-modal-enter,
@@ -2209,4 +2208,23 @@ body {
 
 .mila-canvas-scrollbar-y .mila-canvas-scrollbar-thumb {
   width: calc(8px * var(--mila-ui-scale));
+}
+
+.mila-unsorted-panel {
+  transition: box-shadow var(--mila-duration-normal) ease;
+}
+
+.mila-synced-locations-arrow {
+  left: var(--mila-popup-arrow-left, 8px);
+  top: -8px;
+  border-right: 6.5px solid transparent;
+  border-bottom: 8px solid var(--mila-white);
+  border-left: 6.5px solid transparent;
+}
+
+.mila-synced-locations[data-popup-above='true'] .mila-synced-locations-arrow {
+  top: auto;
+  bottom: -8px;
+  border-top: 8px solid var(--mila-white);
+  border-bottom: 0;
 }

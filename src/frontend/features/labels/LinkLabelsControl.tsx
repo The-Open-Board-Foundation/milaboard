@@ -6,6 +6,7 @@ import { getNoteForegroundColor } from '../../../shared/domain/itemColor';
 import { getDefaultLabelColor } from './labelDefaultColor';
 import { useLinkLabelContext } from './LabelContext';
 import LabelRowActions from './LabelRowActions';
+import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { ICON_SIZE } from '../../lib/uiScale';
 
 const cleanSearch = (value: any) => value.trim().toLowerCase();
@@ -37,7 +38,6 @@ export default function LinkLabelsControl({
   const { getLabelColor } = useLinkLabelContext();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [position, setPosition] = useState<any>(null);
   const [editingId, setEditingId] = useState(null);
   const [draftName, setDraftName] = useState('');
   const [activeActionLabelId, setActiveActionLabelId] = useState(null);
@@ -68,15 +68,10 @@ export default function LinkLabelsControl({
   }, [onOpenChange, open]);
   useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
 
+  usePopupPosition({ open, popupRef, anchorRef: triggerRef, placement: 'bottom-start', gap: 6 });
+
   useEffect(() => {
     if (!open) return undefined;
-    const updatePosition = () => {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const width = Math.min(320, window.innerWidth - 16);
-      setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 380)) });
-    };
-    updatePosition();
     inputRef.current?.focus({ preventScroll: true });
     const closeOutside = (event: any) => {
       if (popupRef.current?.contains(event.target) || actionPopupRef.current?.contains(event.target)) return;
@@ -104,12 +99,8 @@ export default function LinkLabelsControl({
       }
       setOpen(false);
     };
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
     document.addEventListener('pointerdown', closeOutside, true);
     return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
       document.removeEventListener('pointerdown', closeOutside, true);
     };
   }, [open]);
@@ -226,19 +217,26 @@ export default function LinkLabelsControl({
       <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Tag size={ICON_SIZE.md} strokeWidth={2} aria-hidden="true" /></span>
       <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Add labels</span>
     </button>
-    {open && position && typeof document !== 'undefined' && createPortal(
+    {open && typeof document !== 'undefined' && createPortal(
       <section
         ref={popupRef}
         role="dialog"
         aria-label="Add labels"
-        className="fixed z-banner flex max-h-[min(420px,calc(100vh-16px))] w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded border shadow-xl"
-        style={{ left: position.left, top: position.top, backgroundColor: 'var(--mila-menu-bg)', color: 'var(--mila-menu-text)', borderColor: 'var(--mila-menu-border)' }}
+        className="fixed z-banner flex max-h-[min(420px,var(--mila-popup-max-height,calc(100vh-16px)))] w-[320px] max-w-[var(--mila-popup-max-width,calc(100vw-16px))] flex-col overflow-hidden rounded border shadow-xl"
+        style={{ backgroundColor: 'var(--mila-menu-bg)', color: 'var(--mila-menu-text)', borderColor: 'var(--mila-menu-border)' }}
         onPointerDown={stopEvent}
         onClick={stopEvent}
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          triggerRef.current?.focus({ preventScroll: true });
+        }}
       >
         <form className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--mila-menu-border)' }} onSubmit={submit}>
           <Search size={ICON_SIZE.md} aria-hidden="true" className="shrink-0 opacity-60" />
-          <Input ref={inputRef} autoFocus value={query} maxLength={30} aria-label="Search or create a label" placeholder="Search or create a label" className="min-w-0 flex-1 bg-transparent text-sm outline-none" onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); return; } event.stopPropagation(); }} />
+          <Input ref={inputRef} value={query} maxLength={30} aria-label="Search or create a label" placeholder="Search or create a label" className="min-w-0 flex-1 bg-transparent text-sm outline-none" onChange={event => setQuery(event.target.value)} />
           {query && <Button variant="ghost" size="small" type="button" aria-label="Clear search" className="rounded p-1 opacity-70 hover:bg-black/10" onClick={() => { setQuery(''); inputRef.current?.focus(); }}><X size={ICON_SIZE.sm} /></Button>}
           {query.trim() && <Button variant="ghost" size="small" type="submit" disabled={submitting} aria-label={exactMatch ? `Add ${exactMatch.name}` : 'Create label'} className="rounded p-1 hover:bg-black/10 disabled:opacity-50"><Plus size={ICON_SIZE.md} /></Button>}
         </form>

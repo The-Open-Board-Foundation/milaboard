@@ -1,3 +1,4 @@
+import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { CardProps, CommentActions, ItemData } from '../../tools/cardConfiguration';
 import { getInterfaceScale, getSetEditing, getUpdateItemData } from '../../tools/toolContext';
@@ -360,7 +361,6 @@ export default function CommentCard({ item, ctx }: CardProps) {
   const initialComposerState: {scopeKey: string, sessionToken: string | null, visible: boolean} = { scopeKey: scopeIdentity, sessionToken: null, visible: false };
   const [composerState, setComposerState] = useState(initialComposerState);
   const [isPopupOpen, setPopupOpen] = useState(false);
-  const [popupStyle, setPopupStyle] = useState({ left: 8, top: 8, width: 270 });
   const [isSending, setSending] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -1337,32 +1337,12 @@ export default function CommentCard({ item, ctx }: CardProps) {
     }
   }, [actions, attachedMode, attachedTarget?.hostItemId, attachedTarget?.rootItemId, beginReply, canWrite, item.id, pending, scopeKey]);
 
-  const positionPopup = useCallback(() => {
-    const anchor = triggerRef.current?.getBoundingClientRect();
-    if (!anchor) return;
-    const attachedPopupWidth = 340 * attachedInterfaceScale - 2;
-    const width = Math.max(1, Math.min(attachedMode ? attachedPopupWidth : dimensions.width, window.innerWidth - 16));
-    const height = popupRef.current?.getBoundingClientRect().height || 300;
-    const mobile = window.innerWidth < 640;
-    const left = Math.max(8, Math.min(attachedMode && !mobile ? anchor.right + 15 : anchor.left, window.innerWidth - width - 8));
-    const top = Math.max(8, Math.min(attachedMode && mobile ? anchor.bottom + 15 : attachedMode ? anchor.top : anchor.bottom + 6, window.innerHeight - height - 8));
-    setPopupStyle({ left, top, width });
-  }, [attachedInterfaceScale, attachedMode, dimensions.width]);
-
-  useLayoutEffect(() => {
-    if (!isPopupOpen || ctx.attachedCommentsHidden) return undefined;
-    positionPopup();
-    const observer = typeof ResizeObserver === 'function' && popupRef.current
-      ? new ResizeObserver(positionPopup) : null;
-    if (observer && popupRef.current) observer.observe(popupRef.current);
-    window.addEventListener('resize', positionPopup);
-    window.addEventListener('scroll', positionPopup, true);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', positionPopup);
-      window.removeEventListener('scroll', positionPopup, true);
-    };
-  }, [attachedCanvasScale, attachedTransformX, attachedTransformY, ctx.attachedCommentsHidden, isPopupOpen, positionPopup, session, messages.length]);
+  usePopupPosition({
+    open: isPopupOpen && collapsed && !ctx.attachedCommentsHidden,
+    popupRef, anchorRef: triggerRef, placement: attachedMode ? 'right-start' : 'bottom-start',
+    narrowPlacement: 'bottom-start', gap: attachedMode ? 15 : 6,
+    positionKey: `${attachedCanvasScale}:${attachedTransformX}:${attachedTransformY}:${item.x}:${item.y}`
+  });
 
   const closePopup = useCallback(async (restoreFocus = true, options: PopupCloseOptions = {}) => {
     const expectedScope = scopeIdentity;
@@ -1578,10 +1558,12 @@ export default function CommentCard({ item, ctx }: CardProps) {
   const renderPopup = () => isPopupOpen && collapsed && createPortal(
     <section ref={popupRef} hidden={ctx.attachedCommentsHidden === true} role="dialog" aria-label="Comments" data-comment-thread-popup-id={item.id} data-note-toolbar tabIndex={-1}
       className="fixed z-menu max-h-[min(80vh,520px)] overflow-y-auto rounded-md border p-3 shadow-xl focus-visible:outline focus-visible:outline-2"
-      style={{ ...popupStyle, width: popupStyle.width || dimensions.width, background: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
+      style={{ width: attachedMode ? 340 * attachedInterfaceScale - 2 : dimensions.width,
+        maxWidth: 'var(--mila-popup-max-width, calc(100vw - 16px))',
+        maxHeight: 'min(80vh, 520px, var(--mila-popup-max-height, calc(100vh - 16px)))', background: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
       onKeyDown={event => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.preventDefault();
           event.stopPropagation();
           if (event.target instanceof Element && event.target.closest('.note-rich-editor')) return;

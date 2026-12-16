@@ -1,3 +1,4 @@
+import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { clientToWorld } from '../canvas/interactions/geometry';
@@ -377,7 +378,6 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
     transform: `scale(${interfaceScale / canvasScale})`,
     transformOrigin: 'top left'
   };
-  const [dialogPosition, setDialogPosition] = useState({ left: 8, top: 8, width: 320, maxHeight: 360 });
 
   const close = useCallback((restoreFocus = true) => {
     setOpen(false);
@@ -390,33 +390,17 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
     setPlacingThreadId(null);
   }, []);
 
-  const positionDialog = useCallback(() => {
-    const anchor = triggerRef.current?.getBoundingClientRect();
-    if (!anchor) return;
-    const width = Math.max(1, Math.min(360, window.innerWidth - 16));
-    const maxHeight = Math.max(1, Math.min(420, window.innerHeight - 16));
-    const measuredHeight = Math.min(dialogRef.current?.getBoundingClientRect().height || maxHeight, maxHeight);
-    const leftMax = Math.max(0, window.innerWidth - width - 8);
-    const left = Math.max(Math.min(8, leftMax), Math.min(anchor.left, leftMax));
-    let top = anchor.bottom + 8;
-    if (top + measuredHeight > window.innerHeight - 8) top = anchor.top - measuredHeight - 8;
-    const topMax = Math.max(0, window.innerHeight - measuredHeight - 8);
-    top = Math.max(Math.min(8, topMax), Math.min(top, topMax));
-    setDialogPosition({ left, top, width, maxHeight });
-  }, []);
+  const visible = isOpen && !ctx.attachedCommentsHidden;
+  usePopupPosition({
+    open: visible, popupRef: dialogRef, anchorRef: triggerRef, placement: 'bottom-start',
+    positionKey: `${canvasScale}:${ctx.transform?.x}:${ctx.transform?.y}:${interfaceScale}:${item.x}:${item.y}:${item.data?.width}:${item.data?.height}`
+  });
 
   useLayoutEffect(() => {
-    if (!isOpen) return undefined;
-    positionDialog();
-    const frame = requestAnimationFrame(() => firstRowRef.current?.focus());
-    window.addEventListener('resize', positionDialog);
-    window.addEventListener('scroll', positionDialog, true);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('resize', positionDialog);
-      window.removeEventListener('scroll', positionDialog, true);
-    };
-  }, [canvasScale, ctx.transform?.x, ctx.transform?.y, interfaceScale, isOpen, item.data?.height, item.data?.width, item.x, item.y, page, positionDialog, threads.length]);
+    if (!visible) return undefined;
+    const frame = requestAnimationFrame(() => firstRowRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [page, visible]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -493,7 +477,8 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
       {isOpen && !ctx.attachedCommentsHidden && typeof document !== 'undefined' && createPortal(
         <section id={id} ref={dialogRef} data-attached-comment-thread-cluster-dialog role="dialog" aria-modal="false" aria-label={`${threads.length} comment threads`}
           className="fixed z-menu-top flex flex-col overflow-hidden rounded-md border p-3 shadow-xl focus-visible:outline focus-visible:outline-2"
-          style={{ left: dialogPosition.left, top: dialogPosition.top, width: dialogPosition.width, maxHeight: dialogPosition.maxHeight,
+          style={{ width: 'min(360px, var(--mila-popup-max-width, calc(100vw - 16px)))',
+            maxHeight: 'min(420px, var(--mila-popup-max-height, calc(100vh - 16px)))',
             background: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
           onPointerDown={event => event.stopPropagation()} onKeyDown={event => {
             if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelPlacement(); close(); }

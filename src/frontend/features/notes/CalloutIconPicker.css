@@ -1,6 +1,8 @@
 .callout-emoji-picker {
   --picker-scale: var(--mila-ui-scale, 1);
   position: fixed;
+  max-width: var(--mila-popup-max-width, calc(100vw - 32px));
+  max-height: var(--mila-popup-max-height, calc(100vh - 32px));
   z-index: var(--z-picker);
   box-sizing: border-box;
   display: flex;
@@ -21,7 +23,7 @@
 }
 .callout-emoji-picker::before {
   position: absolute;
-  top: var(--picker-arrow-top, 24px);
+  top: var(--mila-popup-arrow-top, 24px);
   transform: translateY(-50%);
   z-index: 1;
   width: 0;
@@ -31,8 +33,8 @@
   content: '';
   filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--mila-c-950) 10%, transparent));
 }
-.callout-emoji-picker-right::before { left: calc(-8px * var(--picker-scale)); border-right: calc(8px * var(--picker-scale)) solid var(--mila-white); }
-.callout-emoji-picker-left::before { right: calc(-8px * var(--picker-scale)); border-left: calc(8px * var(--picker-scale)) solid var(--mila-white); }
+.callout-emoji-picker:not([data-popup-left='true'])::before { left: calc(-8px * var(--picker-scale)); border-right: calc(8px * var(--picker-scale)) solid var(--mila-white); }
+.callout-emoji-picker[data-popup-left='true']::before { right: calc(-8px * var(--picker-scale)); border-left: calc(8px * var(--picker-scale)) solid var(--mila-white); }
 .callout-emoji-sidebar {
   display: flex;
   flex: 0 0 calc(217.5px * var(--picker-scale));
