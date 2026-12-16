@@ -7,11 +7,8 @@ import { itemPresentationKey } from '../features/items/itemPresentationKeys';
 import { isMeasuredItemType } from '../features/canvas/useMeasuredItemGeometry';
 import { isBoardReferenceType } from '../tools/cardCapabilities';
 import { isLineType } from '../tools/cardCapabilities';
-import { getColorSwatchHex } from '../../shared/domain/colorSwatch';
-import { getItemAccentColor, getNoteBackgroundColor, getNoteForegroundColor } from '../../shared/domain/itemColor';
 import { getItemDimensions as getSavedItemDimensions } from '../../shared/domain/itemGeometry';
-import { getNoteText } from '../../shared/domain/noteContent';
-import { getTodoTaskText } from '../../shared/domain/todoContent';
+import { getOverviewAppearance } from '../features/canvas/overviewCardAppearance';
 
 const isReferenceControlTarget = (target: any) => target instanceof Element
   && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
@@ -19,28 +16,6 @@ const DRAG_SHADOW_CARD_TYPES = new Set<any>(['note', 'todo', 'comment', 'link', 
 
 function ItemToolRender({ tool, item, renderProps }: any) {
   return tool.render(item, renderProps);
-}
-
-function getOverviewAppearance(item: any, dimensions: { width: number; height: number }) {
-  const data = item.data || {};
-  const swatch = item.type === 'color' ? getColorSwatchHex(data.color) : null;
-  const background = swatch || getNoteBackgroundColor(data.backgroundColor);
-  const accent = getItemAccentColor(data.color);
-  const text = item.type === 'note' ? getNoteText(data)
-    : item.type === 'todo' ? [data.showTitle !== false && data.title, ...(Array.isArray(data.tasks) ? data.tasks.slice(0, 3).map(getTodoTaskText) : [])]
-      .filter(Boolean).join('\n') : swatch;
-  const preview = text?.trim().slice(0, 160);
-  return {
-    preview,
-    label: preview || (item.type === 'todo' ? 'To-do list' : item.type === 'color' ? 'Color swatch' : 'Note'),
-    style: {
-      ...dimensions,
-      backgroundColor: background || 'var(--mila-card-bg)',
-      color: getNoteForegroundColor(background) || 'var(--mila-card-text)',
-      borderColor: 'var(--mila-card-border)',
-      borderLeft: accent ? `4px solid ${accent}` : undefined
-    }
-  };
 }
 
 function BoardItemContent({ item, measurementItem, reportItemSize, isMeasuredType, className, children }: Record<string, any>) {
@@ -119,14 +94,17 @@ function renderOverviewItem({
   onSelectOverviewItem, onItemPointerDown, onShowContextMenu, setEditingItem,
   setDrawingMode, updateItemData, openBoard, childCounts,
 }: Record<string, any>) {
-  const { preview, label, style } = getOverviewAppearance(item, (getItemDimensions || getSavedItemDimensions)(item));
+  const { preview, label, background, foreground, accent } = getOverviewAppearance(item);
+  const dimensions = (getItemDimensions || getSavedItemDimensions)(item);
   const canEnterNote = item.type === 'note' && !readOnly && !isDrawingActive;
   const canSelect = Boolean(onSelectOverviewItem && !isDrawingActive);
   const edit = () => setEditingItem(item.id);
   return (
     <div
       className={`absolute group border select-none${compactOverview ? ' mila-card-overview-compact' : ' overflow-hidden transition-opacity duration-normal whitespace-pre-wrap break-words p-2 text-sm leading-tight'}${isSelected ? ' mila-card-selected' : ''}${isDrawingActive ? ' pointer-events-none' : ''}`}
-      style={{ ...style, left: item.x, top: item.y, isolation: compactOverview ? undefined : 'isolate' }}
+      style={{ ...dimensions, left: item.x, top: item.y, isolation: compactOverview ? undefined : 'isolate',
+        backgroundColor: background || 'var(--mila-card-bg)', color: foreground || 'var(--mila-card-text)',
+        borderColor: 'var(--mila-card-border)', borderLeft: accent ? `4px solid ${accent}` : undefined }}
       data-board-item-id={item.id}
       data-overview-text={compactOverview && preview && item.type !== 'color' ? '' : undefined}
       tabIndex={canEnterNote || canSelect ? 0 : undefined}

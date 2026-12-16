@@ -725,7 +725,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const geometryDimensionsRef = useRef(getSavedItemDimensions);
   const resolveCurrentDimensions = useCallback((item: any, fallback: any) => geometryDimensionsRef.current(item, fallback), []);
-  const { boardRef, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
+  const { boardRef, attachBoard, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
   const restoredViewportBoardKeyRef = useRef<string | null>(null);
   const latestTransformRef = useRef(transform);
   const [boardViewportLoadSeq, setBoardViewportLoadSeq] = useState(0);
@@ -2281,10 +2281,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return () => window.removeEventListener('keydown', handleCanvasKeys);
   }, [canNavigateCanvas, gridSize, items, toggleFitContent, zoomByStep]);
 
+  const cachedWheelMinimum = useMemo(() => viewportSize.width > 0 && viewportSize.height > 0
+    ? { scale: manualZoomMinScale, ...viewportSize } : undefined, [manualZoomMinScale, viewportSize]);
   const handleBoardWheel = useCallback((event: any) => {
     if (!canNavigateCanvas || dragState.current || isCanvasNavigationTargetExcluded(event.target)) return;
-    handleWheel(event, items, gridSize);
-  }, [canNavigateCanvas, gridSize, handleWheel, items]);
+    handleWheel(event, items, gridSize, cachedWheelMinimum);
+  }, [cachedWheelMinimum, canNavigateCanvas, gridSize, handleWheel, items]);
 
   // Removes selected items from both board sections and any dangling arrows.
   const deleteItems = useCallback((ids: any) => {
@@ -5712,6 +5714,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       <BoardCanvas
                 {...editingProps}
                 boardRef={boardRef}
+                attachBoard={attachBoard}
                 transform={transform}
                 items={visibleCanvasItems}
                 presentationItems={allItems}

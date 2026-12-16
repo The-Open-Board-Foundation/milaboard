@@ -99,12 +99,19 @@ const wheelDeltaUnit = (deltaMode: number, rect: any) => {
   return deltaMode === 2 ? rect?.height || 800 : 1;
 };
 
+type CachedZoomMinimum = { scale: number; width: number; height: number };
+
 export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, interfaceScale = 1, {
   minZoom = MIN_CANVAS_SCALE,
   maxZoom = MAX_CANVAS_SCALE,
   fitPolicy = 'viewport-margin'
 }: any = {}) {
   const boardRef = useRef<any>(null);
+  const [boardElement, setBoardElement] = useState<HTMLDivElement | null>(null);
+  const attachBoard = useCallback((element: HTMLDivElement | null) => {
+    boardRef.current = element;
+    setBoardElement(element);
+  }, []);
   const effectiveInterfaceScale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
   const interfaceScaleRef = useRef(effectiveInterfaceScale);
   const [viewport, setViewport] = useState(() => ({
@@ -175,7 +182,7 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
   }, [applyTransform, cancelWheel]);
 
   useLayoutEffect(() => {
-    const board: any = boardRef.current;
+    const board = boardElement ?? boardRef.current;
     if (!board) return undefined;
     const updateCenter = () => {
       const rect = board.getBoundingClientRect();
@@ -188,7 +195,7 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateCenter) : null;
     observer?.observe(board);
     return () => observer?.disconnect();
-  }, []);
+  }, [boardElement]);
 
   useLayoutEffect(() => {
     interfaceScaleRef.current = effectiveInterfaceScale;
@@ -258,15 +265,17 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     return getAuthenticatedManualMinScale(bounds, rect, effectiveInterfaceScale);
   }, [effectiveInterfaceScale, fitPolicy, minZoom, resolveDimensions]);
 
-  const zoomAt = useCallback((clientX: any, clientY: any, factor: any, items: any, gridSize: any) => {
+  const zoomAt = useCallback((clientX: any, clientY: any, factor: any, items: any, gridSize: any, cachedMinimum?: CachedZoomMinimum, wheelRect?: DOMRect) => {
     cancelWheel();
-    const rect = boardRef.current?.getBoundingClientRect();
+    const rect = wheelRect ?? boardRef.current?.getBoundingClientRect();
     if (!rect || !Number.isFinite(rect.width) || rect.width <= 0
       || !Number.isFinite(rect.height) || rect.height <= 0) return;
     const localX = clientX - rect.left;
     const localY = clientY - rect.top;
     manualZoomEventPositionRef.current = { x: clientX, y: clientY };
-    const minScale = getManualMinScale(items, gridSize) * effectiveInterfaceScale;
+    const minimumMatchesViewport = cachedMinimum && Math.abs(cachedMinimum.width - rect.width) < 1
+      && Math.abs(cachedMinimum.height - rect.height) < 1;
+    const minScale = (minimumMatchesViewport ? cachedMinimum.scale : getManualMinScale(items, gridSize, rect)) * effectiveInterfaceScale;
     applyTransform((current: any) => {
       const scale = Math.min(maxZoom * effectiveInterfaceScale, Math.max(minScale, current.scale * factor));
       if (!Number.isFinite(scale) || scale <= 0) return current;
@@ -553,16 +562,17 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     }, 'preserve', { pan: true });
   }, [applyTransform, clampWheelOffset]);
 
-  const handleWheel = useCallback((event: any, items: any[] = [], gridSize = 0) => {
+  const handleWheel = useCallback((event: any, items: any[] = [], gridSize = 0, cachedMinimum?: CachedZoomMinimum) => {
     event.preventDefault();
     const board = boardRef.current;
     const deltaMode = event.deltaMode;
-    const unit = wheelDeltaUnit(deltaMode, deltaMode === 2 ? board?.getBoundingClientRect() : null);
+    const pageRect = deltaMode === 2 ? board?.getBoundingClientRect() : undefined;
+    const unit = wheelDeltaUnit(deltaMode, pageRect);
     const deltaX = (event.deltaX || 0) * unit;
     const deltaY = (event.deltaY || 0) * unit;
     if (event.ctrlKey || event.metaKey) {
       const zoomDelta = deltaY || deltaX;
-      zoomAt(event.clientX, event.clientY, Math.exp(-zoomDelta * 0.002), items, gridSize);
+      zoomAt(event.clientX, event.clientY, Math.exp(-zoomDelta * 0.002), items, gridSize, cachedMinimum, pageRect);
       return;
     }
     const dx = event.shiftKey ? deltaX || deltaY : deltaX;
@@ -599,5 +609,5 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     wheelFrameRef.current = requestAnimationFrame(step);
   }, [applyWheelPan, cancelWheel, zoomAt]);
 
-  return { boardRef, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport };
+  return { boardRef, attachBoard, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport };
 }

@@ -1,5 +1,5 @@
 import { useCanvasLayoutBlocks } from '../features/canvas/useCanvasLayoutBlocks';
-import { useProgressiveCanvasCards, type CanvasCardRequest } from '../features/canvas/useProgressiveCanvasCards';
+import { MAX_OVERVIEW_CANVASES, useProgressiveCanvasCards, type CanvasCardRequest } from '../features/canvas/useProgressiveCanvasCards';
 import { useOffscreenMeasurements } from '../features/canvas/useOffscreenMeasurements';
 import { useCanvasTouchNavigation } from '../features/canvas/useCanvasTouchNavigation';
 import DrawingEraser from './DrawingEraser';
@@ -22,6 +22,9 @@ import { createColumnSearchMatcher } from '../features/labels/labelSearch';
 import { isLineType } from '../tools/cardCapabilities';
 import { ViewportPositionContext, ViewportScaleContext } from '../features/canvas/canvasCardViewport';
 import { MAX_CANVAS_ITEMS } from '../features/canvas/usePreventOverlap';
+import CanvasOverviewPreviews, { type OverviewColors, type OverviewPreview, type OverviewPreviewControls, type OverviewViewport } from '../features/canvas/CanvasOverviewPreviews';
+import { getOverviewAppearance } from '../features/canvas/overviewCardAppearance';
+import { preloadNoteRichEditor } from '../features/notes/loadNoteRichEditor';
 
 const PresentationFocusLayer = lazy(() => import('../features/presentation/PresentationFocusLayer'));
 const PRESENTATION_FOCUS_TRANSFORM = Object.freeze({ x: 0, y: 0, scale: 1 });
@@ -44,6 +47,19 @@ const COMPOSITED_BLOCK_STYLE: React.CSSProperties = {
   ...CONTAINED_BLOCK_STYLE, willChange: 'transform'
 };
 const FLAT_BLOCK_STYLE: React.CSSProperties = { display: 'contents' };
+
+function createRasterPreviewReader(resolveDimensions: (item: any, fallbackSize?: number) => { width: number; height: number }) {
+  const cache = new WeakMap<object, OverviewPreview>();
+  return (item: any) => {
+    let preview = cache.get(item);
+    if (!preview) {
+      const { width, height } = resolveDimensions(item);
+      preview = { ...getOverviewAppearance(item), item, x: item.x, y: item.y, width, height };
+      cache.set(item, preview);
+    }
+    return preview;
+  };
+}
 
 function PositionedBoardItem(props: Record<string, any>) {
   const transform = useContext(ViewportPositionContext);
@@ -75,7 +91,7 @@ type CanvasLayerEntry = {
   measurementOnly: boolean;
 };
 
-const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, renderedItems, groupCards, containBlocks, viewportCards, overviewMode, overviewScale, overviewPanCell, isPreview, renderItem }: {
+const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, renderedItems, groupCards, containBlocks, viewportCards, overviewMode, overviewScale, overviewPanCell, isPreview, renderItem, raster }: {
   scope: unknown;
   entries: CanvasLayerEntry[];
   renderedItems: readonly { id: string }[];
@@ -87,6 +103,13 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
   overviewPanCell?: string;
   isPreview: boolean;
   renderItem: Parameters<typeof CanvasLayerItem>[0]['renderItem'];
+  raster: {
+    viewport: OverviewViewport | null;
+    getPreview: (item: any) => OverviewPreview;
+    selected: ReadonlySet<string>;
+    controls: OverviewPreviewControls;
+    interactive: boolean;
+  };
 }) {
   const { requests, progressive } = useMemo(() => {
     const visible: CanvasCardRequest[] = [];
@@ -98,41 +121,131 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
     }
     return { requests: visible.concat(padded), progressive: visible.length >= MAX_CANVAS_ITEMS };
   }, [entries, overviewMode, viewportCards]);
-  const { modes: cardModes, deferUpgrades } = useProgressiveCanvasCards(scope, requests, progressive, overviewScale, overviewPanCell);
   const blockIds = useCanvasLayoutBlocks(scope, groupCards, renderedItems);
+  const tooManyRuns = useCallback((modes: ReadonlyMap<string, CanvasCardRequest['mode']>) => {
+    let count = 0;
+    let inRun = false;
+    let block: number | undefined;
+    let hasMountedInBlock = false;
+    for (const { item, overviewEligible, dragging, immediate } of entries) {
+      if (dragging) continue;
+      const nextBlock = blockIds.get(item.id);
+      if (nextBlock !== block) {
+        if (hasMountedInBlock) inRun = false;
+        block = nextBlock;
+        hasMountedInBlock = false;
+      }
+      const raster = overviewEligible && !immediate && !modes.has(item.id);
+      if (raster && !inRun && ++count > MAX_OVERVIEW_CANVASES / 2) return true;
+      if (!raster) hasMountedInBlock = true;
+      inRun = raster;
+    }
+    return false;
+  }, [blockIds, entries]);
+  const { modes: cardModes, rasterPreviews } = useProgressiveCanvasCards(scope, requests, progressive,
+    overviewScale, overviewPanCell, tooManyRuns);
 
   const showOverview = overviewMode !== 'full';
-  const flatItems = [];
-  const blocks = new Map<number, React.ReactElement[]>();
+  const flatItems: React.ReactElement[] = [];
+  type PreviewRun = { key: string; items: any[] };
+  const blocks = new Map<number, (React.ReactElement | PreviewRun)[]>();
+  let blockId: number | undefined;
+  let members: (React.ReactElement | PreviewRun)[] | undefined;
+  let run: PreviewRun | undefined;
+  const canRaster = rasterPreviews && raster.viewport;
+  const renderCard = (item: any, mode: CanvasCardRequest['mode'], overviewEligible: boolean, immediate: boolean, measurementOnly: boolean) => (
+    <CanvasLayerItem key={item.id} item={item} measurementOnly={measurementOnly}
+      overview={mode !== 'full'} compactOverview={mode === 'compact'}
+      overviewEligible={mode !== 'full' || (overviewEligible && immediate && (showOverview || rasterPreviews))}
+      renderItem={renderItem} />
+  );
+
   for (const { item, overviewEligible, dragging, immediate, measurementOnly } of entries) {
     if (dragging) continue;
     const mode = overviewEligible && !immediate ? cardModes.get(item.id) : 'full';
-    if (!mode) continue;
-    const overview = mode !== 'full';
-    const rendered = <CanvasLayerItem key={item.id} item={item} measurementOnly={measurementOnly}
-      overview={overview} compactOverview={mode === 'compact'} overviewEligible={overview || (overviewEligible && immediate && (showOverview || deferUpgrades))} renderItem={renderItem} />;
-    const blockId = blockIds.get(item.id);
-    if (blockId === undefined) {
-      flatItems.push(isPreview
-        ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider>
-        : rendered);
-    } else {
-      let members = blocks.get(blockId);
-      if (!members) {
+    const id = blockIds.get(item.id);
+    if (!mode && (!canRaster || id === undefined)) continue;
+    if (id !== blockId) {
+      blockId = id;
+      members = id === undefined ? undefined : blocks.get(id);
+      if (id !== undefined && !members) {
         members = [];
-        blocks.set(blockId, members);
+        blocks.set(id, members);
       }
-      members.push(rendered);
+      run = undefined;
     }
+    if (!mode && members) {
+      if (!run) {
+        run = { key: `previews-${item.id}`, items: [] };
+        members.push(run);
+      }
+      run.items.push(item);
+      continue;
+    }
+    if (!mode) continue;
+    run = undefined;
+    const rendered = renderCard(item, mode, overviewEligible, immediate, measurementOnly);
+    if (members) members.push(rendered);
+    else flatItems.push(isPreview
+      ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider>
+      : rendered);
   }
 
   if (!groupCards) return flatItems;
   const blockStyle = !containBlocks ? FLAT_BLOCK_STYLE
     : showOverview && progressive ? COMPOSITED_BLOCK_STYLE : CONTAINED_BLOCK_STYLE;
-  // Each block occupies one stacking position. Keep the original order of
-  // both blocks and cards so containment does not change overlap behavior.
-  return Array.from(blocks, ([id, members]) => (
-    <div key={id} style={blockStyle}>{members}</div>
+  if (!canRaster) {
+    return Array.from(blocks, ([id, children]) => <div key={id} style={blockStyle}>{children as React.ReactElement[]}</div>);
+  }
+
+  // Empty blocks can share a canvas. A mounted card ends the run so it
+  // keeps the same stack position relative to every preview.
+  const groups: { id: number; children: (React.ReactElement | PreviewRun)[] }[] = [];
+  const runs: PreviewRun[] = [];
+  let previousEmpty: PreviewRun | undefined;
+  for (const [id, children] of blocks) {
+    if (children.length === 1 && 'items' in children[0]) {
+      const child = children[0];
+      if (previousEmpty) {
+        for (const item of child.items) previousEmpty.items.push(item);
+        continue;
+      }
+      previousEmpty = child;
+    } else {
+      previousEmpty = undefined;
+    }
+    for (const child of children) {
+      if ('items' in child) runs.push(child);
+    }
+    groups.push({ id, children });
+  }
+
+  // Keep the largest runs on canvas. Short runs between mounted cards use
+  // compact DOM if the layer limit is reached.
+  const canvasRuns = new Set(runs.sort((a, b) => b.items.length - a.items.length).slice(0, MAX_OVERVIEW_CANVASES));
+  let colors: OverviewColors | undefined;
+  const getColors = (element: HTMLCanvasElement) => {
+    if (colors) return colors;
+    const style = getComputedStyle(element);
+    colors = {
+      background: style.getPropertyValue('--mila-card-bg').trim() || 'white',
+      foreground: style.getPropertyValue('--mila-card-text').trim() || 'black',
+      border: style.getPropertyValue('--mila-card-border').trim() || 'transparent',
+      selection: style.getPropertyValue('--mila-selection-ring').trim() || 'blue',
+    };
+    return colors;
+  };
+  const pixelBudget = canRaster.w * canRaster.h * 3 / Math.max(1, canvasRuns.size);
+  return groups.map(({ id, children }) => (
+    <div key={id} style={blockStyle}>
+      {children.flatMap(child => {
+        if (!('items' in child)) return child;
+        if (!canvasRuns.has(child)) return child.items.map(item => renderCard(item, 'compact', true, false, false));
+        return <CanvasOverviewPreviews key={child.key} previews={child.items.map(raster.getPreview)}
+          viewport={canRaster} pixelBudget={pixelBudget} getColors={getColors}
+          selected={raster.selected} controls={raster.controls} interactive={raster.interactive} />;
+      })}
+    </div>
   ));
 });
 
@@ -147,6 +260,7 @@ const arrowIntersectsRect = (arrow: any, itemById: any, rect: any, gridSize: any
 // line, in-progress drawing strokes).
 export default function BoardCanvas({
   boardRef,
+  attachBoard,
   transform,
   items,
   presentationItems = null,
@@ -323,7 +437,16 @@ export default function BoardCanvas({
     }
     return locked.concat(unlocked);
   }, [visibleItems]);
+  const getRasterPreview = useMemo(() => createRasterPreviewReader(getCullItemDimensions), [getCullItemDimensions]);
+  const rasterFocus = useRef<string | null>(null);
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!focusedItemId || rasterFocus.current !== focusedItemId) return;
+    rasterFocus.current = null;
+    const board: HTMLElement | null = boardRef.current;
+    const card = board?.querySelector<HTMLElement>(`[data-board-item-id="${CSS.escape(focusedItemId)}"]`);
+    card?.focus({ preventScroll: true });
+  }, [boardRef, focusedItemId]);
   const getFocusedItemId = (target: EventTarget | null) => target instanceof Element
     ? target.closest('[data-board-item-id]')?.getAttribute('data-board-item-id') ?? null
     : null;
@@ -740,11 +863,57 @@ export default function BoardCanvas({
   useCanvasTouchNavigation(boardRef, Boolean(onTouchViewportMove && !drawingMode && !ownerPreviewDrawing && !isPreview && !focusKey),
     itemPresentationScope, onTouchViewportMove, onTouchViewportStart);
 
+  // The first click can replace a raster note with its real card. Track
+  // the two releases across that target change so editing still opens.
+  const rasterClick = useRef<{
+    scope: unknown; id: string; x: number; y: number; time: number; pointerId: number;
+    released: boolean; second: boolean;
+  } | null>(null);
+  const matchesRasterClick = useCallback((event: { clientX: number; clientY: number; timeStamp: number }, id: string) => {
+    const click = rasterClick.current;
+    return Boolean(click && click.scope === itemPresentationScope && click.id === id
+      && event.timeStamp - click.time <= 500 && Math.hypot(event.clientX - click.x, event.clientY - click.y) <= 5);
+  }, [itemPresentationScope]);
+
+  const captureRasterPointerDown = (event: React.PointerEvent) => {
+    onPointerDownCapture?.(event);
+    const click = rasterClick.current;
+    if (!click || event.isPropagationStopped()) return;
+    const id = getFocusedItemId(event.target);
+    if (event.button === 0 && click.released && id && matchesRasterClick(event, id)) {
+      click.second = true;
+      click.released = false;
+      click.pointerId = event.pointerId;
+    } else if (!(event.target instanceof HTMLCanvasElement && event.target.hasAttribute('data-overview-previews'))) {
+      rasterClick.current = null;
+    }
+  };
+
+  const captureRasterPointerUp = (event: React.PointerEvent) => {
+    const click = rasterClick.current;
+    if (!click || click.pointerId !== event.pointerId || click.released) return;
+    if (draggedIds?.size || !matchesRasterClick(event, click.id)) {
+      rasterClick.current = null;
+      return;
+    }
+    click.released = true;
+    if (click.second && !readOnly && !drawingMode && !ownerPreviewDrawing) setEditingItem(click.id);
+  };
+
+  const handleSurfaceDoubleClick = (event: React.MouseEvent) => {
+    const click = rasterClick.current;
+    if (click?.second && click.released && matchesRasterClick(event, click.id)) {
+      rasterClick.current = null;
+      event.stopPropagation();
+      return;
+    }
+    onDoubleClick?.(event);
+  };
+
   const getSurfaceHandlers = () => {
     if (isPreview || focusKey) return {};
     return {
       onPointerDown: ownerPreviewDrawing ? undefined : onPointerDown,
-      onPointerDownCapture: ownerPreviewDrawing ? onPreviewDrawPointerDown : onPointerDownCapture,
       onClickCapture,
       onDoubleClickCapture,
       onPointerMove: ownerPreviewDrawing ? onPreviewDrawPointerMove : onPointerMove,
@@ -756,7 +925,6 @@ export default function BoardCanvas({
       onDragOver,
       onDragLeave,
       onDrop,
-      onDoubleClick,
       onContextMenu,
     };
   };
@@ -884,17 +1052,56 @@ export default function BoardCanvas({
   }, [draggedIds, draggedTodoTask?.containerId, dropTargetBoardItemId, dropTargetColumnId, editingItemId, enableCardOverview,
     focusedItemId, getEditingCardId, isPreview, measurementIds, offscreenCards, offscreenLines, renderedItems, selectedIdSet]);
 
+  const raster = useMemo(() => ({
+    viewport,
+    getPreview: getRasterPreview,
+    selected: selectedIdSet,
+    interactive: !drawingMode && !ownerPreviewDrawing,
+    controls: {
+      onPointerDown: (event, item) => {
+        if (item.type === 'note' && !readOnly && event.button === 0) {
+          preloadNoteRichEditor();
+          if (event.pointerType === 'mouse') {
+            const second = Boolean(rasterClick.current?.released && !rasterClick.current.second && matchesRasterClick(event, item.id));
+            rasterClick.current = {
+              scope: itemPresentationScope, id: item.id, x: event.clientX, y: event.clientY,
+              time: event.timeStamp, pointerId: event.pointerId, released: false, second,
+            };
+          }
+        } else {
+          rasterClick.current = null;
+        }
+        onItemPointerDown?.(event, item);
+      },
+      onDoubleClick: (event, item) => {
+        event.stopPropagation();
+        if (!readOnly && item.type === 'note') setEditingItem(item.id);
+      },
+      onContextMenu: onShowContextMenu,
+      onFocus: item => {
+        rasterFocus.current = item.id;
+        setFocusedItemId(item.id);
+      },
+      canFocus: item => Boolean(onSelectOverviewItem || (!readOnly && item.type === 'note')),
+    } satisfies OverviewPreviewControls,
+  }), [viewport, getRasterPreview, selectedIdSet, drawingMode, ownerPreviewDrawing,
+    readOnly, itemPresentationScope, matchesRasterClick, onItemPointerDown, setEditingItem, onShowContextMenu, onSelectOverviewItem]);
+
   return (
     <ViewportPositionContext.Provider value={activeTransform}>
     <ViewportScaleContext.Provider value={viewportScale}>
     <div
-      ref={boardRef}
+      ref={attachBoard ?? boardRef}
       data-board-surface
       data-geometry-version={geometryVersion}
       tabIndex={-1}
       className="flex-1 relative overflow-hidden outline-none"
       style={{ cursor: drawingMode ? drawingMode.tool === 'select' ? 'default' : 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
       {...getSurfaceHandlers()}
+      onPointerDownCapture={isPreview || focusKey ? undefined : ownerPreviewDrawing ? onPreviewDrawPointerDown : captureRasterPointerDown}
+      onPointerUpCapture={isPreview || focusKey ? undefined : captureRasterPointerUp}
+      onPointerCancelCapture={isPreview || focusKey ? undefined : () => { rasterClick.current = null; }}
+      onDoubleClick={isPreview || focusKey ? undefined : handleSurfaceDoubleClick}
       onFocusCapture={event => setFocusedItemId(getFocusedItemId(event.target))}
       onBlurCapture={event => setFocusedItemId(getFocusedItemId(event.relatedTarget))}
     >
@@ -928,7 +1135,7 @@ export default function BoardCanvas({
           groupCards={enableOverview && !isPreview} containBlocks={enableCardOverview && !readOnly}
           viewportCards={viewportCards} overviewMode={overviewMode}
           overviewScale={enableCardOverview ? activeTransform.scale : undefined}
-          overviewPanCell={enableCardOverview ? `${cullX}:${cullY}` : undefined} isPreview={isPreview} renderItem={renderItem} />
+          overviewPanCell={enableCardOverview ? `${cullX}:${cullY}` : undefined} isPreview={isPreview} renderItem={renderItem} raster={raster} />
       {renderPresenceSelections()}
       </div>
       {renderPresenceCursors()}
