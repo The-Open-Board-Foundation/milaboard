@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument, GlobalWorkerOptions, PDFWorker, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import './pdfCanvasPreview.css';
 
@@ -575,11 +575,22 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
   useEffect(() => {
     const controller = new AbortController();
     const generation = ++generationRef.current;
-    let loadingTask: any = null;
+    let loadingTask: ReturnType<typeof getDocument> | undefined;
+    let worker: PDFWorker | undefined;
     documentRef.current = null;
 
     const isCurrent = () => !controller.signal.aborted && generationRef.current === generation;
-    const load = async () => {
+    const dispose = () => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      if (loadingTask) {
+        // PDF.js leaves workers passed to getDocument under caller ownership.
+        void loadingTask.destroy().catch(() => {}).finally(() => worker?.destroy());
+      } else {
+        worker?.destroy();
+      }
+    };
+    const fetchPdf = async () => {
       const response = await fetch(url, {
         credentials: 'same-origin',
         cache: 'no-store',
@@ -590,8 +601,9 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
       if (!response.ok) {
         const body = await response.json().catch((): any => null);
         if (response.status === 401 && body?.code === 'PUBLIC_LINK_PASSWORD_REQUIRED') {
-          onPasswordRequired?.();
-          return;
+          if (isCurrent()) onPasswordRequired?.();
+          dispose();
+          return null;
         }
         throw new Error(body?.error || 'This PDF is not available.');
       }
@@ -602,9 +614,18 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
       if (bytes.length < 5 || new TextDecoder().decode(bytes.subarray(0, 5)) !== '%PDF-') {
         throw new Error('This file is not a verified PDF. Download it to open it.');
       }
+      return bytes;
+    };
+    const load = async () => {
+      // Let Strict Mode clean up its first effect before starting any work.
+      await Promise.resolve();
       if (!isCurrent()) return;
+      worker = PDFWorker.create({});
+      const [bytes] = await Promise.all([fetchPdf(), worker.promise]);
+      if (!bytes || !isCurrent()) return;
       loadingTask = getDocument({
         data: bytes,
+        worker,
         isEvalSupported: false,
         enableXfa: false,
         disableAutoFetch: true,
@@ -612,34 +633,26 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
         stopAtErrors: true
       });
       const pdfDocument = await loadingTask.promise;
-      if (!isCurrent()) {
-        await pdfDocument.destroy();
-        return;
-      }
+      if (!isCurrent()) return;
       documentRef.current = pdfDocument;
       setDocumentState({ pdfDocument, numPages: pdfDocument.numPages });
       setLoading(false);
     };
 
     load().catch(errorValue => {
-      if (controller.signal.aborted || errorValue?.name === 'AbortError') return;
-      if (generationRef.current === generation) {
+      if (isCurrent() && errorValue?.name !== 'AbortError') {
         setError(errorValue?.message || 'This PDF could not be previewed.');
         setLoading(false);
       }
+      dispose();
     });
 
     return () => {
-      controller.abort();
       generationRef.current += 1;
       renderTaskRef.current?.cancel?.();
       renderTaskRef.current = null;
-      if (documentRef.current) {
-        void documentRef.current.destroy().catch(() => {});
-        documentRef.current = null;
-      } else if (loadingTask) {
-        void loadingTask.destroy().catch(() => {});
-      }
+      documentRef.current = null;
+      dispose();
     };
   }, [onPasswordRequired, scopeKey, url]);
 

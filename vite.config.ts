@@ -42,10 +42,11 @@ function precompressAssets(): Plugin {
         for (const [fileName, entry] of Object.entries(bundle)) {
           if (!/^assets\/.*\.(?:js|mjs|css)$/.test(fileName)) continue;
           const source = Buffer.from(entry.type === 'chunk' ? entry.code : entry.source);
+          const isLargeJavaScriptAsset = entry.type === 'asset' && /\.m?js$/.test(fileName) && source.length >= 500_000;
           const brotli = brotliCompressSync(source, {
-            params: { [constants.BROTLI_PARAM_QUALITY]: 5 }
+            params: { [constants.BROTLI_PARAM_QUALITY]: isLargeJavaScriptAsset ? 11 : 5 }
           });
-          const gzip = gzipSync(source);
+          const gzip = gzipSync(source, isLargeJavaScriptAsset ? { level: constants.Z_BEST_COMPRESSION } : undefined);
           if (brotli.length < source.length) this.emitFile({ type: 'asset', fileName: fileName + '.br', source: brotli });
           if (gzip.length < source.length) this.emitFile({ type: 'asset', fileName: fileName + '.gz', source: gzip });
         }
