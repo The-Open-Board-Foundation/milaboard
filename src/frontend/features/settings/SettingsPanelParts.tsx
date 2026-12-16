@@ -11,8 +11,8 @@ import {
 import ToggleIndicator from '../../components/ToggleIndicator';
 import { uiPx, ICON_SIZE } from '../../lib/uiScale';
 
-const accentLink = 'text-ui-md font-bold text-accent hover:text-accent-hover';
-const sectionStyle = { display: 'grid', gap: uiPx(18) };
+import { accentLink } from './settingsPanelStyles';
+
 const Toggle = ({ checked, onChange, variant = 'orange', disabled = false, ariaLabel = undefined }: any) => (
   <button
     type="button"
@@ -172,4 +172,4 @@ const ThemePreview = ({ mode, label, selected, onSelect }: any) => {
 };
 
 
-export { AccountProviderLink, EmailFlowInput, Toggle, ShortcutHint, NotificationRow, SettingsRow, SectionDivider, InterfacePreview, ThemePreview, accentLink, sectionStyle };
+export { AccountProviderLink, EmailFlowInput, Toggle, ShortcutHint, NotificationRow, SettingsRow, SectionDivider, InterfacePreview, ThemePreview };

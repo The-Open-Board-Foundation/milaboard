@@ -18,11 +18,9 @@ import { selectBoardAutoColor, selectBoardAutoIcon } from '../shared/domain/boar
 import { resolveLabelLocale } from '../shared/domain/labelColor';
 import { resolveBoardBackground } from '../shared/domain/boardBackground';
 import  { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
-import SharingModal from './components/SharingModal';
 import TopBar from './components/TopBar';
 import BoardHeader from './components/BoardHeader';
 import AccountMenu from './components/AccountMenu';
-import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import Sidebar from './components/Sidebar';
 import DrawingToolbar from './components/DrawingToolbar';
 import { getDrawingPalette } from './lib/drawingPalette';
@@ -33,7 +31,7 @@ import { getNoteText } from '../shared/domain/noteContent';
 import { getTodoTaskText } from '../shared/domain/todoContent';
 import { isDocumentDetailView } from '../shared/domain/documentContent';
 import { canToggleLinkPreview, isLinkMediaOnlyPreferred, isLinkMediaVisible, shouldShowLinkMediaOnly } from '../shared/domain/linkMediaDisplay';
-import { ColorSwatchPreviewProvider } from './features/colors/ColorSwatchPreviewContext';
+import { ColorSwatchPreviewProvider } from './features/colors/ColorSwatchPreviewProvider';
 import LinkLabelProvider from './features/labels/LinkLabelProvider';
 import { useLabelCatalog } from './features/labels/useLabelCatalog';
 import { useLinkLabelSuggestions } from './features/labels/useLinkLabelSuggestions';
@@ -51,8 +49,6 @@ import { createAnnotationData, getAnnotationCrop, groupAnnotationStrokes } from 
 import UnsortedPanel from './components/UnsortedPanel';
 const TrashPanel = lazy(() => import('./features/trash/TrashPanel'));
 import SaveRecoveryBanner from './components/SaveRecoveryBanner';
-import RecoveryArchivePanel from './components/RecoveryArchivePanel';
-import OwnerPreviewFeedbackArchivePanel from './components/OwnerPreviewFeedbackArchivePanel';
 import EditorDraftRecoveryPanel from './features/notes/EditorDraftRecoveryPanel';
 import { EditorDraftRecoveryProvider } from './features/notes/EditorDraftRecoveryContext';
 import { useEditorDraftRecovery, validCommentReplyDraftScope } from './features/notes/editorDraftRecovery';
@@ -135,10 +131,10 @@ import { isCanvasNavigationEditorOrOverlayTarget, isCanvasNavigationTargetExclud
 import { getDefaultItemDimensions, getItemDimensions as getSavedItemDimensions } from '../shared/domain/itemGeometry';
 import { NoteEditingProvider } from './features/notes/NoteEditingContext';
 import { SyncedNoteLocationsProvider } from './features/notes/SyncedNoteLocationsProvider';
-import { MentionPickerProvider } from './features/mentions/MentionPickerContext';
+import { MentionPickerProvider } from './features/mentions/MentionPickerProvider';
 import { TaskAssigneeRosterProvider } from './features/todos/TaskAssigneeRosterProvider';
 import { useNoteEditing } from './features/notes/useNoteEditing';
-import { useItemPresentationActions, useItemPresentationRevision } from './features/items/ItemPresentationActionsContext';
+import { useItemPresentationActions } from './features/items/ItemPresentationActionsContext';
 import { ItemPresentationActionsProvider } from './features/items/ItemPresentationActionsProvider';
 import { itemPresentationKey, nestedItemPresentationKey, itemPresentationKeyMatchesScope } from './features/items/itemPresentationKeys';
 import { useBulkItemColorTarget } from './features/items/useBulkItemColorTarget';
@@ -150,13 +146,13 @@ import { useEditorNavigationGuard } from './features/navigation/useEditorNavigat
 import { usePrepareBoardNavigation } from './features/navigation/usePrepareBoardNavigation';
 import { useBoardTemplates } from './features/templates/useBoardTemplates';
 import { useBoardPresentation } from './features/presentation/useBoardPresentation';
-import NotificationInbox from './features/notifications/NotificationInbox';
 import { useNotifications } from './features/notifications/useNotifications';
 import { useTaskReminderDesktopNotifications } from './features/notifications/useTaskReminderDesktopNotifications';
 import QuickNotesPanel from './features/quick-notes/QuickNotesPanel';
 import { useQuickNotes } from './features/quick-notes/useQuickNotes';
 import { isPresentationFocusableItem } from './features/presentation/presentationVisibility';
-import { createWorkspaceStore, useWorkspaceStoreApi, WorkspaceProvider } from './features/workspace/WorkspaceContext';
+import { createWorkspaceStore, useWorkspaceStoreApi } from './features/workspace/WorkspaceContext';
+import { WorkspaceProvider } from './features/workspace/WorkspaceProvider';
 import { getPresentationHiddenItemIds } from './features/presentation/presentationVisibility';
 import { useBoardExport } from './features/exports/useBoardExport';
 import { is24HourTime, nextInterfaceSize } from '../shared/domain/settings';
@@ -167,6 +163,11 @@ import { COLOR_SWATCH_DRAG_MIME } from '../shared/domain/clipboardTypes';
 import { hasMenuInReadOnlyBoard, opensInReadOnlyBoard } from './tools/cardCapabilities';
 
 // Modal/gate views are code-split: they're not needed for the initial board render.
+const SharingModal = lazy(() => import('./components/SharingModal'));
+const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal'));
+const NotificationInbox = lazy(() => import('./features/notifications/NotificationInbox'));
+const RecoveryArchivePanel = lazy(() => import('./components/RecoveryArchivePanel'));
+const OwnerPreviewFeedbackArchivePanel = lazy(() => import('./components/OwnerPreviewFeedbackArchivePanel'));
 const SettingsModal = lazy(() => import('./components/SettingsModal'));
 const SearchPalette = lazy(() => import('./components/SearchPalette'));
 const MoveToBoardPicker = lazy(() => import('./components/MoveToBoardPicker'));
@@ -619,7 +620,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor }: any = useNoteEditing();
   const itemPresentationActions: any = useItemPresentationActions();
   const linkCaptionEdit = useLinkCaptionEdit();
-  const itemPresentationRevision = useItemPresentationRevision();
   const { homeBoardId, userId: authUserId, email: authEmail, username } = authState || {};
   const workspaceActorIdentity = (() => homeBoardId || authEmail || username || null)();
   const toolbarAuthUserId = (() => authUserId || null)();
@@ -1411,6 +1411,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const geometryBoardKey = (() => `${operationActorIdentity || 'anonymous'}:${boardNamespace}:${currentBoardId}`)();
   const {
     getItemDimensions,
+    getSnapshotItemDimensions,
     reportItemSize,
     getPendingTransitions,
     hasPendingTransition,
@@ -1515,7 +1516,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const previousZoomViewportSizeRef = useRef<any>(null);
   useLayoutEffect(() => {
-    const { width, height } = viewportSize;
+    const width = viewportSize.width;
+    const height = viewportSize.height;
     if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) return;
     const previousSize: any = previousZoomViewportSizeRef.current;
     previousZoomViewportSizeRef.current = { width, height };
@@ -1523,8 +1525,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     clampToManualMinScale(items, gridSize);
   }, [clampToManualMinScale, gridSize, items, viewportSize.height, viewportSize.width]);
   const manualZoomMinScale = useMemo(
-    () => getManualMinScale(items, gridSize, null, getItemDimensions),
-    [geometryVersion, getItemDimensions, getManualMinScale, gridSize, items, viewportSize.height, viewportSize.width]
+    () => getManualMinScale(items, gridSize, viewportSize, getSnapshotItemDimensions),
+    [getManualMinScale, getSnapshotItemDimensions, gridSize, items, viewportSize]
   );
 
   const snapToGrid = useCallback((value: any) => {
@@ -1792,7 +1794,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const { canPasteContextMenu, canPasteStyles } = getContextMenuPasteActions();
 
-  const { selectedIdSet, selectedBoard, selectedColorTargets, selectedLinkCaptionTargets, selectedItemLabelTargets } = useSelectionInspector({ allItems, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity, itemPresentationRevision });
+  const { selectedIdSet, selectedBoard, selectedColorTargets, selectedLinkCaptionTargets, selectedItemLabelTargets } = useSelectionInspector({ allItems, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity });
   useLayoutEffect(() => {
     itemPresentationActions.setActiveItemPresentation(null);
   }, [itemPresentationActorIdentity, boardIdentity, itemPresentationActions]);
@@ -5265,7 +5267,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   function renderSharing() {
     return (
-      sharedModalOpen && <SharingModal key={isReadOnly || sharingModalMode !== 'share' ? 'shared' : currentBoardId} boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} ownerUser={{ userId: authState?.userId, name: accountName || authState?.username || userSettings?.name, email: authState?.email || userSettings?.email, avatarColor: userSettings?.avatarColor, avatarEmoji: userSettings?.avatarEmoji }} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onUnauthorized={handleUnauthorized} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={async (id: any) => {
+      sharedModalOpen && <Suspense fallback={null}><SharingModal key={isReadOnly || sharingModalMode !== 'share' ? 'shared' : currentBoardId} boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} ownerUser={{ userId: authState?.userId, name: accountName || authState?.username || userSettings?.name, email: authState?.email || userSettings?.email, avatarColor: userSettings?.avatarColor, avatarEmoji: userSettings?.avatarEmoji }} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onUnauthorized={handleUnauthorized} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={async (id: any) => {
               const ticket = await prepareEditorNavigationTicket();
               if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
               dismissFilePreviewForNavigation();
@@ -5275,7 +5277,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               setSharedBoardMode(true);
               setCurrentBoardId(id);
               return true;
-            }} />
+            }} /></Suspense>
     );
   }
 
@@ -5898,7 +5900,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             />
           </Suspense>
         )}
-        {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={closeKeyboardShortcuts} />}
+        {isKeyboardShortcutsOpen && <Suspense fallback={null}><KeyboardShortcutsModal onClose={closeKeyboardShortcuts} /></Suspense>}
         {searchNavigation.searchContext?.query && <div role="status" className="fixed bottom-4 left-1/2 z-overlay flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl"><span className="truncate">Showing results for “{searchNavigation.searchContext.query}”</span><button type="button" className="shrink-0 underline" onClick={clearSearchUrl}>Clear</button></div>}
         {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-overlay -translate-x-1/2 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
 
@@ -5990,7 +5992,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
         {renderQuickNotes()}
 
-        <NotificationInbox
+        {isNotificationsOpen && <Suspense fallback={null}><NotificationInbox
           isOpen={isNotificationsOpen}
           items={notifications.items}
           unreadCount={notifications.unreadCount}
@@ -6008,21 +6010,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onMarkRead={markNotificationRead}
           onClose={closeNotifications}
           triggerRef={notificationTriggerRef}
-        />
+        /></Suspense>}
 
         {renderSaveRecovery()}
-        <RecoveryArchivePanel
+        <Suspense fallback={null}><RecoveryArchivePanel
           actorId={homeBoardId || authEmail || ''}
           revision={operationCoordinator.recoveryArchiveRevision}
           showUnavailable={Boolean(operationCoordinator.storageWriteWarning)}
           archiveError={operationCoordinator.recoveryArchiveError}
           currentRuntimeId={operationCoordinator.recoveryRuntimeId}
           getRestoreContext={getRecoveryArchiveRestoreContext}
-        />
-        <OwnerPreviewFeedbackArchivePanel
+        /></Suspense>
+        <Suspense fallback={null}><OwnerPreviewFeedbackArchivePanel
           previewActorId={authUserId || ''}
           revision={operationCoordinator.recoveryArchiveRevision}
-        />
+        /></Suspense>
 
         <EditorDraftRecoveryPanel boardScope={boardIdentity} items={allItems} boardLoaded={currentBoardLoaded} />
 

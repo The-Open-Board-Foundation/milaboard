@@ -132,6 +132,7 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
   const sizes = new Map<any, any>();
   const pendingTransitions: any[] = [];
   const listeners = new Set<any>();
+  let dimensionsSnapshot: { version: number; sizes: ReadonlyMap<string, ReturnType<typeof buildMeasurement>> } | undefined;
   const notify = () => {
     version += 1;
     listeners.forEach((listener) => listener());
@@ -167,6 +168,15 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
   return {
     scope,
     getVersion: () => version,
+    getDimensionsSnapshot: (renderVersion: number) => {
+      if (dimensionsSnapshot?.version === renderVersion) return dimensionsSnapshot.sizes;
+      const currentSizes = new Map<string, ReturnType<typeof buildMeasurement>>();
+      for (const [id, entry] of sizes) {
+        currentSizes.set(id, entry.current);
+      }
+      dimensionsSnapshot = { version, sizes: currentSizes };
+      return currentSizes;
+    },
     subscribe: (listener: any) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -276,19 +286,24 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
 export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interfaceScale = 1) => {
   const store = useMemo(() => createMeasuredGeometryStore(boardKey, interfaceScale), [boardKey, interfaceScale]);
   const geometryVersion = useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
+  const sizes = useMemo(() => store.getDimensionsSnapshot(geometryVersion), [store, geometryVersion]);
 
   useEffect(() => {
     store.retainItems(items);
   }, [items, store]);
 
-  const getItemDimensions = useMemo(() => (item: any, fallbackSize = 120) => {
+  const resolveDimensions = useMemo(() => (item: any, measured: ReturnType<typeof buildMeasurement> | undefined, fallbackSize = 120) => {
     const saved = getSavedItemDimensions(item, fallbackSize, interfaceScale);
-    const measured = item?.id ? store.getSize(item.id) : null;
     if (!measured || measured.type !== item?.type || measured.signature !== getMeasuredItemLayoutSignature(item, interfaceScale)) return saved;
     return item.type === 'table'
       ? { width: saved.width, height: measured.height }
       : { width: measured.width, height: measured.height };
-  }, [interfaceScale, store]);
+  }, [interfaceScale]);
+
+  const getItemDimensions = useMemo(() => (item: any, fallbackSize?: number) =>
+    resolveDimensions(item, item?.id ? store.getSize(item.id) : null, fallbackSize), [resolveDimensions, store]);
+  const getSnapshotItemDimensions = useMemo(() => (item: any, fallbackSize?: number) =>
+    resolveDimensions(item, item?.id ? sizes.get(item.id) : null, fallbackSize), [resolveDimensions, sizes]);
 
   const reportItemSize = useMemo(() => (item: any, size: any) => {
     // Columns and notes have saved widths. Their content wrappers may report
@@ -316,6 +331,7 @@ export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interf
 
   return {
     getItemDimensions,
+    getSnapshotItemDimensions,
     reportItemSize,
     getLatestTransition,
     getPendingTransitions,

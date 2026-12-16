@@ -24,7 +24,51 @@ const isReservedPath = (pathname: any) => {
     || /(?:\.sqlite(?:[-.]|$)|\.sqlite-wal$|\.sqlite-shm$|\.db(?:[-.]|$)|\.db-wal$|\.db-shm$|\.sqlite3(?:[-.]|$)|\.map$|\.pem$|\.crt$|\.key$|\.bak$|\.backup$)/i.test(basename);
 };
 
-export const serveStatic = async (pathname: any, { sensitive = false }: any = {}) => {
+const compressibleAsset = /^\/assets\/.*\.(?:js|mjs|css)$/;
+const assetSidecar = /\.(?:js|mjs|css)\.(?:br|gz)$/;
+const encodedVariants = [
+  { coding: 'br', extension: '.br' },
+  { coding: 'gzip', extension: '.gz' }
+];
+
+function encodingQualities(header: string | null) {
+  const qualities = new Map<string, number>();
+  for (const field of (header || '').split(',')) {
+    const [coding, ...parameters] = field.toLowerCase().split(';').map(part => part.trim());
+    if (!coding) continue;
+    const weight = parameters.find(parameter => /^q\s*=/.test(parameter));
+    const value = weight?.split('=')[1]?.trim();
+    const quality = !weight ? 1 : /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(value || '') ? Number(value) : 0;
+    qualities.set(coding, quality);
+  }
+  return qualities;
+}
+
+function serveGeneratedAsset(resolvedPath: string, headers: Record<string, string>, acceptEncoding: string | null, hasRange: boolean) {
+  headers.Vary = 'Accept-Encoding';
+  const original = Bun.file(resolvedPath);
+  if (!hasRange) {
+    const qualities = encodingQualities(acceptEncoding);
+    const wildcard = qualities.get('*');
+    const identity = qualities.get('identity');
+    const variants = encodedVariants
+      .map(variant => ({ ...variant, quality: qualities.get(variant.coding) ?? wildcard ?? 0 }))
+      .filter(variant => variant.quality > 0 && variant.quality >= (identity ?? 0))
+      .sort((a, b) => b.quality - a.quality);
+    for (const { coding, extension } of variants) {
+      const sidecar = resolvePublicFile(resolvedPath + extension);
+      if (sidecar) return new Response(Bun.file(sidecar), {
+        headers: { ...headers, 'Content-Type': original.type, 'Content-Encoding': coding }
+      });
+    }
+    if ((identity ?? (wildcard === 0 ? 0 : 1)) === 0) {
+      return new Response(null, { status: 406, headers: { ...headers, 'Cache-Control': 'no-store' } });
+    }
+  }
+  return new Response(original, { headers });
+}
+
+export const serveStatic = async (pathname: any, { sensitive = false, acceptEncoding = null, hasRange = false }: { sensitive?: boolean; acceptEncoding?: string | null; hasRange?: boolean } = {}) => {
   const requestedPath = pathname === '/' ? '/index.html' : pathname;
   const headers = staticResponseHeaders(sensitive);
   const errorHeaders = { ...headers, 'Cache-Control': 'no-store' };
@@ -35,7 +79,7 @@ export const serveStatic = async (pathname: any, { sensitive = false }: any = {}
     return new Response('Not found', { status: 404, headers: errorHeaders });
   }
   if (decodedPathname.split('/').includes('..')) return new Response('Forbidden', { status: 403, headers: errorHeaders });
-  if (isReservedPath(decodedPathname)) return new Response('Not found', { status: 404, headers: errorHeaders });
+  if (isReservedPath(decodedPathname) || (decodedPathname.startsWith('/assets/') && assetSidecar.test(decodedPathname))) return new Response('Not found', { status: 404, headers: errorHeaders });
   const filePath = normalize(join(config.publicRoot, decodedPathname));
   const relativePath = relative(config.publicRoot, filePath);
   if (sensitive) headers['Cache-Control'] = 'no-store';
@@ -44,6 +88,7 @@ export const serveStatic = async (pathname: any, { sensitive = false }: any = {}
   if (relativePath.startsWith('..') || isAbsolute(relativePath)) return new Response('Forbidden', { status: 403, headers: errorHeaders });
   const resolvedPath = resolvePublicFile(filePath);
   if (resolvedPath) {
+    if (compressibleAsset.test(decodedPathname)) return serveGeneratedAsset(resolvedPath, headers, acceptEncoding, hasRange);
     const responseHeaders = decodedPathname.endsWith('.html') ? { ...headers, 'Cache-Control': 'no-store' } : headers;
     return new Response(Bun.file(resolvedPath), { headers: responseHeaders });
   }

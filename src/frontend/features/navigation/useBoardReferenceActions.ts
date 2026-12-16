@@ -23,7 +23,7 @@ export function useBoardReferenceActions({ stateRef, prepareBoardNavigation, onN
     const item = findBoardReference(state.allItems, source.itemId);
     if (getAvailableBoardReferenceId(item, state.childCounts) !== source.targetId) return null;
     return { state, item };
-  }, [isCurrent, prepareBoardNavigation, stateRef]);
+  }, [isCurrent, prepareBoardNavigation]);
 
   const openBoardInNewContext = useCallback(async (item: any, features = '', contextLabel = 'new tab') => {
     const source = capture(item);

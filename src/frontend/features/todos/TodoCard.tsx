@@ -10,7 +10,7 @@ import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/dom
 import NoteContentView from '../notes/NoteContentView';
 import AttachedComments from '../comments/AttachedComments';
 import ItemReactionControl from '../items/ItemReactionControl';
-import OwnerPreviewItemReactionControl from '../public-sharing/OwnerPreviewItemReactionControl';
+import { OwnerPreviewItemReactionControl } from '../public-sharing/OwnerPreviewControls';
 import TaskAssignmentControl from './TaskAssignmentControl';
 import { LinkButton } from '../../tools/shared';
 import { formatTaskDue, getTaskDueStatus, isValidTaskDue } from '../../../shared/domain/taskDueDate';

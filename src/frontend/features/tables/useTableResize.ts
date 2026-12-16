@@ -92,7 +92,7 @@ export function useTableResize({
       data, itemId, itemPresentationKey, updateItemData, readOnly, enabled, availableWidth, isColumnCard,
       resizeContext, beginContentInteraction, endContentInteraction, finishActiveEditor, onError, readRowHeights
     };
-  }, [availableWidth, beginContentInteraction, data, enabled, endContentInteraction, isColumnCard, itemId, itemPresentationKey, onError, readOnly, readRowHeights, resizeContext, updateItemData]);
+  }, [availableWidth, beginContentInteraction, data, enabled, endContentInteraction, finishActiveEditor, isColumnCard, itemId, itemPresentationKey, onError, readOnly, readRowHeights, resizeContext, updateItemData]);
 
   const cancel = useCallback(() => {
     const session = sessionRef.current;

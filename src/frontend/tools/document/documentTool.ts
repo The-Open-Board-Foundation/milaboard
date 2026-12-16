@@ -1,0 +1,35 @@
+import { createElement } from 'react';
+import { FileText } from 'lucide-react';
+import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
+import { createNoteContent } from '../../../shared/domain/noteContent';
+import { BoardTool } from '../BoardTool';
+import DocumentCard from '../../features/documents/DocumentCard';
+import { ICON_SIZE } from '../../lib/uiScale';
+import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
+import { DocumentSelectedSidebar, DocumentEditingSidebar } from './documentViews';
+
+export const documentToolbar = { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-n-200', available: true, draggable: true } as const;
+
+export const documentMenu: CardMenuDefinition = { syncedCopy: true, rename: true, conversionLabel: 'Convert to Note' };
+
+export const documentSidebar: CardSidebarDefinition = { hidesBackground: true,
+  selected: slots => createElement(DocumentSelectedSidebar, slots),
+  editing: slots => createElement(DocumentEditingSidebar, slots)
+};
+
+export class DocumentTool extends BoardTool {
+  constructor() {
+    super('document', 'Document', createElement(FileText, { size: ICON_SIZE.xl }));
+  }
+
+  getInitialData() {
+    return { title: 'New Document', content: createNoteContent(), ...getDefaultItemDimensions(this.type) };
+  }
+
+  onDoubleClick(item: ToolItem, ctx: ToolContext) {
+    ctx.onOpenFilePreview?.(item);
+  }
+
+}
+
+export const documentCard: CardDefinition = { type: 'document', component: DocumentCard, sidebar: documentSidebar, createTool: () => new DocumentTool(), menu: documentMenu, moreToolbars: [documentToolbar] };

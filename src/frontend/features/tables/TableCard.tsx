@@ -32,7 +32,7 @@ import {
 import './tables.css';
 import { resolveTableLocale } from '../../../shared/domain/tableLocale';
 import ItemReactionControl from '../items/ItemReactionControl';
-import OwnerPreviewItemReactionControl from '../public-sharing/OwnerPreviewItemReactionControl';
+import { OwnerPreviewItemReactionControl } from '../public-sharing/OwnerPreviewControls';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 const TableDateEditor = lazy(() => import('./TableDateEditor'));

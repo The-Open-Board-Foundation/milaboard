@@ -12,7 +12,7 @@ import NoteContentView from './NoteContentView';
 import LinkLabelChips from '../labels/LinkLabelChips';
 import AttachedComments from '../comments/AttachedComments';
 import ItemReactionControl from '../items/ItemReactionControl';
-import OwnerPreviewItemReactionControl from '../public-sharing/OwnerPreviewItemReactionControl';
+import { OwnerPreviewItemReactionControl } from '../public-sharing/OwnerPreviewControls';
 import { useSyncedNoteLocations } from './SyncedNoteLocationsContext';
 import { LinkButton, ResizeGrabber } from '../../tools/shared';
 import { uiPx } from '../../lib/uiScale';

@@ -1,14 +1,12 @@
-import { cardCapabilities } from '../cardCapabilities';
-import { ArrowLeft, ArrowUpRight, ChevronRight, ImagePlus, LayoutTemplate, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, ChevronRight, ImagePlus, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
 import { createElement, useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent, type MouseEventHandler, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-
-import { BOARD_PICKER_COLORS, createBoardData, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle, resolveBoardCoverImageUrl } from '../../../shared/domain/containerContent';
+import { BOARD_PICKER_COLORS, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle, resolveBoardCoverImageUrl } from '../../../shared/domain/containerContent';
 import { createId } from '../../../shared/id';
 import { uploadAttachment } from '../../features/files/attachmentTransport';
 import { generateDualColorList } from '../../../shared/domain/boardAutoColor';
 import { getDefaultBoardColorPalette, isValidBoardColorPalette } from '../../../shared/domain/boardDefaultColorPalette';
-import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry';
+import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { boardColorOptions, boardIconOptions, getBoardIcon } from '../../lib/boardOptions';
 import { FALLBACK_PICKER_HEX } from '../../lib/colors';
 import { useAnchoredPopupPosition } from '../../hooks/useAnchoredPopupPosition';
@@ -20,34 +18,9 @@ import ContextMenuDisclosure from '../../components/ContextMenuDisclosure';
 import { getAvailableBoardReferenceId } from '../../lib/boardReferences';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts } from '../../../shared/domain/contentCounts';
 import ItemTitleEditor from '../../features/items/ItemTitleEditor';
-
-import { BoardTool } from '../BoardTool';
 import { LinkButton } from '../shared';
 import { ICON_SIZE } from '../../lib/uiScale';
-import { BoardToolbarIcon } from '../toolbarIcons';
-import UnsortedBoardCard from '../../components/UnsortedBoardCard';
-import type { CardProps, ItemMenuProps, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemData } from '../cardConfiguration';
-
-export const boardToolbar = { type: 'board', label: 'Board', icon: BoardToolbarIcon, draggable: true, editOnCreate: true, accent: 'bg-tool-blue text-white' } as const;
-export const boardMenu: CardMenuDefinition = { boardReference: true, template: true };
-export const shortcutMenu: CardMenuDefinition = { boardReference: true };
-export const boardSidebar: CardSidebarDefinition = { selected: slots => slots.extra, editing: slots => slots.extra };
-
-// Concrete Implementation: A Nested Board Node
-export class BoardNodeTool extends BoardTool {
-  constructor() {
-    super('board', 'Board', <LayoutTemplate size={ICON_SIZE.xl} />);
-  }
-
-  getInitialData() {
-    return createBoardData();
-  }
-
-  onDoubleClick(item: ToolItem, ctx: ToolContext) {
-    ctx.openBoard?.(item.id);
-  }
-
-}
+import type { CardProps, ItemMenuProps, ToolItem, ItemData } from '../cardConfiguration';
 
 export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?: ReactNode }) {
   const renderBoardCover = () => (
@@ -158,37 +131,6 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
   );
 }
 
-
-// Concrete Implementation: A Shortcut (alias pointing at another board)
-// Reuses BoardNodeTool's render almost verbatim (same tile/label/count
-// layout), but the child count is resolved from the *target* board and a
-// small arrow badge marks the tile as a shortcut.
-export class ShortcutTool extends BoardNodeTool {
-  constructor() {
-    // Skip BoardNodeTool's constructor's own super() chain by calling BoardTool directly.
-    super();
-    this.type = 'shortcut';
-    this.name = 'Shortcut';
-  }
-
-  getInitialData() {
-    return { ...createBoardData(), targetBoardId: null, ...getDefaultItemDimensions(this.type) };
-  }
-
-  onDoubleClick(item: ToolItem, ctx: ToolContext) {
-    const targetId = getAvailableBoardReferenceId(item, ctx.childCounts);
-    if (targetId) ctx.openBoard?.(targetId);
-  }
-
-  // Overrides the childCount source (target board's count, not our own id)
-  // before delegating to BoardNodeTool's render for the shared markup.
-
-
-  // Small circular arrow badge, bottom-left of the 58px tile (like an OS
-  // shortcut overlay), marking this node as an alias rather than the board.
-
-}
-
 // Small circular arrow badge, bottom-left of the tile, marks a shortcut.
 const ShortcutBadge = () => (
   <div
@@ -205,7 +147,6 @@ export function ShortcutCard({ item, ctx }: CardProps) {
     : ctx.childCounts?.[item.data.targetBoardId] || EMPTY_CONTENT_COUNTS;
   return <BoardNodeCard item={item} ctx={{ ...ctx, childCount, referenceUnavailable: !ctx.isPreview && !getAvailableBoardReferenceId(item, ctx.childCounts) }} badge={<ShortcutBadge />} />;
 }
-
 
 export function BoardToolbar({ board, attachmentBasePath = '', suggestedColors, onChange, onRename, onMore, onBack }: { board: ToolItem; attachmentBasePath?: string; suggestedColors?: string[] | null; onChange: (patch: ItemData) => void; onRename: () => void; onMore: MouseEventHandler<HTMLElement>; onBack: () => void }) {
   const [picker, setPicker] = useState<'color' | 'icon' | null>(null);
@@ -395,7 +336,3 @@ export function BoardNodeMenu({
     </div>
   );
 }
-
-export const boardCard: CardDefinition = { type: 'board', capabilities: cardCapabilities.board, component: BoardNodeCard, unsortedComponent: UnsortedBoardCard, sidebar: boardSidebar, createTool: () => new BoardNodeTool(), menu: boardMenu, toolbar: boardToolbar };
-
-export const shortcutCard: CardDefinition = { type: 'shortcut', capabilities: cardCapabilities.shortcut, component: ShortcutCard, unsortedComponent: UnsortedBoardCard, sidebar: boardSidebar, createTool: () => new ShortcutTool(), menu: shortcutMenu, hidden: true };

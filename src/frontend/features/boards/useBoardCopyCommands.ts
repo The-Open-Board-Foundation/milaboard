@@ -27,9 +27,6 @@ import { isSafeCrossOwnerTodoCopyItem } from '../../../shared/domain/todoSharedC
 import { isValidTodoSharedCloneSource } from './todoSharedCloneIntents';
 import { isRasterImageMime } from '../files/rasterImageUtils';
 import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from '../../tools/link/linkPreviewMetadata';
-import { parsePastedNoteHTML } from '../notes/noteEditorSchema';
-import { parseExternalHtmlTable } from '../tables/externalTablePaste';
-import { parseExternalHtmlTaskList, parseInternalTodoTaskCopy, parseInternalTodoTaskCut } from '../todos/externalTaskListPaste';
 import { pairTodoAssignmentClones } from './taskAssignmentCloneIntents';
 import { enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../comments/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../notes/editorDraftRecovery';
@@ -37,6 +34,9 @@ import { boardPathFor, linkPreviewPath } from '../../../shared/api/routes';
 
 const clone = (value: any) => structuredClone(value);
 const isNoteType = (type: any) => ['note', 'document'].includes(type);
+type RichClipboard = typeof import('./richClipboard');
+let richClipboardRuntime: RichClipboard | undefined;
+
 const findNotePlacement = (items: any, itemId: any) => {
   for (const item of items || []) {
     if (isNoteType(item?.type) && item.id === itemId) return { item, containerId: null };
@@ -697,11 +697,11 @@ function readClipboardText(plainText: string, html: string) {
   return { text: plainText.trim() ? plainText : extractClipboardHtmlText(html), html };
 }
 
-function createClipboardNoteContent(text: string, html: string, sizeError: string) {
+function createClipboardNoteContent(text: string, html: string, sizeError: string, richClipboard?: RichClipboard) {
   const contentText = text.replace(/\r\n?/g, '\n');
   if (!isPlainTextNoteWithinLimits(contentText)) throw new Error(sizeError);
   const hasUnconvertedHtmlTable = /<table\b/i.test(html);
-  const parsedContent = html && !hasUnconvertedHtmlTable ? parsePastedNoteHTML(html) : null;
+  const parsedContent = html && !hasUnconvertedHtmlTable ? richClipboard?.parsePastedNoteHTML(html) : null;
   const richContent = parsedContent && !validateNoteContent(parsedContent)
     && getNoteText({ content: parsedContent }).trim() ? parsedContent : null;
   const content = richContent || createNoteContent(contentText);
@@ -984,7 +984,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     } catch { /* Keep the pasted URL as a usable link when preview lookup fails. */ }
   }, [readOnly, setAllItems, snapshot]);
 
-  const pasteExternalClipboard = useCallback((transfer: any, options: Record<string, any> = {}) => {
+  const pasteExternalClipboard = useCallback((transfer: any, options: Record<string, any> = {}, richClipboard = richClipboardRuntime) => {
     const current = snapshot();
     const matchesRenderState = () => !renderState || !(current.actorIdentity !== renderState.actorIdentity
       || current.ownerUserId !== renderState.ownerUserId || current.boardKey !== renderState.boardKey
@@ -1000,6 +1000,26 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     const html = readClipboardData(transfer, 'text/html');
     const todoTaskCopyPayload = readClipboardData(transfer, TODO_TASK_COPY_MIME);
     const todoTaskCutPayload = readClipboardData(transfer, TODO_TASK_CUT_MIME);
+    const files = readClipboardFiles(transfer);
+    if (html.trim() && !richClipboard) {
+      // Clipboard event data is only readable during the event.
+      const capturedData = {
+        'text/plain': plainText,
+        'text/html': html,
+        [TODO_TASK_COPY_MIME]: todoTaskCopyPayload,
+        [TODO_TASK_CUT_MIME]: todoTaskCutPayload
+      };
+      const capturedTransfer = { getData: (type: keyof typeof capturedData) => capturedData[type], files };
+      void import('./richClipboard').then(parsers => {
+        richClipboardRuntime = parsers;
+        const latest = snapshot();
+        if (latest.actorIdentity !== current.actorIdentity || latest.ownerUserId !== current.ownerUserId
+          || latest.boardKey !== current.boardKey || latest.stableBoardId !== current.stableBoardId) return;
+        pasteExternalClipboardRef.current?.(capturedTransfer, { ...options, placementAnchor: pasteAnchor }, parsers);
+      }).catch(fail);
+      return true;
+    }
+
 
     const insertItem = (sourceItem: any, url: any = null, taskAssignmentCloneSource: any = null) => {
       const item = section === SECTION_UNSORTED
@@ -1054,7 +1074,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     const pasteCaptions = (captionTargets: any[]) => {
       const { text, html: noteHtml } = readClipboardText(plainText, html);
       if (!text.trim()) return true;
-      const content = createClipboardNoteContent(text, noteHtml, 'Pasted text exceeds the caption size limit.');
+      const content = createClipboardNoteContent(text, noteHtml, 'Pasted text exceeds the caption size limit.', richClipboard);
 
       const expected = {
         actorIdentity: current.actorIdentity,
@@ -1081,8 +1101,8 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       return true;
     };
 
-    const pasteTaskList = (taskListData: NonNullable<ReturnType<typeof parseExternalHtmlTaskList>>) => {
-      const cutSource = parseInternalTodoTaskCut(html, todoTaskCutPayload, taskListData);
+    const pasteTaskList = (taskListData: NonNullable<ReturnType<RichClipboard['parseExternalHtmlTaskList']>>) => {
+      const cutSource = richClipboard?.parseInternalTodoTaskCut(html, todoTaskCutPayload, taskListData);
       const pendingCut = cutSource && operationCoordinator.waitForTaskCut?.(cutSource.sourceMutationId);
       if (pendingCut) {
         const captured = {
@@ -1115,11 +1135,11 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
             files: [] as any,
             items: [] as any
           };
-          pasteExternalClipboardRef.current?.(replayTransfer, { section: captured.section, placementAnchor: captured.pasteAnchor });
+          pasteExternalClipboardRef.current?.(replayTransfer, { section: captured.section, placementAnchor: captured.pasteAnchor }, richClipboard);
         }).catch(() => { /* Leave the captured clipboard contents available for normal paste. */ });
         return true;
       }
-      const copySource: any = cutSource ? null : parseInternalTodoTaskCopy(html, todoTaskCopyPayload, taskListData);
+      const copySource: any = cutSource ? null : richClipboard?.parseInternalTodoTaskCopy(html, todoTaskCopyPayload, taskListData);
       const targetTask = taskListData.tasks.length === 1 ? taskListData.tasks[0] : null;
       const taskAssignmentCloneSource = taskListAssignmentSource(copySource, cutSource, targetTask);
       return insertItem({ id: createId(), type: 'todo', data: {
@@ -1132,17 +1152,16 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       if (!text.trim()) return false;
       const url = parseExternalHttpUrl(text);
       if (url) return insertItem({ id: createId(), type: 'link', data: { url, ...getDefaultItemDimensions('link') } }, url);
-      const content = createClipboardNoteContent(text, noteHtml, 'Pasted text exceeds the note size limit.');
+      const content = createClipboardNoteContent(text, noteHtml, 'Pasted text exceeds the note size limit.', richClipboard);
       return insertItem({ id: createId(), type: 'note', data: {
         ...getDefaultItemDimensions('note'), width: 338, widthGU: NOTE_DEFAULT_WIDTH_GU,
         autoHeight: true, content
       } }, url);
     };
 
-    const tableData = parseExternalHtmlTable(html);
+    const tableData = richClipboard?.parseExternalHtmlTable(html);
     if (tableData) return insertItem({ id: createId(), type: 'table', data: tableData });
 
-    const files = readClipboardFiles(transfer);
     if (files.length) return uploadClipboardFiles(files);
 
     if (!plainText.trim() && !html.trim()) return false;
@@ -1150,9 +1169,9 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       current.nestedSelection, current.attachments).filter(({ item }: any) => !isCaptionVisible(item));
     if (captionTargets.length) return pasteCaptions(captionTargets);
 
-    const taskListData = parseExternalHtmlTaskList(html);
+    const taskListData = richClipboard?.parseExternalHtmlTaskList(html);
     return taskListData ? pasteTaskList(taskListData) : pasteText();
-  }, [getItemDimensions, loadPastedLinkPreview, operationCoordinator, readOnly, renderState, setAllItems, setNestedSelection, setSelectedItemIds, snapshot, uploadFilesRef]);
+  }, [fail, getItemDimensions, loadPastedLinkPreview, operationCoordinator, readOnly, renderState, setAllItems, setNestedSelection, setSelectedItemIds, snapshot, uploadFilesRef]);
 
   useEffect(() => { pasteExternalClipboardRef.current = pasteExternalClipboard; }, [pasteExternalClipboard]);
 

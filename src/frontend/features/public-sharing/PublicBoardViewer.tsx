@@ -20,7 +20,6 @@ import { isRasterImageMime } from '../files/rasterImageUtils';
 import { attachmentPdfPreviewUrl, isPdfAttachment } from '../files/attachmentTransport';
 import LinkLabelProvider from '../labels/LinkLabelProvider';
 import { useAuth } from '../../hooks/useAuth';
-import useOwnerPreviewFeedback from './OwnerPreviewFeedback';
 import { publicBoardPath, publicFilesPath, publicSubBoardPath, publicUnlockPath, publishPreviewBoardPath, publishPreviewFilesPath, publishPreviewPath } from '../../../shared/api/routes';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
@@ -249,6 +248,10 @@ const hasBoardReference = (payload: any, boardId: string) =>
   || Object.hasOwn(payload?.childRevisions || {}, boardId)
   || Object.hasOwn(payload?.childCounts || {}, boardId);
 
+const OwnerPreviewFeedbackLayer = lazy(() => import('./OwnerPreviewFeedbackLayer'));
+
+const readOnlyFeedback = { canWrite: false };
+
 function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
   const route: any = useMemo(() => routeInfo(pathname, mode), [pathname, mode]);
@@ -280,19 +283,6 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     setResult({ path: currentPath, mode: route.mode, root, payload: nextPayload });
     return true;
   }, [route]);
-  const ownerPreviewFeedback = useOwnerPreviewFeedback({
-    actorId: previewActorId,
-    route,
-    payload,
-    boardRef,
-    transform,
-    onSaved: refreshPreviewPayload
-  });
-  useLayoutEffect(() => {
-    ownerPreviewFlushRef.current = route?.mode === 'preview' ? ownerPreviewFeedback.flushActiveDrawing : null;
-  }, [route?.mode, ownerPreviewFeedback.flushActiveDrawing]);
-  const flushPreviewDrawing = ownerPreviewFeedback.flushActiveDrawing;
-
   useEffect(() => {
     const onPopState = () => {
       ownerPreviewFlushRef.current?.();
@@ -451,19 +441,19 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
       || hasBoardReference(payload, boardId);
     if (!inScope || !BOARD_ID.test(boardId)) return;
     if (payload.boardId === boardId) return;
-    flushPreviewDrawing();
+    ownerPreviewFlushRef.current?.();
     const nextPath = boardPath(route, boardId === rootId ? null : boardId);
     window.history.pushState({}, '', nextPath);
     setPathname(nextPath);
     setPreviewItem(null);
     setUnlockBusy(false);
     setUnlockMessage('');
-  }, [loadedPath, payload, route, rootId, flushPreviewDrawing]);
+  }, [loadedPath, payload, route, rootId]);
 
   const navigateParent = () => {
     const parent = payload?.breadcrumbs?.at(-2);
     if (!route || !loadedPath || !parent) return;
-    flushPreviewDrawing();
+    ownerPreviewFlushRef.current?.();
     const nextPath = boardPath(route, parent.id === rootId ? null : parent.id);
     window.history.pushState({}, '', nextPath);
     setPathname(nextPath);
@@ -557,36 +547,53 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     setTransform((current: any) => current);
   };
 
-  if (isUnavailable(route, loadedPath)) return <UnavailableBoard mode={mode} loadedPath={loadedPath} recoveryToolbar={ownerPreviewFeedback.recoveryToolbar} />;
-  if (isLockedPublicBoard(route, loadedPath)) return <PublicPasswordPrompt
-    key={`${route.token}:${route.path}`}
-    busy={unlockBusy}
-    message={unlockMessage}
-    onSubmit={unlockPublicBoard}
-  />;
-  if (!payload) return <main className="min-h-screen bg-[var(--mila-page-bg)]" aria-busy="true" aria-label={mode === 'preview' ? 'Loading owner preview' : 'Loading public board'} />;
+  const loading = <main className="min-h-screen bg-[var(--mila-page-bg)]" aria-busy="true" aria-label={mode === 'preview' ? 'Loading owner preview' : 'Loading public board'} />;
+  const renderBoard = (ownerPreviewFeedback: any) => {
+    if (isUnavailable(route, loadedPath)) return <UnavailableBoard mode={mode} loadedPath={loadedPath} recoveryToolbar={ownerPreviewFeedback.recoveryToolbar} />;
+    if (isLockedPublicBoard(route, loadedPath)) return <PublicPasswordPrompt
+      key={`${route.token}:${route.path}`}
+      busy={unlockBusy}
+      message={unlockMessage}
+      onSubmit={unlockPublicBoard}
+    />;
+    if (!payload) return loading;
 
-  if (hasMissingDetail(route, detailItem)) return <main className="flex min-h-screen items-center justify-center bg-[var(--mila-page-bg)] px-6 text-center text-heading"><div className="space-y-3"><h1 className="text-xl font-semibold">Public file unavailable</h1><p className="max-w-md text-sm text-body">This file is not available in this board.</p><Button type="button" variant="link" onClick={closeFileDetail}>Return to board</Button></div></main>;
+    if (hasMissingDetail(route, detailItem)) return <main className="flex min-h-screen items-center justify-center bg-[var(--mila-page-bg)] px-6 text-center text-heading"><div className="space-y-3"><h1 className="text-xl font-semibold">Public file unavailable</h1><p className="max-w-md text-sm text-body">This file is not available in this board.</p><Button type="button" variant="link" onClick={closeFileDetail}>Return to board</Button></div></main>;
 
-  const rememberPreviewFocus = (event: any) => {
-    previewReturnFocus.current = event?.currentTarget || document.activeElement;
+    const rememberPreviewFocus = (event: any) => {
+      previewReturnFocus.current = event?.currentTarget || document.activeElement;
+    };
+    return <LoadedBoard
+      publicPresentation={publicPresentation} rememberPreviewFocus={rememberPreviewFocus} route={route}
+      payload={payload} detailItem={detailItem} previewItem={previewItem}
+      previewImages={previewImages} rootId={rootId} selectedFileId={selectedFileId}
+      selectedIdSet={selectedIdSet} setSelectedFileId={setSelectedFileId} nestedSelection={nestedSelection}
+      setNestedSelection={setNestedSelection} isUnsortedOpen={isUnsortedOpen} setUnsortedOpenPath={setUnsortedOpenPath}
+      previewReturnFocus={previewReturnFocus} setPreviewItem={setPreviewItem} setPathname={setPathname}
+      openFileDetail={openFileDetail} closeFileDetail={closeFileDetail} navigate={navigate}
+      navigateParent={navigateParent} boardRef={boardRef} transform={transform}
+      items={items} unsortedItems={unsortedItems} gridSize={gridSize}
+      theme={theme} ownerPreviewFeedback={ownerPreviewFeedback} showDownloadLinks={showDownloadLinks}
+      onPasswordRequired={onPasswordRequired} onReferenceGesture={onReferenceGesture} onWheel={onWheel}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      onTouchViewportStart={cancelPublicPan}
+      onTouchViewportMove={previewItem || detailItem ? undefined : moveTouchViewport}
+    />;
   };
-  return <LoadedBoard
-    publicPresentation={publicPresentation} rememberPreviewFocus={rememberPreviewFocus} route={route}
-    payload={payload} detailItem={detailItem} previewItem={previewItem}
-    previewImages={previewImages} rootId={rootId} selectedFileId={selectedFileId}
-    selectedIdSet={selectedIdSet} setSelectedFileId={setSelectedFileId} nestedSelection={nestedSelection}
-    setNestedSelection={setNestedSelection} isUnsortedOpen={isUnsortedOpen} setUnsortedOpenPath={setUnsortedOpenPath}
-    previewReturnFocus={previewReturnFocus} setPreviewItem={setPreviewItem} setPathname={setPathname}
-    openFileDetail={openFileDetail} closeFileDetail={closeFileDetail} navigate={navigate}
-    navigateParent={navigateParent} boardRef={boardRef} transform={transform}
-    items={items} unsortedItems={unsortedItems} gridSize={gridSize}
-    theme={theme} ownerPreviewFeedback={ownerPreviewFeedback} showDownloadLinks={showDownloadLinks}
-    onPasswordRequired={onPasswordRequired} onReferenceGesture={onReferenceGesture} onWheel={onWheel}
-    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-    onTouchViewportStart={cancelPublicPan}
-    onTouchViewportMove={previewItem || detailItem ? undefined : moveTouchViewport}
-  />;
+  if (mode !== 'preview') return renderBoard(readOnlyFeedback);
+  return <Suspense fallback={loading}>
+    <OwnerPreviewFeedbackLayer
+      actorId={previewActorId}
+      route={route}
+      payload={payload}
+      boardRef={boardRef}
+      transform={transform}
+      onSaved={refreshPreviewPayload}
+      flushRef={ownerPreviewFlushRef}
+    >
+      {renderBoard}
+    </OwnerPreviewFeedbackLayer>
+  </Suspense>;
 }
 
 function BoardFilePreview({ route, detailItem, attachments, openItem, onCloseDetail, onClosePreview, ...props }: any) {

@@ -46,9 +46,9 @@ function collectConstants(statement: ts.Statement) {
 for (const folder of readdirSync(toolsDir, { withFileTypes: true })) {
   if (!folder.isDirectory()) continue;
   for (const name of readdirSync(join(toolsDir, folder.name))) {
-    if (!/Tool\.tsx$/.test(name)) continue;
+    if (!/Tool\.tsx?$/.test(name)) continue;
     const file = join(toolsDir, folder.name, name);
-    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
     for (const statement of source.statements) {
       collectConstants(statement);
       if (!ts.isVariableStatement(statement) || !statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;

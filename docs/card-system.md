@@ -1,7 +1,7 @@
 # Card system
 
 Every card type is described by one `CardDefinition`. The definition lives in
-the tool file of the card, for example `src/frontend/tools/note/noteTool.tsx`.
+the tool file of the card, for example `src/frontend/tools/note/noteTool.ts`.
 `src/frontend/tools/registry.tsx` lists all definitions once. It builds the
 tool lookup and sidebar panels from that list. Shared toolbar placements
 set the order, defaults, and drop targets for bundled tools.
@@ -116,7 +116,7 @@ Some code still compares an item type with a name, for example
 | `features/public-sharing/*`, `features/trash/*`, `components/RecoveryArchivePanel.tsx` | Read-only views that draw a type by name. |
 | `features/canvas/*` | Size and overlap rules per type. They depend on the data of the type. |
 | `features/comments/*`, `features/labels/*`, `features/search/*`, `lib/search.ts`, `lib/boardReferences.ts`, `features/files/*` | Rules that read the data of one type, or compare two types. |
-| `components/UnsortedPanel.tsx`, `components/Sidebar.tsx`, `components/BoardCanvas.tsx`, `components/BoardContextMenu.tsx`, `components/BoardItem.tsx`, `tools/column/columnTool.tsx` | The rules that were the same for several types moved into capabilities and sidebar flags. The rest depends on the data of one type, for example a note with auto height, a link with an open editor, or a comment that is collapsed. |
+| `components/UnsortedPanel.tsx`, `components/Sidebar.tsx`, `components/BoardCanvas.tsx`, `components/BoardContextMenu.tsx`, `components/BoardItem.tsx`, `tools/column/columnTool.ts` | The rules that were the same for several types moved into capabilities and sidebar flags. The rest depends on the data of one type, for example a note with auto height, a link with an open editor, or a comment that is collapsed. |
 
 A rule moves into the definition when two or more places ask the same question
 about a type. The questions that moved are: does the card point at a board,

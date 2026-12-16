@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { isDocumentDetailView } from '../../../shared/domain/documentContent';
 import { isLabelableItemType } from '../../../shared/domain/itemLabels';
+import { useItemPresentationRevision } from '../items/ItemPresentationActionsContext';
 import { itemPresentationKeyMatchesScope } from '../items/itemPresentationKeys';
 
 export const getSelectedColorTargets = (items: any, selectedIds: any, nestedSelection: any) => {
@@ -55,19 +56,23 @@ const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: 
 const getActiveItemPresentation = (actions: any, boardIdentity: any) => {
   const key = actions?.getActiveItemPresentationKey?.();
   if (!key || !itemPresentationKeyMatchesScope(key, boardIdentity)) return null;
-  const presentation = actions.getItemPresentation?.(key);
-  return presentation ? { ...presentation, registryKey: key } : null;
+  return actions.getItemPresentation?.(key) ?? null;
 };
 export const getCurrentSelectedLabelTargets = (current: any) => getSelectedLabelTargets(current?.allItems,
   current?.selectedItemIds, current?.nestedSelection,
   getActiveItemPresentation(current?.itemPresentationActions, current?.boardIdentity));
 
-export function useSelectionInspector({ allItems, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity, itemPresentationRevision }: any) {
+export function useSelectionInspector({ allItems, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity }: any) {
+  useItemPresentationRevision();
   const selectedIdSet = useMemo(() => new Set<any>(selectedItemIds), [selectedItemIds]);
   const selectedBoard = !nestedSelection && selectedItemIds.length === 1
     ? allItems.find((item: any) => item.id === selectedItemIds[0] && item.type === 'board') : null;
   const selectedColorTargets: Array<{type: 'top-level', itemId: string} | {type: 'nested', columnId: string, itemId: string}> = useMemo(() => getSelectedColorTargets(allItems, selectedItemIds, nestedSelection), [allItems, nestedSelection, selectedItemIds]);
   const selectedLinkCaptionTargets = useMemo(() => getSelectedLinkTargets(allItems, selectedItemIds, nestedSelection), [allItems, nestedSelection, selectedItemIds]);
-  const selectedItemLabelTargets = useMemo(() => getSelectedLabelTargets(allItems, selectedItemIds, nestedSelection, getActiveItemPresentation(itemPresentationActions, boardIdentity)), [allItems, boardIdentity, itemPresentationActions, itemPresentationRevision, nestedSelection, selectedItemIds]);
+  const activePresentation = getActiveItemPresentation(itemPresentationActions, boardIdentity);
+  const selectedItemLabelTargets = useMemo(
+    () => getSelectedLabelTargets(allItems, selectedItemIds, nestedSelection, activePresentation),
+    [activePresentation, allItems, nestedSelection, selectedItemIds]
+  );
   return { selectedIdSet, selectedBoard, selectedColorTargets, selectedLinkCaptionTargets, selectedItemLabelTargets };
 }

@@ -1,5 +1,6 @@
 import { uiPx } from '../../lib/uiScale';
-import { Toggle, SettingsRow, SectionDivider, accentLink, sectionStyle } from './SettingsPanelParts';
+import { Toggle, SettingsRow, SectionDivider } from './SettingsPanelParts';
+import { accentLink, sectionStyle } from './settingsPanelStyles';
 import { Button, Divider, Input, Banner } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function PrivacyTab({ privacy, updateUserSetting, handleExportJSON, exportBusy, exportDisabled, exportError, onDismissExportError, fileInputRef, handleImportJSON, isReadOnly, importBusy, importStatus, importError, boardId, clearConfirmBoardId, setClearConfirmBoardId, clearBoard }: any) { return (

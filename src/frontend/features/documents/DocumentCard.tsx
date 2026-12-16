@@ -13,7 +13,7 @@ import { useOptionalItemPresentationActions } from '../items/ItemPresentationAct
 import NoteContentView from '../notes/NoteContentView';
 import AttachedComments from '../comments/AttachedComments';
 import ItemReactionControl from '../items/ItemReactionControl';
-import OwnerPreviewItemReactionControl from '../public-sharing/OwnerPreviewItemReactionControl';
+import { OwnerPreviewItemReactionControl } from '../public-sharing/OwnerPreviewControls';
 import { useNoteEditing } from '../notes/useNoteEditing';
 import ItemTitleEditor from '../items/ItemTitleEditor';
 import SearchHighlightText from '../search/SearchHighlightText';

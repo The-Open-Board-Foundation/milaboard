@@ -1,16 +1,18 @@
-import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 
 type WorkspaceState = Record<string, unknown>;
-type WorkspaceActions = Record<string, (...args: any[]) => unknown>;
 
-interface WorkspaceStore {
+export type WorkspaceActions = Record<string, (...args: any[]) => unknown>;
+
+export interface WorkspaceStore {
   getSnapshot: () => WorkspaceState;
   subscribe: (listener: () => void) => () => void;
   setState: (state: WorkspaceState | ((current: WorkspaceState) => WorkspaceState)) => void;
 }
 
-const ActionsContext = createContext<WorkspaceActions>({});
-const StoreContext = createContext<WorkspaceStore | null>(null);
+export const ActionsContext = createContext<WorkspaceActions>({});
+
+export const StoreContext = createContext<WorkspaceStore | null>(null);
 
 export function createWorkspaceStore(initialState: WorkspaceState = {}) : WorkspaceStore {
   let state = initialState;
@@ -28,10 +30,6 @@ export function createWorkspaceStore(initialState: WorkspaceState = {}) : Worksp
       listeners.forEach(listener => listener());
     }
   };
-}
-
-export function WorkspaceProvider({ actions, store, children }: { actions: WorkspaceActions; store: WorkspaceStore; children: ReactNode }) {
-  return <ActionsContext.Provider value={actions}><StoreContext.Provider value={store}>{children}</StoreContext.Provider></ActionsContext.Provider>;
 }
 
 export function useWorkspaceActions() {

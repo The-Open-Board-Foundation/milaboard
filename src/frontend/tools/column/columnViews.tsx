@@ -1,47 +1,16 @@
-import { createColumnData, DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent';
+import SidebarActionControl from '../../components/SidebarActionControl';
+import { DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent';
 import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteForegroundColor, isLightItemForeground } from '../../../shared/domain/itemColor';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type MouseEventHandler, type PointerEvent, type SyntheticEvent } from 'react';
-import { ArrowLeft, Minus, MoreHorizontal, Plus, Rows3, TextCursorInput } from 'lucide-react';
+import { ArrowLeft, Minus, MoreHorizontal, Plus, TextCursorInput } from 'lucide-react';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts';
 import { normalizeNoteData } from '../../../shared/domain/noteContent';
 import { createId } from '../../../shared/id';
-import { ColumnToolbarIcon } from '../toolbarIcons';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, Kbd, LockActionRow, RenameActionRow } from '../../components/ContextMenuActionRows';
-import SidebarActionControl from '../../components/SidebarActionControl';
 import { useOptionalItemPresentationActions } from '../../features/items/ItemPresentationActionsContext';
-import type { DrawingMode, DrawPoint, DrawStroke, CardProps, CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemMenuProps, ItemData } from '../cardConfiguration';
-
-export const columnToolbar = { type: 'column', label: 'Column', icon: ColumnToolbarIcon, draggable: true, editOnCreate: true } as const;
-
-export function ColumnBackButton({ onClick }: { onClick: () => void }) {
-  return <button type="button" aria-label="Back to tools" className="w-full border-b py-2 text-ui-sm" style={{ borderColor: 'var(--mila-sidebar-border)' }} onClick={onClick}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>;
-}
-
-export function ColumnMoreButton({ onClick, preserveFocus = false }: { onClick: MouseEventHandler<HTMLButtonElement>; preserveFocus?: boolean }) {
-  return <button type="button" aria-label="More column actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onPointerDown={preserveFocus ? event => event.preventDefault() : undefined} onClick={onClick}><MoreHorizontal size={ICON_SIZE.md} /></button>;
-}
-
-export const columnSidebar: CardSidebarDefinition = {
-  supportsBackground: true,
-  selected: slots => <>
-    <ColumnBackButton onClick={slots.onBack} />
-    {slots.color}
-    {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
-    {slots.shared}
-    <ColumnMoreButton onClick={slots.onMore} />
-  </>,
-  editing: slots => <>
-    <ColumnBackButton onClick={slots.onBack} />
-    {slots.color}
-    {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
-    {slots.shared}
-    <ColumnMoreButton preserveFocus onClick={slots.onMore} />
-  </>
-};
-
-import { BoardTool } from '../BoardTool';
+import type { DrawingMode, DrawPoint, DrawStroke, ToolContext, ToolItem, ItemMenuProps, ItemData, CardSidebarSlots } from '../cardConfiguration';
 import { nestedItemPresentationKey } from '../../features/items/itemPresentationKeys';
 import { usePresentationClick } from '../../features/presentation/usePresentationClick';
 import { LinkButton, ResizeGrabber } from '../shared';
@@ -53,7 +22,16 @@ import AttachedComments from '../../features/comments/AttachedComments';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { isBoardReferenceType } from '../cardCapabilities';
 
+function ColumnBackButton({ onClick }: { onClick: () => void }) {
+  return <button type="button" aria-label="Back to tools" className="w-full border-b py-2 text-ui-sm" style={{ borderColor: 'var(--mila-sidebar-border)' }} onClick={onClick}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>;
+}
+
+function ColumnMoreButton({ onClick, preserveFocus = false }: { onClick: MouseEventHandler<HTMLButtonElement>; preserveFocus?: boolean }) {
+  return <button type="button" aria-label="More column actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onPointerDown={preserveFocus ? event => event.preventDefault() : undefined} onClick={onClick}><MoreHorizontal size={ICON_SIZE.md} /></button>;
+}
+
 const EMPTY_CARDS: ToolItem[] = [];
+
 const isReferenceControlTarget = (target: EventTarget | null) => target instanceof Element
   && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
 
@@ -607,22 +585,6 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   return renderColumn();
 };
 
-// Concrete Implementation: A Column (stacks cards vertically)
-export class ColumnTool extends BoardTool {
-  constructor() {
-    super('column', 'Column', <Rows3 size={ICON_SIZE.xl} />);
-  }
-
-  getInitialData() {
-    return createColumnData();
-  }
-
-  onDoubleClick(item: ToolItem, ctx: ToolContext) {
-    ctx.setEditing?.(true);
-  }
-
-}
-
 export function ColumnNodeMenu({
   item, onCut, onCopy, onDuplicate, onDelete, onRename, onConvertColumn, onToggleLock,
   onSendToFront, onSendToBack, selectionHasUnsorted, canPaste, onPaste, canPasteStyles, onPasteStyles, onMoveToBoard,
@@ -656,4 +618,22 @@ export function ColumnNodeMenu({
   );
 }
 
-export const columnCard: CardDefinition = { type: 'column', component: ColumnCard, sidebar: columnSidebar, createTool: () => new ColumnTool(), toolbar: columnToolbar };
+export function ColumnSelectedSidebar(slots: CardSidebarSlots) {
+  return <>
+    <ColumnBackButton onClick={slots.onBack} />
+    {slots.color}
+    {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
+    {slots.shared}
+    <ColumnMoreButton onClick={slots.onMore} />
+  </>;
+}
+
+export function ColumnEditingSidebar(slots: CardSidebarSlots) {
+  return <>
+    <ColumnBackButton onClick={slots.onBack} />
+    {slots.color}
+    {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
+    {slots.shared}
+    <ColumnMoreButton preserveFocus onClick={slots.onMore} />
+  </>;
+}

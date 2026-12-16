@@ -1,6 +1,6 @@
 import { createDurableDatabase, createStorageSync } from '../../lib/durableClientStorage';
-import { normalizeOwnerPreviewReactionTarget, parseOwnerPreviewFeedbackRaw } from './ownerPreviewFeedback';
-import { parseOwnerPreviewEditRaw } from './ownerPreviewEditRecovery';
+import { normalizeOwnerPreviewReactionTarget, parseOwnerPreviewFeedbackRaw } from './ownerPreviewFeedbackRecord';
+import { parseOwnerPreviewEditRaw } from './ownerPreviewEditRecord';
 import { normalizeOwnerPreviewCommentTarget } from './ownerPreviewCommentTarget';
 
 const DATABASE_NAME = 'milaboard-owner-preview-feedback-archive';

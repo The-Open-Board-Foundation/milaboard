@@ -13,12 +13,12 @@ import { compactTrashHeight } from '../tools/responsiveToolbar';
 import { useResponsiveToolbarSize } from '../hooks/useResponsiveToolbarSize';
 import { useColorSwatchPreview } from '../features/colors/ColorSwatchPreviewContext';
 import LinkLabelsControl from '../features/labels/LinkLabelsControl';
-import { LineToolbar } from '../tools/arrow/arrowTool';
+import LineToolbar from '../features/lines/LineToolbar';
 import ItemReactionControl from '../features/items/ItemReactionControl';
 import GitHubAttachmentsControl from '../features/items/GitHubAttachmentsControl';
 import { supportsGitAttachments, supportsItemReactions } from '../../shared/domain/itemTypes';
-import { BoardToolbar } from '../tools/board/boardTool';
-import { LinkSidebarControls } from '../tools/link/linkTool';
+import { BoardToolbar } from '../tools/board/boardViews';
+import { LinkSidebarControls } from '../tools/link/linkViews';
 import SidebarActionControl from './SidebarActionControl';
 import RenderBoundary from './RenderBoundary';
 

@@ -1,17 +1,14 @@
 import { isValidGitCardData } from '../../../shared/domain/gitCard';
 import type { GitCardData } from '../../../shared/domain/gitCard';
 import { GitCardPreview, GitStateBadge } from './GitCardPreview';
-import { cardCapabilities } from '../cardCapabilities';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { BookMarked, Captions, CircleDot, GitPullRequest, Image, Link2, Music, Pencil, Video } from 'lucide-react';
-
-import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry';
+import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia';
 import { getItemAccentColor } from '../../../shared/domain/itemColor';
 import { getLinkImageFrameHeight, isValidLinkImageSize } from '../../../shared/domain/linkImage';
 import { isRichLinkMediaVisible, shouldShowLinkMediaOnly } from '../../../shared/domain/linkMediaDisplay';
 import { getLinkMediaResetPatch, getLinkMediaToggledDefaultWidthGU } from './linkMediaResize';
-import { getLinkImageResizeData, getRichMediaResizeData, getRichMediaNonMediaHeight } from './linkResize';
 import { getLinkCaptionContent, getLinkCaptionText, getVisibleLinkCaptionContent } from '../../../shared/domain/linkContent';
 import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from './linkPreviewMetadata';
 import { validateNoteContent } from '../../../shared/domain/noteContent';
@@ -24,27 +21,16 @@ import AttachedComments from '../../features/comments/AttachedComments';
 import LinkLabelChips from '../../features/labels/LinkLabelChips';
 import { useLinkLabelContext } from '../../features/labels/LabelContext';
 import ItemReactionControl from '../../features/items/ItemReactionControl';
-import OwnerPreviewItemReactionControl from '../../features/public-sharing/OwnerPreviewItemReactionControl';
+import { OwnerPreviewItemReactionControl } from '../../features/public-sharing/OwnerPreviewControls';
 import SearchHighlightText from '../../features/search/SearchHighlightText';
 import './linkTool.css';
-
-import { BoardTool } from '../BoardTool';
 import { LinkButton, ResizeGrabber } from '../shared';
 import { linkPreviewPath } from '../../../shared/api/routes';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { isCopyableLinkAddress } from '../../lib/linkAddress';
 import SidebarActionControl from '../../components/SidebarActionControl';
-import type { CardProps, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemData } from '../cardConfiguration';
-
-export const linkToolbar = { type: 'link', label: 'Link', icon: Link2, draggable: true, editOnCreate: true } as const;
-export const linkMenu: CardMenuDefinition = { copyLinkAddress: true };
-export const audioToolbar = { type: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-tool-green', available: true, draggable: true } as const;
-export const videoToolbar = { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-tool-sky', available: true, draggable: true } as const;
-export const linkSidebar: CardSidebarDefinition = {
-  selected: slots => <>{slots.color}{slots.shared}</>,
-  editing: slots => <>{slots.color}{slots.shared}{slots.formatting}</>
-};
+import type { CardProps, ToolContext, ToolItem, ItemData } from '../cardConfiguration';
 
 interface LinkSidebarControlsProps {
   disabled?: boolean;
@@ -80,7 +66,9 @@ export function LinkAddressContextMenuRow({ item, onCopy, withDivider = true }: 
 }
 
 const NoteRichEditor = lazy(() => import('../../features/notes/NoteRichEditor'));
+
 const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
+
 const sameCaptionContent = (left: unknown, right: unknown): boolean => {
   if (Object.is(left, right)) return true;
   if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
@@ -97,13 +85,21 @@ const sameCaptionContent = (left: unknown, right: unknown): boolean => {
 };
 
 interface ScopedState { itemId: string; scopeKey: string }
+
 interface DraftState extends ScopedState { value: string }
+
 interface TitleBaseline extends ScopedState { value: string }
+
 interface ErrorState extends ScopedState { message: string }
+
 interface CaptionSession extends ScopedState { sessionId: number; baseline: unknown; lastSaved: unknown; caption: unknown }
+
 interface KeyboardChunk { sequence: number; backspace?: boolean; text?: string }
+
 interface KeyboardInput extends ScopedState { sessionId: number; chunks: KeyboardChunk[] }
+
 interface LatestState extends ScopedState { item: ToolItem; ctx: ToolContext; canEdit: boolean; isSelected: boolean }
+
 interface PreviewRequest extends ScopedState {
   url: string;
   savedUrlAtRequestStart: string;
@@ -111,7 +107,7 @@ interface PreviewRequest extends ScopedState {
   promise?: Promise<void>;
 }
 
-  const safeAssetUrl = (value: unknown) => {
+const safeAssetUrl = (value: unknown) => {
     if (typeof value !== 'string' || !value.trim()) return '';
     try {
       const candidate = new URL(String(value || ''), window.location.origin);
@@ -1085,39 +1081,8 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   return renderImageLink();
 };
 
-export class LinkTool extends BoardTool {
-  constructor() { super('link', 'Link', <Link2 size={ICON_SIZE.xl} />); }
-
-  getInitialData() {
-    return { url: '', title: '', description: '', image: '', icon: '', siteName: '', ...getDefaultItemDimensions(this.type) };
-  }
-
-  beginResize(_item: ToolItem, _event: unknown, details: Record<string, any>) {
-    return details;
-  }
-
-  computeResize(drag: Record<string, any>, item: ToolItem, point: { x: number; y: number }, context: Record<string, any>) {
-    if (item.type !== 'link') return null;
-    if (drag.linkRichMediaModel) {
-      return getRichMediaResizeData(drag, item, point, drag.startInterfaceScale, getRichMediaNonMediaHeight(drag, context.zoomScale, drag.startInterfaceScale), false);
-    }
-    if (drag.linkImageMediaModel) {
-      return getLinkImageResizeData(drag, item, point, drag.startInterfaceScale, getRichMediaNonMediaHeight(drag, context.zoomScale, drag.startInterfaceScale), false);
-    }
-    if (!drag.linkWidthModel) return null;
-    const distance = point.x - drag.resizeOriginX;
-    const widthGU = Math.max(drag.minimumWidthGU || 4, drag.startWidthGU * distance / (drag.resizeStartDistance || 1));
-    return { widthGU: Math.round(widthGU * 100) / 100, width: Math.round(widthGU) * 10 - 2 };
-  }
-
-  onDoubleClick(item: ToolItem, ctx: ToolContext) { ctx.setEditing?.(true); }
-
-}
-
 // A new presentation key remounts the card.
 export function LinkCardView({ item, ctx }: CardProps) {
   const presentationKey = ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
   return <LinkPreview key={presentationKey} item={item} ctx={ctx} />;
 }
-
-export const linkCard: CardDefinition = { type: 'link', capabilities: cardCapabilities.link, component: LinkCardView, sidebar: linkSidebar, createTool: () => new LinkTool(), menu: linkMenu, toolbar: linkToolbar, moreToolbars: [audioToolbar, videoToolbar] };

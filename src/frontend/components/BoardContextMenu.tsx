@@ -3,8 +3,8 @@ import {
   Check, ChevronRight
 } from 'lucide-react';
 import { cardMenus, contextMenuCreatables, filePlaceholderMenuAction } from '../tools/registry';
-import { BoardNodeMenu } from '../tools/board/boardTool';
-import { NoteSidebarMenu } from '../tools/note/noteTool';
+import { BoardNodeMenu } from '../tools/board/boardViews';
+import { NoteSidebarMenu } from '../tools/note/noteViews';
 import {
   ContextMenuDivider,
   ContextMenuRow,
@@ -20,10 +20,10 @@ import {
 } from './ContextMenuActionRows';
 import ContextMenuDisclosure from './ContextMenuDisclosure';
 import BoardReferenceMenuRows from './BoardReferenceMenuRows';
-import { ColumnNodeMenu } from '../tools/column/columnTool';
+import { ColumnNodeMenu } from '../tools/column/columnViews';
 import NestedCardContextMenu from './NestedCardContextMenu';
-import { FileContextMenu } from '../tools/file/fileTool';
-import { LinkAddressContextMenuRow } from '../tools/link/linkTool';
+import { FileContextMenu } from '../tools/file/fileViews';
+import { LinkAddressContextMenuRow } from '../tools/link/linkViews';
 import SelectionContextMenu from './SelectionContextMenu';
 import { usePopupPosition } from '../hooks/usePopupPosition';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKeyboard';

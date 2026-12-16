@@ -1,5 +1,6 @@
 import { uiPx } from '../../lib/uiScale';
-import { AccountProviderLink, EmailFlowInput, accentLink } from './SettingsPanelParts';
+import { AccountProviderLink, EmailFlowInput } from './SettingsPanelParts';
+import { accentLink } from './settingsPanelStyles';
 import { Button, Input, PasswordInput, Banner, Divider } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFlowError, handlePasswordKeyDown, emailFlowError, verifyPasswordForEmail, isVerifyingPassword, cancelEmailFlow, emailDraft, setEmailDraft, handleEmailKeyDown, saveEmail, passwordResetDraft, setPasswordResetDraft, setPasswordResetError, resetPassword, cancelPasswordReset, passwordResetError, isResettingPassword, passwordResetSuccess, isEditingName, nameDraft, setNameDraft, handleNameKeyDown, saveName, displayName, updateName, displayEmail, updateEmail, openPasswordReset, googleConfigured, googleLinked, googleAccountLoaded, showGoogleLink, googleLinkPassword, googleLinkError, googleLinkStatus, isLinkingGoogle, setShowGoogleLink, setGoogleLinkError, setGoogleLinkPassword, startGoogleLink, appleConfigured, appleLinked, appleAccountLoaded, showAppleLink, appleLinkPassword, appleLinkError, appleLinkStatus, isLinkingApple, setShowAppleLink, setAppleLinkError, setAppleLinkPassword, startAppleLink, onChangeActiveTab, emailFlowStep }: any) {

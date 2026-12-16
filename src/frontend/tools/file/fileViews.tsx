@@ -1,32 +1,12 @@
-import { cardCapabilities } from '../cardCapabilities';
-import { Captions, FileText, FileUp, ImagePlus } from 'lucide-react';
-import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
+import { Captions } from 'lucide-react';
 import { FileCard } from '../../features/files/FileCard';
-import { BoardTool } from '../BoardTool';
-import { ICON_SIZE } from '../../lib/uiScale';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, LockActionRow, RenameActionRow } from '../../components/ContextMenuActionRows';
 import SidebarActionControl from '../../components/SidebarActionControl';
-import type { CardProps, CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, SidebarControlProps, ItemMenuProps } from '../cardConfiguration';
+import type { CardProps, ToolItem, SidebarControlProps, ItemMenuProps, CardSidebarSlots } from '../cardConfiguration';
 
-export const imageToolbar = { type: 'image', label: 'Add image', icon: ImagePlus, draggable: false, action: 'image', available: true, settingsGroup: 'actions' } as const;
-export const fileToolbar = { type: 'upload', label: 'Upload', icon: FileUp, draggable: false, action: 'upload', available: true, settingsGroup: 'actions' } as const;
-export const fileSidebar: CardSidebarDefinition = { colorControl: 'none',
-  selected: slots => <><FileCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.shared}</>,
-  editing: slots => <>{slots.shared}<FileCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.formatting}</>
-};
-
-export function FileCaptionControl({ presentation, disabled }: SidebarControlProps) {
+function FileCaptionControl({ presentation, disabled }: SidebarControlProps) {
   return presentation.toggleCaption ? <SidebarActionControl label="Caption" Icon={Captions} active={presentation.captionVisible} disabled={disabled || !presentation.captionAvailable} onToggle={presentation.toggleCaption} /> : null;
-}
-
-export class FileTool extends BoardTool {
-  constructor() { super('file', 'File', <FileText size={ICON_SIZE.xl} />); }
-
-  getInitialData() { return { ...getDefaultItemDimensions(this.type), width: 338, height: 103, attachmentId: null, title: '' }; }
-
-  onDoubleClick() {}
-
 }
 
 const isImageFile = (item?: ToolItem) => Number.isFinite(item?.data?.imageAspectRatio) && item?.data?.imageAspectRatio > 0;
@@ -88,4 +68,10 @@ export function FileCardView({ item, ctx }: CardProps) {
   return <FileCard key={`${item.id}:${item.data?.attachmentId || ''}:${attachment?.createdAt || 'missing'}:${ctx.attachmentBasePath || ''}`} item={item} ctx={ctx} attachment={attachment} />;
 }
 
-export const fileCard: CardDefinition = { type: 'file', capabilities: cardCapabilities.file, component: FileCardView, sidebar: fileSidebar, createTool: () => new FileTool(), toolbar: fileToolbar };
+export function FileSelectedSidebar(slots: CardSidebarSlots) {
+  return <><FileCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.shared}</>;
+}
+
+export function FileEditingSidebar(slots: CardSidebarSlots) {
+  return <>{slots.shared}<FileCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.formatting}</>;
+}

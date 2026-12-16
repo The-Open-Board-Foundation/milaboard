@@ -1413,7 +1413,11 @@ async function handleWorkspaceRequest(request: Request, url: URL, server: Bun.Se
 
   if (url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
 
-  return serveStatic(url.pathname, { sensitive: url.searchParams.has('p') });
+  return serveStatic(url.pathname, {
+    sensitive: url.searchParams.has('p'),
+    acceptEncoding: request.headers.get('Accept-Encoding'),
+    hasRange: request.headers.has('Range')
+  });
 }
 
 function startListener<T>(listener: 'backend' | 'admin', start: () => T): T {

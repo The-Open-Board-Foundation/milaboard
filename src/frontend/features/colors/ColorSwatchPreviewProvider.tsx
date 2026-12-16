@@ -1,17 +1,10 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ColorSwatchPreviewContext } from './ColorSwatchPreviewContext';
 
 interface PreviewValue {
   hex: string;
   scopeKey: string;
 }
-
-interface ColorSwatchPreview {
-  previewHex: string | null;
-  setPreviewHex: (hex: string | null) => void;
-  scopeKey: string;
-}
-
-const ColorSwatchPreviewContext = createContext<ColorSwatchPreview | null>(null);
 
 const createPreviewStore = () => {
   let value: PreviewValue | null = null;
@@ -34,8 +27,4 @@ export function ColorSwatchPreviewProvider({ children, scopeKey }: { children: R
   const previewHex = preview?.scopeKey === scopeKey ? preview.hex : null;
   const value = useMemo(() => ({ previewHex, setPreviewHex, scopeKey }), [previewHex, scopeKey, setPreviewHex]);
   return <ColorSwatchPreviewContext.Provider value={value}>{children}</ColorSwatchPreviewContext.Provider>;
-}
-
-export function useColorSwatchPreview(): ColorSwatchPreview {
-  return useContext(ColorSwatchPreviewContext) || { previewHex: null, setPreviewHex: () => {}, scopeKey: '' };
 }

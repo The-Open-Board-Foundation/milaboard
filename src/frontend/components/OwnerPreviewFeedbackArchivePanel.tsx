@@ -4,8 +4,8 @@ import {
   deleteOwnerPreviewFeedbackArchive,
   listOwnerPreviewFeedbackArchives
 } from '../features/public-sharing/ownerPreviewFeedbackArchive';
-import { parseOwnerPreviewFeedbackRaw } from '../features/public-sharing/ownerPreviewFeedback';
-import { parseOwnerPreviewEditRaw } from '../features/public-sharing/ownerPreviewEditRecovery';
+import { parseOwnerPreviewFeedbackRaw } from '../features/public-sharing/ownerPreviewFeedbackRecord';
+import { parseOwnerPreviewEditRaw } from '../features/public-sharing/ownerPreviewEditRecord';
 
 const MAX_INSPECTION_CHARS = 100_000;
 const SUPPORTED_KINDS = new Set<any>(['comment', 'draw', 'reply', 'reaction', 'edit']);

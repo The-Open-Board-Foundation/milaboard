@@ -2,7 +2,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { importPKCS8, SignJWT } from 'jose';
 import * as oidc from 'openid-client';
-import { config } from '../config';
 import { db } from '../database/connection';
 import { getEffectiveAppleConfig } from '../integrations/sign-in-config';
 

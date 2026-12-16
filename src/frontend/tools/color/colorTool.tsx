@@ -4,7 +4,7 @@ import { getColorResizeData } from './colorResize';
 import { BoardTool } from '../BoardTool';
 import ColorSwatchCard from '../../features/colors/ColorSwatchCard';
 import { ICON_SIZE } from '../../lib/uiScale';
-import type { CardProps, CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
+import type { CardDefinition, CardSidebarDefinition, ToolItem } from '../cardConfiguration';
 
 export const colorToolbar = { type: 'color', label: 'Color', icon: Palette, iconClass: 'text-tool-pink', tileClass: 'bg-n-700', available: true, draggable: true } as const;
 export const colorSidebar: CardSidebarDefinition = { colorControl: 'swatch',

@@ -7,7 +7,7 @@
     "dev": "bun --hot src/backend/server.ts",
     "dev:frontend": "vite",
     "dev:backend": "bun --hot src/backend/server.ts",
-    "build": "bun run typecheck && bun run check:cards && vite build",
+    "build": "bun run typecheck && bun run check:cards && NODE_ENV=production vite build",
     "start": "NODE_ENV=production bun src/backend/server.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
