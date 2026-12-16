@@ -79,6 +79,7 @@ import { useHeadingAppearance } from './hooks/useHeadingAppearance';
 import { InterfaceScaleContext, useInterfaceSize } from './hooks/useInterfaceSize';
 import { useOperationCoordinator } from './hooks/useOperationCoordinator';
 import { useBoardTrash } from './features/trash/useBoardTrash';
+import { useTrashClipboard } from './features/trash/useTrashClipboard';
 import { isTrashDragSessionActive, takeTrashDragGesture, TRASH_DRAG_TYPE } from './features/trash/trashDragGesture';
 import { useBoardCopyCommands } from './features/boards/useBoardCopyCommands';
 import { useMoveToBoard } from './features/boards/useMoveToBoard';
@@ -1817,9 +1818,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     operationCoordinator, readOnly: isReadOnly, getItemDimensions, renderState: stylePasteAvailabilityState,
     syncDuplicateNotes: userSettings.syncDuplicateNotes
   });
+  const trashClipboard = useTrashClipboard({
+    scopeKey: canAccessTrash && canWriteLoadedBoard && !sharedBoardMode && accessRole === 'owner'
+      && !drawingMode && !presentationActive ? trashIdentity : null,
+    clipboardRevision: copyCommands.clipboardRevision,
+    stateRef, coordinator: operationCoordinator, prepareNavigation: prepareEditorNavigationTicket,
+    isNavigationCurrent: isEditorNavigationCurrent, setAllItems, setSelectedItemIds, setNestedSelection,
+    getItemDimensions, onNotice: setItemActionNotice, onUnauthorized: handleUnauthorized
+  });
   function getContextMenuPasteActions() {
     const canPasteContextMenu = contextMenu.visible
-      ? copyCommands.canPasteItems(stylePasteAvailabilityState, contextMenu.unsorted ? SECTION_UNSORTED : undefined)
+      ? (trashClipboard.canPaste && !contextMenu.itemId && !contextMenu.columnId)
+        || copyCommands.canPasteItems(stylePasteAvailabilityState, contextMenu.unsorted ? SECTION_UNSORTED : undefined)
       : false;
     const canPasteStyles = contextMenu.visible
       ? copyCommands.canPasteStyles(stylePasteAvailabilityState)
@@ -4253,6 +4263,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     stateRef: keyboardStateRef,
     clipboardRef,
     copyCommands,
+    tryPasteTrash: trashClipboard.canPaste ? trashClipboard.tryPaste : undefined,
     deleteItems,
     onNotice: setItemActionNotice,
     deleteAttachedThread: deleteSelectedAttachedThread,
@@ -5419,6 +5430,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               theme={theme}
               tableLocale={tableLocale}
               scopeKey={trashIdentity}
+              prepareTrashClipboard={trashClipboard.prepare}
+              stageTrashClipboard={trashClipboard.stage}
               dragScope={{
                 actorIdentity: itemPresentationActorIdentity,
                 targetBoardKey: coordinatorBoardKey,
@@ -5486,11 +5499,17 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           });
         }}
         canPaste={canPasteContextMenu}
-        onPaste={() => runUnsortedAction(() => {
-          if (copyCommands.canPasteItems(null, SECTION_UNSORTED)) {
-            copyCommands.run(copyCommands.paste({ section: SECTION_UNSORTED }));
+        onPaste={() => {
+          if (trashClipboard.tryPaste({ section: SECTION_UNSORTED })) {
+            closeContextMenu();
+          } else {
+            void runUnsortedAction(() => {
+              if (copyCommands.canPasteItems(null, SECTION_UNSORTED)) {
+                copyCommands.run(copyCommands.paste({ section: SECTION_UNSORTED }));
+              }
+            });
           }
-        })} />;
+        }} />;
     }
     return (
       contextMenu.visible && !presentationActive && (!isReadOnly || hasMenuInReadOnlyBoard(contextItem?.type)) && (
@@ -5566,8 +5585,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onPaste={() => {
                   const options = contextMenu.itemId
                     ? undefined
-                    : { section: 'canvas', point: toWorld({ clientX: contextMenu.x, clientY: contextMenu.y }), forceCanvas: true };
-                  copyCommands.run(copyCommands.paste(options));
+                    : { section: SECTION_CANVAS, point: toWorld({ clientX: contextMenu.x, clientY: contextMenu.y }), forceCanvas: true } as const;
+                  if (!options || !trashClipboard.tryPaste(options)) copyCommands.run(copyCommands.paste(options));
                   closeContextMenu();
                 }}
                 onPasteStyles={() => {

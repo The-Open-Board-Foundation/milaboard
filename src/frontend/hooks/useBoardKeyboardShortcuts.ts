@@ -117,6 +117,7 @@ export function useBoardKeyboardShortcuts({
   stateRef,
   clipboardRef,
   copyCommands,
+  tryPasteTrash,
   deleteItems,
   onNotice,
   deleteAttachedThread,
@@ -395,6 +396,15 @@ export function useBoardKeyboardShortcuts({
         target instanceof Element && target.closest('#unsorted-dropzone')
       ));
 
+      if (key === 'v' && hasCommandModifier && !event.altKey && !event.shiftKey && !event.isComposing
+          && event.keyCode !== 229 && canHandleClipboardEvent(event, 'paste') && tryPasteTrash
+          && (event.repeat || tryPasteTrash(isUnsortedFocus ? { section: SECTION_UNSORTED } : undefined))) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeContextMenu();
+        return;
+      }
+
       if (handleCanvasArrow(event, hasCommandModifier, activeElement, isUnsortedFocus, state)) return;
       if (isDeleteKey(event)) return handleSelectionDelete(event, state);
       if (isOpenEditorShortcut(event, hasCommandModifier)) handleOpenEditor(event, state);
@@ -430,5 +440,5 @@ export function useBoardKeyboardShortcuts({
       document.removeEventListener('paste', handlePaste);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [clipboardRef, closeContextMenu, copyCommands, deleteAttachedThread, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, onNotice, redo, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, undo, copyOnly, allowHistory, historyOnly, disabled]);
+  }, [clipboardRef, closeContextMenu, copyCommands, deleteAttachedThread, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, onNotice, redo, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, tryPasteTrash, undo, copyOnly, allowHistory, historyOnly, disabled]);
 }

@@ -83,6 +83,8 @@ export default function TrashPanel(props: any) {
     onRedo,
     onSelectTab,
     onRestore,
+    prepareTrashClipboard,
+    stageTrashClipboard,
     onReload,
     onLoadMore,
     onRequestPurgePlan,
@@ -486,7 +488,9 @@ export default function TrashPanel(props: any) {
         </footer>
         {itemMenu && menuEntry && <TrashItemContextMenu request={itemMenu}
           boardTitle={menuEntry.boardTitle} deletedBy={menuEntry.deletedBy?.name}
-          restoreBlockedReason={menuEntry.restoreBlockedReason} onRestore={restoreFromMenu} onClose={closeItemMenu} />}
+          restoreBlockedReason={menuEntry.restoreBlockedReason} onRestore={restoreFromMenu} onClose={closeItemMenu}
+          clipboardEntry={busyId === null ? menuEntry : undefined} prepareClipboard={prepareTrashClipboard}
+          stageClipboard={stageTrashClipboard} />}
       </ContextMenuSurface>,
     document.body
   );

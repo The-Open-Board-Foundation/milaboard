@@ -132,7 +132,10 @@ export const getTrashItemPreview = db.transaction((actorUserId, boardId, itemId,
   let attachments;
   try { attachments = getTrashAttachmentMetadata(db, access.ownerId, access.boardId, item); }
   catch { return unavailableTrashItem(); }
-  return { item, boardId: access.boardId, namespace: shared ? 'shared' : 'owner', attachments };
+  return {
+    item, boardId: access.boardId, namespace: shared ? 'shared' : 'owner', attachments,
+    deletedAt: toIsoDate(row.deleted_at), deletedByMe: row.deleted_by === actorUserId
+  };
 });
 
 const buildDisplayItem = (row: any, snapshot: any, shared: any, sharedAccessCache: any) => {
