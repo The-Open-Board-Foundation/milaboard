@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections';
-import { hasNoteContent, hasProtectedNoteContent } from '../lib/noteTrashProtection';
+import { getNestedCardIds } from '../features/boards/nestedSelection';
+import { hasProtectedNoteContent } from '../lib/noteTrashProtection';
 import { getItemDisplayText, getItemSearchText } from '../../shared/domain/itemText';
 import {
   isCanvasNavigationTargetExcluded
@@ -203,7 +204,7 @@ export function useBoardKeyboardShortcuts({
             if (imported !== true) return;
           }
         }
-        copyCommands.run(copyCommands.paste(pasteOptions));
+        copyCommands.run(copyCommands.paste({ ...pasteOptions, keyboard: true }));
         closeContextMenu();
       })();
     };
@@ -296,13 +297,7 @@ export function useBoardKeyboardShortcuts({
       event.preventDefault();
       if (event.isComposing || event.keyCode === 229) return;
       if (nestedSelection) {
-        const card = allItems.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column')
-          ?.data?.cards?.find((item: any) => item.id === nestedSelection.cardId);
-        if (hasNoteContent(card)) {
-          onNotice?.('This note has content. To delete it, open the note’s context menu and choose Move to Trash.');
-          return;
-        }
-        deleteNestedCard(nestedSelection);
+        deleteNestedCard(nestedSelection, { protectNotes: true });
       } else {
         const selected = new Set(selectedItemIds);
         if (allItems.some((item: any) => selected.has(item.id)
@@ -318,6 +313,7 @@ export function useBoardKeyboardShortcuts({
     const handleOpenEditor = (event: any, { editingItemId, nestedSelection, allItems, selectedItemIds }: any) => {
       if (copyOnly || editingItemId || event.isComposing || event.keyCode === 229
           || isCanvasNavigationTargetExcluded(event.target)) return;
+      if (getNestedCardIds(nestedSelection).length > 1) return;
       const item = nestedSelection
         ? allItems.find((candidate: any) => candidate.id === nestedSelection.columnId && candidate.type === 'column')
           ?.data?.cards?.find((candidate: any) => candidate.id === nestedSelection.cardId)

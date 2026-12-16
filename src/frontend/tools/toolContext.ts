@@ -1,6 +1,8 @@
 import type { MouseEvent, PointerEvent, RefObject, SyntheticEvent } from 'react';
 import type { TodoTask } from '../../shared/domain/todoContent';
 import type { CardTool } from './cardConfiguration';
+import type { NestedSelection } from '../features/boards/nestedSelection';
+export type { NestedSelection } from '../features/boards/nestedSelection';
 
 /**
  * Saved data of an item. The fields differ for each card type, and data
@@ -20,9 +22,7 @@ export interface DraggedTodoTask {
 
 export interface DraggedColumnCard {
   columnId: string;
-  card: ToolItem;
-  index: number;
-  height: number;
+  slots: Array<{ card: ToolItem; index: number; height: number }>;
 }
 
 /** A board item as a tool sees it. */
@@ -124,13 +124,8 @@ export interface OwnerPreviewActions {
 
 export interface ColumnDisplay {
   getCollapsed?: (item: ToolItem) => boolean;
-  setCollapsed?: (item: ToolItem, collapsed: boolean) => void;
-}
-
-export interface NestedSelection {
-  columnId: string;
-  cardId: string;
-  [key: string]: unknown;
+  setCollapsed?: (item: ToolItem, collapsed: boolean) => boolean;
+  hasTopLevelSelection?: boolean;
 }
 
 export interface ResizeContext {

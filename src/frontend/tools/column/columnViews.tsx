@@ -22,6 +22,8 @@ import { createColumnSearchMatcher } from '../../features/labels/labelSearch';
 import AttachedComments from '../../features/comments/AttachedComments';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { isBoardReferenceType } from '../cardCapabilities';
+import { getNestedCardIds, makeNestedSelection } from '../../features/boards/nestedSelection';
+import { useCollapsedColumnSelection } from '../../features/columns/useCollapsedColumnSelection';
 import { useSelectedNoteClick } from '../../features/notes/useSelectedNoteClick';
 import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
 import { useDismissNoteToolbarPopup } from '../../features/notes/noteToolbarPopups';
@@ -109,12 +111,22 @@ const getTableShellClass = (type: string, cardContext: { isUnsorted: boolean; is
 );
 
 const getColumnCardLayout = (cards: ToolItem[], drag: ToolContext['draggedColumnCard'], columnId: string, hideComments: unknown) => {
-  const slot = drag?.columnId === columnId && !cards.some(card => card.id === drag.card.id) ? drag : null;
-  const layoutCards = slot ? [...cards.slice(0, slot.index), slot.card, ...cards.slice(slot.index)] : cards;
+  const liveIds = drag?.columnId === columnId ? new Set(cards.map(card => card.id)) : null;
+  const slots = liveIds && drag ? drag.slots.filter(slot => !liveIds.has(slot.card.id)) : [];
+  const slotsById = new Map(slots.map(slot => [slot.card.id, slot]));
+  const layoutCards = slots.length ? [] : cards;
+  if (slots.length) {
+    let start = 0;
+    for (const [offset, slot] of slots.entries()) {
+      const end = Math.max(start, slot.index - offset);
+      layoutCards.push(...cards.slice(start, end), slot.card);
+      start = end;
+    }
+    layoutCards.push(...cards.slice(start));
+  }
   const visibleCards = hideComments ? layoutCards.filter(card => card.type !== 'comment') : layoutCards;
-  const slotIndex = slot ? visibleCards.indexOf(slot.card) : -1;
-  const dropCardCount = visibleCards.length - (slotIndex >= 0 ? 1 : 0);
-  return { slot, layoutCards, visibleCards, slotIndex, dropCardCount };
+  const dropCardCount = slots.length ? visibleCards.filter(card => !slotsById.has(card.id)).length : visibleCards.length;
+  return { slotsById, layoutCards, visibleCards, dropCardCount };
 };
 
 const getActiveEditingCardId = (isCollapsed: boolean, editingCardId: string | null | undefined, cards: ToolItem[]) => (
@@ -133,8 +145,7 @@ const resolveColumnCollapsed = (columnDisplay: ToolContext['columnDisplay'], ite
   columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true
 );
 
-const getColumnDropLines = (index: number, slotIndex: number, dropIndex: number | null | undefined, dropCardCount: number) => {
-  const cardIndex = slotIndex >= 0 && index > slotIndex ? index - 1 : index;
+const getColumnDropLines = (cardIndex: number, dropIndex: number | null | undefined, dropCardCount: number) => {
   return {
     lineAtTop: dropIndex === cardIndex,
     lineAtBottom: dropIndex != null && dropIndex >= dropCardCount && cardIndex === dropCardCount - 1
@@ -206,8 +217,14 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   }), [canvasSearchFormulaValues, ctx.attachments, ctx.tableLocale, providerLabels, searchLabelId, searchQuery]);
   const hasDirectSearchMatch = matchesColumnSearch(item);
   const isCollapsed = !hasDirectSearchMatch && resolveColumnCollapsed(ctx.columnDisplay, item);
-  const { slot, layoutCards, visibleCards, slotIndex, dropCardCount } = getColumnCardLayout(cards, ctx.draggedColumnCard, item.id, ctx.presentationHideComments);
-  const activeEditingCardId = getActiveEditingCardId(isCollapsed, editingCardId, cards);
+  const { slotsById, layoutCards, visibleCards, dropCardCount } = getColumnCardLayout(cards, ctx.draggedColumnCard, item.id, ctx.presentationHideComments);
+  const selection = ctx.nestedSelection?.columnId === item.id ? ctx.nestedSelection : null;
+  const collapsedSelection = useCollapsedColumnSelection(cards, ctx.itemPresentationScope, isCollapsed, ctx.nestedSelection,
+    Boolean(ctx.columnDisplay?.hasTopLevelSelection),
+    !hasDirectSearchMatch && !ctx.presentationActive && !ctx.drawingMode && !ctx.isPreview && !ctx.isTrashPreview);
+  const selectedIds = new Set(getNestedCardIds(selection));
+  const isMultiSelection = selectedIds.size > 1;
+  const activeEditingCardId = isMultiSelection ? null : getActiveEditingCardId(isCollapsed, editingCardId, cards);
   const displayItem = getCollapsedDisplayItem(item, isCollapsed);
   const dimensions = ctx.getItemDimensions?.(displayItem) || getItemDimensions(displayItem);
   const interfaceScale = getPositiveInterfaceScale(ctx.interfaceScale);
@@ -292,7 +309,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     };
     const cardContext = {
       ...ctx,
-      isSelected: ctx.nestedSelection?.columnId === item.id && ctx.nestedSelection?.cardId === card.id,
+      isSelected: !isMultiSelection && selectedIds.has(card.id),
       isEditing: activeEditingCardId === card.id,
       isBeingDragged: false,
       isOverValidDropTarget: false,
@@ -307,7 +324,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       childCount: ctx.isPreview ? ctx.childCounts?.[card.id] ?? null : ctx.childCounts?.[card.id] ?? EMPTY_CONTENT_COUNTS,
       onBoardReferenceGesture: ctx.isPreview ? undefined : ctx.onBoardReferenceGesture,
       drawingMode: ctx.drawingMode,
-      setEditing: (editing: boolean) => { if (!readOnly) setEditingItem?.(editing ? card.id : null); },
+      setEditing: (editing: boolean) => { if (!readOnly && (!editing || !isMultiSelection)) setEditingItem?.(editing ? card.id : null); },
       updateItemData: readOnly ? () => { } : (_id: string, nextData: ItemData | ((data: ItemData) => ItemData)) => updateCards((currentCards: ToolItem[]) => {
         let changed = false;
         const nextCards = currentCards.map((current: ToolItem) => {
@@ -390,22 +407,43 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     );
   };
 
-  const handleColumnCardPointerDown = (e: PointerEvent, card: ToolItem) => {
-      if (isBoardReferenceType(card.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
-        e.stopPropagation();
-        return;
+  const handleColumnCardPointerDown = (e: PointerEvent<HTMLDivElement>, card: ToolItem) => {
+    if (e.button !== 0 || ctx.drawingMode) return;
+    if (isBoardReferenceType(card.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
+      e.stopPropagation();
+      return;
+    }
+    ctx.commentActions?.clearAttachedThreadSelection?.();
+    const isControl = isReferenceControlTarget(e.target);
+    if (!isControl && !ctx.presentationActive && !e.altKey && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (editingCardId) return;
+      e.currentTarget.focus({ preventScroll: true });
+      const selectableCards = visibleCards.filter(candidate => !slotsById.has(candidate.id));
+      const anchorIndex = selectableCards.findIndex(candidate => candidate.id === selection?.cardId);
+      const clickedIndex = selectableCards.findIndex(candidate => candidate.id === card.id);
+      if (e.shiftKey && anchorIndex >= 0 && clickedIndex >= 0 && !e.ctrlKey && !e.metaKey) {
+        const range = selectableCards.slice(Math.min(anchorIndex, clickedIndex), Math.max(anchorIndex, clickedIndex) + 1);
+        const next = makeNestedSelection(item.id, range.map(candidate => candidate.id));
+        if (next && selection) setNestedSelection?.({ ...next, cardId: selection.cardId });
+      } else {
+        const nextIds = new Set(selectedIds);
+        if (nextIds.has(card.id)) nextIds.delete(card.id);
+        else nextIds.add(card.id);
+        const next = makeNestedSelection(item.id, selectableCards.filter(candidate => nextIds.has(candidate.id)).map(candidate => candidate.id));
+        const primaryId = nextIds.has(card.id) ? card.id : selection?.cardId;
+        setNestedSelection?.(next && primaryId && nextIds.has(primaryId) ? { ...next, cardId: primaryId } : next);
       }
-      ctx.commentActions?.clearAttachedThreadSelection?.();
-      setNestedSelection?.({ columnId: item.id, cardId: card.id });
-      if (readOnly) e.stopPropagation();
-      const target = e.target instanceof Element ? e.target : null;
-      if (!target?.closest('button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar]')) {
-        beginPresentationClick(e, card.id);
-      }
-      if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
+      return;
+    }
+    if (!isMultiSelection || !selectedIds.has(card.id)) setNestedSelection?.({ columnId: item.id, cardId: card.id });
+    if (readOnly) e.stopPropagation();
+    if (!isControl) beginPresentationClick(e, card.id);
+    if (!readOnly) onCardDragStart?.(e, item, card);
   };
 
-  const renderColumnCard = (card: ToolItem, index: number) => {
+  const renderColumnCard = (card: ToolItem, cardIndex: number) => {
     const renderInsertionLine = () => (
       (lineAtTop || lineAtBottom) && (
         <div
@@ -419,10 +457,11 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       )
     );
 
-    if (slot && index === slotIndex) {
+    const slot = slotsById.get(card.id);
+    if (slot) {
       return <div key={card.id} aria-hidden="true" className="pointer-events-none shrink-0" style={{ height: slot.height, backgroundColor: 'var(--mila-column-inner-bg)' }} />;
     }
-    const { lineAtTop, lineAtBottom } = getColumnDropLines(index, slotIndex, isDropTarget ? ctx.columnDropIndex : null, dropCardCount);
+    const { lineAtTop, lineAtBottom } = getColumnDropLines(cardIndex, isDropTarget ? ctx.columnDropIndex : null, dropCardCount);
     const isSearchMatch = isUnsortedSearchMatch(ctx.searchContext, item.id, card.id);
     const isCardLocked = readOnly || item.data?.locked || card.data?.locked;
     const isLiveDrawingTarget = ctx.liveDrawingTargetCardKeys?.has(`${item.id}\u0000${card.id}`) === true;
@@ -432,8 +471,25 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         data-column-card-id={ctx.isPreview ? undefined : card.id}
         tabIndex={-1}
         data-search-match={isSearchMatch ? '' : undefined}
-        className={`group/card relative transition-all ${isCardLocked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
+        className={`group/card relative transition-all ${isCardLocked ? '' : 'cursor-grab active:cursor-grabbing'} ${isMultiSelection && selectedIds.has(card.id) ? 'mila-card-selected' : ''} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
+        onPointerDownCapture={event => {
+          if (!ctx.presentationActive && !event.altKey && (event.shiftKey || event.ctrlKey || event.metaKey)
+              && !isReferenceControlTarget(event.target)) handleColumnCardPointerDown(event, card);
+        }}
         onPointerDown={(e) => handleColumnCardPointerDown(e, card)}
+        onClickCapture={event => {
+          if (ctx.presentationActive || ctx.drawingMode || isReferenceControlTarget(event.target)
+              || event.defaultPrevented || event.detail === 0 || event.button !== 0 || event.altKey) return;
+          if (event.shiftKey || event.ctrlKey || event.metaKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          if (!isMultiSelection || !selectedIds.has(card.id)) return;
+          event.stopPropagation();
+          event.currentTarget.focus({ preventScroll: true });
+          setNestedSelection?.({ columnId: item.id, cardId: card.id });
+        }}
         onContextMenu={(e) => onShowCardContextMenu?.(e, item, card, () => {
           if (readOnly || isCollapsed || !cards.some((current: ToolItem) => current.id === card.id)) return;
           setNestedSelection?.({ columnId: item.id, cardId: card.id });
@@ -479,7 +535,9 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     </div>
   );
 
-  const renderCardList = () => (
+  const renderCardList = () => {
+    let cardIndex = 0;
+    return (
     <div
       id={`column-cards-${item.id}`}
       data-column-comment-drop-area={item.id}
@@ -504,9 +562,10 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           </div>
         </>
       )}
-      {visibleCards.map(renderColumnCard)}
+      {visibleCards.map(card => renderColumnCard(card, slotsById.has(card.id) ? -1 : cardIndex++))}
     </div>
-  );
+    );
+  };
 
   const renderCollapseControl = () => (
     ctx.columnDisplay?.setCollapsed && (
@@ -523,15 +582,20 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         onDoubleClick={event => event.stopPropagation()}
         onClick={event => {
           event.stopPropagation();
-          if (!isCollapsed) {
+          if (isCollapsed) {
+            const restore = collapsedSelection.take();
+            if (ctx.columnDisplay?.setCollapsed?.(item, false) && restore) setNestedSelection?.(restore);
+          } else {
             const activeElement = document.activeElement;
             if (activeElement instanceof HTMLElement && activeElement !== event.currentTarget && columnRootRef.current?.contains(activeElement)) {
               activeElement.blur();
             }
             if (activeEditingCardId) setEditingItem?.(null);
             setNestedSelection?.(null);
+            if (ctx.columnDisplay?.setCollapsed?.(item, true) && selection) {
+              collapsedSelection.remember(event.currentTarget, selection);
+            }
           }
-          ctx.columnDisplay?.setCollapsed?.(item, !isCollapsed);
         }}
       >
         {isCollapsed ? <Plus size={ICON_SIZE.md} aria-hidden="true" /> : <Minus size={ICON_SIZE.md} aria-hidden="true" />}

@@ -5,6 +5,7 @@ import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, t
 import { getBundledToolbarAction, type ToolbarActionContext } from '../tools/actions/bundledActions';
 import { useNoteEditing } from '../features/notes/useNoteEditing';
 import NoteFormattingToolbar, { TableEditorFormatMenu } from '../features/notes/NoteFormattingToolbar';
+import { NoteToolbarPopupScope } from '../features/notes/NoteToolbarPopupScope';
 import ItemColorControl from '../features/items/ItemColorControl';
 import { useAnchoredPopupPosition } from '../hooks/useAnchoredPopupPosition';
 import { useInterfaceScale } from '../hooks/useInterfaceSize';
@@ -386,6 +387,7 @@ export default function Sidebar({
   selectedLinkAccentChange,
   bulkItemColorTarget = null,
   multiSelectionActive = false,
+  nestedMultiSelection = false,
   multiSelectionActions,
   disabled = false
 }: any) {
@@ -601,6 +603,13 @@ export default function Sidebar({
       accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
       suggestedColors={itemColorSuggestedColors}
       onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null;
+    if (nestedMultiSelection) return <NoteToolbarPopupScope>
+      <div className="mila-nested-selection-rail" role="group" aria-label="Selected card tools">
+        {bulkColorControl && <div className="mila-card-rail-color">{bulkColorControl}</div>}
+        {noteActions.labels}
+        {multiSelectionActions}
+      </div>
+    </NoteToolbarPopupScope>;
     return linkToolbarControls || multiSelectionActions
       ? <div className="flex w-full flex-col items-center gap-1.25">{bulkColorControl}{linkToolbarControls}{multiSelectionActions}</div>
       : bulkColorControl;

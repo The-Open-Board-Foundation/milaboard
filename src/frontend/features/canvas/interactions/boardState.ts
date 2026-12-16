@@ -124,11 +124,11 @@ const restoreColumnCards = (item: any, original: any, interaction: any, restoreT
   }
   const originalCards = original.data?.cards || [];
   const currentCards = [...(item.data.cards || [])];
-  const movedCardId = interaction.card?.id;
-  if (movedCardId && !currentCards.some(card => card.id === movedCardId)) {
-    const originalIndex = originalCards.findIndex((card: any) => card.id === movedCardId);
-    if (originalIndex >= 0) currentCards.splice(originalIndex, 0, originalCards[originalIndex]);
-  }
+  const movedIds = new Set(interaction.columnCardIds ?? [interaction.card?.id]);
+  const currentIds = new Set(currentCards.map(card => card.id));
+  originalCards.forEach((card: any, index: number) => {
+    if (movedIds.has(card.id) && !currentIds.has(card.id)) currentCards.splice(index, 0, card);
+  });
   return [{ ...item, data: { ...item.data, cards: currentCards } }];
 };
 

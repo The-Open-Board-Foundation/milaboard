@@ -48,6 +48,7 @@ export function useColumnDisplay({
   items,
   updateItemData,
   editingItemId,
+  hasTopLevelSelection,
   setEditingItemId,
   nestedSelection,
   setNestedSelection
@@ -79,9 +80,9 @@ export function useColumnDisplay({
   }, [columns, overrideStore, scopeKey]);
 
   const setCollapsed = useCallback((item: any, collapsed: any) => {
-    if (!item?.id) return;
+    if (!item?.id) return false;
     const currentColumn = columns.get(item.id);
-    if (!currentColumn) return;
+    if (!currentColumn) return false;
     if (collapsed) {
       const childIds = new Set<any>((currentColumn.data?.cards || []).map((card: any) => card?.id).filter(Boolean));
       if (editingItemId && childIds.has(editingItemId)) setEditingItemId?.(null);
@@ -89,11 +90,11 @@ export function useColumnDisplay({
     }
     if (readOnly) {
       setLocalCollapsed(item.id, Boolean(collapsed));
-      return;
+      return true;
     }
     overrideStore.clear(scopeKey, item.id);
-    if ((currentColumn.data?.collapsed === true) === Boolean(collapsed)) return;
-    updateItemData?.(item.id, (data: any) => ({ ...data, collapsed: Boolean(collapsed) }));
+    if ((currentColumn.data?.collapsed === true) === Boolean(collapsed)) return true;
+    return updateItemData?.(item.id, (data: any) => ({ ...data, collapsed: Boolean(collapsed) })) === true;
   }, [columns, editingItemId, nestedSelection, overrideStore, readOnly, scopeKey, setEditingItemId, setLocalCollapsed, setNestedSelection, updateItemData]);
 
   const revealColumn = useCallback((id: any) => {
@@ -101,5 +102,6 @@ export function useColumnDisplay({
     setLocalCollapsed(id, false);
   }, [setLocalCollapsed]);
 
-  return useMemo(() => ({ getCollapsed, setCollapsed, revealColumn }), [getCollapsed, revealColumn, setCollapsed]);
+  return useMemo(() => ({ getCollapsed, setCollapsed, revealColumn, hasTopLevelSelection }),
+    [getCollapsed, revealColumn, setCollapsed, hasTopLevelSelection]);
 }

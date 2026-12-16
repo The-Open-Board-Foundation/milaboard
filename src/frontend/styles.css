@@ -688,7 +688,7 @@
 
 .mila-table-rail,
 .mila-todo-rail,
-:is(.mila-link-selected-rail, .mila-column-selected-rail) {
+:is(.mila-link-selected-rail, .mila-column-selected-rail, .mila-nested-selection-rail) {
   display: flex;
   width: 100%;
   flex-direction: column;
@@ -697,14 +697,14 @@
 
 .mila-table-rail .mila-link-toolbar-control,
 .mila-todo-rail .mila-link-toolbar-control,
-:is(.mila-link-selected-rail, .mila-column-selected-rail) .mila-link-toolbar-control {
+:is(.mila-link-selected-rail, .mila-column-selected-rail, .mila-nested-selection-rail) .mila-link-toolbar-control {
   height: 64px;
   justify-content: center;
   padding: 0;
   background: transparent;
 }
 
-.mila-responsive-sidebar[data-toolbar-size='small'] :is(.mila-table-rail, .mila-todo-rail, .mila-link-selected-rail, .mila-column-selected-rail) .mila-link-toolbar-control {
+.mila-responsive-sidebar[data-toolbar-size='small'] :is(.mila-table-rail, .mila-todo-rail, .mila-link-selected-rail, .mila-column-selected-rail, .mila-nested-selection-rail) .mila-link-toolbar-control {
   height: 55px;
 }
 
@@ -712,18 +712,18 @@
   width: calc(100% - 12px);
 }
 
-.mila-sidebar-pane:has(.mila-link-selected-rail, .mila-column-selected-rail) {
+.mila-sidebar-pane:has(.mila-link-selected-rail, .mila-column-selected-rail, .mila-nested-selection-rail) {
   scrollbar-width: none;
 }
 
-:is(.mila-link-selected-rail, .mila-column-selected-rail) {
+:is(.mila-link-selected-rail, .mila-column-selected-rail, .mila-nested-selection-rail) {
   --mila-card-rail-color-height: 60px;
   box-sizing: border-box;
   padding-inline: 6px;
   margin-block-start: 12px;
 }
 
-.mila-responsive-sidebar[data-toolbar-size='small'] :is(.mila-link-selected-rail, .mila-column-selected-rail) {
+.mila-responsive-sidebar[data-toolbar-size='small'] :is(.mila-link-selected-rail, .mila-column-selected-rail, .mila-nested-selection-rail) {
   --mila-card-rail-color-height: 52px;
   margin-block-start: 10px;
 }
@@ -732,7 +732,7 @@
   width: 100%;
 }
 
-.mila-responsive-sidebar :is(.mila-link-selected-rail, .mila-column-selected-rail) :is(.mila-link-selected-color, .mila-card-rail-color) > .mila-link-toolbar-control {
+.mila-responsive-sidebar :is(.mila-link-selected-rail, .mila-column-selected-rail, .mila-nested-selection-rail) :is(.mila-link-selected-color, .mila-card-rail-color) > .mila-link-toolbar-control {
   height: var(--mila-card-rail-color-height);
 }
 

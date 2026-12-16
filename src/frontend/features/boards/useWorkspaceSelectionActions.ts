@@ -6,6 +6,8 @@ import { planLineConnections } from '../../../shared/domain/lineConnections';
 import { applyLegacyLineCurves, captureLegacyLineCurves } from '../lines/legacyLineCurves';
 import type { MoveItemEntry } from './useMoveToBoard';
 
+import { getNestedCardIds } from './nestedSelection';
+import { resolveNestedCommandSelection, sameNestedCommandSelection } from './nestedSelectionCommands';
 import { canCopyNotesToDocument, createDocumentFromNotes } from './copyNotesToDocument';
 import { canAlignCanvasItem, getSelection, indexSelectionItems, type SelectionAlignment } from './selectionGeometry';
 
@@ -34,9 +36,19 @@ export function useWorkspaceSelectionActions({
   const contextContainer = container?.type === 'column' ? container : undefined;
   const contextItem = contextMenu.columnId ? contextContainer?.data?.cards?.find((card: any) => card.id === contextMenu.itemId)
     : itemById.get(contextMenu.itemId);
-  const selectedNotes = !nestedSelection && selected.length > 1 && selected.every(item => item.type === 'note');
+  const nestedNotes = getNestedCardIds(nestedSelection).length > 1
+    ? resolveNestedCommandSelection(allItems, nestedSelection) : null;
+  const selectedNotes = nestedSelection ? nestedNotes?.cards.every(item => item.type === 'note') === true
+    : selected.length > 1 && selected.every(item => item.type === 'note');
   const canAlign = canWrite && !nestedSelection && selected.length > 1 && selected.every(canAlignCanvasItem);
-  const canCopyToDocument = canWrite && !nestedSelection && canCopyNotesToDocument(selected);
+  const nestedGroup = contextMenu.nestedGroup;
+  const resolvedGroup = nestedGroup && sameNestedCommandSelection(nestedGroup, nestedSelection)
+    ? resolveNestedCommandSelection(allItems, nestedGroup) : null;
+  const contextSelection = nestedGroup ? resolvedGroup?.cards ?? []
+    : contextMenu.columnId ? (contextItem ? [contextItem] : []) : selected;
+  const canCopyToDocument = canWrite && (nestedGroup
+    ? canCopyNotesToDocument(contextSelection, true)
+    : !nestedSelection && canCopyNotesToDocument(selected));
   const canConnect = useMemo(() => canWrite && !nestedSelection && selectedItemIds.length > 1
     && Boolean(planLineConnections(allItems, selectedItemIds)?.length), [allItems, canWrite, nestedSelection, selectedItemIds]);
 
@@ -86,7 +98,15 @@ export function useWorkspaceSelectionActions({
   };
 
   const copyToDocument = async () => {
-    const { source, ids, idSet, isCurrent } = captureSelection();
+    const selection = captureSelection();
+    const { source } = selection;
+    const ids = resolvedGroup ? resolvedGroup.cards.map(card => card.id) : selection.ids;
+    const isCurrent = () => {
+      if (!nestedGroup) return selection.isCurrent();
+      const live = stateRef.current;
+      return live?.canWriteBoardItems && live.boardIdentity === source?.boardIdentity
+        && live.actorIdentity === source?.actorIdentity && sameNestedCommandSelection(nestedGroup, live.nestedSelection);
+    };
     if (!canCopyToDocument || !isCurrent()) return;
     closeContextMenu();
     try {
@@ -99,9 +119,10 @@ export function useWorkspaceSelectionActions({
       const added = setAllItems((previous: any[]) => {
         if (!isCurrent()) return previous;
         if (previous.length >= MAX_BOARD_ITEMS) throw new Error('This board has reached its item limit.');
-        const notes = previous.filter(item => idSet.has(item.id));
+        const notes = nestedGroup ? resolveNestedCommandSelection(previous, nestedGroup)?.cards ?? []
+          : previous.filter(item => selection.idSet.has(item.id));
         if (notes.length !== ids.length) throw new Error('Some selected notes are no longer available.');
-        return [createDocumentFromNotes(notes), ...previous];
+        return [createDocumentFromNotes(notes, Boolean(nestedGroup)), ...previous];
       });
       if (!added || !isCurrent()) return;
       onDocumentCopied();
@@ -119,19 +140,30 @@ export function useWorkspaceSelectionActions({
 
   const react = async (emoji: string) => {
     const { source, ids, isCurrent } = captureSelection();
-    if (!canWrite || !selectedNotes || !isCurrent() || await finishActiveEditor() === false || !isCurrent()) return false;
+    if (!canWrite || !selectedNotes) return false;
+    if (nestedNotes) {
+      const selectionIsCurrent = () => {
+        const live = stateRef.current;
+        return Boolean(live?.canWriteBoardItems && live.boardIdentity === source?.boardIdentity
+          && live.actorIdentity === source?.actorIdentity && sameNestedCommandSelection(nestedSelection, live.nestedSelection));
+      };
+      if (!selectionIsCurrent() || await finishActiveEditor() === false || !selectionIsCurrent()) return false;
+      return coordinator.runSelectionReaction(source.boardKey, nestedNotes.cards.map(card => card.id),
+        emoji, source.actorId, selectionIsCurrent, nestedNotes.column.id);
+    }
+    if (!isCurrent() || await finishActiveEditor() === false || !isCurrent()) return false;
     return coordinator.runSelectionReaction(source.boardKey, ids, emoji, source.actorId, isCurrent);
   };
 
   const movableItems = contextMenu.columnId
-    ? isMovable(contextItem) && !contextContainer?.data?.locked
-      ? [{ itemId: contextItem.id, containerId: contextMenu.columnId }] : []
+    ? !contextContainer?.data?.locked && contextSelection.every(isMovable)
+      ? contextSelection.map(item => ({ itemId: item.id, containerId: contextMenu.columnId })) : []
     : contextItem && selected.length && selected.every(isMovable)
       ? selected.map(item => ({ itemId: item.id })) : [];
   const canMove = canWrite && movableItems.length > 0;
   const openMovePicker = () => {
     const view = stateRef.current;
-    if (!canMove || !view?.canWriteBoardItems) return;
+    if (!canMove || !view?.canWriteBoardItems || (nestedGroup && !sameNestedCommandSelection(nestedGroup, view.nestedSelection))) return;
     setMovePicker({ x: contextMenu.x, y: contextMenu.y, boardIdentity: view.boardIdentity, actorIdentity: view.actorIdentity, items: movableItems });
     closeContextMenu();
   };
@@ -156,7 +188,6 @@ export function useWorkspaceSelectionActions({
     }
   };
 
-  const contextSelection = contextMenu.columnId ? (contextItem ? [contextItem] : []) : selected;
   return {
     contextItem, contextSelection,
     contextSelectionHasUnsorted: contextSelection.some(item => itemSection(item) === SECTION_UNSORTED),

@@ -15,9 +15,9 @@ export const PasteStylesRow = ({ available, onPasteStyles }: any) => {
   );
 };
 
-export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSyncedCopy = null, onMoveToBoard = undefined, onDelete, showTrashShortcut = false, canPasteStyles, onPasteStyles }: any) => (
+export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSyncedCopy = null, onMoveToBoard = undefined, onDelete, showTrashShortcut = false, canPasteStyles, onPasteStyles, cutDisabled }: any) => (
   <>
-    <ContextMenuRow onClick={onCut}><span>Cut</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>X</Kbd></span></ContextMenuRow>
+    <ContextMenuRow disabled={cutDisabled} onClick={onCut}><span>Cut</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>X</Kbd></span></ContextMenuRow>
     <ContextMenuRow onClick={onCopy}><span>Copy</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>C</Kbd></span></ContextMenuRow>
     <PasteStylesRow available={canPasteStyles} onPasteStyles={onPasteStyles} />
     <ContextMenuRow onClick={onDuplicate}><span>Duplicate</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>D</Kbd></span></ContextMenuRow>
@@ -31,9 +31,9 @@ export const RenameActionRow = ({ item, onRename }: any) => (
   <ContextMenuRow onClick={() => onRename(item)}><span>Rename</span><span className="ml-auto"><Kbd>Return</Kbd></span></ContextMenuRow>
 );
 
-export const LockActionRow = ({ locked, disabled, onToggleLock }: any) => (
+export const LockActionRow = ({ locked, disabled, onToggleLock, lockedLabel }: any) => (
   <ContextMenuRow role="menuitemcheckbox" aria-checked={Boolean(locked)} disabled={disabled} onClick={onToggleLock}>
-    <span>Lock Position</span>{locked && <Check size={ICON_SIZE.md} className="ml-auto" aria-hidden="true" />}
+    <span>{locked && lockedLabel ? lockedLabel : 'Lock Position'}</span>{locked && <Check size={ICON_SIZE.md} className="ml-auto" aria-hidden="true" />}
   </ContextMenuRow>
 );
 

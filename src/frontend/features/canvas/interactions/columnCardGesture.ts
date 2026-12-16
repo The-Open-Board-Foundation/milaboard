@@ -3,6 +3,8 @@ import { createId } from '../../../../shared/id';
 import { createTodoTask } from '../../../../shared/domain/todoContent';
 import { itemSection } from '../../../../shared/domain/itemSections';
 import { pointerEventSnapshot } from './geometry';
+import { getNestedCardIds } from '../../boards/nestedSelection';
+import { canBeColumnCard } from '../../../../shared/domain/itemTypes';
 
 /** Find the current card and dragged task for a delayed touch pickup. Returns null when either is gone or locked. */
 const resolveLiveCard = (liveContainer: any, card: any, draggedPart: any) => {
@@ -24,7 +26,7 @@ const closestRow = (e: any, enabled: boolean, selector: string) => (
   enabled && e.target instanceof Element ? e.target.closest(selector) : null
 );
 
-const cardPickupDetails = (e: any, containerItem: any, card: any, draggedPart: any) => {
+const cardPickupDetails = (e: any, containerItem: any, card: any, draggedPart: any, columnCardIds?: string[]) => {
   const isTodoTask = containerItem.type === 'todo' || Boolean(draggedPart && card.type === 'todo');
   const isColumn = containerItem.type === 'column';
   const rollbackPlaceholderTask = isTodoTask ? createTodoTask({ id: createId() }) : null;
@@ -36,6 +38,7 @@ const cardPickupDetails = (e: any, containerItem: any, card: any, draggedPart: a
     card: draggedPart || card,
     cardItem: draggedPart ? card : null,
     columnCardRow: closestRow(e, !isTodoTask && isColumn, '[data-column-card-id]'),
+    columnCardIds,
     todoTaskRow: closestRow(e, isTodoTask, '[data-todo-task-id]'),
     rollbackDraggedItemId: isTodoTask ? createId() : card.id,
     rollbackPlaceholderTask,
@@ -71,7 +74,20 @@ export function useColumnCardGesture({ latest, closeContextMenu, beginInteractio
       });
       return;
     }
-    beginInteraction('card_pickup', cardPickupDetails(e, containerItem, card, draggedPart));
+    const selection = latest.current.nestedSelection;
+    let columnCardIds: string[] | undefined;
+    if (!draggedPart && containerItem.type === 'column' && selection?.columnId === containerItem.id) {
+      const selectedIds = getNestedCardIds(selection);
+      if (selectedIds.length > 1 && selectedIds.includes(card.id)) {
+        const selected = new Set(selectedIds);
+        const liveContainer = latest.current.itemById.get(containerItem.id);
+        const selectedCards = liveContainer?.data?.cards?.filter((candidate: any) => selected.has(candidate.id));
+        if (liveContainer?.data?.locked || !selectedCards || selectedCards.length !== selected.size
+            || selectedCards.some((candidate: any) => candidate.data?.locked || !canBeColumnCard(candidate))) return;
+        columnCardIds = selectedCards.map((candidate: any) => candidate.id);
+      }
+    }
+    beginInteraction('card_pickup', cardPickupDetails(e, containerItem, card, draggedPart, columnCardIds));
   }, [closeContextMenu, beginInteraction, scheduleTouchCandidate, handleCardPointerDownRef, latest]);
 
   return handleCardPointerDown;

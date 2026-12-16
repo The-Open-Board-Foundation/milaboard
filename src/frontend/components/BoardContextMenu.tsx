@@ -110,6 +110,22 @@ export default function BoardContextMenu({
   const linkImageAction = !contextContainerLocked && onUpdateItemData
     ? <LinkImageContextMenuRow item={contextItem} images={boardImages} update={updateContextData} /> : null;
   const renderMenuRows = () => {
+    if (contextMenu.nestedGroup && sidebarCardAnchor && !readOnly && selectedItems.length > 1
+        && selectedItems.every((item: ToolItem) => item.type === 'note')) return (
+      <>
+        {onCopyToDocument && <ContextMenuRow onClick={onCopyToDocument}>Copy Notes to New Document</ContextMenuRow>}
+        <LockActionRow locked={selectionAllLocked} disabled={contextContainerLocked}
+          lockedLabel="Unlock Position" onToggleLock={onToggleLock} />
+      </>
+    );
+    if (contextMenu.nestedGroup) return !readOnly && selectedItems.length > 1 ? (
+      <SelectionContextMenu onCopy={onCopy} onCut={onCut} onDuplicate={onDuplicate} onDelete={onDelete}
+        onMoveToBoard={onMoveToBoard} onCopyToDocument={onCopyToDocument}
+        showTrashShortcut={showTrashShortcut && !selectedItems.some(hasProtectedNoteContent)}
+        selectionAllLocked={selectionAllLocked} onToggleLock={onToggleLock}
+        lockDisabled={contextContainerLocked} lockedLabel="Unlock Position"
+        cutDisabled={contextContainerLocked || selectedItems.some((item: ToolItem) => item.data?.locked)} selectionHasUnsorted />
+    ) : null;
     if (readOnly && isBoardItemMenu) return (
       <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} />
     );
@@ -306,7 +322,7 @@ export default function BoardContextMenu({
   return (
     <>
       <div className="fixed inset-0 z-panel" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
-      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={sidebarCardAnchor ? contextItem?.type === 'table' ? 'Table actions' : contextItem?.type === 'todo' ? 'To-do actions' : contextItem?.type === 'link' ? 'Link actions' : 'Note actions' : isUnsortedMenu ? 'Unsorted actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
+      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={contextMenu.nestedGroup ? 'Selected card actions' : sidebarCardAnchor ? contextItem?.type === 'table' ? 'Table actions' : contextItem?.type === 'todo' ? 'To-do actions' : contextItem?.type === 'link' ? 'Link actions' : 'Note actions' : isUnsortedMenu ? 'Unsorted actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
         {renderMenuRows()}
       </ContextMenuSurface>
     </>

@@ -7,6 +7,8 @@ import { usePopupPosition } from '../hooks/usePopupPosition';
 import { ICON_SIZE } from '../lib/uiScale';
 import { ContextMenuRow, ContextMenuSurface } from './ContextMenuPrimitives';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKeyboard';
+import SidebarMoreIcon from './SidebarMoreIcon';
+import { useDismissNoteToolbarPopup } from '../features/notes/noteToolbarPopups';
 
 const ALIGNMENTS: { value: SelectionAlignment; label: string }[] = [
   { value: 'left', label: 'Align left edges' },
@@ -28,7 +30,8 @@ function ToolbarLabel({ icon: Icon, label }: { icon: typeof AlignCenter; label: 
   </>;
 }
 
-export default function SelectionToolbarActions({ scope, actorId, canReact, pending, onReact, onAlign, onConnect, onMore, onTrash }: any) {
+export default function SelectionToolbarActions({ scope, actorId, canReact, pending, onReact, onAlign, onConnect, onMore, onTrash, compactMore = false }: any) {
+  const dismissPopup = useDismissNoteToolbarPopup();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const [alignmentOpen, setAlignmentOpen] = useState(false);
@@ -64,8 +67,11 @@ export default function SelectionToolbarActions({ scope, actorId, canReact, pend
         <ToolbarLabel icon={AlignCenter} label="Alignment" />
       </button>}
       {onConnect && <button type="button" className={buttonClass} onClick={onConnect}><ToolbarLabel icon={Link2} label="Connect" /></button>}
-      <button type="button" className={buttonClass} aria-haspopup="menu" onClick={onMore}><ToolbarLabel icon={Ellipsis} label="More" /></button>
-      <button type="button" className={buttonClass} onClick={onTrash}><ToolbarLabel icon={Trash2} label="Trash" /></button>
+      {compactMore ? <button type="button" className="mila-sidebar-more-button" aria-label="More selection actions"
+        title="More selection actions" aria-haspopup="menu"
+        onClick={event => { if (dismissPopup?.() !== false) onMore(event); }}><SidebarMoreIcon /></button>
+        : <button type="button" className={buttonClass} aria-haspopup="menu" onClick={onMore}><ToolbarLabel icon={Ellipsis} label="More" /></button>}
+      {onTrash && <button type="button" className={buttonClass} onClick={onTrash}><ToolbarLabel icon={Trash2} label="Trash" /></button>}
       {alignmentOpen && onAlign && createPortal(
         <ContextMenuSurface ref={popupRef} className="fixed z-menu-top w-52" aria-label="Align selected cards"
           onKeyDown={event => handleContextMenuKeyDown(event, popupRef.current, {

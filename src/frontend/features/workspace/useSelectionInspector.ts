@@ -1,3 +1,5 @@
+import { resolveNestedCommandSelection } from '../boards/nestedSelectionCommands';
+import { getNestedCardIds } from '../boards/nestedSelection';
 import { useMemo } from 'react';
 import { isDocumentDetailView } from '../../../shared/domain/documentContent';
 import { isRasterImageMime } from '../files/rasterImageUtils';
@@ -17,6 +19,7 @@ const getSelectedItems = (items: any[], selectedIds: any[]) => {
 const getSelectedTypeTargets = (type: 'color' | 'link', items: any[], selectedIds: any[], nestedSelection: any,
   selectedItems?: any[]) => {
   if (nestedSelection) {
+    if (getNestedCardIds(nestedSelection).length !== 1) return [];
     const column = items.find(item => item.id === nestedSelection.columnId && item.type === 'column');
     const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
       .find((entry: any) => entry?.id === nestedSelection.cardId && entry.type === type);
@@ -44,10 +47,9 @@ const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: 
       : Number.isFinite(item.data.imageAspectRatio) && item.data.imageAspectRatio > 0;
   };
   if (nestedSelection) {
-    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
-    const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
-      .find((entry: any) => entry?.id === nestedSelection.cardId && canLabel(entry));
-    return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
+    const selection = resolveNestedCommandSelection(items, nestedSelection);
+    return selection?.cards.every(canLabel)
+      ? selection.cards.map(card => ({ type: 'nested', columnId: selection.column.id, itemId: card.id })) : [];
   }
   if (selectedIds.length === 0 && activePresentation) {
     if (activePresentation.containerId) {

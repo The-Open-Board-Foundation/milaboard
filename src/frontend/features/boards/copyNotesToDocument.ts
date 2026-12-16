@@ -5,16 +5,16 @@ import { MAX_ITEM_DATA_BYTES } from '../../../shared/domain/limits';
 import { getNoteContent, MAX_NOTE_NODES, type NoteDocument, validateNoteContent } from '../../../shared/domain/noteContent';
 import type { ToolItem } from '../../tools/toolContext';
 
-export function canCopyNotesToDocument(notes: readonly ToolItem[]) {
-  return notes.length > 1 && notes.every(item => item.type === 'note' && (
+export function canCopyNotesToDocument(notes: readonly ToolItem[], inColumn = false) {
+  return notes.length > 1 && notes.every(item => item.type === 'note' && (inColumn ||
     itemSection(item) === SECTION_UNSORTED
     || (itemSection(item) === SECTION_CANVAS && Number.isFinite(item.x) && Number.isFinite(item.y))
   ));
 }
 
-export function createDocumentFromNotes(notesInBoardOrder: readonly ToolItem[]) {
-  if (!canCopyNotesToDocument(notesInBoardOrder)) throw new Error('Select at least two top-level notes.');
-  const notes = [...notesInBoardOrder].sort((a, b) => {
+export function createDocumentFromNotes(notesInBoardOrder: readonly ToolItem[], inColumn = false) {
+  if (!canCopyNotesToDocument(notesInBoardOrder, inColumn)) throw new Error('Select at least two notes.');
+  const notes = inColumn ? notesInBoardOrder : [...notesInBoardOrder].sort((a, b) => {
     const aOnCanvas = itemSection(a) === SECTION_CANVAS;
     const bOnCanvas = itemSection(b) === SECTION_CANVAS;
     if (aOnCanvas !== bOnCanvas) return aOnCanvas ? -1 : 1;
