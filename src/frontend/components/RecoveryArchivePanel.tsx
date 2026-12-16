@@ -1,5 +1,5 @@
 import { Banner, Button } from '@the-open-board-foundation/milaboard-design/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { deleteRecoveryArchive, listRecoveryArchives } from '../features/boards/recoveryArchive';
 import { parseRecoveryEnvelope } from '../features/boards/recovery';
 import { MAX_BOARD_REQUEST_BYTES } from '../../shared/domain/limits';
@@ -253,10 +253,10 @@ const fetchFreshRestoreBoard = async (initialContext: any, expectedScope: any, g
 const getArchiveRecordSummary = (record: any) => {
   const parsed = typeof record.raw === 'string' ? parseRecoveryEnvelope(record.raw) : { envelope: null, error: 'Archive data is missing.' };
   const valid = !parsed.error && Boolean(parsed.envelope);
-  if (!valid) return { valid, details: 'Format is not verified; the archive will be kept unchanged.' };
+  if (!valid) return { valid, details: 'Format could not be verified. You can download this archive.' };
   const envelope: any = parsed.envelope;
   const boardCount = envelope?.boards?.length || 0;
-  return { valid, details: `${boardCount} board${boardCount === 1 ? '' : 's'}${envelope.flight ? '; may include an in-flight save' : ''}` };
+  return { valid, details: `${boardCount} board${boardCount === 1 ? '' : 's'}${envelope.flight ? '. A save may still be pending.' : ''}` };
 };
 
 const archivedCommentStatusText = (state: any) => {
@@ -358,6 +358,8 @@ function RecoveryChangeArticle({ change, disabled, onApply }: any) {
 
 export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavailable = false, archiveError = '', currentRuntimeId = '', getRestoreContext }: any) {
   const editorDraftRecovery: any = useEditorDraftRecovery();
+  const reviewId = useId();
+  const [reviewActor, setReviewActor] = useState('');
   const [archiveState, setArchiveState] = useState<any>({ actorId: '', records: [], loadError: '' });
   const [message, setMessage] = useState('');
   const [busyId, setBusyId] = useState('');
@@ -379,9 +381,13 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
   // This tab mirrors its own unsaved work here while a save is in flight. Showing
   // that copy would flash the panel on every edit. Only copies from an earlier
   // page load or another tab need the user's attention.
-  const records = (archiveState.actorId === actorId ? archiveState.records : [])
-    .filter((record: any) => !currentRuntimeId || record.runtimeId !== currentRuntimeId);
+  const records = useMemo(() => (archiveState.actorId === actorId ? archiveState.records : [])
+    .filter((record: any) => !currentRuntimeId || record.runtimeId !== currentRuntimeId)
+    .map((record: any) => ({ record, ...getArchiveRecordSummary(record) })),
+    [archiveState, actorId, currentRuntimeId]);
   const loadError = archiveState.actorId === actorId ? archiveState.loadError : '';
+  const reviewOpen = reviewActor === actorId;
+  const hasUnverifiedArchive = records.some(({ valid }: { valid: boolean }) => !valid);
 
   const currentRestoreContext = typeof getRestoreContext === 'function' ? getRestoreContext() : null;
 
@@ -565,58 +571,70 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
     && inspection.generation === record.generation && inspection.raw === record.raw;
 
   return (
-    <Banner aria-label="Recovery archives" className="mx-4 mt-2 rounded border border-accent/40 bg-ink px-4 py-3 text-sm text-white shadow-sm">
-      <h2 className="font-semibold">Board recovery archives</h2>
-      <p className="mt-1 text-xs">
-        Unresolved board work is mirrored here when browser storage permits. Mirroring is asynchronous, so another tab may not see the latest changes immediately. Older copies can remain after a reload and save. Inspect a copy and compare it with the current board. The check covers supported text changes only. Download it if you are unsure. Delete it only after you confirm you do not need its contents. Nothing is applied automatically, and a copy may include a save that already reached the server.
-      </p>
-      {visibleLoadError && <p role="alert" className="mt-2 text-xs">{visibleLoadError}</p>}
-      {archiveError && <p role="alert" className="mt-2 text-xs">{archiveError}</p>}
-      {message && <p role="status" className="mt-2 text-xs">{message}</p>}
+    <Banner aria-label="Recovery archives" className="mx-2 mt-2 min-w-0 shrink-0 rounded border border-accent/40 bg-ink px-3 py-1 text-sm text-white shadow-sm sm:mx-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h2 className="font-semibold">{records.length === 0 ? 'Board recovery' : `Recovery archives (${records.length})`}</h2>
+        {records.length > 0 && (
+          <Button variant="link" size="small" type="button" aria-expanded={reviewOpen} aria-controls={reviewId}
+            onClick={() => setReviewActor(reviewOpen ? '' : actorId)}
+            className="font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+            {reviewOpen ? 'Hide archives' : 'Review archives'}
+          </Button>
+        )}
+      </div>
+      {visibleLoadError && <p role="alert" className="text-xs">{visibleLoadError}</p>}
+      {archiveError && <p role="alert" className="text-xs">{archiveError}</p>}
+      {hasUnverifiedArchive && <p className="text-xs">Some archives could not be verified. You can download them.</p>}
+      {message && <p role="status" className="text-xs">{message}</p>}
       {records.length > 0 && (
-        <ul className="mt-2 space-y-2">
-          {records.map((record: any, index: any) => {
-            const { valid, details } = getArchiveRecordSummary(record);
-            const isInspected = matchesInspection(record);
-            const selected: any = isInspected ? inspection.result : null;
-            const hasRestorePlan = planMatchesRecord(restorePlan, record, currentRestoreContext);
-            const isRestorePlanCurrent = hasRestorePlan && currentRestoreContext?.board?.revision === restorePlan.revision;
-            const selectedRestorePlan: any = hasRestorePlan ? restorePlan : null;
-            const restoreActionDisabled = !isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext));
-            const renderInspection = () => (
-              <>
-                {selected?.error && <p role="alert" className="mt-2 text-xs">{selected.error}</p>}
-                {selected?.boards && <div className="mt-3 space-y-3 border-t border-white/15 pt-3">
-                  <p className="text-xs">This is saved local text. It may already be on the server, or access may have changed. Inspection does not restore or change content. Links are shown as text only.</p>
-                  {selected.truncated && <p role="status" className="text-xs">This preview reached its archive-wide size limit. Some boards or text are not shown. Download the archive for a complete copy.</p>}
-                  {typeof getRestoreContext === 'function' && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => { void checkRestore(record); }} className="font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Check current board for supported changes</Button>}
-                  {selectedRestorePlan && <RestorePlanSection
-                    plan={selectedRestorePlan}
-                    isCurrent={isRestorePlanCurrent}
-                    disabled={restoreActionDisabled}
-                    onContinueDraft={() => { void continueArchivedCommentAsDraft(record); }}
-                    onApply={(change: any) => { void applyRestore(record, change); }}
-                  />}
-                  {selected.boards.map((board: any) => <section key={board.key} aria-label={`Archived text for ${board.title}`}>
-                    <h3 className="font-semibold">{board.title}</h3>
-                    {board.text ? <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-xs">{board.text}</pre> : <p className="mt-1 text-xs">No supported text content was found.</p>}
-                  </section>)}
-                </div>}
-              </>
-            );
-            return (
-              <li key={record.id || `${record.updatedAt || 'archive'}-${index}`} className="border-t border-white/15 pt-2">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="min-w-0 flex-1">{archiveDate(record.updatedAt)}. {details}</span>
-                  {valid && <Button variant="link" size="small" type="button" onClick={() => toggleInspection(record, isInspected)} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</Button>}
-                  {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Download copy</Button>}
-                  {valid && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</Button>}
-                </div>
-                {renderInspection()}
-              </li>
-            );
-          })}
-        </ul>
+        <div id={reviewId} hidden={!reviewOpen} role="region" aria-label="Archive list" tabIndex={0}
+          className="mt-1 max-h-[min(25dvh,16rem)] overflow-y-auto overscroll-contain px-1 pb-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+          {reviewOpen && <>
+            <p className="text-xs">A copy can include changes already saved to the server. Review or download the copy before you delete it.</p>
+            <ul className="mt-2 space-y-2">
+              {records.map(({ record, valid, details }: { record: any; valid: boolean; details: string }, index: number) => {
+                const isInspected = matchesInspection(record);
+                const selected: any = isInspected ? inspection.result : null;
+                const hasRestorePlan = planMatchesRecord(restorePlan, record, currentRestoreContext);
+                const isRestorePlanCurrent = hasRestorePlan && currentRestoreContext?.board?.revision === restorePlan.revision;
+                const selectedRestorePlan: any = hasRestorePlan ? restorePlan : null;
+                const restoreActionDisabled = !isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext));
+                const renderInspection = () => (
+                  <>
+                    {selected?.error && <p role="alert" className="mt-2 text-xs">{selected.error}</p>}
+                    {selected?.boards && <div className="mt-3 space-y-3 border-t border-white/15 pt-3">
+                      <p className="text-xs">This is saved local text. It may already be on the server, or access may have changed. Inspection does not restore or change content. Links are shown as text only.</p>
+                      {selected.truncated && <p role="status" className="text-xs">This preview reached its archive-wide size limit. Some boards or text are not shown. Download the archive for a complete copy.</p>}
+                      {typeof getRestoreContext === 'function' && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => { void checkRestore(record); }} className="font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Check current board for supported changes</Button>}
+                      {selectedRestorePlan && <RestorePlanSection
+                        plan={selectedRestorePlan}
+                        isCurrent={isRestorePlanCurrent}
+                        disabled={restoreActionDisabled}
+                        onContinueDraft={() => { void continueArchivedCommentAsDraft(record); }}
+                        onApply={(change: any) => { void applyRestore(record, change); }}
+                      />}
+                      {selected.boards.map((board: any) => <section key={board.key} aria-label={`Archived text for ${board.title}`}>
+                        <h3 className="font-semibold">{board.title}</h3>
+                        {board.text ? <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-xs">{board.text}</pre> : <p className="mt-1 text-xs">No supported text content was found.</p>}
+                      </section>)}
+                    </div>}
+                  </>
+                );
+                return (
+                  <li key={record.id || `${record.updatedAt || 'archive'}-${index}`} className="border-t border-white/15 pt-2">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="min-w-0 flex-1">{archiveDate(record.updatedAt)}. {details}</span>
+                      {valid && <Button variant="link" size="small" type="button" onClick={() => toggleInspection(record, isInspected)} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</Button>}
+                      {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Download copy</Button>}
+                      {valid && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</Button>}
+                    </div>
+                    {renderInspection()}
+                  </li>
+                );
+              })}
+            </ul>
+          </>}
+        </div>
       )}
     </Banner>
   );

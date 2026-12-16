@@ -25,6 +25,7 @@ import { isValidMutationUndoGroup } from '../../../shared/domain/undoGroup';
 import { isItemAccentColor, isNoteBackgroundColor } from '../../../shared/domain/itemColor';
 import { validateNoteContent } from '../../../shared/domain/noteContent';
 import { walkBoardItemTree } from '../../../shared/domain/boardItems';
+import { isLabelableItemType } from '../../../shared/domain/itemLabels';
 import { isValidBoardBackground, isValidBoardBackgroundOperation } from '../../../shared/domain/boardBackground';
 import { collectMentionCloneIds, isValidMentionCloneSource, sameMentionCloneSource } from './mentionCloneIntents';
 import { validateMentionCloneOperation } from '../../../shared/domain/mentionClone';
@@ -729,7 +730,8 @@ function hasInvalidSavedOperation(flight: any, rootBoard: any, savedBoards: Map<
     const placements = new Map<any, any>([...walkBoardItemTree(capturedItems)]
       .filter(entry => entry.kind !== 'attached-comment')
       .map(entry => [`${entry.containerId || ''}\u0000${entry.item.id}`, entry.item]));
-    return operation.targets.some((targetRef: any) => placements.get(`${targetRef.containerId || ''}\u0000${targetRef.itemId}`)?.type !== 'link');
+    return operation.targets.some((targetRef: any) =>
+      !isLabelableItemType(placements.get(`${targetRef.containerId || ''}\u0000${targetRef.itemId}`)));
   };
   return operations.some(operation => {
     switch (operation.type) {

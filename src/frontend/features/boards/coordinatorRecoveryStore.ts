@@ -54,8 +54,10 @@ export function createCoordinatorRecoveryWriter({
     return next;
   };
   const saveRecoveryArchive = (record: RecoveryArchiveRecord, sessionSaved: boolean) => {
-    recoveryArchiveRecord = record;
-    const pending = queueRecoveryArchiveWork(() => writeRecoveryArchive(record));
+    const pending = queueRecoveryArchiveWork(async () => {
+      await writeRecoveryArchive(record);
+      recoveryArchiveRecord = record;
+    });
     pending.then(() => {
       if (record.generation === recoveryArchiveGeneration) {
         recoveryArchiveError = '';
@@ -76,19 +78,23 @@ export function createCoordinatorRecoveryWriter({
       emit();
     });
   };
-  const removeRecoveryArchiveAfterCleanState = () => {
-    if (!recoveryArchiveRecord) return;
-    const record = recoveryArchiveRecord;
-    const pending = queueRecoveryArchiveWork(() => deleteRecoveryArchive(record));
-    pending.then(deleted => {
-      if (deleted === true && recoveryArchiveRecord === record) {
+  const removeRecoveryArchiveAfterCleanState = (raw: string) => {
+    const pending = queueRecoveryArchiveWork(async () => {
+      const record = recoveryArchiveRecord;
+      if (!record || !parseRecoveryEnvelope(raw).envelope || !parseRecoveryEnvelope(record.raw).envelope) return false;
+      if (await deleteRecoveryArchive(record)) {
         recoveryArchiveRecord = null;
-        recoveryArchiveError = '';
+        return true;
       }
+      return false;
+    });
+    pending.then(deleted => {
+      if (!deleted) return;
+      recoveryArchiveError = '';
       recoveryArchiveRevision += 1;
       emit();
     }, cause => {
-      if (recoveryArchiveRecord === record) recoveryArchiveError = cause?.message || 'The old recovery archive could not be removed.';
+      recoveryArchiveError = cause?.message || 'The old recovery archive could not be removed.';
       recoveryArchiveRevision += 1;
       emit();
     });
@@ -120,7 +126,7 @@ export function createCoordinatorRecoveryWriter({
     }
     if (!sessionSaved || unresolved) {
       saveRecoveryArchive({ actorId: actor, runtimeId, generation, updatedAt: new Date().toISOString(), raw }, sessionSaved);
-    } else removeRecoveryArchiveAfterCleanState();
+    } else removeRecoveryArchiveAfterCleanState(raw);
   };
   return {
     write,
