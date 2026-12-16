@@ -6,14 +6,18 @@ import { MAX_EXPORT_OUTPUT_BYTES } from './collectExportBoards';
 import { loadDocumentPdfFonts } from './documentPdfFonts';
 import { buildDocx } from './documentDocx';
 
-let pdfRuntime: any;
-const loadPdfRuntime: any = async () => {
-  if (!pdfRuntime) pdfRuntime = import('pdfmake/build/pdfmake.js').then(module => {
-    const pdfMake = module.default || module;
-    return pdfMake;
-  }).catch(error => { pdfRuntime = null; throw error; });
+type PdfRuntime = typeof import('pdfmake/src/browser-extensions/index.js').default;
+let pdfRuntime: Promise<PdfRuntime> | undefined;
+
+function loadPdfRuntime() {
+  pdfRuntime ??= import('pdfmake/src/browser-extensions/index.js')
+    .then(({ default: pdfMake }) => pdfMake)
+    .catch(error => {
+      pdfRuntime = undefined;
+      throw error;
+    });
   return pdfRuntime;
-};
+}
 
 const CALLOUT_LABELS = new Map<any, any>([['ℹ', 'NOTE'], ['💡', 'TIP'], ['❗', 'IMPORTANT'], ['⚠️', 'WARNING'], ['❌', 'CAUTION']]);
 const cleanTitle = (value: any) => typeof value === 'string' && value.trim() ? value.trim() : 'New Document';
@@ -185,7 +189,7 @@ export async function createDocumentExport({ title, content }: any, format: any)
     const doc = buildDocx(normalized.content, docx);
     blob = await docx.Packer.toBlob(doc); extension = 'docx';
   } else {
-    const definition = {
+    const definition: import('pdfmake/interfaces').TDocumentDefinitions = {
       info: { title: documentTitle },
       content: pdfBlocks(normalized.content.content),
       styles: {

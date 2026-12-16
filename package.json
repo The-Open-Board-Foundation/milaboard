@@ -30,9 +30,14 @@
     "@tiptap/pm": "^3.31.4",
     "@tiptap/react": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
+    "assert": "^2.1.0",
+    "browserify-zlib": "^0.2.0",
+    "buffer": "^6.0.3",
     "chroma-js": "3.2.0",
     "docx": "9.11.0",
+    "events": "^3.3.0",
     "fast-formula-parser": "1.0.19",
+    "file-saver": "^2.0.5",
     "ipaddr.js": "2.5.0",
     "jose": "^6",
     "jszip": "3.10.2",
@@ -44,11 +49,16 @@
     "pdfjs-dist": "5.4.624",
     "pdfmake": "0.3.11",
     "perfect-freehand": "1.2.3",
+    "process": "^0.11.10",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "stream-browserify": "^3.0.0",
+    "string_decoder": "^1.4.0",
+    "util": "^0.12.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@rollup/plugin-inject": "^5.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/bun": "^1.3.2",
     "@types/chroma-js": "^3.1.3",
@@ -68,6 +78,7 @@
     "vite": "^6.3.5"
   },
   "patchedDependencies": {
-    "ntcjs@1.1.3": "patches/ntcjs@1.1.3.patch"
+    "ntcjs@1.1.3": "patches/ntcjs@1.1.3.patch",
+    "pdfmake@0.3.11": "patches/pdfmake@0.3.11.patch"
   }
 }
