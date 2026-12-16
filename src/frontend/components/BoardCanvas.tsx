@@ -33,6 +33,8 @@ const EMPTY_IDS = new Set<string>();
 const EMPTY_OPTIONS = Object.freeze({});
 // At 20% zoom, standard 14 px card text is 2.8 px at default interface size.
 const OVERVIEW_MAX_ZOOM = 0.2;
+// Compact previews replace text when the 14 px preview font is at most 1 px.
+const COMPACT_OVERVIEW_MAX_ZOOM = 1 / 14;
 const OVERVIEW_TYPES = new Set(['note', 'todo', 'color']);
 const CONTAINED_BLOCK_STYLE: React.CSSProperties = {
   position: 'absolute', left: 0, top: 0, width: 0, height: 0,
@@ -54,14 +56,15 @@ function ScaledBoardItem(props: Record<string, any>) {
   return <BoardItem {...props} transform={{ scale }} resizeContext={resizeContext} />;
 }
 
-const CanvasLayerItem = memo(function CanvasLayerItem({ item, measurementOnly, overview, overviewEligible, renderItem }: {
+const CanvasLayerItem = memo(function CanvasLayerItem({ item, measurementOnly, overview, compactOverview, overviewEligible, renderItem }: {
   item: any;
   measurementOnly: boolean;
   overview: boolean;
+  compactOverview: boolean;
   overviewEligible: boolean;
   renderItem: (item: any, options: Record<string, any>) => React.ReactElement;
 }) {
-  return renderItem(item, { measurementOnly, overview, overviewEligible });
+  return renderItem(item, { measurementOnly, overview, compactOverview, overviewEligible });
 });
 
 type CanvasLayerEntry = {
@@ -72,14 +75,16 @@ type CanvasLayerEntry = {
   measurementOnly: boolean;
 };
 
-const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, renderedItems, groupCards, containBlocks, viewportCards, showOverview, isPreview, renderItem }: {
+const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, renderedItems, groupCards, containBlocks, viewportCards, overviewMode, overviewScale, overviewPanCell, isPreview, renderItem }: {
   scope: unknown;
   entries: CanvasLayerEntry[];
   renderedItems: readonly { id: string }[];
   groupCards: boolean;
   containBlocks: boolean;
   viewportCards: ReadonlySet<string>;
-  showOverview: boolean;
+  overviewMode: CanvasCardRequest['mode'];
+  overviewScale?: number;
+  overviewPanCell?: string;
   isPreview: boolean;
   renderItem: Parameters<typeof CanvasLayerItem>[0]['renderItem'];
 }) {
@@ -88,23 +93,24 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
     const padded: CanvasCardRequest[] = [];
     for (const { item, overviewEligible, immediate } of entries) {
       if (!overviewEligible) continue;
-      const request: CanvasCardRequest = { id: item.id, mode: showOverview && !immediate ? 'overview' : 'full', immediate };
+      const request: CanvasCardRequest = { id: item.id, mode: immediate ? 'full' : overviewMode, immediate };
       (viewportCards.has(item.id) ? visible : padded).push(request);
     }
     return { requests: visible.concat(padded), progressive: visible.length >= MAX_CANVAS_ITEMS };
-  }, [entries, showOverview, viewportCards]);
-  const cardModes = useProgressiveCanvasCards(scope, requests, progressive);
+  }, [entries, overviewMode, viewportCards]);
+  const { modes: cardModes, deferUpgrades } = useProgressiveCanvasCards(scope, requests, progressive, overviewScale, overviewPanCell);
   const blockIds = useCanvasLayoutBlocks(scope, groupCards, renderedItems);
 
+  const showOverview = overviewMode !== 'full';
   const flatItems = [];
   const blocks = new Map<number, React.ReactElement[]>();
   for (const { item, overviewEligible, dragging, immediate, measurementOnly } of entries) {
     if (dragging) continue;
     const mode = overviewEligible && !immediate ? cardModes.get(item.id) : 'full';
     if (!mode) continue;
-    const overview = mode === 'overview';
+    const overview = mode !== 'full';
     const rendered = <CanvasLayerItem key={item.id} item={item} measurementOnly={measurementOnly}
-      overview={overview} overviewEligible={overview || (overviewEligible && immediate && showOverview)} renderItem={renderItem} />;
+      overview={overview} compactOverview={mode === 'compact'} overviewEligible={overview || (overviewEligible && immediate && (showOverview || deferUpgrades))} renderItem={renderItem} />;
     const blockId = blockIds.get(item.id);
     if (blockId === undefined) {
       flatItems.push(isPreview
@@ -536,6 +542,15 @@ export default function BoardCanvas({
   const renderItem = useCallback((item: any, focusOptions: Record<string, any> = {}) => {
     const focused = focusOptions.isPresentationFocus;
     const interactive = isLive && !focused;
+    if (focusOptions.overview) {
+      return <BoardItem key={item.id} item={item} overview compactOverview={focusOptions.compactOverview}
+        getItemDimensions={getRenderItemDimensions} isSelected={interactive && selectedIdSet.has(item.id)}
+        readOnly={readOnly} isDrawingActive={interactive && Boolean(drawingMode)}
+        onItemPointerDown={interactive ? onItemPointerDown : undefined}
+        onShowContextMenu={interactive ? onShowContextMenu : undefined}
+        onSelectOverviewItem={onSelectOverviewItem} setEditingItem={setEditingItem}
+        setDrawingMode={setDrawingMode} updateItemData={updateItemData} openBoard={openBoard} childCounts={childCounts} />;
+    }
     const getDragProps = () => ({
       draggedItemCount: draggedIds?.size || 0,
       draggedTodoTask: interactive && draggedTodoTask?.containerId === item.id ? draggedTodoTask : null,
@@ -587,7 +602,6 @@ export default function BoardCanvas({
         key={item.id}
         item={item}
         measurementOnly={focusOptions.measurementOnly}
-        overview={focusOptions.overview}
         onSelectOverviewItem={focusOptions.overviewEligible ? onSelectOverviewItem : undefined}
         liveDrawingTargetCardKeys={liveDrawingTargetCardKeys}
         measurementItem={focused ? item : (expandedSearchColumns.get(item.id) || item)}
@@ -850,6 +864,7 @@ export default function BoardCanvas({
   }, [cullRect, getCullItemDimensions, gridSize, itemById, lines]);
   const enableCardOverview = enableOverview && !isPreview && !presentationActive && renderedItems.length > MAX_CANVAS_ITEMS;
   const showOverview = enableCardOverview && activeTransform.scale / interfaceScale <= OVERVIEW_MAX_ZOOM;
+  const overviewMode = !showOverview ? 'full' : activeTransform.scale <= COMPACT_OVERVIEW_MAX_ZOOM ? 'compact' : 'overview';
   const layerItems = useMemo(() => {
     const entries = [];
     for (const item of renderedItems) {
@@ -911,7 +926,9 @@ export default function BoardCanvas({
       >
         <CanvasItemLayer scope={itemPresentationScope} entries={layerItems} renderedItems={renderedItems}
           groupCards={enableOverview && !isPreview} containBlocks={enableCardOverview && !readOnly}
-          viewportCards={viewportCards} showOverview={showOverview} isPreview={isPreview} renderItem={renderItem} />
+          viewportCards={viewportCards} overviewMode={overviewMode}
+          overviewScale={enableCardOverview ? activeTransform.scale : undefined}
+          overviewPanCell={enableCardOverview ? `${cullX}:${cullY}` : undefined} isPreview={isPreview} renderItem={renderItem} />
       {renderPresenceSelections()}
       </div>
       {renderPresenceCursors()}

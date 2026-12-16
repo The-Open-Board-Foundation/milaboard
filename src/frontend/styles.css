@@ -2180,6 +2180,13 @@ body {
   outline-offset: 0;
 }
 
+.mila-card-overview-compact[data-overview-text] {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 8px 8px;
+  background-size: 45% 12px;
+}
+
 .mila-canvas-scrollbar {
   position: absolute;
   background: var(--mila-scrollbar-track);

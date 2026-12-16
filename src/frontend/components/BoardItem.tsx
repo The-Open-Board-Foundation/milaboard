@@ -43,13 +43,126 @@ function getOverviewAppearance(item: any, dimensions: { width: number; height: n
   };
 }
 
-// One positioned item on the board. Memoized so that drag/selection frames only
-// re-render the items whose props actually changed. All callbacks passed in
-// must be identity-stable, and `itemById` must be a stable empty map for
-// everything except arrows (the only tool that reads it).
-const BoardItem = React.memo(
+function BoardItemContent({ item, measurementItem, reportItemSize, isMeasuredType, className, children }: Record<string, any>) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const measuredItemRef = useRef<any>(null);
+  const measuredSizeRef = useRef<any>(null);
+  useLayoutEffect(() => {
+    if (!isMeasuredType) return;
+    measuredItemRef.current = {
+      id: measurementItem.id,
+      type: measurementItem.type,
+      data: measurementItem.data,
+      x: measurementItem.x,
+      y: measurementItem.y,
+      section: measurementItem.section ?? 'canvas'
+    };
+  }, [isMeasuredType, item.id, item.type, measurementItem.data, measurementItem.id, measurementItem.section, measurementItem.type, measurementItem.x, measurementItem.y, item.x, item.y, item.section]);
 
-  function BoardItem({
+  useLayoutEffect(() => {
+    if (!isMeasuredType) return undefined;
+    const content: any = contentRef.current;
+    if (!content || !reportItemSize) return undefined;
+    let active = true;
+
+    const report = (entry?: any) => {
+      if (!active) return;
+      const box = entry?.borderBoxSize;
+      const borderBox = Array.isArray(box) ? box[0] : box;
+      const size = {
+        width: borderBox?.inlineSize || content.offsetWidth,
+        height: borderBox?.blockSize || content.offsetHeight
+      };
+      measuredSizeRef.current = { itemId: item.id, type: item.type, size };
+      reportItemSize(measuredItemRef.current, size);
+    };
+
+    report();
+    if (typeof ResizeObserver === 'undefined') return () => { active = false; };
+    const observer = new ResizeObserver(([entry]) => report(entry));
+    observer.observe(content, { box: 'border-box' });
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [isMeasuredType, item.data, item.id, item.type, reportItemSize]);
+
+  useLayoutEffect(() => {
+    const measured: any = measuredSizeRef.current;
+    if (!isMeasuredType || !measured || measured.itemId !== item.id || measured.type !== item.type) return;
+    reportItemSize?.(measuredItemRef.current, measured.size);
+  }, [isMeasuredType, item.id, item.type, item.x, item.y, item.section, reportItemSize]);
+
+  return <div ref={isMeasuredType ? contentRef : undefined} className={className}>{children}</div>;
+}
+
+function preventNativeCardDrag(event: React.DragEvent<HTMLDivElement>) {
+  // Editors own their native selection and drag behavior.
+  if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
+  event.preventDefault();
+}
+
+function handleCardEntryKey(event: React.KeyboardEvent<HTMLDivElement>, canEnterNote: boolean,
+  select: (() => void) | undefined, edit: () => void) {
+  if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.shiftKey
+      || event.altKey || event.nativeEvent.isComposing) return;
+  const enterNote = canEnterNote && event.key === 'Enter';
+  if (!enterNote && !(select && (event.key === ' ' || event.key === 'Enter'))) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (enterNote) edit();
+  else select?.();
+}
+
+function renderOverviewItem({
+  item, compactOverview, getItemDimensions, isSelected, isDrawingActive, readOnly,
+  onSelectOverviewItem, onItemPointerDown, onShowContextMenu, setEditingItem,
+  setDrawingMode, updateItemData, openBoard, childCounts,
+}: Record<string, any>) {
+  const { preview, label, style } = getOverviewAppearance(item, (getItemDimensions || getSavedItemDimensions)(item));
+  const canEnterNote = item.type === 'note' && !readOnly && !isDrawingActive;
+  const canSelect = Boolean(onSelectOverviewItem && !isDrawingActive);
+  const edit = () => setEditingItem(item.id);
+  return (
+    <div
+      className={`absolute group border select-none${compactOverview ? ' mila-card-overview-compact' : ' overflow-hidden transition-opacity duration-normal whitespace-pre-wrap break-words p-2 text-sm leading-tight'}${isSelected ? ' mila-card-selected' : ''}${isDrawingActive ? ' pointer-events-none' : ''}`}
+      style={{ ...style, left: item.x, top: item.y, isolation: compactOverview ? undefined : 'isolate' }}
+      data-board-item-id={item.id}
+      data-overview-text={compactOverview && preview && item.type !== 'color' ? '' : undefined}
+      tabIndex={canEnterNote || canSelect ? 0 : undefined}
+      role="group"
+      aria-label={label}
+      title={preview}
+      aria-keyshortcuts={canSelect ? 'Enter Space' : canEnterNote ? 'Enter' : undefined}
+      onFocus={canEnterNote ? preloadNoteRichEditor : undefined}
+      onPointerDown={event => {
+        if (canEnterNote && event.button === 0) preloadNoteRichEditor();
+        onItemPointerDown?.(event, item);
+      }}
+      onDragStart={preventNativeCardDrag}
+      onKeyDown={event => handleCardEntryKey(event, canEnterNote,
+        canSelect ? () => onSelectOverviewItem(item) : undefined, edit)}
+      onDoubleClick={event => {
+        event.stopPropagation();
+        if (!readOnly) toolRegistry[item.type]?.onDoubleClick(item, {
+          isSelected, isEditing: false, setEditing: state => setEditingItem(state ? item.id : null),
+          setDrawingMode, updateItemData, openBoard, readOnly, childCounts
+        });
+      }}
+      onContextMenu={event => onShowContextMenu?.(event, item, isSelected)}
+    >
+      {compactOverview ? null : preview}
+    </div>
+  );
+}
+
+// Both modes return the same host element. Upgrading a card keeps its focus
+// and keeps the pointer target in place between clicks.
+const BoardItem = React.memo(function BoardItem(props: Record<string, any>) {
+  return props.overview ? renderOverviewItem(props) : renderFullItem(props);
+});
+
+function renderFullItem({
     item,
     measurementItem = item,
     liveDrawingTargetCardKeys = new Set<any>(),
@@ -66,7 +179,6 @@ const BoardItem = React.memo(
     isSelected,
     isEditing,
     measurementOnly = false,
-    overview = false,
     onSelectOverviewItem,
     columnDropIndex = null,
     draggedColumnCard,
@@ -135,7 +247,7 @@ const BoardItem = React.memo(
     focusNestedCardId = null,
     presentationUnsorted = false
   }: Record<string, any>) {
-    const isMeasuredType = !overview && !isPreview && !isPresentationFocus && isMeasuredItemType(item.type);
+    const isMeasuredType = !isPreview && !isPresentationFocus && isMeasuredItemType(item.type);
     const getDragVisualClass = () => {
       if (!isBeingDragged) return '';
       const isThreeDimensionalDrag = dragEffects3d && draggedItemCount === 1 && dragMotionMode === '3d';
@@ -144,55 +256,6 @@ const BoardItem = React.memo(
     const dragShadowClass = isBeingDragged && DRAG_SHADOW_CARD_TYPES.has(item.type)
       ? 'mila-drag-preview-shadow'
       : '';
-    const contentRef = useRef(null);
-    const measuredItemRef = useRef<any>(null);
-    const measuredSizeRef = useRef<any>(null);
-    useLayoutEffect(() => {
-      if (!isMeasuredType) return;
-      measuredItemRef.current = {
-        id: measurementItem.id,
-        type: measurementItem.type,
-        data: measurementItem.data,
-        x: measurementItem.x,
-        y: measurementItem.y,
-        section: measurementItem.section ?? 'canvas'
-      };
-    }, [isMeasuredType, item.id, item.type, measurementItem.data, measurementItem.id, measurementItem.section, measurementItem.type, measurementItem.x, measurementItem.y, item.x, item.y, item.section]);
-
-    useLayoutEffect(() => {
-      if (!isMeasuredType) return undefined;
-      const content: any = contentRef.current;
-      if (!content || !reportItemSize) return undefined;
-      let active = true;
-
-      const report = (entry?: any) => {
-        if (!active) return;
-        const box = entry?.borderBoxSize;
-        const borderBox = Array.isArray(box) ? box[0] : box;
-        const size = {
-          width: borderBox?.inlineSize || content.offsetWidth,
-          height: borderBox?.blockSize || content.offsetHeight
-        };
-        measuredSizeRef.current = { itemId: item.id, type: item.type, size };
-        reportItemSize(measuredItemRef.current, size);
-      };
-
-      report();
-      if (typeof ResizeObserver === 'undefined') return () => { active = false; };
-      const observer = new ResizeObserver(([entry]) => report(entry));
-      observer.observe(content, { box: 'border-box' });
-      return () => {
-        active = false;
-        observer.disconnect();
-      };
-    }, [isMeasuredType, item.data, item.id, item.type, reportItemSize]);
-
-    useLayoutEffect(() => {
-      const measured: any = measuredSizeRef.current;
-      if (!isMeasuredType || !measured || measured.itemId !== item.id || measured.type !== item.type) return;
-      reportItemSize?.(measuredItemRef.current, measured.size);
-    }, [isMeasuredType, item.id, item.type, item.x, item.y, item.section, reportItemSize]);
-
     const tool = toolRegistry[item.type];
     if (!tool) return null;
     const previewNoop = isPreview ? () => { } : undefined;
@@ -294,27 +357,19 @@ const BoardItem = React.memo(
       </ItemRenderBoundary>
     );
 
-    const overviewAppearance = overview
-      ? getOverviewAppearance(item, (getItemDimensions || getSavedItemDimensions)(item))
-      : null;
-    const renderedTool = overviewAppearance ? null : renderTool();
+    const renderedTool = renderTool();
     const getPositionedItemStyle = (): React.CSSProperties => isPresentationFocus
       ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
-      : overviewAppearance && !isBeingDragged
-        ? { ...overviewAppearance.style, left: item.x, top: item.y, isolation: 'isolate' }
-        : { ...overviewAppearance?.style, transform: isBeingDragged ? `translate3d(${item.x}px, ${item.y}px, 0)` : `translate(${item.x}px, ${item.y}px)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined };
+      : { transform: isBeingDragged ? `translate3d(${item.x}px, ${item.y}px, 0)` : `translate(${item.x}px, ${item.y}px)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined };
     const canEnterNote = item.type === 'note' && !measurementOnly && !locked && !isPresentationFocus && !presentationActive && !isDrawingActive;
     const canSelectFromKeyboard = Boolean(onSelectOverviewItem && !isEditing && !isDrawingActive);
     const getPositionedItemProps = () => ({
       inert: isPreview || measurementOnly || undefined,
-      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}${overviewAppearance ? ` overflow-hidden whitespace-pre-wrap break-words border p-2 text-sm leading-tight select-none${isSelected ? ' mila-card-selected' : ''}` : ''}`,
+      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
       style: getPositionedItemStyle(),
       'data-board-item-id': isTrashPreview ? undefined : item.id,
       'data-trash-preview-item-id': isTrashPreview ? item.id : undefined,
       tabIndex: isPresentationFocus ? -1 : (canEnterNote && !isEditing) || canSelectFromKeyboard ? 0 : undefined,
-      role: overviewAppearance ? 'group' : undefined,
-      'aria-label': overviewAppearance?.label,
-      title: overviewAppearance?.preview,
       'aria-keyshortcuts': canSelectFromKeyboard ? 'Enter Space'
         : canEnterNote && !isEditing ? 'Enter' : undefined,
       'data-geometry-version': isLineType(item.type) ? geometryVersion : undefined,
@@ -333,28 +388,9 @@ const BoardItem = React.memo(
           if (canEnterNote && e.button === 0) preloadNoteRichEditor();
           onItemPointerDown?.(e, item);
         }}
-        // Board items use pointer interactions for dragging. Prevent the
-        // browser's native text/image drag if a drag reaches this wrapper.
-        onDragStart={(e) => {
-          // Text editors own their native selection and drag behavior. Their
-          // pointer-down handlers stop before the board can start an item drag.
-          if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
-          e.preventDefault();
-        }}
-        onKeyDown={event => {
-          if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.shiftKey
-              || event.altKey || event.nativeEvent.isComposing) return;
-          if (canSelectFromKeyboard && (event.key === ' ' || (event.key === 'Enter' && !canEnterNote))) {
-            event.preventDefault();
-            event.stopPropagation();
-            onSelectOverviewItem(item);
-            return;
-          }
-          if (!canEnterNote || event.key !== 'Enter') return;
-          event.preventDefault();
-          event.stopPropagation();
-          setEditing(true);
-        }}
+        onDragStart={preventNativeCardDrag}
+        onKeyDown={event => handleCardEntryKey(event, canEnterNote,
+          canSelectFromKeyboard ? () => onSelectOverviewItem(item) : undefined, () => setEditing(true))}
         onDoubleClick={(e) => {
           if (isBoardReferenceType(item.type) && isReferenceControlTarget(e.target)) {
             e.stopPropagation();
@@ -379,15 +415,14 @@ const BoardItem = React.memo(
         }}
         onContextMenu={(e) => { if (!isPreview && !isPresentationFocus) onShowContextMenu?.(e, item, isSelected); }}
       >
-        {overviewAppearance ? overviewAppearance.preview : (
-          <div ref={isMeasuredType ? contentRef : undefined} className={`inline-block align-top ${getDragVisualClass()}`}>
+        <BoardItemContent item={item} measurementItem={measurementItem} reportItemSize={reportItemSize}
+          isMeasuredType={isMeasuredType} className={`inline-block align-top ${getDragVisualClass()}`}>
             {isBeingDragged ? (
               <div className={`mila-drag-visual-inner ${dragShadowClass} ${isOverBoardDropTarget ? 'mila-drag-visual-over-board' : ''}`}>{renderedTool}</div>
             ) : renderedTool}
-          </div>
-        )}
+        </BoardItemContent>
       </div>
     );
-  });
+}
 
 export default BoardItem;
