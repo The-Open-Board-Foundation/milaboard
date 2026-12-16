@@ -4,7 +4,7 @@ import { ArrowLeft, MessageSquare, Trash2 } from 'lucide-react';
 import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, type ResponsiveToolbarEntry } from '../tools/registry';
 import { getBundledToolbarAction, type ToolbarActionContext } from '../tools/actions/bundledActions';
 import { useNoteEditing } from '../features/notes/useNoteEditing';
-import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar';
+import NoteFormattingToolbar, { TableEditorFormatMenu } from '../features/notes/NoteFormattingToolbar';
 import ItemColorControl from '../features/items/ItemColorControl';
 import { useAnchoredPopupPosition } from '../hooks/useAnchoredPopupPosition';
 import { useInterfaceScale } from '../hooks/useInterfaceSize';
@@ -331,7 +331,7 @@ export default function Sidebar({
   onRenameSelectedBoard,
   onMoreSelectedBoard,
   onBackToTools,
-  onMoreSelectedNote,
+  onMoreSelectedItem,
   onRenameSelectedItem,
   selectedLines = null,
   onLineChange,
@@ -550,15 +550,16 @@ export default function Sidebar({
       shared: linkToolbarControls,
       reaction: selectedItemReactionControl,
       noteActions,
+      TableEditorFormatMenu,
       extra: null,
       disabled,
       pending: itemReactionPending,
       canWrite: itemReactionCanWrite,
-      onMore: onMoreSelectedNote,
+      onMore: onMoreSelectedItem,
       onRename: onRenameSelectedItem
     };
 
-    const formatting = activeEditor && activeEditorMode !== 'table-title' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor}
+    const formatting = activeEditor && activeEditorMode !== 'table-title' && activeEditorMode !== 'table' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor}
       commentAction={presentation?.type === 'note' ? noteActions.comment : undefined}
       moreActions={presentation?.type === 'note' ? <NoteExtraActions slots={{ ...cardSlots, formatting: null }} /> : undefined}
       showInsert={activeEditorMode === 'note'} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={presentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} /> : null;
@@ -572,11 +573,12 @@ export default function Sidebar({
     </div>;
   }
 
+  const useSelectedTableRail = presentation?.type === 'table' && (!activeEditor || activeEditorMode === 'table');
   const getItemPanelKey = () => {
     if (selectedLines?.length) return 'lines';
     if (multiSelectionActive) return 'multi';
     if (selectedBoard) return `board:${selectedBoard.id}`;
-    if (activeEditor) return presentation?.type === 'note' ? `note-editor:${presentation.key}` : 'editor';
+    if (activeEditor && !useSelectedTableRail) return presentation?.type === 'note' ? `note-editor:${presentation.key}` : 'editor';
     return presentation?.type === 'note' ? `note:${presentation.key}` : presentation ? `item:${presentation.type}` : 'link';
   };
 
@@ -609,7 +611,7 @@ export default function Sidebar({
         suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard}
         onMore={onMoreSelectedBoard} />
     });
-    if (activeEditor) return <div className="flex w-full flex-col items-center gap-1.25">
+    if (activeEditor && !useSelectedTableRail) return <div className="flex w-full flex-col items-center gap-1.25">
       {cardSidebar ? cardSidebar.editing(cardSlots) : <>{linkToolbarControls}{cardColorControl}{cardSlots.formatting}</>}
     </div>;
     if (presentation) return <div className="flex w-full flex-col items-center gap-1.25">

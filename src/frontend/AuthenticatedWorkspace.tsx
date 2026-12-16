@@ -5391,7 +5391,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 gridSize={gridSize}
                 boardImages={boardImages}
                 contextContainer={contextMenu.columnId && allItems.find((item: any) => item.id === contextMenu.columnId)}
-                sidebarNoteGitHub={contextMenu.sidebarNoteAnchor && contextItem?.id === selectedItemPresentation?.itemId
+                sidebarNoteGitHub={contextMenu.sidebarCardAnchor && contextItem?.type === 'note' && contextItem.id === selectedItemPresentation?.itemId
                   ? getSidebarGitHubProps() : undefined}
                 allowTrashShortcut={!drawingMode && !boardTemplates.open && !getBoardKeyboardShortcutsDisabled(true)}
                 onClose={closeContextMenu}
@@ -5642,19 +5642,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onRenameSelectedItem={() => {
                   if (selectedItemPresentation?.type === 'column' && !selectedItemPresentation.containerId) setEditingItemId(selectedItemPresentation.itemId);
                 }}
-                onMoreSelectedNote={(event: any, selectedNote = false) => {
-                  if (!selectedItemPresentation || selectedItemPresentation.containerId) return;
-                  if (selectedItemPresentation.type !== 'note' && selectedItemPresentation.type !== 'column') return;
-                  if (selectedNote && (isReadOnly || selectedItemIds.length !== 1 || selectedItemIds[0] !== selectedItemPresentation.itemId)) return;
+                onMoreSelectedItem={(event: React.MouseEvent<HTMLElement>, fromSelectedCard = false) => {
+                  if (!selectedItemPresentation || isReadOnly) return;
+                  const { itemId, containerId, type } = selectedItemPresentation;
+                  if (type !== 'note' && type !== 'column' && type !== 'table') return;
+                  if (containerId && (type !== 'table' || nestedSelection?.columnId !== containerId || nestedSelection?.cardId !== itemId)) return;
+                  if (fromSelectedCard && !containerId && (selectedItemIds.length !== 1 || selectedItemIds[0] !== itemId)) return;
                   const rect = event.currentTarget.getBoundingClientRect();
                   setContextMenu({
                     visible: true,
                     x: rect.right + 4,
                     y: rect.top,
-                    itemId: selectedItemPresentation.itemId,
-                    columnId: null,
-                    sidebarColumnMenu: selectedItemPresentation.type === 'column',
-                    sidebarNoteAnchor: selectedNote && selectedItemPresentation.type === 'note' ? event.currentTarget : undefined
+                    itemId,
+                    columnId: containerId || null,
+                    sidebarColumnMenu: type === 'column',
+                    sidebarCardAnchor: fromSelectedCard ? event.currentTarget : undefined
                   });
                 }}
                 onMoreSelectedBoard={(event: any) => {

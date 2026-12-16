@@ -686,6 +686,24 @@
   align-items: center;
 }
 
+.mila-table-rail {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mila-table-rail .mila-link-toolbar-control {
+  height: 64px;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+}
+
+.mila-responsive-sidebar[data-toolbar-size='small'] .mila-table-rail .mila-link-toolbar-control {
+  height: 55px;
+}
+
 .mila-link-toolbar-control {
   padding: var(--mila-toolbar-row-padding);
 }

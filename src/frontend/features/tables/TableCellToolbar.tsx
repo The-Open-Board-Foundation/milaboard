@@ -4,19 +4,23 @@ import { usePopupPosition } from '../../hooks/usePopupPosition';
 import {
   AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter,
   AlignVerticalJustifyEnd, AlignVerticalJustifyStart, FunctionSquare,
-  Ellipsis, PaintBucket, SlidersHorizontal, Type, type LucideIcon
+  PaintBucket, SlidersHorizontal, SquarePlus, TableColumnsSplit, Type, type LucideIcon
 } from 'lucide-react';
 import { TABLE_CELL_TYPES } from '../../../shared/domain/tableContent';
 import { ITEM_ACCENT_PRESETS } from '../../../shared/domain/itemColor';
 import { getTableCellFormat, isTableNumericCellType } from '../../../shared/domain/tableCellFormat';
 import ContextMenuSurface from '../../components/ContextMenuSurface';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
+import { Kbd } from '../../components/ContextMenuActionRows';
+import SidebarActionControl from '../../components/SidebarActionControl';
+import SidebarMoreIcon from '../../components/SidebarMoreIcon';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
 import TableNumberFormatControls from './TableNumberFormatControls';
 import TableDateFormatControls from './TableDateFormatControls';
 import TextMarkPalette from '../notes/TextMarkPalette';
+import { useNoteEditing } from '../notes/useNoteEditing';
 import { ICON_SIZE } from '../../lib/uiScale';
-import type { SidebarPresentation } from '../../tools/cardConfiguration';
+import type { CardSidebarSlots, SidebarPresentation } from '../../tools/cardConfiguration';
 import type { TableCellFormat } from './tableTypes';
 
 const CELL_TYPE_LABELS: Record<string, string> = Object.freeze({
@@ -36,7 +40,7 @@ function TableToolPopover({ name, open, anchorRef, onClose, children }: TableToo
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   usePopupPosition({ open, popupRef: surfaceRef, anchorRef });
   useLayoutEffect(() => {
-    if (open) focusFirstMenuControl(surfaceRef.current);
+    if (open && !surfaceRef.current?.contains(document.activeElement)) focusFirstMenuControl(surfaceRef.current);
   }, [open]);
 
   useEffect(() => {
@@ -61,7 +65,8 @@ function TableToolPopover({ name, open, anchorRef, onClose, children }: TableToo
 
   if (!open || typeof document === 'undefined') return null;
   return createPortal(
-    <ContextMenuSurface ref={surfaceRef} data-note-toolbar className="fixed z-menu w-60"
+    <ContextMenuSurface ref={surfaceRef} data-note-toolbar className="fixed z-menu w-60 max-w-[var(--mila-popup-max-width)] overflow-y-auto"
+      style={{ maxHeight: 'var(--mila-popup-max-height)' }}
       aria-label={`${name} options`}
       onPointerDown={event => event.stopPropagation()}
       onKeyDown={event => handleContextMenuKeyDown(event, surfaceRef.current, { onClose: () => onClose?.() })}>
@@ -72,7 +77,8 @@ function TableToolPopover({ name, open, anchorRef, onClose, children }: TableToo
 }
 
 type TableActionName = 'setCellTextColor' | 'setCellHighlight' | 'setCellType' | 'setCellNumberFormat'
-  | 'setCellDateFormat' | 'setCellBackground' | 'editFormula' | 'setCellAlignment' | 'insertColumn' | 'insertRow';
+  | 'setCellDateFormat' | 'setCellBackground' | 'editFormula' | 'setCellAlignment' | 'insertColumn' | 'insertRow'
+  | 'clearCells' | 'deleteRow' | 'deleteColumn';
 type TableMenuName = 'text-style' | 'cell-type' | 'color' | 'alignment' | 'structure';
 type TableToolName = TableActionName | TableMenuName;
 type TableActions = { [name in TableActionName]?: (...args: unknown[]) => unknown };
@@ -81,7 +87,12 @@ interface TablePresentation extends SidebarPresentation, TableActions {
   key?: string;
   itemId?: string;
   selectionSignature?: string;
-  editingCell?: boolean;
+  selectedRows?: number;
+  selectedColumns?: number;
+  canDeleteRow?: boolean;
+  canDeleteColumn?: boolean;
+  canInsertRow?: boolean;
+  canInsertColumn?: boolean;
   cellType?: string;
   cellTextColor?: string | null;
   cellHighlight?: string | null;
@@ -178,17 +189,26 @@ function CellColorMenu({ backgroundColor, customColor, setCustomColor, applyMenu
 }
 
 /** Table cell actions are supplied by the selected table-cell presentation. */
-export default function TableCellToolbar({ presentation }: { presentation: TablePresentation }) {
+export default function TableCellToolbar({ presentation, EditorFormatMenu }: {
+  presentation: TablePresentation;
+  EditorFormatMenu?: CardSidebarSlots['TableEditorFormatMenu'];
+}) {
   const [openMenu, setOpenMenu] = useState<{ name: TableMenuName; identity: string; session: number } | null>(null);
   const [customColor, setCustomColor] = useState('#ffffff');
+  const [openLink, setOpenLink] = useState(false);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
+  const textStyleAnchor = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef(false);
   const popoverSessionRef = useRef(0);
   const presentationIdentity = getPresentationIdentity(presentation);
+  const { activeEditor, activeEditorMode, activeEditorActions } = useNoteEditing();
+  const cellEditor = EditorFormatMenu && activeEditorMode === 'table'
+    && activeEditorActions.itemPresentationKey === presentation.key ? activeEditor : null;
   const [renderedIdentity, setRenderedIdentity] = useState(presentationIdentity);
   if (renderedIdentity !== presentationIdentity) {
     setRenderedIdentity(presentationIdentity);
     setOpenMenu(null);
+    setOpenLink(false);
   }
   const presentationIdentityRef = useRef(presentationIdentity);
   useLayoutEffect(() => {
@@ -203,20 +223,39 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
     popoverSessionRef.current += 1;
     restoreFocusRef.current = restoreFocus;
     setOpenMenu(null);
+    setOpenLink(false);
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (openMenu || !restoreFocusRef.current) return;
     restoreFocusRef.current = false;
-    requestAnimationFrame(() => anchorRef.current?.focus({ preventScroll: true }));
+    anchorRef.current?.focus({ preventScroll: true });
   }, [openMenu]);
+
+  useEffect(() => {
+    if (!cellEditor) return;
+    const openEditorLink = (event: Event) => {
+      if (!(event instanceof CustomEvent) || event.detail?.editor !== cellEditor || !textStyleAnchor.current) return;
+      anchorRef.current = textStyleAnchor.current;
+      const session = ++popoverSessionRef.current;
+      setOpenLink(true);
+      setOpenMenu({ name: 'text-style', identity: presentationIdentity, session });
+    };
+    window.addEventListener('milaboard:note-link', openEditorLink);
+    return () => window.removeEventListener('milaboard:note-link', openEditorLink);
+  }, [cellEditor, presentationIdentity]);
 
   if (!presentation || presentation.type !== 'table' || !presentation.cellSelected) return null;
   const effectiveOpenMenu = renderedIdentity === presentationIdentity
     && openMenu?.identity === presentationIdentity ? openMenu.name : null;
 
   const disabled = (name: TableActionName) => typeof presentation[name] !== 'function';
+  const insertRowDisabled = disabled('insertRow') || !presentation.canInsertRow;
+  const insertColumnDisabled = disabled('insertColumn') || !presentation.canInsertColumn;
+  const rowLabel = (presentation.selectedRows ?? 1) > 1 ? 'rows' : 'row';
+  const columnLabel = (presentation.selectedColumns ?? 1) > 1 ? 'columns' : 'column';
   const toggleMenu = (name: TableMenuName, event: MouseEvent<HTMLButtonElement>) => {
     anchorRef.current = event.currentTarget;
+    setOpenLink(false);
     const session = ++popoverSessionRef.current;
     setOpenMenu(current => current?.identity === presentationIdentity
       && current.session === session - 1 && current.name === name
@@ -231,19 +270,14 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
       // Keep the menu open when the requested action fails.
     }
   };
-  const toolButton = (name: TableToolName, label: string, Icon: LucideIcon, opensMenu: boolean, isDisabled = false, args: unknown[] = []) => (
-    <button key={name} type="button" data-note-toolbar
-      aria-label={label} title={label} aria-haspopup={opensMenu ? 'menu' : undefined}
-      aria-expanded={opensMenu ? effectiveOpenMenu === name : undefined}
-      disabled={isDisabled} onPointerDown={event => event.preventDefault()}
-      onClick={event => {
-        if (!isMenuName(name)) void run(name, ...args);
-        else if (opensMenu) toggleMenu(name, event);
-      }}
-      className="flex min-h-9 w-full shrink-0 flex-col items-center justify-center gap-1 rounded px-1 py-1 text-center text-ui-2xs leading-tight hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40">
-      <Icon size={ICON_SIZE.md} strokeWidth={1.8} />
-      <span>{label}</span>
-    </button>
+  const toolButton = (name: TableToolName, label: string, Icon: LucideIcon, isDisabled = false, args: unknown[] = []) => (
+    <SidebarActionControl key={name} label={label} title={label} Icon={Icon} disabled={isDisabled} preserveFocus
+      buttonRef={name === 'text-style' ? textStyleAnchor : undefined}
+      menuExpanded={isMenuName(name) ? effectiveOpenMenu === name : undefined}
+      onToggle={(event: MouseEvent<HTMLButtonElement>) => {
+        if (isMenuName(name)) toggleMenu(name, event);
+        else void run(name, ...args);
+      }} />
   );
   const applyMenuAction = async (name: TableActionName, ...args: unknown[]) => {
     const session = popoverSessionRef.current;
@@ -273,27 +307,26 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
     }
   };
   return (
-    <div className="flex w-full flex-col items-center gap-1 px-1" aria-label="Table cell tools" data-note-toolbar>
-      {!presentation.editingCell && <>
-        {toolButton('text-style', 'Text style', Type, true, disabled('setCellTextColor') || disabled('setCellHighlight'))}
-        <TableToolPopover name="Text style" open={effectiveOpenMenu === 'text-style'} anchorRef={anchorRef} onClose={closeMenu}>
-          <TextMarkPalette variant="table" textColor={presentation.cellTextColor} highlight={presentation.cellHighlight}
-            onTextColor={(color: string | null) => applyMenuAction('setCellTextColor', color)}
-            onHighlight={(color: string | null) => applyMenuAction('setCellHighlight', presentation.cellHighlight === color ? null : color)} />
-        </TableToolPopover>
-      </>}
-      {toolButton('cell-type', 'Cell type', SlidersHorizontal, true, disabled('setCellType'))}
+    <div className="mila-table-rail" role="group" aria-label="Table cell tools" data-note-toolbar>
+      {toolButton('text-style', 'Text style', Type, !cellEditor && (disabled('setCellTextColor') || disabled('setCellHighlight')))}
+      <TableToolPopover name="Text style" open={effectiveOpenMenu === 'text-style'} anchorRef={anchorRef} onClose={closeMenu}>
+        {cellEditor && EditorFormatMenu ? <EditorFormatMenu editor={cellEditor} openLink={openLink} onClose={closeMenu} />
+          : <TextMarkPalette variant="table" textColor={presentation.cellTextColor} highlight={presentation.cellHighlight}
+          onTextColor={(color: string | null) => applyMenuAction('setCellTextColor', color)}
+          onHighlight={(color: string | null) => applyMenuAction('setCellHighlight', presentation.cellHighlight === color ? null : color)} />}
+      </TableToolPopover>
+      {toolButton('cell-type', 'Cell type', SlidersHorizontal, disabled('setCellType'))}
       <TableToolPopover name="Cell type" open={effectiveOpenMenu === 'cell-type'} anchorRef={anchorRef} onClose={closeMenu}>
         <CellTypeMenu presentation={presentation} presentationIdentity={presentationIdentity} applyMenuAction={applyMenuAction} />
       </TableToolPopover>
 
-      {toolButton('color', 'Color', PaintBucket, true, disabled('setCellBackground'))}
+      {toolButton('color', 'Color', PaintBucket, disabled('setCellBackground'))}
       <TableToolPopover name="Cell color" open={effectiveOpenMenu === 'color'} anchorRef={anchorRef} onClose={closeMenu}>
         <CellColorMenu backgroundColor={presentation.backgroundColor} customColor={customColor} setCustomColor={setCustomColor} applyMenuAction={applyMenuAction} />
       </TableToolPopover>
 
-      {!presentation.editingCell && toolButton('editFormula', 'Formula', FunctionSquare, false, disabled('editFormula'))}
-      {toolButton('alignment', 'Alignment', AlignCenter, true, disabled('setCellAlignment'))}
+      {toolButton('editFormula', 'Formula', FunctionSquare, disabled('editFormula'))}
+      {toolButton('alignment', 'Alignment', AlignCenter, disabled('setCellAlignment'))}
       <TableToolPopover name="Cell alignment" open={effectiveOpenMenu === 'alignment'} anchorRef={anchorRef} onClose={closeMenu}>
         {([
           { Icon: AlignLeft, text: 'Align left', axis: 'textAlign', value: 'left' },
@@ -307,15 +340,32 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
           onClick={() => applyMenuAction('setCellAlignment', axis, value)}><Icon size={ICON_SIZE.md} />{text}</ContextMenuRow>)}
       </TableToolPopover>
 
-      {!presentation.editingCell && <>
-        {toolButton('structure', 'More', Ellipsis, true, disabled('insertRow') && disabled('insertColumn'))}
-        <TableToolPopover name="Table structure" open={effectiveOpenMenu === 'structure'} anchorRef={anchorRef} onClose={closeMenu}>
-          <ContextMenuRow disabled={disabled('insertRow')} onClick={() => applyMenuAction('insertRow', 'above')}>Add row above</ContextMenuRow>
-          <ContextMenuRow disabled={disabled('insertRow')} onClick={() => applyMenuAction('insertRow', 'below')}>Add row below</ContextMenuRow>
-          <ContextMenuRow disabled={disabled('insertColumn')} onClick={() => applyMenuAction('insertColumn', 'left')}>Add column left</ContextMenuRow>
-          <ContextMenuRow disabled={disabled('insertColumn')} onClick={() => applyMenuAction('insertColumn', 'right')}>Add column right</ContextMenuRow>
-        </TableToolPopover>
-      </>}
+      {toolButton('insertColumn', `Add ${columnLabel}`, TableColumnsSplit, insertColumnDisabled, ['right'])}
+      {toolButton('insertRow', `Add ${rowLabel}`, SquarePlus, insertRowDisabled, ['below'])}
+      <button type="button" className="mila-sidebar-more-button" aria-label="More table cell actions" title="More table cell actions"
+        aria-haspopup="menu" aria-expanded={effectiveOpenMenu === 'structure'}
+        disabled={insertRowDisabled && insertColumnDisabled && disabled('clearCells')}
+        onPointerDown={event => event.preventDefault()} onClick={event => toggleMenu('structure', event)}>
+        <SidebarMoreIcon />
+      </button>
+      <TableToolPopover name="Table structure" open={effectiveOpenMenu === 'structure'} anchorRef={anchorRef} onClose={closeMenu}>
+        <ContextMenuRow disabled={insertRowDisabled} aria-keyshortcuts="Alt+ArrowUp" onClick={() => applyMenuAction('insertRow', 'above')}>
+          <span>Add {rowLabel} above</span><span className="ml-auto"><Kbd>Alt</Kbd> <Kbd>↑</Kbd></span>
+        </ContextMenuRow>
+        <ContextMenuRow disabled={insertColumnDisabled} aria-keyshortcuts="Alt+ArrowLeft" onClick={() => applyMenuAction('insertColumn', 'left')}>
+          <span>Add {columnLabel} left</span><span className="ml-auto"><Kbd>Alt</Kbd> <Kbd>←</Kbd></span>
+        </ContextMenuRow>
+        <ContextMenuDivider />
+        <ContextMenuRow disabled={disabled('clearCells')} onClick={() => applyMenuAction('clearCells')}>
+          {presentation.selectedRows === 1 && presentation.selectedColumns === 1 ? 'Clear cell' : 'Clear cells'}
+        </ContextMenuRow>
+        <ContextMenuRow disabled={!presentation.canDeleteRow || disabled('deleteRow')} onClick={() => applyMenuAction('deleteRow')}>
+          Delete {rowLabel}
+        </ContextMenuRow>
+        <ContextMenuRow disabled={!presentation.canDeleteColumn || disabled('deleteColumn')} onClick={() => applyMenuAction('deleteColumn')}>
+          Delete {columnLabel}
+        </ContextMenuRow>
+      </TableToolPopover>
     </div>
   );
 }

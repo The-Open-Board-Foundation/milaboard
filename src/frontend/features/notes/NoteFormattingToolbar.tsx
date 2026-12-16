@@ -94,6 +94,51 @@ function LinkMenuContent({ editor, inputRef, value, error, onChange, onSave, onC
   </div>;
 }
 
+export function TableEditorFormatMenu({ editor, openLink, onClose }: { editor: any; openLink: boolean; onClose: () => void }) {
+  useEditorRevision(editor);
+  const [editingLink, setEditingLink] = useState(openLink);
+  const [value, setValue] = useState(() => editor.getAttributes('link')?.href || '');
+  const [error, setError] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const showLink = openLink || editingLink;
+  useLayoutEffect(() => {
+    if (showLink) inputRef.current?.focus();
+  }, [showLink]);
+  const saveLink = () => {
+    const href = value.trim();
+    if (href && !isSafeNoteLink(href)) {
+      setError('Enter a valid http, https, or email link.');
+      return;
+    }
+    const chain = editor.chain().focus().extendMarkRange('link');
+    if (href) chain.setLink({ href }).run();
+    else chain.unsetLink().run();
+    onClose();
+  };
+  return <>
+    {actions.map(({ label, icon: Icon, run, active }) => <ContextMenuRow key={label} role="menuitemcheckbox" aria-checked={active(editor)}
+      onPointerDown={(event: React.PointerEvent) => event.preventDefault()} onClick={() => { run(editor); onClose(); }}>
+      <Icon size={ICON_SIZE.md} aria-hidden="true" />{label}
+    </ContextMenuRow>)}
+    <ContextMenuRow aria-expanded={showLink} onClick={() => setEditingLink(true)}><Link2 size={ICON_SIZE.md} aria-hidden="true" />Link</ContextMenuRow>
+    {showLink && <div onKeyDown={event => {
+      event.stopPropagation();
+      if (event.key === 'Enter' && event.target === inputRef.current && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        saveLink();
+      }
+    }}>
+      <LinkMenuContent editor={editor} inputRef={inputRef} value={value} error={error}
+        onChange={(next: string) => { setValue(next); setError(''); }} onSave={saveLink} onClose={onClose} />
+    </div>}
+    <ContextMenuDivider />
+    <StyleMenuContent editor={editor} mode="table" onMarkColor={(mark: string, color: string | null) => {
+      applyEditorMarkColor(editor, 'table', mark, color);
+      onClose();
+    }} />
+  </>;
+}
+
 const PRIMARY_ORDER = ['Bold', 'Italic', 'Strikethrough', 'Bulleted list', 'Numbered list', 'Align center', 'Link', 'Comment'];
 const RAIL_PRIORITY = ['Bold', 'Italic', 'Bulleted list', 'Comment', 'Numbered list', 'Align center', 'Link', 'Strikethrough'];
 const OVERFLOW_ORDER = ['Inline code', 'Underline', 'Strikethrough', 'Align center', 'Link', 'Numbered list', 'Bulleted list', 'Italic', 'Bold', 'Comment', 'Indent', 'Outdent'];

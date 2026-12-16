@@ -1,6 +1,7 @@
 import type { CardToolbarId } from '../../shared/domain/toolbar';
 import type { BoardItemType } from '../../shared/domain/itemTypes';
 import type { ComponentType, ElementType, MouseEvent, ReactNode } from 'react';
+import type { Editor } from '@tiptap/core';
 
 /** Presentation state for the selected item. Fields depend on the card type. */
 export interface SidebarPresentation {
@@ -28,13 +29,14 @@ export interface CardSidebarSlots {
   color: ReactNode;
   shared: ReactNode;
   formatting: ReactNode;
+  TableEditorFormatMenu?: ComponentType<{ editor: Editor; openLink: boolean; onClose: () => void }>;
   reaction: ReactNode;
   noteActions?: { labels: ReactNode; comment: ReactNode; github: ReactNode };
   extra: ReactNode;
   disabled: boolean;
   pending: boolean;
   canWrite: boolean;
-  onMore: (event: MouseEvent<HTMLElement>, selectedNote?: boolean) => void;
+  onMore: (event: MouseEvent<HTMLElement>, fromSelectedCard?: boolean) => void;
   onRename?: () => void;
 }
 

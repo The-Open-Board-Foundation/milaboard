@@ -2,6 +2,9 @@ import TableCellToolbar from '../../features/tables/TableCellToolbar';
 import TableMetadataToolbar from '../../features/tables/TableMetadataToolbar';
 import TablePreview from './TablePreview';
 import LazyTableCardRenderer from '../../features/tables/LazyTableCard';
+import SidebarMoreIcon from '../../components/SidebarMoreIcon';
+import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
+import { useDismissNoteToolbarPopup } from '../../features/notes/noteToolbarPopups';
 import type { CardProps, CardSidebarSlots } from '../cardConfiguration';
 
 export function TableCardView({ item, ctx }: CardProps) {
@@ -11,9 +14,24 @@ export function TableCardView({ item, ctx }: CardProps) {
 }
 
 export function TableSelectedSidebar(slots: CardSidebarSlots) {
-  return slots.presentation.cellSelected ? <>{slots.shared}<TableCellToolbar presentation={slots.presentation} /></> : <>{slots.shared}<TableMetadataToolbar presentation={slots.presentation} /></>;
+  if (slots.presentation.cellSelected) return <TableCellToolbar presentation={slots.presentation}
+    EditorFormatMenu={slots.TableEditorFormatMenu} />;
+  return <NoteToolbarPopupScope><TableCardRail {...slots} /></NoteToolbarPopupScope>;
+}
+
+function TableCardRail(slots: CardSidebarSlots) {
+  const dismissPopup = useDismissNoteToolbarPopup();
+  return <div className="mila-table-rail">
+    {slots.noteActions?.labels}{slots.reaction}{slots.noteActions?.comment}
+    <TableMetadataToolbar presentation={slots.presentation} />
+    <button type="button" className="mila-sidebar-more-button" data-note-toolbar
+      title="More table actions" aria-label="More table actions" aria-haspopup="menu" disabled={slots.disabled}
+      onClick={event => { if (dismissPopup?.() !== false) slots.onMore(event, true); }}><SidebarMoreIcon /></button>
+  </div>;
 }
 
 export function TableEditingSidebar(slots: CardSidebarSlots) {
-  return <>{slots.mode === 'table-title' && <TableMetadataToolbar presentation={slots.presentation} />}{slots.mode === 'table' && <TableCellToolbar presentation={slots.presentation} />}{slots.reaction}{slots.formatting}</>;
+  return <>{slots.mode === 'table-title' && <TableMetadataToolbar presentation={slots.presentation} />}
+    {slots.mode === 'table' && <TableCellToolbar presentation={slots.presentation} EditorFormatMenu={slots.TableEditorFormatMenu} />}
+    {!slots.presentation.cellSelected && slots.reaction}{slots.formatting}</>;
 }

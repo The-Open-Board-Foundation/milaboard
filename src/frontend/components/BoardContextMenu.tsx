@@ -132,7 +132,14 @@ export default function BoardContextMenu({
   };
 
   const renderEditableMenuRows = () => {
-    if (sidebarNoteAnchor && contextItem?.type === 'note' && !isNestedMenu) return (
+    if (sidebarCardAnchor && contextItem?.type === 'table') return (
+      <div className="w-full">
+        <LockActionRow locked={Boolean(contextItem.data?.locked)} disabled={contextContainerLocked} onToggleLock={onToggleLock} />
+        <FlatLayerActionRows selectionHasUnsorted={stackBlocked} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+        <ItemMetadataFooter data={contextItem.data} />
+      </div>
+    );
+    if (sidebarCardAnchor && contextItem?.type === 'note' && !isNestedMenu) return (
       <NoteSidebarMenu item={contextItem} onConvert={onConvertNoteOrDocument} onToggleLock={onToggleLock}
         selectionHasUnsorted={stackBlocked} onSendToFront={onSendToFront} onSendToBack={onSendToBack}
         github={sidebarNoteGitHub && <GitHubAttachmentsControl {...sidebarNoteGitHub} menu />} />
@@ -222,8 +229,8 @@ export default function BoardContextMenu({
   );
 
   const menuRef = useRef(null);
-  const sidebarNoteAnchor = contextMenu.sidebarNoteAnchor as HTMLElement | undefined;
-  usePopupPosition({ popupRef: menuRef, anchorElement: sidebarNoteAnchor, gap: 4, x: contextMenu.x, y: contextMenu.y });
+  const sidebarCardAnchor = contextMenu.sidebarCardAnchor as HTMLElement | undefined;
+  usePopupPosition({ popupRef: menuRef, anchorElement: sidebarCardAnchor, gap: 4, x: contextMenu.x, y: contextMenu.y });
   const isBoardItemMenu = Boolean(contextMenu.itemId && isBoardReferenceType(contextItem?.type));
   const isNestedMenu = Boolean(contextMenu.columnId);
   const isItemMenu = Boolean(contextMenu.itemId);
@@ -233,7 +240,7 @@ export default function BoardContextMenu({
   const itemMenu = cardMenus[contextItem?.type];
   const boardColorInputValue = getBoardColorInputValue(boardBackgroundColor);
   useLayoutEffect(() => {
-    const opener = sidebarNoteAnchor ?? document.activeElement;
+    const opener = sidebarCardAnchor ?? document.activeElement;
     focusFirstMenuControl(menuRef.current);
     return () => {
       const restoreFocus = () => {
@@ -241,17 +248,17 @@ export default function BoardContextMenu({
           opener.focus({ preventScroll: true });
         }
       };
-      if (sidebarNoteAnchor) queueMicrotask(restoreFocus);
+      if (sidebarCardAnchor) queueMicrotask(restoreFocus);
       else requestAnimationFrame(restoreFocus);
     };
-  }, [sidebarNoteAnchor]);
+  }, [sidebarCardAnchor]);
 
   const handleMenuKeyDown = (event: any) => handleContextMenuKeyDown(event, menuRef.current, { onClose });
 
   return (
     <>
       <div className="fixed inset-0 z-panel" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
-      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={sidebarNoteAnchor ? 'Note actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
+      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={sidebarCardAnchor ? contextItem?.type === 'table' ? 'Table actions' : 'Note actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
         {renderMenuRows()}
       </ContextMenuSurface>
     </>

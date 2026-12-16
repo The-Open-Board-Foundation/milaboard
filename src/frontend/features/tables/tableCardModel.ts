@@ -2,7 +2,7 @@ import type { ItemData } from '../../tools/cardConfiguration';
 import type { NoteNode } from '../notes/noteTypes';
 import type { EditingCell, SelectionBounds, TableCell, TableColumn, TableData, TableRow } from './tableTypes';
 import { createNoteContent, getNoteText } from '../../../shared/domain/noteContent';
-import { patchTableCells, setTableCellContent } from '../../../shared/domain/tableContent';
+import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, patchTableCells, setTableCellContent } from '../../../shared/domain/tableContent';
 import { applyTableDateInput } from '../../../shared/domain/tableDateInputCell';
 import { getTableCellBold, getTableCellHighlight, getTableCellTextColor, getTableCellTextStyle, normalizeTableCellTextStyle, replaceTableCellText, withTableCellContent } from '../../../shared/domain/tableTextStyle';
 import { getTableCellFormat, isTableNumericCellType, validateTableCellFormat } from '../../../shared/domain/tableCellFormat';
@@ -217,6 +217,12 @@ export const selectedCellFields = (selectedCell: TableCell | null, bounds: Selec
     backgroundColor: selectedCell?.backgroundColor || null,
     textAlign: selectedCell?.textAlign || 'left',
     verticalAlign: selectedCell?.verticalAlign || 'top',
+    selectedRows,
+    selectedColumns,
+    canInsertRow: selectedRows > 0 && counts.rows + selectedRows <= MAX_TABLE_ROWS
+      && (counts.rows + selectedRows) * counts.columns <= MAX_TABLE_CELLS,
+    canInsertColumn: selectedColumns > 0 && counts.columns + selectedColumns <= MAX_TABLE_COLUMNS
+      && counts.rows * (counts.columns + selectedColumns) <= MAX_TABLE_CELLS,
     canDeleteRow: counts.rows > selectedRows && counts.focusRow >= 0,
     canDeleteColumn: counts.columns > selectedColumns && counts.focusColumn >= 0
   };

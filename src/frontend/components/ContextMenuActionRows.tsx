@@ -33,8 +33,8 @@ export const RenameActionRow = ({ item, onRename }: any) => (
   <ContextMenuRow onClick={() => onRename(item)}><span>Rename</span><span className="ml-auto"><Kbd>Return</Kbd></span></ContextMenuRow>
 );
 
-export const LockActionRow = ({ locked, onToggleLock }: any) => (
-  <ContextMenuRow role="menuitemcheckbox" aria-checked={Boolean(locked)} onClick={onToggleLock}>
+export const LockActionRow = ({ locked, disabled, onToggleLock }: any) => (
+  <ContextMenuRow role="menuitemcheckbox" aria-checked={Boolean(locked)} disabled={disabled} onClick={onToggleLock}>
     <span>Lock Position</span>{locked && <Check size={ICON_SIZE.md} className="ml-auto" aria-hidden="true" />}
   </ContextMenuRow>
 );

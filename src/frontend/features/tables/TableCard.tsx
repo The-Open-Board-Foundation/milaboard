@@ -422,8 +422,10 @@ export function TableCard({ item, ctx }: CardProps) {
   const selectedNumberFormat = useMemo(() => summarizeSelectedNumberFormat(cellGrid, selectedBounds, selectedCell), [cellGrid, selectedBounds, selectedCell]);
   const selectedDateFormat = useMemo(() => summarizeSelectedDateFormat(cellGrid, selectedBounds, selectedCell), [cellGrid, selectedBounds, selectedCell]);
   useEffect(() => {
-    if (selected && !selectedBounds) setTableSelection(null);
-  }, [selected, selectedBounds, setTableSelection]);
+    if (!selected || selectedBounds) return;
+    setTableSelection(null);
+    if (isSelected && document.activeElement === document.body) rootRef.current?.focus({ preventScroll: true });
+  }, [isSelected, selected, selectedBounds, setTableSelection]);
   const entryCallbacksRef = useRef<Record<string, unknown> | null>(null);
   const editFormula = useCallback(async () => {
     if (readOnly || !isSingleCell(selectedBounds)) return false;
@@ -447,8 +449,10 @@ export function TableCard({ item, ctx }: CardProps) {
 
   const focusSelection = useCallback(() => {
     requestAnimationFrame(() => {
-      const selectedCell = rootRef.current?.querySelector('[role="gridcell"][tabindex="0"]');
-      if (selectedCell instanceof HTMLElement) selectedCell.focus({ preventScroll: true });
+      if (!latestRef.current.isSelected) return;
+      const owner = rootRef.current;
+      const cell = owner?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]');
+      (cell ?? owner)?.focus({ preventScroll: true });
     });
   }, []);
   const finishCellAndRestoreFocus = async () => {
@@ -502,7 +506,7 @@ export function TableCard({ item, ctx }: CardProps) {
   }), [activeDateEditing, cellActions, columns.length, ctx.columnId, data.showCaption, data.showTitle, editing, editingMetadata, editFormula, finishCell, finishDateEditing, focusSelection, isSelected, item.id, readOnly, rows.length, selectedBounds, selectedCell, selectedCellBold, selectedCellTextStyle, selectedDateFormat, selectedNumberFormat, selectionColumnIndex, selectionRowIndex, tableLocale, tableSelection.signature, toggleCaption, toggleTitle]);
   useLayoutEffect(() => { entryCallbacksRef.current = cellPresentation; }, [cellPresentation]);
   const presentationEntry = useMemo(() => ({
-    type: 'table', itemId: item.id, containerId: ctx.columnId || null,
+    type: 'table', key: itemPresentationKey, itemId: item.id, containerId: ctx.columnId || null,
     get selectionSignature() { return entryCallbacksRef.current?.selectionSignature || ''; },
     get editingMetadata() { return entryCallbacksRef.current?.editingMetadata || null; },
     get titleVisible() { return entryCallbacksRef.current?.titleVisible === true; },
@@ -532,6 +536,10 @@ export function TableCard({ item, ctx }: CardProps) {
     get verticalAlign() { return entryCallbacksRef.current?.verticalAlign || 'top'; },
     get canDeleteRow() { return entryCallbacksRef.current?.canDeleteRow || false; },
     get canDeleteColumn() { return entryCallbacksRef.current?.canDeleteColumn || false; },
+    get selectedRows() { return entryCallbacksRef.current?.selectedRows ?? 0; },
+    get selectedColumns() { return entryCallbacksRef.current?.selectedColumns ?? 0; },
+    get canInsertRow() { return entryCallbacksRef.current?.canInsertRow ?? false; },
+    get canInsertColumn() { return entryCallbacksRef.current?.canInsertColumn ?? false; },
     get setCellType() { return entryCallbacksRef.current?.setCellType; },
     get setCellNumberFormat() { return entryCallbacksRef.current?.setCellNumberFormat; },
     get setCellDateFormat() { return entryCallbacksRef.current?.setCellDateFormat; },
@@ -550,7 +558,7 @@ export function TableCard({ item, ctx }: CardProps) {
     get pasteCells() { return entryCallbacksRef.current?.pasteCells; },
     get pasteValues() { return entryCallbacksRef.current?.pasteValues; },
     get editFormula() { return entryCallbacksRef.current?.editFormula; }
-  }), [ctx.columnId, item.id]);
+  }), [ctx.columnId, item.id, itemPresentationKey]);
   useLayoutEffect(() => {
     if (!itemPresentationActions || !itemPresentationKey) return undefined;
     itemPresentationActions.registerItemPresentation(itemPresentationKey, presentationEntry);

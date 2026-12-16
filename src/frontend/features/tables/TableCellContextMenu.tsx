@@ -13,6 +13,10 @@ interface TableMenuPresentation {
   type: string;
   canDeleteRow?: boolean;
   canDeleteColumn?: boolean;
+  canInsertRow?: boolean;
+  canInsertColumn?: boolean;
+  selectedRows?: number;
+  selectedColumns?: number;
   [action: string]: unknown;
 }
 
@@ -100,6 +104,8 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
     }
   };
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+  const rowLabel = (presentation.selectedRows ?? 1) > 1 ? 'rows' : 'row';
+  const columnLabel = (presentation.selectedColumns ?? 1) > 1 ? 'columns' : 'column';
   const row = (name: string, label: string, Icon: ElementType | null, unavailable = false, args: string[] = [], shortcut?: string) => (
     <ContextMenuRow key={`${name}-${args.join('-')}`} disabled={unavailable || actionOf(name) === null} onClick={() => run(name, ...args)}>
       {Icon && <Icon size={ICON_SIZE.md} />}{label}
@@ -118,14 +124,14 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
       })}>
       {ACTIONS.map(([name, label, Icon, key]) => row(name, label, Icon, false, [], key && modifier + key))}
       <ContextMenuDivider />
-      {row('insertRow', 'Add row above', null, false, ['above'], 'Alt+↑')}
-      {row('insertRow', 'Add row below', null, false, ['below'], 'Alt+↓')}
-      {row('insertColumn', 'Add column left', null, false, ['left'], 'Alt+←')}
-      {row('insertColumn', 'Add column right', null, false, ['right'], 'Alt+→')}
+      {row('insertRow', `Add ${rowLabel} above`, null, !presentation.canInsertRow, ['above'], 'Alt+↑')}
+      {row('insertRow', `Add ${rowLabel} below`, null, !presentation.canInsertRow, ['below'], 'Alt+↓')}
+      {row('insertColumn', `Add ${columnLabel} left`, null, !presentation.canInsertColumn, ['left'], 'Alt+←')}
+      {row('insertColumn', `Add ${columnLabel} right`, null, !presentation.canInsertColumn, ['right'], 'Alt+→')}
       <ContextMenuDivider />
-      {row('clearCells', 'Clear cells', Trash2, false, [], 'Delete')}
-      {row('deleteRow', 'Delete row', Trash2, !presentation.canDeleteRow)}
-      {row('deleteColumn', 'Delete column', Trash2, !presentation.canDeleteColumn)}
+      {row('clearCells', rowLabel === 'row' && columnLabel === 'column' ? 'Clear cell' : 'Clear cells', Trash2, false, [], 'Delete')}
+      {row('deleteRow', `Delete ${rowLabel}`, Trash2, !presentation.canDeleteRow)}
+      {row('deleteColumn', `Delete ${columnLabel}`, Trash2, !presentation.canDeleteColumn)}
     </ContextMenuSurface>,
     document.body
   );

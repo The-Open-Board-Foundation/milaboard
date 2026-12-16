@@ -382,11 +382,11 @@ export function useTableCellActions({ getPlainText, item, itemPresentationKey, s
 
   const insertRow = useCallback((where: string) => apply((data: TableData, bounds: SelectionBounds) => {
     const index = where === 'below' ? bounds.endRow + 1 : bounds.startRow;
-    return insertTableRows(data, index);
+    return insertTableRows(data, index, bounds.endRow - bounds.startRow + 1);
   }), [apply]);
   const insertColumn = useCallback((where: string) => apply((data: TableData, bounds: SelectionBounds) => {
     const index = where === 'right' ? bounds.endColumn + 1 : bounds.startColumn;
-    return insertTableColumns(data, index);
+    return insertTableColumns(data, index, bounds.endColumn - bounds.startColumn + 1);
   }), [apply]);
   const deleteRow = useCallback(() => apply((data: TableData, bounds: SelectionBounds) => deleteTableRows(data, bounds.startRow, bounds.endRow - bounds.startRow + 1)), [apply]);
   const deleteColumn = useCallback(() => apply((data: TableData, bounds: SelectionBounds) => deleteTableColumns(data, bounds.startColumn, bounds.endColumn - bounds.startColumn + 1)), [apply]);
