@@ -1,3 +1,4 @@
+import { BOARD_OPERATION_ACK_HEADER, NOTE_PATCH_ACK } from '../../shared/config/boardProtocol';
 import { getSessionUser, getCurrentSessionUser } from '../auth/session.service';
 import { config } from '../config';
 import { db } from '../database/connection';
@@ -67,7 +68,9 @@ async function applyOperations(request: Request, match: RegExpMatchArray, shared
   const decoded = safeDecodeURIComponent(match[1]);
   if (decoded === null) return json({ error: 'Invalid board id encoding.' }, 400);
   try {
-    return json(applyBoardOperations(user.user_id, decoded, parsed.body, { shared }));
+    return json(applyBoardOperations(user.user_id, decoded, parsed.body, {
+      shared, compactNotePatch: request.headers.get(BOARD_OPERATION_ACK_HEADER) === NOTE_PATCH_ACK
+    }));
   } catch (error: any) {
     if (error?.status) return json({ error: error.message, details: error.details }, error.status);
     throw error;

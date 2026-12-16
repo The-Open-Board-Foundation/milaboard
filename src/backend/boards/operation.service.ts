@@ -1,3 +1,4 @@
+import { deepEqual } from '../../shared/domain/deepEqual';
 import { createLogger, formatError } from '../utils/logger';
 import { createUndoHandlers } from './operations/undo';
 import { createItemHandlers, createOperationHandler } from './operations/handlers/item.handlers';
@@ -1765,7 +1766,10 @@ function collectSemanticBoardChanges(ctx: any) {
 
 function buildMutationBoardPayloads(ctx: any, actor: any, body: any, shared: boolean, epoch: string, changedBoards: Set<string>) {
   const payloads: any[] = [];
-  let resultBytes = Buffer.byteLength(JSON.stringify(body.operations), 'utf8');
+  // Multi-board results can stop building payloads as soon as they exceed the
+  // limit. A single payload gets the same limit check when the result is stored.
+  const checkWhileBuilding = changedBoards.size > 1;
+  let resultBytes = checkWhileBuilding ? Buffer.byteLength(JSON.stringify(body.operations), 'utf8') : 0;
   for (const boardId of changedBoards) {
     const boardAccess = getBoardAccess(actor, boardId);
     if (!boardAccess) continue;
@@ -1773,11 +1777,50 @@ function buildMutationBoardPayloads(ctx: any, actor: any, body: any, shared: boo
       : getSharedBoardPayload(actor, boardAccess);
     const operationPayload = { ...payload, boardId, sharedBoardId: boardId, revision: ctx.boards.get(boardId).revision,
       operationEpoch: epoch, ownerUserId: ctx.owner, operationNamespace: shared ? 'shared' : 'owner' };
-    resultBytes += Buffer.byteLength(JSON.stringify(operationPayload), 'utf8');
-    if (resultBytes > MAX_OPERATION_RESULT_BYTES) fail('The operation result is too large.', 413);
+    if (checkWhileBuilding) {
+      resultBytes += Buffer.byteLength(JSON.stringify(operationPayload), 'utf8');
+      if (resultBytes > MAX_OPERATION_RESULT_BYTES) fail('The operation result is too large.', 413);
+    }
     payloads.push(operationPayload);
   }
   return payloads;
+}
+
+// A fresh owner result can use the client's exact base revision when the
+// stored board projection differs only at the patched note.
+function compactNotePatchResult(ctx: any, body: any, result: any) {
+  const operation = body.operations[0];
+  const payload = result.boards[0];
+  if (ctx.shared || body.source || body.operations.length !== 1 || result.boards.length !== 1
+      || operation.type !== 'item.patch' || operation.boardId !== ctx.root || payload.boardId !== ctx.root
+      || !object(operation.changes) || Object.keys(operation.changes).length !== 1 || !object(operation.changes.data)
+      || ctx.beforeBoards.get(ctx.root)?.revision !== body.baseRevision || payload.revision !== body.baseRevision + 1
+      || result.cancelledSyncPrompts) return null;
+  const before = ctx.before.get(ctx.root);
+  const { items, ...metadata } = payload;
+  if (before.length !== items.length) return null;
+  const index = before.findIndex((item: any) => item.id === operation.itemId);
+  if (index < 0) return null;
+  const previous = before[index];
+  const note = items[index];
+  if (previous.type !== 'note' || previous.revision !== operation.expectedItemRevision
+      || !deepEqual(note, { ...content(previous), data: operation.changes.data, revision: previous.revision + 1 })) return null;
+  for (let i = 0; i < items.length; i += 1) {
+    // Older rows can have tied positions. Their original public order may
+    // differ from the order used to load the mutation graph.
+    if (i > 0 && before[i - 1].position >= before[i].position) return null;
+    if (i !== index && !deepEqual(items[i], { ...content(before[i]), revision: before[i].revision })) return null;
+  }
+  let hasComments = false;
+  // Include threads removed by this patch so history can account for them.
+  for (const { item } of walkBoardItemTree([...items, previous])) {
+    if (item.type === 'comment') { hasComments = true; break; }
+  }
+  return {
+    ...result,
+    boards: [],
+    notePatch: { board: metadata, baseRevision: body.baseRevision, index, item: note, hasComments }
+  };
 }
 
 function buildMutationInverse(ctx: any, body: any, changedBoards: Set<string>) {
@@ -1849,7 +1892,7 @@ function applyRequestedOperations(ctx: any, body: any, shared: boolean) {
   else applyOperations(ctx, body);
 }
 
-function apply(actor: any, requested: any, body: any, shared = false, publication: Record<string, any> = {}, transfer: any = null, preview: any = null) {
+function apply(actor: any, requested: any, body: any, shared = false, publication: Record<string, any> = {}, transfer: any = null, preview: any = null, compactNotePatch = false) {
   const undoGroupOperation = validateOperationBatch(body);
   const root = resolveRoot(actor, requested, shared);
   const access: any = requireEditor(actor, root, { allowReadOnly: true });
@@ -1914,7 +1957,7 @@ function apply(actor: any, requested: any, body: any, shared = false, publicatio
   const inverse = buildMutationInverse(ctx, body, changedBoards);
   const result = buildMutationResult(ctx, body, root, shared, payloads, transfer);
   storeMutationResult(actor, root, requested, body, result, inverse, transfer, preview);
-  return result;
+  return compactNotePatch ? compactNotePatchResult(ctx, body, result) || result : result;
 }
 
 // Cleanup has its own transaction so a rejected old retry cannot roll back its
@@ -1994,9 +2037,9 @@ function commitOperationBatch(commit: () => any, publication: Record<string, any
   return result;
 }
 
-export function applyBoardOperations(actor: any, boardId: any, body: any, { shared = false }: any = {}) {
+export function applyBoardOperations(actor: any, boardId: any, body: any, { shared = false, compactNotePatch = false }: any = {}) {
   const publication: Record<string, any> = {};
-  const result = commitOperationBatch(() => apply(actor, boardId, body, shared, publication), publication,
+  const result = commitOperationBatch(() => apply(actor, boardId, body, shared, publication, null, null, compactNotePatch), publication,
     body?.source === 'board-archive-import');
   publishBoardChanges(publication.changedBoardIds || (result.boards || []).map((board: any) => board.sharedBoardId || board.boardId),
     publication.referenceAccessChangedBoardIds || []);

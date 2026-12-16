@@ -2,7 +2,7 @@ import { createId } from '../../shared/id';
 import { createCoordinatorRecoveryWriter, readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
 import { createCoordinatorUndoHistory } from '../features/boards/coordinatorUndoHistory';
 import { cloneSourceKey, findClonePlacement, findTodoPlacement } from '../features/boards/coordinatorCloneSources';
-import { collectSyncedNoteChanges, deepEqual, diffBoard, notePlacements, rebaseItems } from '../features/boards/coordinatorState';
+import { collectSyncedNoteChanges, deepEqual, diffBoard, notePlacements, overlay, rebaseItems } from '../features/boards/coordinatorState';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { api } from '../lib/api';
 import { compactHistory, RECOVERY_VERSION } from '../features/boards/recovery';
@@ -733,6 +733,25 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     }
     return pending;
   };
+  const singleNotePatchIndex = (body: any, board: any) => {
+    const operation = body.operations[0];
+    if (!board || board.shared || body.source || body.operations.length !== 1
+        || operation.type !== 'item.patch' || operation.boardId !== board.stableId
+        || board.revision !== body.baseRevision || !Object.hasOwn(operation.changes || {}, 'data')
+        || Object.keys(operation.changes).length !== 1) return -1;
+    return board.baseline.findIndex((item: any) => item.id === operation.itemId && item.type === 'note');
+  };
+  const captureNotePatchItems = (board: any) => board.desired.map((item: any, index: number) => {
+    const baseline = board.baseline[index];
+    // Baseline rows are coordinator-owned. Reuse an exact match while keeping
+    // the flight independent of the desired items exposed to the editor.
+    return equal(baseline, item) ? baseline : clone(item);
+  });
+  const notePatchRequest = (sent: any, board: any) => {
+    if (sent.kind !== 'edit' || sent.positionFollowup || Object.keys(sent.captured).length !== 1) return null;
+    const index = singleNotePatchIndex(sent.body, board);
+    return index < 0 ? null : { baseline: board.baseline, index, operation: sent.body.operations[0] };
+  };
   const makeFlight = () => {
     const allChanged = [...boards.entries()].filter(([id]) => dirtyBoardIds.has(id));
     if (!allChanged.length) return null;
@@ -751,8 +770,10 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     assertFlightBodySize(body);
     const pending = collectPendingCloneSources(changed, rootBoard.payload?.ownerUserId);
     for (const [, board] of changed) delete board.archiveImportPending;
+    const captureNotePatch = changed.length === 1 && singleNotePatchIndex(body, rootBoard) >= 0;
     return {
-      root, kind: 'edit', captured: Object.fromEntries(changed.map(([id, board]) => [id, clone(board.desired)])),
+      root, kind: 'edit', captured: captureNotePatch ? { [root]: captureNotePatchItems(rootBoard) }
+        : Object.fromEntries(changed.map(([id, board]) => [id, clone(board.desired)])),
       accessGenerations: Object.fromEntries(changed.map(([id, board]) => [id, board.accessGeneration || 0])),
       body,
       ...pendingCloneManifest(pending)
@@ -1706,6 +1727,62 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     if (past.length > 100) past.shift();
   };
 
+  const expandNotePatch = (result: any, sent: any, board: any, request: any) => {
+    const patch = result.notePatch;
+    if (!request || board !== boards.get(sent.root) || board.baseline !== request.baseline
+        || board.revision !== sent.body.baseRevision || result.mutationId !== sent.body.mutationId
+        || patch.baseRevision !== board.revision || patch.index !== request.index
+        || patch.board?.boardId !== board.stableId || patch.board.ownerUserId !== board.payload?.ownerUserId
+        || patch.board.revision !== board.revision + 1 || result.revision !== patch.board.revision
+        || patch.item?.id !== request.operation.itemId || patch.item.type !== 'note'
+        || patch.item.revision !== request.operation.expectedItemRevision + 1) return null;
+    const items = request.baseline.slice();
+    items[request.index] = patch.item;
+    return { ...result, boards: [{ ...patch.board, items }] };
+  };
+
+  const acceptNotePatch = (result: any, sent: any, board: any, request: any) => {
+    const payload = result.boards[0];
+    if (result.notePatch.hasComments !== false || sent.deferredPositionFollowup
+        || sent.accessGenerations?.[sent.root] !== (board.accessGeneration || 0)
+        || payload.revision < (board.remotePayload?.revision || 0)
+        || payload.accessRole !== 'owner' || payload.readOnly || payload.trashed
+        || CLONE_SOURCE_KINDS.some(({ field }) => Object.keys(board[field] || {}).length)
+        || Object.keys(board.syncedNoteCopies || {}).length) return false;
+    const captured = sent.captured[sent.root];
+    const current = board.desired;
+    if (!captured || captured.length !== current.length || current.length !== payload.items.length) return false;
+    const desired = current.slice();
+    const previousPayloadItems = board.payload.items || [];
+    const payloadItems = payload.items.slice();
+    for (let index = 0; index < desired.length; index += 1) {
+      const confirmed = payload.items[index];
+      const local = current[index];
+      const original = captured[index];
+      if (local.id !== confirmed.id || original.id !== confirmed.id) return false;
+      const previousPayloadItem = previousPayloadItems[index];
+      payloadItems[index] = equal(previousPayloadItem, confirmed) ? previousPayloadItem : clone(confirmed);
+      if (index === request.index) {
+        desired[index] = sameItem(original, local) ? clone(confirmed) : overlay(original, local, confirmed);
+      } else {
+        if (!sameItem(original, local)) return false;
+        if (!equal(local, confirmed)) desired[index] = clone(confirmed);
+      }
+    }
+    pruneHistoryAtFloor(payload);
+    board.baseline = payload.items;
+    board.desired = desired;
+    board.revision = payload.revision;
+    applyAcceptedAccess(board, { ...payload, items: payloadItems }, true, null);
+    if (sameItem(payload.items[request.index], desired[request.index])) {
+      dirtyBoardIds.delete(sent.root);
+      delete board.archiveImportPending;
+    } else dirtyBoardIds.add(sent.root);
+    recordAcceptedHistory(result, sent, { complete: true, undoRemovedScopes: [], redoRemovedScopes: [] });
+    flight = null;
+    return true;
+  };
+
   const accept = (result: any, sent: any) => {
     // Calculate all overlays before changing any baseline. A failed overlay
     // must leave the complete local recovery state intact.
@@ -1723,6 +1800,9 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       const positionFlight = makeDeferredPositionFlight(sent, boards.get(sent.root));
       if (positionFlight) flight = positionFlight;
     }
+  };
+
+  const checkAcceptedAccess = () => {
     const blockedPending = [...boards.entries()].some(([id, board]) => dirtyBoardIds.has(id) && !boardAllowed(board));
     if (blockedPending) {
       status = 'conflict';
@@ -2671,14 +2751,20 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const access = getPendingAccess(sent);
     if (access.accessDenied) throw Object.assign(new Error('Board access changed. Your pending edits are kept for recovery.'), { status: 403 });
     const canSend = flightSendGuard(sent, access, flightRequiresDurableRequest(sent, access.operations));
-    const result = await operationTransport.post(
-      sent.kind === 'quick-note-transfer'
-        ? quickNoteTransferPath(sent.quickNoteSourceId)
-        : boardOperationsPath(Boolean(access.requestBoard?.shared), requestId),
-      sent.body, canSend
-    );
+    const path = sent.kind === 'quick-note-transfer'
+      ? quickNoteTransferPath(sent.quickNoteSourceId)
+      : boardOperationsPath(Boolean(access.requestBoard?.shared), requestId);
+    const request = notePatchRequest(sent, access.requestBoard);
+    let result = await operationTransport.post(path, sent.body, canSend, Boolean(request));
     if (!result) return 'reschedule';
-    accept(result, sent);
+    if (result.notePatch) {
+      const expanded = expandNotePatch(result, sent, access.requestBoard, request);
+      // A retry gets the original complete result from mutation deduplication.
+      result = expanded || await operationTransport.post(path, sent.body, canSend);
+      if (!result) return 'reschedule';
+    }
+    if (!result.notePatch || !acceptNotePatch(result, sent, access.requestBoard, request)) accept(result, sent);
+    checkAcceptedAccess();
     if (!flight && !dirty() && status !== 'conflict') status = 'saved';
     update();
     return 'sent';
@@ -3510,7 +3596,10 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       if (!boardAllowed(board) || store.contentLocked) return;
       // The board subscriber publishes the coordinator's desired array after each edit.
       // Compare against that snapshot to verify that this update replaces only one card.
-      if (!imported && !board.archiveImportPending && !flight && !running && !recovering && status !== 'conflict'
+      const pendingNotePatch = flight?.root === key && !flight.deferredPositionFollowup
+        ? notePatchRequest(flight, board) : null;
+      if (!imported && !board.archiveImportPending && ((!flight && !running) || pendingNotePatch)
+          && !recovering && status !== 'conflict'
           && previousItems && previousItems === board.desired
           && previousItems.length === items.length && interactionTokens.size === 0
           && CLONE_SOURCE_KINDS.every(({ field }) => !Object.keys(board[field] || {}).length)
@@ -3524,7 +3613,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         const item = items[changedIndex];
         const before = board.desired[changedIndex];
         const baseline = board.baseline[changedIndex];
-        if (item && before.id === item.id && before.type === item.type && baseline?.id === item.id
+        if (item && (!pendingNotePatch || changedIndex === pendingNotePatch.index) && before.id === item.id && before.type === item.type && baseline?.id === item.id
             && equal(item.x, before.x) && equal(item.y, before.y)
             && itemSection(item) === itemSection(before) && !sameItem(baseline, item)) {
           if (sameItem(before, item)) return;

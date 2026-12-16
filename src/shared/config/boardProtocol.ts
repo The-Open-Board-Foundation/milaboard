@@ -2,3 +2,6 @@
 export const BOARD_OPERATION_PROTOCOL_VERSION = 47;
 export const BOARD_OPERATION_PROTOCOL_HEADER = 'X-Milaboard-Board-Protocol';
 export const BOARD_OPERATION_PROTOCOL_MISMATCH = 'BOARD_OPERATION_PROTOCOL_MISMATCH';
+
+export const BOARD_OPERATION_ACK_HEADER = 'X-Milaboard-Board-Ack';
+export const NOTE_PATCH_ACK = 'note-patch-v1';

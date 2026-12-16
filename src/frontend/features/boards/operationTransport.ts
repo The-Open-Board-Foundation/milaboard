@@ -1,8 +1,10 @@
 import { ApiError, api } from '../../lib/api';
 import {
+  BOARD_OPERATION_ACK_HEADER,
   BOARD_OPERATION_PROTOCOL_HEADER,
   BOARD_OPERATION_PROTOCOL_MISMATCH,
-  BOARD_OPERATION_PROTOCOL_VERSION
+  BOARD_OPERATION_PROTOCOL_VERSION,
+  NOTE_PATCH_ACK
 } from '../../../shared/config/boardProtocol';
 import { configPath } from '../../../shared/api/routes';
 
@@ -38,11 +40,14 @@ export const createOperationTransport = () => {
   return {
     check,
     
-    async post(path: string, body: unknown, canSend: () => boolean | Promise<boolean> = () => true) {
+    async post(path: string, body: unknown, canSend: () => boolean | Promise<boolean> = () => true, compactNotePatch = false) {
       await check();
       if (!(await canSend())) return null;
       return api.post(path, body, {
-        headers: { [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) }
+        headers: {
+          [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
+          ...(compactNotePatch ? { [BOARD_OPERATION_ACK_HEADER]: NOTE_PATCH_ACK } : {})
+        }
       });
     }
   };
