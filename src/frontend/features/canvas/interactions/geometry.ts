@@ -50,8 +50,14 @@ export function getTodoDropSlot(board: HTMLElement | null, todoId: string, clien
   return { index, beforeRow: rows[slot], afterRow: slot === rows.length ? rows.at(-1) : undefined };
 }
 
+export const COLLAPSED_COLUMN_DROP_SLOT = { index: 0, prepend: true, beforeCardId: null, afterCardId: null };
+
 export function getColumnDropSlot(board: HTMLElement | null, columnId: string, clientY: number, excludedIds?: ReadonlySet<string>) {
-  const list = board?.querySelector(`#column-cards-${CSS.escape(columnId)}`) ?? null;
+  const id = CSS.escape(columnId);
+  const list = board?.querySelector(`#column-cards-${id}`) ?? null;
+  if (!list && board?.querySelector(`[data-column-render-id="${id}"][data-column-collapsed="true"]`)) {
+    return COLLAPSED_COLUMN_DROP_SLOT;
+  }
   return getColumnListDropSlot(list, clientY, excludedIds);
 }
 
@@ -63,6 +69,7 @@ export function getColumnListDropSlot(list: Element | null, clientY: number, exc
   const index = getVerticalInsertionIndex(rows, clientY);
   return {
     index,
+    prepend: false,
     beforeCardId: rows[index]?.getAttribute('data-column-card-id'),
     afterCardId: index === rows.length ? rows.at(-1)?.getAttribute('data-column-card-id') : null
   };
@@ -71,6 +78,7 @@ export function getColumnListDropSlot(list: Element | null, clientY: number, exc
 export type ColumnDropSlot = ReturnType<typeof getColumnDropSlot>;
 
 export function insertAtColumnDropSlot<T extends { id: string }>(cards: T[], inserted: T[], slot?: ColumnDropSlot) {
+  if (slot?.prepend) return [...inserted, ...cards];
   const beforeIndex = slot?.beforeCardId ? cards.findIndex(card => card.id === slot.beforeCardId) : -1;
   const afterIndex = slot?.afterCardId ? cards.findIndex(card => card.id === slot.afterCardId) : -1;
   const index = beforeIndex >= 0 ? beforeIndex : afterIndex >= 0 ? afterIndex + 1 : cards.length;

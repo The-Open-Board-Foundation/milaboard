@@ -44,7 +44,7 @@ export function getUnsortedDropPosition(root: any, clientY: any, excludedIds = n
 /** Resolve the visible column under the pointer. The gaps between rows belong to the panel. */
 export function getUnsortedColumnIdAt(root: HTMLElement | null, clientX: number, clientY: number) {
   const column = root?.ownerDocument.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-column-render-id]');
-  if (!column || !root?.contains(column) || column.dataset.columnCollapsed === 'true'
+  if (!column || !root?.contains(column)
       || column.closest('[data-unsorted-item-id]')?.getAttribute('data-unsorted-item-id') !== column.dataset.columnRenderId) return null;
   return column.dataset.columnRenderId || null;
 }

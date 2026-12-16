@@ -26,6 +26,10 @@ export function getColumnSketchDimensions(data: { width?: number; height?: numbe
   return { width, height: height + 2 * COLUMN_SKETCH_PADDING };
 }
 
+/** Fill the row and allow at most the column inset to come out of the saved width. */
+export const getColumnTableWidth = (savedGridWidth: number, rowWidth: number) =>
+  Math.max(rowWidth, savedGridWidth - 2 * COLUMN_CARD_INSET, 2 * COLUMN_CARD_FRAME + 1);
+
 export type ColumnRowGeometry = {
   width: number;
   height: number;
@@ -43,7 +47,7 @@ export function getColumnRowGeometry(card: ColumnChild, rowWidth: number, interf
   }
   if (type === 'link' && !data.url && !data.mapLocation) return { width: rowWidth, height: 70 };
   if (type === 'note' || type === 'todo') return { width: rowWidth, height: Math.max(72, saved.height) };
-  if (type === 'table') return { width: Math.min(rowWidth, saved.width + 2 * COLUMN_CARD_FRAME), height: saved.height + 2 * COLUMN_CARD_FRAME };
+  if (type === 'table') return { width: rowWidth, height: saved.height + 2 * COLUMN_CARD_FRAME };
   if (type === 'color') {
     const swatch = getColumnSwatchGeometry(data.media as Parameters<typeof getColumnSwatchGeometry>[0], rowWidth, interfaceScale);
     const captionHeight = data.showCaption === false ? 0 : COLUMN_SWATCH_CAPTION_HEIGHT;

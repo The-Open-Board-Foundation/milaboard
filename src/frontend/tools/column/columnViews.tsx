@@ -25,6 +25,7 @@ import { isBoardReferenceType } from '../cardCapabilities';
 import { getSelectionTargets, makeNestedSelection, type SelectionTarget } from '../../features/boards/nestedSelection';
 import { useCollapsedColumnSelection } from '../../features/columns/useCollapsedColumnSelection';
 import { deferCanvasTouchTap } from '../../features/canvas/canvasTouchGestures';
+import { DEFAULT_COLUMN_WIDTH } from '../../features/canvas/interactions/columnResize';
 import { getColumnListDropSlot, insertAtColumnDropSlot } from '../../features/canvas/interactions/geometry';
 import { useSelectedNoteClick } from '../../features/notes/useSelectedNoteClick';
 import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
@@ -645,8 +646,15 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     )
   );
   const renderResizeControl = () => (
-    !readOnly && !isEditing && !ctx.isUnsorted && onResizeStart && (
-      <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e: SyntheticEvent) => onResizeStart(e, item)} />
+    !readOnly && !item.data.locked && !isEditing && !ctx.isUnsorted && onResizeStart && (
+      <ResizeGrabber cursorClass="cursor-nwse-resize" columnScale={ctx.transform?.scale ?? 1}
+        onPointerDown={event => onResizeStart(event, item)}
+        onDoubleClick={event => {
+          event.preventDefault();
+          event.stopPropagation();
+          updateItemData(item.id, data => (data.locked || getItemDimensions({ type: 'column', data }).width === DEFAULT_COLUMN_WIDTH)
+            ? data : { ...data, width: DEFAULT_COLUMN_WIDTH });
+        }} />
     )
   );
 

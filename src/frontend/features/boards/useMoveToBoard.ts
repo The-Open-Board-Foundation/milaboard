@@ -146,7 +146,9 @@ function applySameBoardDrop(previous: any[], entries: MoveItemEntry[], drop: Sam
   const targetColumn = drop.targetColumnId
     ? previous.find(item => item?.id === drop.targetColumnId && item.type === 'column')
     : null;
-  if (targetColumn && found.every(entry => canBeColumnCard(entry.item))) {
+  if (drop.targetColumnId) {
+    if (!targetColumn || targetColumn.data?.locked || found.length !== entries.length
+        || !found.every(entry => canBeColumnCard(entry.item))) return previous;
     const toInsert = found.filter(entry => entry.containerId !== targetColumn.id);
     if (!toInsert.length) return previous;
     const cards = toInsert.map(entry => toColumnCard(structuredClone(entry.item)));
@@ -398,6 +400,10 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
 
       const previousSourceItems = structuredClone(liveSourceItems);
       const previousTargetItems = structuredClone(targetBoard.items || []);
+      if (targetColumnId && (!previousTargetItems.some((item: any) => item.id === targetColumnId
+        && item.type === 'column' && !item.data?.locked) || !liveFound.every(entry => canBeColumnCard(entry.item)))) {
+        return fail('The destination column is no longer available.');
+      }
       const nextSourceItems = removeMovedFromSource(structuredClone(previousSourceItems), liveFound);
 
       const movedItems = liveFound.map(({ item }) => structuredClone(item));

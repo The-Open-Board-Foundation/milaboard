@@ -3,15 +3,32 @@ import type { ToolItem } from './cardConfiguration';
 import { ArrowUpRight } from 'lucide-react';
 import { ICON_SIZE } from '../lib/uiScale';
 
-export const ResizeGrabber = ({ cursorClass, onPointerDown, onDoubleClick = undefined }: { cursorClass: string; onPointerDown: PointerEventHandler<HTMLDivElement>; onDoubleClick?: MouseEventHandler<HTMLDivElement> }) => (
-  <div className={`mila-resize-grabber absolute bottom-0 right-0 ${cursorClass} flex items-end justify-end p-0 opacity-0 group-hover:opacity-100 z-sticky pointer-events-auto`} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
-    <svg className="mila-resize-grabber-glyph" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-      <line x1="12" y1="0" x2="0" y2="12" />
-      <line x1="12" y1="4" x2="4" y2="12" />
-      <line x1="12" y1="8" x2="8" y2="12" />
-    </svg>
-  </div>
-);
+interface ResizeGrabberProps {
+  cursorClass: string;
+  onPointerDown: PointerEventHandler<HTMLDivElement>;
+  onDoubleClick?: MouseEventHandler<HTMLDivElement>;
+  columnScale?: number;
+}
+
+export const ResizeGrabber = ({ cursorClass, onPointerDown, onDoubleClick, columnScale }: ResizeGrabberProps) => {
+  const isColumn = columnScale !== undefined;
+  const scale = isColumn && Number.isFinite(columnScale) && columnScale > 0 ? columnScale : 1;
+  const glyphSize = isColumn ? 16 : 12;
+  return (
+    <div
+      className={`mila-resize-grabber absolute bottom-0 right-0 ${cursorClass} flex items-end justify-end p-0 z-sticky ${isColumn ? 'mila-column-resize-grabber' : 'opacity-0 group-hover:opacity-100 pointer-events-auto'}`}
+      style={isColumn ? { transform: `scale(${1 / scale})` } : undefined}
+      onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
+    >
+      <svg className="mila-resize-grabber-glyph" width={glyphSize} height={glyphSize} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+        <line x1="12" y1="0" x2="0" y2="12" />
+        <line x1="12" y1="4" x2="4" y2="12" />
+        <line x1="12" y1="8" x2="8" y2="12" />
+      </svg>
+    </div>
+  );
+};
 
 export const LinkButton = ({ onPointerDown, item }: { onPointerDown: (event: PointerEvent<HTMLDivElement>, item: ToolItem) => void; item: ToolItem }) => {
   const [isHovered, setIsHovered] = useState(false);

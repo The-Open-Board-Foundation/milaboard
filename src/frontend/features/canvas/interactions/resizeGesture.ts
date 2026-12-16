@@ -205,7 +205,7 @@ const noteWidthDetails = (ctx: ResizeContext) => {
 
 export function useResizeGesture({ getItemSize, toWorld, setCursorMode, beginInteraction, latest, nonMediaResizeHistoryRef }: any) {
   const handleResizePointerDown = useCallback((e: any, item: any) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || (item.type === 'column' && item.data?.locked)) return;
     // Resizing must never create a native text selection from nearby content.
     e.preventDefault();
     e.stopPropagation();
@@ -235,7 +235,12 @@ export function useResizeGesture({ getItemSize, toWorld, setCursorMode, beginInt
       ...noteWidthDetails(ctx),
       pointerId: e.pointerId,
       transformScale: latest.current.transform?.scale,
-      interfaceScale: ctx.interfaceScaleAtStart
+      interfaceScale: ctx.interfaceScaleAtStart,
+      ...(item.type === 'column' ? {
+        columnWidthModel: true,
+        savedColumnWidth: item.data.width,
+        ...horizontalPointerOrigin(ctx)
+      } : {})
     };
     beginInteraction('resize', { ...resizeDetails, ...getCardTool(item.type)?.beginResize?.(item, e, resizeDetails) });
     setCursorMode('nwse-resize');

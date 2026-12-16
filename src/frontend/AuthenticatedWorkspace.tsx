@@ -89,7 +89,7 @@ import { useBoardReferenceToolbarDrop } from './features/boards/useBoardReferenc
 import { useToolbarBoardDwell } from './features/boards/useToolbarBoardDwell';
 import { useCrossBoardDrag, useCrossBoardDragListeners, useCrossBoardDwellEnter } from './features/boards/useCrossBoardDrag';
 import { useBoardNodeDwellHighlight } from './features/boards/useBoardNodeDwellHighlight';
-import { getColumnDropSlot, insertAtColumnDropSlot, type ColumnDropSlot } from './features/canvas/interactions/geometry';
+import { COLLAPSED_COLUMN_DROP_SLOT, getColumnDropSlot, insertAtColumnDropSlot, type ColumnDropSlot } from './features/canvas/interactions/geometry';
 import { getBoardReferenceDropTarget } from './features/boards/boardReferenceDropTarget';
 import { useUnsortedPanelVisibility } from './hooks/useUnsortedPanelVisibility';
 import { useBoardSections } from './hooks/useBoardSections';
@@ -4675,7 +4675,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const { type, dataOverrides } = resolveDropSpec(rawType);
     if (!canBeColumnCard({ type })) return;
     const destination = current.allItems.find((item: any) => item.id === target.id && item.type === 'column'
-      && itemSection(item) === SECTION_UNSORTED && !item.data?.locked && !columnDisplay.getCollapsed(item));
+      && itemSection(item) === SECTION_UNSORTED && !item.data?.locked);
     if (!destination) return;
     const colorData = rawType === 'color' && typeof suppliedColorData === 'object'
       && isValidColorSwatchData(suppliedColorData) ? suppliedColorData : null;
@@ -4723,22 +4723,22 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   function insertToolbarCardIntoColumn(targetColumn: any, slot: ColumnDropSlot, type: string, initialData: Record<string, unknown>, createdAt: number) {
     const tool = toolRegistry[type];
     const section = itemSection(targetColumn);
+    const collapsed = columnDisplay.getCollapsed(targetColumn);
+    const dropSlot = collapsed ? COLLAPSED_COLUMN_DROP_SLOT : slot;
     const newCard = { id: createId(), type, data: { ...initialData, createdAt } };
     const added = setAllItems((prev: any[]) => {
       const destination = prev.find(item => item.id === targetColumn.id && item.type === 'column'
         && itemSection(item) === section && !item.data?.locked);
       if (!destination) return prev;
       return prev.map(item => item === destination
-        ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], [newCard], slot) } }
+        ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], [newCard], dropSlot) } }
         : item);
     });
     if (!added) return;
-    const editOnCreate = tool.selectOnCreate && tool.editOnCreate;
-    if (editOnCreate) columnDisplay.revealColumn(targetColumn.id);
-    const selectCard = tool.selectOnCreate && (editOnCreate || !columnDisplay.getCollapsed(targetColumn));
-    setSelectedItemIds(tool.selectOnCreate && !selectCard ? [targetColumn.id] : []);
+    const selectCard = tool.selectOnCreate && !dropSlot.prepend;
+    setSelectedItemIds([]);
     setNestedSelection(selectCard ? { columnId: targetColumn.id, cardId: newCard.id } : null);
-    setEditingItemId(editOnCreate ? newCard.id : null);
+    setEditingItemId(selectCard && tool.editOnCreate ? newCard.id : null);
   }
   type ToolbarViewport = { minX: number; minY: number; maxX: number; maxY: number };
 

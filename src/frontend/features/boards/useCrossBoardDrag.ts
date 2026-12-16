@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
-import { SECTION_CANVAS, SECTION_UNSORTED } from '../../../shared/domain/itemSections';
+import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../shared/domain/itemSections';
 import { canBeColumnCard } from '../../../shared/domain/itemTypes';
 import { clientToWorld, findTopItemAt, getColumnDropSlot } from '../canvas/interactions/geometry';
 import { isPointerOverElement } from '../canvas/interactions/dropZones';
+import { getUnsortedColumnIdAt } from '../unsorted/dropPosition';
 import { pushWorkspaceHistoryEntry } from '../../lib/workspaceHistory';
 import { getBoardPathForId, getSharedBoardPath } from '../../lib/routes';
 import type { MoveItemEntry, MoveToBoardRequest } from './useMoveToBoard';
@@ -254,12 +255,24 @@ export function useCrossBoardDragListeners({
       world.x,
       world.y,
       current.gridSize || 10,
-      (candidate: any) => candidate.type === 'column',
+      (candidate: any) => candidate.type === 'column' && !candidate.data?.locked,
       getItemDimensions
     );
 
+    const getColumnTarget = (event: PointerEvent, current: any, unsorted: HTMLElement | null) => {
+      if (current.isReadOnly || !session.items.every(canBeColumnCard)) return null;
+      const root = unsorted ?? current.boardRef?.current;
+      if (!root) return null;
+      const unsortedColumnId = unsorted ? getUnsortedColumnIdAt(unsorted, event.clientX, event.clientY) : null;
+      const column = unsorted
+        ? unsortedColumnId && current.allItems?.find((item: any) => item.id === unsortedColumnId
+            && item.type === 'column' && itemSection(item) === SECTION_UNSORTED && !item.data?.locked)
+        : findTargetColumn(current, clientToWorld(event, root.getBoundingClientRect(), current.transform));
+      return column ? { targetColumnId: column.id, columnDropSlot: getColumnDropSlot(root, column.id, event.clientY) } : null;
+    };
+
     /** Resolves where the drop lands. Returns null when nothing moves. */
-    const resolveDrop = (event: PointerEvent, current: any, boardDrop: any, droppedOnUnsorted: boolean): DropRequest | null => {
+    const resolveDrop = (event: PointerEvent, current: any, boardDrop: any, unsorted: HTMLElement | null): DropRequest | null => {
       if (!current || current.actorIdentity !== session.actorIdentity) return null;
       if (boardDrop) return { boardId: boardDrop.boardId, section: SECTION_UNSORTED };
 
@@ -269,20 +282,13 @@ export function useCrossBoardDragListeners({
           : null;
       }
 
-      if (droppedOnUnsorted) return { boardId: current.stableBoardId, section: SECTION_UNSORTED };
+      const target = getColumnTarget(event, current, unsorted);
+      if (target) return { boardId: current.stableBoardId, ...target };
+      if (unsorted) return { boardId: current.stableBoardId, section: SECTION_UNSORTED };
 
       const boardEl = current.boardRef?.current;
       if (!boardEl) return null;
       const world = clientToWorld(event, boardEl.getBoundingClientRect(), current.transform);
-
-      if (session.items.every(canBeColumnCard)) {
-        const targetColumn = findTargetColumn(current, world);
-        if (targetColumn) return {
-          boardId: current.stableBoardId,
-          targetColumnId: targetColumn.id,
-          columnDropSlot: getColumnDropSlot(boardEl, targetColumn.id, event.clientY)
-        };
-      }
 
       return { boardId: current.stableBoardId, section: SECTION_CANVAS, canvasPositions: canvasDropPositions(session, current, world) };
     };
@@ -293,26 +299,15 @@ export function useCrossBoardDragListeners({
       cancelPendingMove();
       const current: any = stateRef.current;
       const boardDrop = dropBoardItemDrop(session, session.items, event.clientX, event.clientY);
-      const droppedOnUnsorted = !boardDrop && isPointerOverElement(document.getElementById('unsorted-dropzone'), event);
+      const panel = document.getElementById('unsorted-dropzone');
+      const unsorted = !boardDrop && isPointerOverElement(panel, event) ? panel : null;
       clearDropFeedback();
 
-      const request = resolveDrop(event, current, boardDrop, droppedOnUnsorted);
+      const request = resolveDrop(event, current, boardDrop, unsorted);
       session.clientX = event.clientX;
       session.clientY = event.clientY;
       const base = { sourceBoardId: session.sourceBoardId, sourceBoardKey: session.sourceBoardKey, items: session.moveRequests };
       end(session, request ? moveToBoard({ ...base, ...request }) : null);
-    };
-
-    const updateColumnTarget = (event: PointerEvent, current: any) => {
-      if (session.items.every(canBeColumnCard) && current.boardRef?.current) {
-        const world = clientToWorld(event, current.boardRef.current.getBoundingClientRect(), current.transform);
-        const column = findTargetColumn(current, world);
-        setDropTargetColumnId(column?.id || null, column
-          ? getColumnDropSlot(current.boardRef.current, column.id, event.clientY).index
-          : null);
-      } else {
-        setDropTargetColumnId(null);
-      }
     };
 
     const processMove = (event: PointerEvent) => {
@@ -329,14 +324,16 @@ export function useCrossBoardDragListeners({
       }
 
       const boardTargetReady = Boolean(hoverBoardItemDrop(session, session.items, event.clientX, event.clientY));
-      const nextOverUnsorted = !boardTargetReady && isPointerOverElement(document.getElementById('unsorted-dropzone'), event);
+      const panel = document.getElementById('unsorted-dropzone');
+      const unsorted = !boardTargetReady && isPointerOverElement(panel, event) ? panel : null;
+      const column = boardTargetReady ? null : getColumnTarget(event, current, unsorted);
+      const nextOverUnsorted = Boolean(unsorted && !column);
       if (overUnsorted !== nextOverUnsorted) {
         overUnsorted = nextOverUnsorted;
         setIsDraggingOverUnsorted(overUnsorted);
       }
 
-      if (!boardTargetReady && !overUnsorted) updateColumnTarget(event, current);
-      else setDropTargetColumnId(null);
+      setDropTargetColumnId(column?.targetColumnId ?? null, column?.columnDropSlot.index ?? null);
     };
 
     const onMove = (event: PointerEvent) => {

@@ -3,6 +3,7 @@ import { useColumnCardGesture } from '../features/canvas/interactions/columnCard
 import { updateMarqueeGesture } from '../features/canvas/interactions/marqueeGesture';
 import { useArrowGesture } from '../features/canvas/interactions/arrowGesture';
 import { useResizeGesture } from '../features/canvas/interactions/resizeGesture';
+import { getColumnResizeWidth } from '../features/canvas/interactions/columnResize';
 import { clearLineAttachmentHover, findLineAttachmentTarget, getFixedLineAttachment, updateLineAttachmentHover } from '../features/lines/lineAttachment';
 import { captureLegacyLineCurves, applyLegacyLineCurves } from '../features/lines/legacyLineCurves';
 import { lineCurveFromPoint } from '../../shared/domain/lineCurve';
@@ -1032,9 +1033,15 @@ export function usePointerInteractions({
     const dxWorld = (move.clientX - activeDrag.startX) / transform.scale;
     const dyWorld = (move.clientY - activeDrag.startY) / transform.scale;
     const { x: worldX, y: worldY } = toWorld(move);
+    const columnResizeWidth = activeDrag.columnWidthModel && Math.abs(move.clientX - activeDrag.startX) > 0.5
+      ? getColumnResizeWidth(activeDrag.startWidth, activeDrag.resizeStartDistance, worldX - activeDrag.resizeOriginX)
+      : activeDrag.startWidth;
     function captureResizeCurves() {
+      const didResize = activeDrag.columnWidthModel
+        ? columnResizeWidth !== activeDrag.startWidth
+        : Math.abs(move.clientX - activeDrag.startX) > 0.5 || Math.abs(move.clientY - activeDrag.startY) > 0.5;
       if (activeDrag.type === 'resize' && !activeDrag.legacyCurvesCaptured
-          && (Math.abs(move.clientX - activeDrag.startX) > 0.5 || Math.abs(move.clientY - activeDrag.startY) > 0.5)) {
+          && didResize) {
         activeDrag.legacyCurvesCaptured = true;
         activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, [activeDrag.itemId], {
           board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
@@ -1737,15 +1744,19 @@ export function usePointerInteractions({
       function resizeItem(prev: any) {
         const currentItem = prev.find((i: any) => i.id === activeDrag.itemId);
         if (!currentItem) return prev;
+        if (activeDrag.columnWidthModel) {
+          if (currentItem.type !== 'column' || currentItem.data.locked) return prev;
+          const savedWidth = columnResizeWidth === activeDrag.startWidth ? activeDrag.savedColumnWidth : columnResizeWidth;
+          if (currentItem.data.width === savedWidth) return prev;
+          const data = { ...currentItem.data };
+          if (savedWidth === undefined) delete data.width;
+          else data.width = savedWidth;
+          return prev.map((item: any) => item === currentItem ? { ...item, data } : item);
+        }
 
         function getResizeDimensions() {
           let newWidth = Math.max(gridSize * 3, snapToGrid(activeDrag.startWidth + dxWorld));
           let newHeight = Math.max(gridSize * 2, snapToGrid(activeDrag.startHeight + dyWorld));
-
-          // Columns grow with their content; only the width is resizable
-          if (currentItem.type === 'column') {
-            newHeight = currentItem.data.height;
-          }
 
           const naturalAspectRatio = currentItem.type === 'file' && currentItem.data.attachmentId === activeDrag.fileAttachmentId
             ? activeDrag.fileImageAspectRatio : currentItem.data.imageAspectRatio;
@@ -2018,6 +2029,10 @@ export function usePointerInteractions({
         flushSync(flushPendingMove);
       } else {
         flushPendingMove();
+      }
+      if (currentDrag?.columnWidthModel && dragStateRef.current === currentDrag
+          && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
+        processPointerMove({ clientX: e.clientX, clientY: e.clientY });
       }
       if (currentDrag?.type === 'drag' && dragStateRef.current === currentDrag
           && (currentDrag.pointerClientX !== e.clientX || currentDrag.pointerClientY !== e.clientY
@@ -2465,7 +2480,11 @@ export function usePointerInteractions({
               return true;
             }
             const groupIds = activeDrag.mixedTargets ? activeDrag.items.map((item: any) => item.id) : activeDrag.columnCardIds;
-            if (groupIds) {
+            if (slot.prepend) {
+              setSelectedItemIds([]);
+              setNestedSelection?.(null);
+              setEditingItemId(null);
+            } else if (groupIds) {
               const selection = makeNestedSelection(targetColumn.id, groupIds);
               const primaryId = activeDrag.nestedSelectionBefore?.cardId;
               setSelectedItemIds([]);
