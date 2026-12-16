@@ -5,6 +5,7 @@ import {
 import { DEFAULT_BOARD_COLOR } from '../../shared/domain/containerContent';
 import { getBoardIcon } from '../lib/boardOptions';
 import { useNoteEditing, useEditorRevision } from '../features/notes/useNoteEditing';
+import { getBoardPathForId, getSharedBoardPath } from '../lib/routes';
 import { ICON_SIZE } from '../lib/uiScale';
 import { Badge, TopBarButton } from '@the-open-board-foundation/milaboard-design/react';
 
@@ -22,11 +23,6 @@ const getBreadcrumbTrail = (breadcrumbs: any, firstCrumb: any, homeBoardId: any)
 const isSyntheticHomeTrail = (firstCrumb: any, homeBoardId: any) => !firstCrumb || (firstCrumb.id !== 'home' && firstCrumb.id !== homeBoardId);
 
 const COMPACT_TOPBAR_QUERY = '(max-width: 600px)';
-
-function positionBreadcrumbTrail(container: HTMLDivElement) {
-  const compact = window.matchMedia(COMPACT_TOPBAR_QUERY).matches;
-  container.scrollLeft = compact && container.dataset.dragging !== 'true' ? 0 : container.scrollWidth;
-}
 
 const canEditorRun = (activeEditor: any, command: 'undo' | 'redo') => activeEditor?.can?.().chain?.()[command]?.().run?.() === true;
 
@@ -67,6 +63,7 @@ export default function TopBar({
   showBottomBorder = true,
   isDraggingItems = false,
   dropTargetBreadcrumbBoardId = null,
+  compactExportAction,
   sharedBoardMode = false
 }: any) {
   const actionTriggerRef = useRef<HTMLButtonElement>(null);
@@ -108,11 +105,11 @@ export default function TopBar({
     if (restoreFocus) actionTriggerRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const isHelpSurface = useCallback((target: EventTarget | null) => {
+  const isOwnedActionSurface = useCallback((target: EventTarget | null) => {
     if (!(target instanceof Element)) return false;
     const menuId = helpRef.current?.querySelector('button')?.getAttribute('aria-controls');
     return Boolean((menuId && document.getElementById(menuId)?.contains(target))
-      || target.closest('[role="dialog"][aria-modal="true"]'));
+      || target.closest('[role="dialog"][aria-modal="true"], [data-board-export-popup]'));
   }, []);
 
   useEffect(() => {
@@ -120,18 +117,18 @@ export default function TopBar({
     const onOutsidePointer = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node) || actionTriggerRef.current?.contains(target)
-          || actionPanelRef.current?.contains(target) || isHelpSurface(target)) return;
+          || actionPanelRef.current?.contains(target) || isOwnedActionSurface(target)) return;
       closeActions();
     };
     document.addEventListener('pointerdown', onOutsidePointer, true);
     return () => document.removeEventListener('pointerdown', onOutsidePointer, true);
-  }, [closeActions, compactActionsOpen, isHelpSurface]);
+  }, [closeActions, compactActionsOpen, isOwnedActionSurface]);
 
   useLayoutEffect(() => {
-    if (!compactActionsOpen || isHelpSurface(document.activeElement)) return;
+    if (!compactActionsOpen || isOwnedActionSurface(document.activeElement)) return;
     const panel = actionPanelRef.current;
-    (panel?.querySelector<HTMLButtonElement>('button:enabled') ?? panel)?.focus({ preventScroll: true });
-  }, [compactActionsOpen, isHelpSurface]);
+    (panel?.querySelector<HTMLElement>('a[href], button:enabled') ?? panel)?.focus({ preventScroll: true });
+  }, [compactActionsOpen, isOwnedActionSurface]);
 
   const handleActionsKeyDown = (event: React.KeyboardEvent) => {
     if (!compactActionsOpen || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -208,29 +205,80 @@ export default function TopBar({
   const firstCrumb = breadcrumbs?.[0];
   const breadcrumbTrail = getBreadcrumbTrail(breadcrumbs, firstCrumb, homeBoardId);
   const ancestorBreadcrumbs = breadcrumbTrail.slice(0, -1);
+  const [homeCrumb] = breadcrumbTrail;
+  const currentCrumb = breadcrumbTrail.at(-1);
   const breadcrumbsRef = useRef<HTMLDivElement>(null);
+  const homeCrumbRef = useRef<HTMLAnchorElement>(null);
+  const currentCrumbRef = useRef<HTMLDivElement>(null);
+  const ancestorScrollRef = useRef<HTMLDivElement>(null);
+  const ancestorTrailRef = useRef<HTMLDivElement>(null);
   const breadcrumbPathKey = JSON.stringify(breadcrumbTrail.map((crumb: any) => [crumb.id, crumb.title]));
   useLayoutEffect(() => {
     const container = breadcrumbsRef.current;
-    if (container) positionBreadcrumbTrail(container);
-  }, [breadcrumbPathKey]);
-  useLayoutEffect(() => {
-    const container = breadcrumbsRef.current;
-    if (container && window.matchMedia(COMPACT_TOPBAR_QUERY).matches) positionBreadcrumbTrail(container);
-  }, [isDraggingItems]);
-  useLayoutEffect(() => {
-    const container = breadcrumbsRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return undefined;
-    let previousWidth = container.getBoundingClientRect().width;
-    const observer = new ResizeObserver(([entry]) => {
-      const nextWidth = entry?.contentRect.width;
-      if (!Number.isFinite(nextWidth)) return;
-      if (nextWidth !== previousWidth) positionBreadcrumbTrail(container);
-      previousWidth = nextWidth;
-    });
+    const home = homeCrumbRef.current;
+    const current = currentCrumbRef.current;
+    const ancestors = ancestorScrollRef.current;
+    const ancestorTrail = ancestorTrailRef.current;
+    if (!container || !home) return;
+    const updateFit = () => {
+      // Use the full trail width even when the ancestor viewport scrolls.
+      const ancestorWidth = ancestorTrail?.offsetWidth ?? 0;
+      container.toggleAttribute('data-current-fits', !current
+        || home.offsetWidth + 8 + ancestorWidth + current.offsetWidth <= container.clientWidth);
+      if (ancestors) ancestors.scrollLeft = ancestors.scrollWidth;
+    };
+    updateFit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateFit);
     observer.observe(container);
+    observer.observe(home);
+    if (current) observer.observe(current);
+    if (ancestorTrail) observer.observe(ancestorTrail);
     return () => observer.disconnect();
-  }, []);
+  }, [breadcrumbPathKey, isDraggingItems]);
+
+  const openBreadcrumb = (event: React.MouseEvent<HTMLAnchorElement>, crumb: any, closePanel = false) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (closePanel) closeActions(true);
+    if (crumb !== currentCrumb) onOpenBoard(isHomeBreadcrumb(crumb, homeBoardId) ? 'home' : crumb.id);
+  };
+
+  const breadcrumbHref = (crumb: any) => isHomeBreadcrumb(crumb, homeBoardId)
+    ? getBoardPathForId('home', undefined, homeBoardId)
+    : sharedBoardMode ? getSharedBoardPath(crumb.id) : getBoardPathForId(crumb.id, crumb.title, homeBoardId);
+
+  const renderBreadcrumb = (crumb: any, isHomeCrumb = false) => {
+    const isCurrentCrumb = crumb === currentCrumb;
+    const resolvedBoardId = isHomeCrumb ? homeBoardId : crumb.id;
+    const isSyntheticSharedHome = sharedBoardMode && isHomeCrumb && isSyntheticHomeTrail(firstCrumb, homeBoardId);
+    const isDropEligible = !isCurrentCrumb && !isSyntheticSharedHome && Boolean(resolvedBoardId) && resolvedBoardId !== 'home';
+    const Icon = getBoardIcon(isHomeCrumb ? 'home' : crumb.icon);
+    const className = `mx-[4px] flex h-[28px] shrink-0 items-center gap-2 rounded px-[6px] py-[5px] text-ui-sm font-semibold ${isHomeCrumb ? 'mila-home-breadcrumb' : ''}`;
+    const content = <>
+      <span aria-hidden="true"
+        className={`mila-breadcrumb-icon flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded ${isHomeCrumb ? 'bg-n-150 text-n-800' : 'text-black/70'}`}
+        style={isHomeCrumb ? undefined : { backgroundColor: crumb.color || DEFAULT_BOARD_COLOR }}>
+        <Icon size={ICON_SIZE.sm} fill="currentColor" />
+      </span>
+      <span className="mila-breadcrumb-title min-w-0 max-w-[calc(11rem*var(--mila-ui-scale))] truncate">{crumb.title}</span>
+    </>;
+    if (isCurrentCrumb && !isHomeCrumb) {
+      return <span aria-current="page" title={crumb.title} tabIndex={onRenameCurrentBoard ? 0 : undefined}
+        aria-keyshortcuts={onRenameCurrentBoard ? 'F2' : undefined}
+        className={`${className} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]`}>{content}</span>;
+    }
+    return <a ref={isHomeCrumb ? homeCrumbRef : undefined} href={breadcrumbHref(crumb)} draggable={false}
+      aria-current={isCurrentCrumb ? 'page' : undefined} aria-label={isHomeCrumb ? 'Home' : undefined} title={crumb.title}
+      data-breadcrumb-board-id={isDropEligible ? resolvedBoardId : undefined}
+      data-breadcrumb-board-title={isDropEligible ? crumb.title : undefined}
+      className={`${className} no-underline hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${getBreadcrumbDropClass(isDropEligible && dropTargetBreadcrumbBoardId === resolvedBoardId, isDraggingItems && isDropEligible)}`}
+      onClick={event => openBreadcrumb(event, crumb)}>
+      {content}
+    </a>;
+  };
+
+  const breadcrumbSeparator = <span aria-hidden="true" className="text-sm shrink-0 opacity-25">/</span>;
   useEditorRevision(activeEditor);
   const handleUndo = () => activeEditor ? activeEditor.chain().focus().undo().run() : onUndo?.();
   const handleRedo = () => activeEditor ? activeEditor.chain().focus().redo().run() : onRedo?.();
@@ -252,59 +300,30 @@ export default function TopBar({
           role="navigation"
           aria-label="Board breadcrumbs"
           data-dragging={isDraggingItems}
-          className="mila-topbar-breadcrumbs mr-auto flex min-w-0 max-w-[45vw] flex-1 items-center overflow-x-auto overflow-y-hidden overscroll-x-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-current [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="mila-topbar-breadcrumbs relative mr-auto flex min-w-0 max-w-[45vw] flex-1 items-center text-[var(--mila-topbar-crumb)]"
+          onKeyDown={event => {
+            if (!onRenameCurrentBoard || event.defaultPrevented || event.key !== 'F2' || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            onRenameCurrentBoard();
+          }}
         >
-          {breadcrumbTrail.map((crumb: any, index: any) => {
-            const renderBreadcrumbButton = () => (
-              <TopBarButton
-                type="button"
-                aria-current={isCurrentCrumb ? 'page' : undefined}
-                aria-label={isHomeCrumb ? 'Home' : undefined}
-                title={isHomeCrumb ? 'Home' : isCurrentCrumb ? (onRenameCurrentBoard ? 'Rename board' : crumb.title) : undefined}
-                aria-keyshortcuts={isCurrentCrumb && onRenameCurrentBoard ? 'F2' : undefined}
-                data-breadcrumb-board-id={isDropEligibleCrumb ? resolvedBoardId : undefined}
-                data-breadcrumb-board-title={isDropEligibleCrumb ? crumb.title : undefined}
-                className={`mx-[4px] flex h-[28px] shrink-0 items-center gap-2 rounded px-[6px] focus-visible:outline-offset-[-2px] py-[5px] text-ui-sm font-semibold transition-[background-color,box-shadow] duration-fast hover:opacity-80 ${isCurrentCrumb ? 'mila-current-breadcrumb' : ''} ${isHomeCrumb ? 'mila-home-breadcrumb' : !isCurrentCrumb ? 'mila-ancestor-breadcrumb' : ''} ${getBreadcrumbDropClass(isDropHoveredCrumb, isDraggingItems && isDropEligibleCrumb)}`}
-                style={{ color: 'var(--mila-topbar-crumb)' }}
-                onClick={() => {
-                  if (isCurrentCrumb && onRenameCurrentBoard) onRenameCurrentBoard();
-                  else onOpenBoard(isHomeCrumb ? 'home' : crumb.id);
-                }}
-                onKeyDown={(event: React.KeyboardEvent) => {
-                  if (!isCurrentCrumb || !onRenameCurrentBoard || event.key !== 'F2') return;
-                  event.preventDefault();
-                  onRenameCurrentBoard();
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`mila-breadcrumb-icon flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded ${isHomeCrumb ? 'bg-n-150 text-n-800' : 'text-black/70'}`}
-                  style={isHomeCrumb ? undefined : { backgroundColor: crumb.color || DEFAULT_BOARD_COLOR }}
-                >
-                  <Icon size={ICON_SIZE.sm} fill="currentColor" />
-                </span>
-                <span className="mila-breadcrumb-title min-w-0 max-w-[calc(11rem*var(--mila-ui-scale))] truncate">{crumb.title}</span>
-              </TopBarButton>
-            );
-
-            const isHomeCrumb = isHomeBreadcrumb(crumb, homeBoardId);
-            const resolvedBoardId = isHomeCrumb && homeBoardId ? homeBoardId : crumb.id;
-            const isCurrentCrumb = index === breadcrumbTrail.length - 1;
-            const isSyntheticSharedHome = sharedBoardMode && isHomeCrumb && crumb.id === 'home' && isSyntheticHomeTrail(firstCrumb, homeBoardId);
-            const isDropEligibleCrumb = !isCurrentCrumb && !isSyntheticSharedHome && Boolean(resolvedBoardId) && resolvedBoardId !== 'home';
-            const isDropHoveredCrumb = isDropEligibleCrumb && dropTargetBreadcrumbBoardId === resolvedBoardId;
-            const Icon = getBoardIcon(isHomeCrumb ? 'home' : crumb.icon);
-            return (
-              <React.Fragment key={crumb.id}>
-                {index > 0 && <span aria-hidden="true" className="mila-breadcrumb-separator text-sm shrink-0" style={{ opacity: 0.25, color: 'var(--mila-topbar-crumb)' }}>/</span>}
-                {renderBreadcrumbButton()}
-              </React.Fragment>
-            );
-          })}
+          {renderBreadcrumb(homeCrumb, true)}
+          {ancestorBreadcrumbs.length > 1 && <div ref={ancestorScrollRef}
+            className="mila-topbar-ancestors min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div ref={ancestorTrailRef} className="flex w-max items-center">
+              {ancestorBreadcrumbs.slice(1).map((crumb: any) => (
+                <React.Fragment key={crumb.id}>{breadcrumbSeparator}{renderBreadcrumb(crumb)}</React.Fragment>
+              ))}
+            </div>
+          </div>}
+          {currentCrumb !== homeCrumb && <div ref={currentCrumbRef} className="mila-current-breadcrumb flex w-max shrink-0 items-center">
+            {breadcrumbSeparator}
+            {renderBreadcrumb(currentCrumb)}
+          </div>}
         </div>
 
         <div className="mila-topbar-compact-only shrink-0" data-note-toolbar>
-          <TopBarButton ref={actionTriggerRef} className="h-11 w-10 px-0 text-label" aria-label="More board actions"
+          <TopBarButton ref={actionTriggerRef} data-compact-board-actions-trigger className="h-11 w-10 px-0 text-label" aria-label="More board actions"
             aria-haspopup="dialog" aria-expanded={compactActionsOpen} aria-controls={compactActionsOpen ? actionPanelId : undefined}
             onKeyDown={handleActionsKeyDown}
             onClick={event => {
@@ -335,19 +354,21 @@ export default function TopBar({
           onBlur={event => {
             const target = event.relatedTarget;
             if (compactActionsOpen && target && event.currentTarget.contains(event.target)
-                && !event.currentTarget.contains(target) && !actionTriggerRef.current?.contains(target) && !isHelpSurface(target)) closeActions();
+                && !event.currentTarget.contains(target) && !actionTriggerRef.current?.contains(target) && !isOwnedActionSurface(target)) closeActions();
           }}>
           <div className="mila-topbar-compact-only">
             {ancestorBreadcrumbs.length > 0 && <div role="group" aria-label="Board ancestors">
               <div className="px-2 pt-1 text-ui-xs font-semibold text-muted">Go to board</div>
               {ancestorBreadcrumbs.map((crumb: any) => (
-                <TopBarButton key={crumb.id} type="button" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left [overflow-wrap:anywhere]"
-                  onClick={() => runAction(() => onOpenBoard(isHomeBreadcrumb(crumb, homeBoardId) ? 'home' : crumb.id), true)}>
+                <a key={crumb.id} href={breadcrumbHref(crumb)} draggable={false}
+                  className="flex min-h-10 w-full items-center rounded px-2 text-left text-ui-sm no-underline [overflow-wrap:anywhere] hover:bg-n-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+                  onClick={event => openBreadcrumb(event, crumb, true)}>
                   {crumb.title}
-                </TopBarButton>
+                </a>
               ))}
             </div>}
             {renderSecondaryBoardActions(true)}
+            {compactExportAction}
           </div>
           <TopBarButton ref={quickNotesButtonRef} type="button" onClick={() => runAction(onToggleQuickNotes, compact)}
             className={`mila-topbar-quick-notes relative flex h-[44px] w-[51px] items-center justify-center rounded text-topbar-icon ${isQuickNotesOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}

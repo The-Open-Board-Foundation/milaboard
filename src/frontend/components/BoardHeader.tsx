@@ -10,7 +10,6 @@ import { usePopupPosition } from '../hooks/usePopupPosition';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKeyboard';
 import { DEFAULT_SETTINGS } from '../../shared/domain/settings';
 import ToggleIndicator from './ToggleIndicator';
-import BoardExportMenu from '../features/exports/BoardExportMenu';
 import BoardHeaderTitle from './BoardHeaderTitle';
 import { getZoomSliderPosition, getZoomSliderScale } from '../features/canvas/authenticatedZoom';
 import { uiPx } from '../lib/uiScale';
@@ -34,12 +33,7 @@ export default function BoardHeader({
   onSetZoomPercent,
   onFitContent,
   onShare,
-  onExport,
-  exportBusy = false,
-  exportAttachmentCount = 0,
-  exportError = '',
-  onDismissExportError,
-  exportDisabled = false,
+  exportAction,
   presentationActive = false,
   presentationSettings = (DEFAULT_SETTINGS.presentation as {focusSelected?: boolean, hideComments?: boolean, preventEditing?: boolean}),
   onStartPresentation = undefined,
@@ -65,7 +59,10 @@ export default function BoardHeader({
   const saveVisible = savePhase === 'saving' || savePhase === 'saved';
   const saveLabel = saveSettled ? 'Saved' : savePhase === 'saving' ? 'Saving…' : '';
 
-  usePopupPosition({ open: isViewOpen, popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
+  usePopupPosition({
+    open: isViewOpen, popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 1,
+    margin: 3, viewportEndOffset: 3, stayBelowAnchor: true
+  });
   const zoomPercent = `${Math.round(scale * 100)}%`;
   const isFitView = viewMode === 'fit';
 
@@ -109,24 +106,6 @@ export default function BoardHeader({
     if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   };
 
-  const zoomSectionStyle = { marginInline: uiPx(18) };
-  const zoomActionStyle = {
-    width: `calc(100% - ${uiPx(36)})`,
-    height: uiPx(30),
-    marginTop: uiPx(6),
-    marginInline: uiPx(18),
-    padding: 0,
-    justifyContent: 'center',
-    fontSize: uiPx(12)
-  };
-  const compactZoomButtonStyle = {
-    width: uiPx(35),
-    height: uiPx(35),
-    flex: '0 0 auto',
-    padding: 0,
-    justifyContent: 'center'
-  };
-
   useLayoutEffect(() => {
     if (isViewOpen) focusFirstMenuControl(menuRef.current);
   }, [isViewOpen]);
@@ -160,67 +139,63 @@ export default function BoardHeader({
         ref={menuRef}
         id="board-view-menu"
         aria-label="View options"
-        className="fixed w-72.5 max-w-[var(--mila-popup-max-width)] overflow-y-auto"
+        className="mila-board-view-menu fixed w-72.5 max-w-[var(--mila-popup-max-width)] overflow-y-auto"
         style={{ zIndex: 'var(--z-float)', maxHeight: 'var(--mila-popup-max-height)' }}
         onKeyDown={menuKeyDown}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <section aria-label="Zoom" className="pb-2 pt-1">
-          <h2 className="font-semibold" style={{ ...zoomSectionStyle, marginTop: uiPx(7), fontSize: uiPx(14), lineHeight: uiPx(20) }}>Zoom</h2>
-          <div role="note" className="opacity-70" style={{ ...zoomSectionStyle, marginTop: uiPx(7), fontSize: uiPx(12), lineHeight: uiPx(16) }}>
-            Tip: hold ctrl and use mouse wheel to zoom
-          </div>
-          <div className="flex items-center justify-between" style={{ ...zoomSectionStyle, marginTop: uiPx(14) }}>
-            <ContextMenuRow disabled={disabled || !onZoomOut} aria-label="Zoom out" style={compactZoomButtonStyle} onClick={zoomOut}>
+        <section aria-label="Zoom" className="mila-board-view-section mila-board-view-zoom">
+          <h2>Zoom</h2>
+          <p role="note">Tip: hold Ctrl and use the mouse wheel<br />to zoom.</p>
+          <div className="mila-board-view-zoom-row">
+            <ContextMenuRow disabled={disabled || !onZoomOut} aria-label="Zoom out" onClick={zoomOut}>
               <Minus size={ICON_SIZE.md} />
             </ContextMenuRow>
             <ZoomSlider scale={scale} minScale={zoomMinimum} disabled={disabled || !onSetZoomPercent} onSetZoomPercent={onSetZoomPercent} />
-            <ContextMenuRow disabled={disabled || !onZoomIn} aria-label="Zoom in" style={compactZoomButtonStyle} onClick={zoomIn}>
+            <ContextMenuRow disabled={disabled || !onZoomIn} aria-label="Zoom in" onClick={zoomIn}>
               <Plus size={ICON_SIZE.md} />
             </ContextMenuRow>
           </div>
-          <ContextMenuRow disabled={disabled || (isFitView ? !onFitContent : !onSetZoomPercent || scale === 1)}
-            style={zoomActionStyle} onClick={() => { if (isFitView) fitToContent(); else onSetZoomPercent?.(100); }}>
-            Reset to 100%
-          </ContextMenuRow>
-          <ContextMenuRow disabled={disabled || !onFitContent || isFitView} style={zoomActionStyle} onClick={fitToContent}>
-            <Maximize size={ICON_SIZE.md} /> Scale to fit
+          <ContextMenuRow className="mila-board-view-primary mila-board-view-fit" disabled={disabled || !onFitContent} onClick={fitToContent}>
+            {!isFitView && <Maximize size={ICON_SIZE.md} aria-hidden="true" />}
+            {isFitView ? 'Reset to 100%' : 'Scale to fit'}
           </ContextMenuRow>
         </section>
-        <ContextMenuDivider margin={4} />
-        <div className="pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-wide opacity-65" style={zoomSectionStyle}>Presentation mode</div>
-        <p className="pb-2 text-ui-xs opacity-70" style={zoomSectionStyle}>Go full-screen and hide the toolbar and dot grid.</p>
-        {presentationActive ? (
-          <ContextMenuRow onClick={stopPresentation} aria-label="Stop presenting">
-            <span className="w-4 text-center" aria-hidden="true">■</span>
-            <span>Stop presenting</span>
-            <span className="ml-auto text-ui-xs opacity-60">Esc</span>
-          </ContextMenuRow>
-        ) : (
-          <ContextMenuRow disabled={disabled || !onStartPresentation} onClick={(event: any) => {
-            if (disabled || !onStartPresentation) return;
-            // Keep this call in the click stack so browser fullscreen retains
-            // the user activation required by the platform.
-            onStartPresentation(event);
-          }} aria-label="Present">
-            <span className="w-4 text-center" aria-hidden="true">▶</span>
-            <span>Present</span>
-          </ContextMenuRow>
-        )}
-        <PresentationOption label="Focus on selected cards" checked={presentationSettings.focusSelected === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('focusSelected', value)} />
-        <PresentationOption label="Hide comments" checked={presentationSettings.hideComments === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('hideComments', value)} />
-        <PresentationOption label="Prevent editing" checked={presentationSettings.preventEditing === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('preventEditing', value)} />
+        <ContextMenuDivider margin={0} />
+        <section className="mila-board-view-section mila-board-view-presentation" aria-label="Presentation mode">
+          <h2>Presentation mode</h2>
+          <p>Go full-screen &amp; hide toolbar, dot grid etc.</p>
+          {presentationActive ? (
+            <ContextMenuRow className="mila-board-view-primary mila-board-view-present" onClick={stopPresentation} aria-label="Stop presenting">
+              <span className="w-4 text-center" aria-hidden="true">■</span>
+              <span>Stop presenting</span>
+              <span className="ml-auto text-ui-xs opacity-60">Esc</span>
+            </ContextMenuRow>
+          ) : (
+            <ContextMenuRow className="mila-board-view-primary mila-board-view-present" disabled={disabled || !onStartPresentation} onClick={(event: any) => {
+              if (disabled || !onStartPresentation) return;
+              // Keep the fullscreen request in the click handler to retain user activation.
+              onStartPresentation(event);
+            }} aria-label="Present">
+              <span className="w-4 text-center" aria-hidden="true">▶</span>
+              <span>Present</span>
+            </ContextMenuRow>
+          )}
+          <PresentationOption label="Focus on selected cards" checked={presentationSettings.focusSelected === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('focusSelected', value)} />
+          <PresentationOption label="Hide comments" checked={presentationSettings.hideComments === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('hideComments', value)} />
+          <PresentationOption label="Prevent editing" checked={presentationSettings.preventEditing === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('preventEditing', value)} />
+        </section>
       </ContextMenuSurface>,
       document.body
     )
   );
   const renderHeaderActions = () => (
-    <div className="col-start-2 row-start-1 flex min-w-max items-center justify-self-end gap-1.5 min-[700px]:col-start-3">
+    <div className="mila-board-header-actions flex min-w-max items-center justify-self-end gap-1.5">
       {onShare && !presentationActive && (
         <button
           type="button"
           onClick={onShare}
-          className="flex h-6 items-center gap-2 rounded text-ui-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+          className="mila-board-header-share flex h-6 items-center gap-2 rounded text-ui-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
         >
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-share-icon text-share-icon-glyph">
             <UserPlus size={ICON_SIZE.sm} />
@@ -228,10 +203,10 @@ export default function BoardHeader({
           <span>Share</span>
         </button>
       )}
-      {onExport && !presentationActive && <BoardExportMenu onExport={onExport} busy={exportBusy} error={exportError} onDismissError={onDismissExportError} disabled={exportDisabled} attachmentCount={exportAttachmentCount} />}
-      <div className="relative flex items-center gap-1">
+      {exportAction && <div className="mila-board-header-export">{exportAction}</div>}
+      <div className="mila-board-header-view relative flex items-center gap-1">
         {Math.round(scale * 100) !== 100 && (
-          <span className="min-w-10 text-right text-ui-sm tabular-nums opacity-75" aria-label={`Zoom ${zoomPercent}`}>
+          <span className="mila-board-header-zoom min-w-10 text-right text-ui-sm tabular-nums opacity-75" aria-label={`Zoom ${zoomPercent}`}>
             {zoomPercent}
           </span>
         )}
@@ -263,18 +238,17 @@ export default function BoardHeader({
 
   return (
     <header
-      className="mila-board-header relative z-sticky grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3"
+      className="mila-board-header relative z-sticky grid w-full shrink-0 items-center gap-2 px-3"
       style={{ height: uiPx(46), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
     >
-      <div className="text-ui-sm max-[700px]:hidden min-[700px]:col-start-1 min-[700px]:row-start-1"
-        style={{ alignSelf: 'center', paddingLeft: uiPx(6), lineHeight: uiPx(14) }}>
+      <div className="mila-board-header-save text-ui-sm" style={{ lineHeight: uiPx(14) }}>
         <span role="status" className="sr-only">{saveVisible ? saveLabel : ''}</span>
         <span aria-hidden="true" className="mila-board-save-feedback" style={{
           color: saveSettled ? 'var(--mila-text-muted-ink)' : 'var(--mila-text-heading)',
           opacity: saveVisible ? (saveSettled ? 0.85 : 1) : 0
         }}>{saveLabel}</span>
       </div>
-      <div className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-header-title font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center">
+      <div className="mila-board-header-title flex min-w-0 items-center gap-2 text-left font-semibold">
         <BoardHeaderTitle title={title} renameTriggerRef={renameTitleTriggerRef} onEditingChange={onTitleEditingChange} onRename={onRenameTitle} />
         {isTemplate && <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 text-ui-2xs font-medium opacity-70">Template</span>}
       </div>
@@ -287,9 +261,6 @@ export default function BoardHeader({
 }
 
 const VIEW_ZOOM_MAX = 300;
-const ZOOM_SLIDER_WIDTH = 159.53125;
-const ZOOM_HANDLE_WIDTH = 62.5;
-
 function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }: any) {
   const trackRef = useRef(null);
   const handleRef = useRef<any>(null);
@@ -357,13 +328,12 @@ function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }: any) 
       ref={trackRef}
       role="group"
       aria-label="Zoom level"
-      className="relative shrink-0"
-      style={{ width: uiPx(ZOOM_SLIDER_WIDTH), height: uiPx(35), touchAction: 'none', userSelect: 'none' }}
+      className="mila-board-view-zoom-slider relative min-w-0 flex-1 touch-none select-none"
       onPointerDown={handleTrackPointerDown}
     >
       <span aria-hidden="true" className="absolute left-0 right-0 rounded-full" style={{ top: '50%', height: uiPx(5), transform: 'translateY(-50%)', backgroundColor: 'var(--mila-ctx-border)' }} />
       <span aria-hidden="true" className="absolute rounded-full" style={{ left: '50%', top: '50%', width: uiPx(5), height: uiPx(5), transform: 'translate(-50%, -50%)', backgroundColor: 'var(--mila-ctx-text)' }} />
-      <div className="absolute left-0 top-0 h-full" style={{ width: `calc(100% - ${uiPx(ZOOM_HANDLE_WIDTH)})` }}>
+      <div className="mila-board-view-zoom-travel absolute left-0 top-0 h-full">
         <button
           ref={handleRef}
           type="button"
@@ -376,8 +346,8 @@ function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }: any) 
           aria-valuenow={scalePercent}
           aria-valuetext={`${zoomPercent}%`}
           disabled={disabled}
-          className="mila-context-menu-row absolute top-0 flex items-center justify-center rounded-ui-lg border text-center tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
-          style={{ left: `${position * 100}%`, width: uiPx(ZOOM_HANDLE_WIDTH), height: uiPx(35), padding: 0, borderColor: 'var(--mila-ctx-border)', backgroundColor: 'var(--mila-ctx-bg)', fontSize: uiPx(12), touchAction: 'none', userSelect: 'none' }}
+          className="mila-board-view-zoom-thumb mila-context-menu-row absolute top-0 flex touch-none items-center justify-center rounded-ui-lg border text-center tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
+          style={{ left: `${position * 100}%` }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}

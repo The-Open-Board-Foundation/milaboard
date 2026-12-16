@@ -12,9 +12,9 @@ const LAYOUT_EXPORTS = [
   { label: 'PNG image high quality', format: 'layout-png', quality: 'high' }
 ] as const;
 
-export default function BoardExportMenuPanel({ onExport, busy = false, error = '', notice = '', onDismissError, disabled = false, attachmentCount = 0, includeSubboards, onIncludeSubboardsChange, triggerRef, onClose }: any) {
+export default function BoardExportMenuPanel({ id, onExport, busy = false, error = '', notice = '', onDismissError, disabled = false, attachmentCount = 0, includeSubboards, onIncludeSubboardsChange, triggerRef, anchorRef, onClose }: any) {
   const menuRef = useRef<any>(null);
-  usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
+  usePopupPosition({ popupRef: menuRef, anchorRef, placement: 'bottom-end', gap: 4 });
 
   useLayoutEffect(() => {
     focusFirstMenuControl(menuRef.current);
@@ -22,22 +22,35 @@ export default function BoardExportMenuPanel({ onExport, busy = false, error = '
 
   useEffect(() => {
     const outside = (event: any) => {
-      if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) return;
+      if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)
+          || anchorRef.current?.contains(event.target)) return;
       onClose();
     };
+    const dismissFromAnchor = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing
+          || !(event.target instanceof Node) || !anchorRef.current?.contains(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose(true);
+    };
     document.addEventListener('pointerdown', outside, true);
-    return () => document.removeEventListener('pointerdown', outside, true);
-  }, [onClose, triggerRef]);
+    document.addEventListener('keydown', dismissFromAnchor, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', dismissFromAnchor, true);
+    };
+  }, [anchorRef, onClose, triggerRef]);
 
   if (typeof document === 'undefined') return null;
   return createPortal(
     <ContextMenuSurface
       ref={menuRef}
-      id="board-export-menu"
+      id={id}
+      data-board-export-popup
       aria-label="Export board"
       className="fixed w-72.5 max-w-[var(--mila-popup-max-width)]"
       style={{ zIndex: 'var(--z-float)', maxHeight: 'var(--mila-popup-max-height, calc(100dvh - 16px))', overflowY: 'auto' }}
-      onKeyDown={event => handleContextMenuKeyDown(event, menuRef.current, { onClose, onEscape: () => { onClose(); triggerRef.current?.focus({ preventScroll: true }); } })}
+      onKeyDown={event => handleContextMenuKeyDown(event, menuRef.current, { onClose, onEscape: () => onClose(true) })}
       onPointerDown={event => event.stopPropagation()}
     >
       <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold opacity-70">Export the current board layout</div>

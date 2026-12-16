@@ -24,6 +24,7 @@ import { resolveBoardBackground } from '../shared/domain/boardBackground';
 import  { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type KeyboardEvent } from 'react';
 import TopBar from './components/TopBar';
 import BoardHeader from './components/BoardHeader';
+import BoardExportMenu from './features/exports/BoardExportMenu';
 import AccountMenu from './components/AccountMenu';
 import Sidebar from './components/Sidebar';
 import DrawingToolbar from './components/DrawingToolbar';
@@ -718,7 +719,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const geometryDimensionsRef = useRef(getSavedItemDimensions);
   const resolveCurrentDimensions = useCallback((item: any, fallback: any) => geometryDimensionsRef.current(item, fallback), []);
-  const { boardRef, attachBoard, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
+  const { boardRef, attachBoard, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
   const restoredViewportBoardKeyRef = useRef<string | null>(null);
   const latestTransformRef = useRef(transform);
   const [boardViewportLoadSeq, setBoardViewportLoadSeq] = useState(0);
@@ -907,13 +908,19 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, []);
   const reportNavigationBlocked = useCallback((message: any) => setRefreshMessage(message), []);
   const clearNavigationMessage = useCallback(() => setRefreshMessage(''), []);
-  const boardTitleEditingRef = useRef(false);
-  const onBoardTitleEditingChange = useCallback((editing: boolean) => {
-    boardTitleEditingRef.current = editing;
+  const boardTitleEditRef = useRef<{ editing: boolean; pendingSave?: Promise<boolean> }>({ editing: false });
+  const onBoardTitleEditingChange = useCallback((editing: boolean, pendingSave?: Promise<boolean>) => {
+    boardTitleEditRef.current = { editing, pendingSave };
   }, []);
-  const finishEditorForNavigation = useCallback((scope: string | null) => {
-    return boardTitleEditingRef.current ? Promise.resolve(false) : finishActiveEditor(scope);
-  }, [finishActiveEditor]);
+  const finishEditorForNavigation = useCallback(async (scope: string | null) => {
+    const { pendingSave } = boardTitleEditRef.current;
+    if (pendingSave) {
+      const source = navigationScope();
+      if (!(await pendingSave) || source !== navigationScope()) return false;
+    }
+    if (boardTitleEditRef.current.editing) return false;
+    return finishActiveEditor(scope);
+  }, [finishActiveEditor, navigationScope]);
   const editorNavigation = useEditorNavigationGuard({
     finishActiveEditor: finishEditorForNavigation,
     getScope: navigationScope,
@@ -5107,10 +5114,19 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     );
   }
 
+  function renderBoardExportMenu(compact = false) {
+    if (isHomeBoard || presentationActive) return null;
+    return <BoardExportMenu key={boardIdentity} compact={compact} className={compact ? 'mila-compact-export-action' : undefined}
+      onExport={boardExport.exportBoard} busy={boardExport.busy} error={boardExport.error}
+      onDismissError={boardExport.dismissError} disabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
+      attachmentCount={exportAttachmentCount} />;
+  }
+
   function renderTopBar() {
     return (
       <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="TopBar">
               <TopBar
+              compactExportAction={renderBoardExportMenu(true)}
               breadcrumbs={currentBoardLoaded ? breadcrumbs : isHomeBoard ? [] : [{ id: currentBoardId, title: visibleBoardTitle }]}
               onRenameCurrentBoard={canRenameCurrentBoard ? () => renameTitleTriggerRef.current?.click() : undefined}
               homeBoardId={homeBoardId}
@@ -5230,18 +5246,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               onZoomIn={() => zoomByStep(1, items, gridSize)}
               onZoomOut={() => zoomByStep(-1, items, gridSize)}
               onSetZoomPercent={(percent: any) => setZoomPercent(percent, items, gridSize)}
-              onFitContent={() => toggleFitContent(items, gridSize)}
+              onFitContent={() => (viewMode === 'fit' ? toggleFitContent : fitContent)(items, gridSize)}
               onShare={canShareBoard && !presentationActive ? (event: React.MouseEvent<HTMLButtonElement>) => {
                 sharingTriggerRef.current = event.currentTarget;
                 setSharingModalMode('share');
                 setSharedModalOpen(true);
               } : undefined}
-              onExport={!presentationActive ? boardExport.exportBoard : undefined}
-              exportBusy={boardExport.busy}
-              exportAttachmentCount={exportAttachmentCount}
-              exportError={boardExport.error}
-              onDismissExportError={boardExport.dismissError}
-              exportDisabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
+              exportAction={renderBoardExportMenu()}
               presentationActive={presentationActive}
               presentationSettings={presentationSettings}
               onStartPresentation={startPresentation}
@@ -6049,7 +6060,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     flushBoard: operationCoordinator.flushForLogout,
     getBoardBlocker: () => operationCoordinator.logoutBlocker,
     getBlocker: () => {
-      if (boardTitleEditingRef.current) return 'Save or cancel the board title before logging out.';
+      if (boardTitleEditRef.current.editing) return 'Save or cancel the board title before logging out.';
       if (drawingMode) return 'Save or close the drawing before logging out.';
       if (uploads.some((upload: { status: string }) => upload.status === 'uploading' || upload.status === 'queued')) {
         return 'Wait for uploads to finish before logging out.';
