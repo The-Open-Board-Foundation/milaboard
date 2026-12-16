@@ -1,9 +1,11 @@
+import { useCanvasLayoutBlocks } from '../features/canvas/useCanvasLayoutBlocks';
+import { useProgressiveCanvasCards, type CanvasCardRequest } from '../features/canvas/useProgressiveCanvasCards';
 import { useOffscreenMeasurements } from '../features/canvas/useOffscreenMeasurements';
 import { useCanvasTouchNavigation } from '../features/canvas/useCanvasTouchNavigation';
 import DrawingEraser from './DrawingEraser';
 import CanvasScrollbars from './CanvasScrollbars';
 import DrawingSelection from './DrawingSelection';
-import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BoardItem from './BoardItem';
 import DrawingStroke from './DrawingStroke';
@@ -32,6 +34,14 @@ const EMPTY_OPTIONS = Object.freeze({});
 // At 20% zoom, standard 14 px card text is 2.8 px at default interface size.
 const OVERVIEW_MAX_ZOOM = 0.2;
 const OVERVIEW_TYPES = new Set(['note', 'todo', 'color']);
+const CONTAINED_BLOCK_STYLE: React.CSSProperties = {
+  position: 'absolute', left: 0, top: 0, width: 0, height: 0,
+  overflow: 'visible', contain: 'layout style'
+};
+const COMPOSITED_BLOCK_STYLE: React.CSSProperties = {
+  ...CONTAINED_BLOCK_STYLE, willChange: 'transform'
+};
+const FLAT_BLOCK_STYLE: React.CSSProperties = { display: 'contents' };
 
 function PositionedBoardItem(props: Record<string, any>) {
   const transform = useContext(ViewportPositionContext);
@@ -43,6 +53,82 @@ function ScaledBoardItem(props: Record<string, any>) {
   const { scale, resizeContext } = useContext(ViewportScaleContext);
   return <BoardItem {...props} transform={{ scale }} resizeContext={resizeContext} />;
 }
+
+const CanvasLayerItem = memo(function CanvasLayerItem({ item, measurementOnly, overview, overviewEligible, renderItem }: {
+  item: any;
+  measurementOnly: boolean;
+  overview: boolean;
+  overviewEligible: boolean;
+  renderItem: (item: any, options: Record<string, any>) => React.ReactElement;
+}) {
+  return renderItem(item, { measurementOnly, overview, overviewEligible });
+});
+
+type CanvasLayerEntry = {
+  item: any;
+  overviewEligible: boolean;
+  dragging: boolean;
+  immediate: boolean;
+  measurementOnly: boolean;
+};
+
+const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, renderedItems, groupCards, containBlocks, viewportCards, showOverview, isPreview, renderItem }: {
+  scope: unknown;
+  entries: CanvasLayerEntry[];
+  renderedItems: readonly { id: string }[];
+  groupCards: boolean;
+  containBlocks: boolean;
+  viewportCards: ReadonlySet<string>;
+  showOverview: boolean;
+  isPreview: boolean;
+  renderItem: Parameters<typeof CanvasLayerItem>[0]['renderItem'];
+}) {
+  const { requests, progressive } = useMemo(() => {
+    const visible: CanvasCardRequest[] = [];
+    const padded: CanvasCardRequest[] = [];
+    for (const { item, overviewEligible, immediate } of entries) {
+      if (!overviewEligible) continue;
+      const request: CanvasCardRequest = { id: item.id, mode: showOverview && !immediate ? 'overview' : 'full', immediate };
+      (viewportCards.has(item.id) ? visible : padded).push(request);
+    }
+    return { requests: visible.concat(padded), progressive: visible.length >= MAX_CANVAS_ITEMS };
+  }, [entries, showOverview, viewportCards]);
+  const cardModes = useProgressiveCanvasCards(scope, requests, progressive);
+  const blockIds = useCanvasLayoutBlocks(scope, groupCards, renderedItems);
+
+  const flatItems = [];
+  const blocks = new Map<number, React.ReactElement[]>();
+  for (const { item, overviewEligible, dragging, immediate, measurementOnly } of entries) {
+    if (dragging) continue;
+    const mode = overviewEligible && !immediate ? cardModes.get(item.id) : 'full';
+    if (!mode) continue;
+    const overview = mode === 'overview';
+    const rendered = <CanvasLayerItem key={item.id} item={item} measurementOnly={measurementOnly}
+      overview={overview} overviewEligible={overview || (overviewEligible && immediate && showOverview)} renderItem={renderItem} />;
+    const blockId = blockIds.get(item.id);
+    if (blockId === undefined) {
+      flatItems.push(isPreview
+        ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider>
+        : rendered);
+    } else {
+      let members = blocks.get(blockId);
+      if (!members) {
+        members = [];
+        blocks.set(blockId, members);
+      }
+      members.push(rendered);
+    }
+  }
+
+  if (!groupCards) return flatItems;
+  const blockStyle = !containBlocks ? FLAT_BLOCK_STYLE
+    : showOverview && progressive ? COMPOSITED_BLOCK_STYLE : CONTAINED_BLOCK_STYLE;
+  // Each block occupies one stacking position. Keep the original order of
+  // both blocks and cards so containment does not change overlap behavior.
+  return Array.from(blocks, ([id, members]) => (
+    <div key={id} style={blockStyle}>{members}</div>
+  ));
+});
 
 const arrowIntersectsRect = (arrow: any, itemById: any, rect: any, gridSize: any, getItemDimensions: any) => {
   const bounds = getArrowBounds(arrow, itemById, gridSize, getItemDimensions);
@@ -301,14 +387,21 @@ export default function BoardCanvas({
     return bounds;
   }, [getCullItemDimensions, gridSize, isPreview, renderedItems]);
 
-  const offscreenCards = useMemo(() => {
+  const { offscreenCards, viewportCards } = useMemo(() => {
     const offscreen = new Set<string>();
+    const viewport = new Set<string>();
     for (const card of cardBounds) {
       if (!cullRect || card.x > cullRect.maxX || card.right < cullRect.minX
-          || card.y > cullRect.maxY || card.bottom < cullRect.minY) offscreen.add(card.id);
+          || card.y > cullRect.maxY || card.bottom < cullRect.minY) {
+        offscreen.add(card.id);
+      } else if (card.x <= cullRect.maxX - stepX && card.right >= cullRect.minX + stepX
+          && card.y <= cullRect.maxY - stepY && card.bottom >= cullRect.minY + stepY) {
+        // Include all positions of the viewport within the current snap step.
+        viewport.add(card.id);
+      }
     }
-    return offscreen.size ? offscreen : EMPTY_IDS;
-  }, [cardBounds, cullRect]);
+    return { offscreenCards: offscreen.size ? offscreen : EMPTY_IDS, viewportCards: viewport };
+  }, [cardBounds, cullRect, stepX, stepY]);
   const measureOffscreen = Boolean(reportItemSize && cullRect && !isPreview && !focusKey && !drawingMode
     && !draggedIds?.size && !draggedColumnCard && !draggedTodoTask);
   const measurementBatch = useOffscreenMeasurements(itemPresentationScope, measureOffscreen, renderedItems,
@@ -755,27 +848,26 @@ export default function BoardCanvas({
     }
     return offscreen.size ? offscreen : EMPTY_IDS;
   }, [cullRect, getCullItemDimensions, gridSize, itemById, lines]);
-  const showOverview = enableOverview && !isPreview && !presentationActive && renderedItems.length > MAX_CANVAS_ITEMS
-    && activeTransform.scale / interfaceScale <= OVERVIEW_MAX_ZOOM;
-  const itemLayer = useMemo(() => renderedItems.map((item: any) => {
-    if (!isPreview && draggedIds?.has(item.id)) return null;
+  const enableCardOverview = enableOverview && !isPreview && !presentationActive && renderedItems.length > MAX_CANVAS_ITEMS;
+  const showOverview = enableCardOverview && activeTransform.scale / interfaceScale <= OVERVIEW_MAX_ZOOM;
+  const layerItems = useMemo(() => {
+    const entries = [];
+    for (const item of renderedItems) {
+      const dragging = !isPreview && Boolean(draggedIds?.has(item.id));
+      const pinned = dragging || item.id === focusedItemId || item.id === editingItemId || getEditingCardId(item)
+        || item.id === draggedTodoTask?.containerId || item.id === dropTargetColumnId
+        || item.id === dropTargetBoardItemId || (selectedIdSet?.size === 1 && selectedIdSet.has(item.id));
+      const offscreen = offscreenCards.has(item.id);
+      const measuring = measurementIds.has(item.id);
+      if (!isPreview && !pinned && (offscreenLines.has(item.id) || (offscreen && !measuring))) continue;
 
-    const pinned = item.id === focusedItemId || item.id === editingItemId || getEditingCardId(item)
-      || item.id === draggedTodoTask?.containerId || item.id === dropTargetColumnId
-      || (selectedIdSet?.size === 1 && selectedIdSet.has(item.id));
-    const offscreen = offscreenCards.has(item.id);
-    const measuring = measurementIds.has(item.id);
-    if (!isPreview && !pinned && (offscreenLines.has(item.id) || (offscreen && !measuring))) return null;
-
-    const overviewEligible = showOverview && OVERVIEW_TYPES.has(item.type) && !item.data?.attachedComments?.length;
-    const rendered = renderItem(item, {
-      measurementOnly: !pinned && measuring && offscreen,
-      overviewEligible,
-      overview: overviewEligible && !pinned && !measuring
-    });
-    return isPreview ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider> : rendered;
-  }), [draggedIds, draggedTodoTask?.containerId, dropTargetColumnId, editingItemId, focusedItemId, getEditingCardId,
-    isPreview, measurementIds, offscreenCards, offscreenLines, renderedItems, renderItem, selectedIdSet, showOverview]);
+      const overviewEligible = enableCardOverview && OVERVIEW_TYPES.has(item.type) && !item.data?.attachedComments?.length;
+      if (dragging && !overviewEligible) continue;
+      entries.push({ item, overviewEligible, dragging, immediate: Boolean(pinned || measuring), measurementOnly: !pinned && measuring && offscreen });
+    }
+    return entries;
+  }, [draggedIds, draggedTodoTask?.containerId, dropTargetBoardItemId, dropTargetColumnId, editingItemId, enableCardOverview,
+    focusedItemId, getEditingCardId, isPreview, measurementIds, offscreenCards, offscreenLines, renderedItems, selectedIdSet]);
 
   return (
     <ViewportPositionContext.Provider value={activeTransform}>
@@ -817,7 +909,9 @@ export default function BoardCanvas({
         inert={focusInert}
         style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
       >
-        {itemLayer}
+        <CanvasItemLayer scope={itemPresentationScope} entries={layerItems} renderedItems={renderedItems}
+          groupCards={enableOverview && !isPreview} containBlocks={enableCardOverview && !readOnly}
+          viewportCards={viewportCards} showOverview={showOverview} isPreview={isPreview} renderItem={renderItem} />
       {renderPresenceSelections()}
       </div>
       {renderPresenceCursors()}
