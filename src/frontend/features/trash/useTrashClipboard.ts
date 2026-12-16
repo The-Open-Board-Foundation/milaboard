@@ -67,13 +67,13 @@ export function useTrashClipboard({
     const latest = stateRef.current;
     return preview && !signal.aborted && isOwnedBoard(latest) && latest.actorId === candidate.actorId
       && latest.stableBoardId === candidate.boardId && latest.boardKey === current.boardKey
-      ? { ...candidate, fingerprint: preview.fingerprint } : null;
+      ? { ...candidate, fingerprint: preview.fingerprint, canCopy: preview.canCopy } : null;
   }, [scopeKey, stateRef]);
 
   const stage = useCallback((source: TrashClipboardSource, intent: TrashClipboardIntent) => {
     const current = stateRef.current;
     if (!scopeKey || !isOwnedBoard(current) || current.actorId !== source.actorId
-        || current.stableBoardId !== source.boardId) return false;
+        || current.stableBoardId !== source.boardId || (intent === 'copy' && !source.canCopy)) return false;
     flightRef.current?.abort();
     const next = { source, intent, scopeKey, clipboardRevision };
     packetRef.current = next;
@@ -110,7 +110,7 @@ export function useTrashClipboard({
         throw new Error('Save pending board changes before pasting from Trash.');
       }
 
-      const preview = await readTrashClipboardItem(staged.source, signal);
+      const preview = await readTrashClipboardItem(staged.source, signal, staged.intent === 'copy');
       const isPlacementCurrent = () => {
         const latest = coordinator.getBoard(initial.boardKey);
         return isCurrent() && latest?.revision === board.revision && !latest.hasLocalChanges
@@ -118,7 +118,10 @@ export function useTrashClipboard({
       };
       if (!isCurrent()) return false;
       if (!isPlacementCurrent()) throw new Error('The board changed before paste. Copy or cut the Trash item again.');
-      if (!preview || preview.fingerprint !== staged.source.fingerprint) throw new Error('The Trash item changed or is no longer available.');
+      if (!preview || (staged.source.fingerprint && preview.fingerprint !== staged.source.fingerprint)) {
+        throw new Error('The Trash item changed or is no longer available.');
+      }
+      if (staged.intent === 'copy' && !preview.canCopy) throw new Error('The Trash item has dependencies that cannot be copied.');
 
       const current = stateRef.current;
       const section = options.section === SECTION_UNSORTED ? SECTION_UNSORTED : SECTION_CANVAS;

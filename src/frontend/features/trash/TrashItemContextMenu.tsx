@@ -77,7 +77,7 @@ export default function TrashItemContextMenu({
         const key = event.key.toLowerCase();
         if (source && stageClipboard && !event.defaultPrevented && !event.nativeEvent.isComposing
             && event.nativeEvent.keyCode !== 229 && (event.ctrlKey || event.metaKey)
-            && !event.altKey && !event.shiftKey && (key === 'x' || key === 'c')) {
+            && !event.altKey && !event.shiftKey && (key === 'x' || (key === 'c' && source.canCopy))) {
           event.preventDefault();
           event.stopPropagation();
           if (!event.repeat) stage(key === 'x' ? 'cut' : 'copy');
@@ -93,9 +93,9 @@ export default function TrashItemContextMenu({
         <ContextMenuRow onClick={() => stage('cut')}>
           Cut<span className="ml-auto flex gap-1"><Kbd>{commandKey}</Kbd><Kbd>X</Kbd></span>
         </ContextMenuRow>
-        <ContextMenuRow onClick={() => stage('copy')}>
+        {source.canCopy && <ContextMenuRow onClick={() => stage('copy')}>
           Copy<span className="ml-auto flex gap-1"><Kbd>{commandKey}</Kbd><Kbd>C</Kbd></span>
-        </ContextMenuRow>
+        </ContextMenuRow>}
       </>}
       {(boardTitle || deletedAt || deletedBy || restoreBlockedReason) && <>
         <ContextMenuDivider margin={4} />
