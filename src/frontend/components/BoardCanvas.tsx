@@ -1,4 +1,4 @@
-import { useCanvasLayoutBlocks } from '../features/canvas/useCanvasLayoutBlocks';
+import { CARDS_PER_BLOCK, useCanvasLayoutBlocks } from '../features/canvas/useCanvasLayoutBlocks';
 import { MAX_OVERVIEW_CANVASES, useProgressiveCanvasCards, type CanvasCardRequest } from '../features/canvas/useProgressiveCanvasCards';
 import { useOffscreenMeasurements } from '../features/canvas/useOffscreenMeasurements';
 import { useCanvasTouchNavigation } from '../features/canvas/useCanvasTouchNavigation';
@@ -40,6 +40,8 @@ const OVERVIEW_MAX_ZOOM = 0.2;
 // Compact previews replace text when the 14 px preview font is at most 1 px.
 const COMPACT_OVERVIEW_MAX_ZOOM = 1 / 14;
 const OVERVIEW_TYPES = new Set(['note', 'todo', 'color']);
+const MAX_WHOLE_RASTER_ITEMS = 8000;
+const ZOOM_OUT_RASTER_RUN_LIMIT = 8;
 const CONTAINED_BLOCK_STYLE: React.CSSProperties = {
   position: 'absolute', left: 0, top: 0, width: 0, height: 0,
   overflow: 'visible', contain: 'layout style'
@@ -152,7 +154,7 @@ function getCompactRasterRuns(entries: CanvasLayerEntry[], blockIds: ReadonlyMap
 const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, renderedItems, groupCards, containBlocks, viewportCards, overviewMode, overviewScale, overviewPanCell, isPreview, renderItem, raster }: {
   scope: unknown;
   entries: CanvasLayerEntry[];
-  renderedItems: readonly { id: string }[];
+  renderedItems: readonly { id: string; type: string; data?: { attachedComments?: readonly unknown[] } }[];
   groupCards: boolean;
   containBlocks: boolean;
   viewportCards: ReadonlySet<string>;
@@ -178,9 +180,22 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
       const request: CanvasCardRequest = { id: item.id, mode: immediate ? 'full' : overviewMode, immediate };
       (viewportCards.has(item.id) ? visible : padded).push(request);
     }
-    return { requests: visible.concat(padded), progressive: visible.length >= MAX_CANVAS_ITEMS };
+    const requests = visible.concat(padded);
+    return { requests, progressive: requests.length >= CARDS_PER_BLOCK };
   }, [entries, overviewMode, viewportCards]);
   const blockIds = useCanvasLayoutBlocks(scope, groupCards, renderedItems);
+  const compositeFullBlocks = useMemo(() => {
+    if (!containBlocks || !progressive || overviewMode !== 'full') return false;
+    const ids = new Set<number>();
+    for (const { item, dragging } of entries) {
+      if (dragging) continue;
+      const id = blockIds.get(item.id);
+      if (id !== undefined) ids.add(id);
+      // Count pending cards too so the style stays stable during restoration.
+      if (ids.size > MAX_OVERVIEW_CANVASES) return false;
+    }
+    return true;
+  }, [blockIds, containBlocks, entries, overviewMode, progressive]);
   const getRestoreRequests = useCallback(() => {
     const blocks = new Map<number | undefined, { requests: CanvasCardRequest[]; visible: boolean }>();
     for (const { item, overviewEligible, immediate } of entries) {
@@ -217,7 +232,7 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
         hasMountedInBlock = false;
       }
       const raster = overviewEligible && !immediate && !modes.has(item.id);
-      if (raster && !inRun && ++count > MAX_OVERVIEW_CANVASES / 2) return true;
+      if (raster && !inRun && ++count > ZOOM_OUT_RASTER_RUN_LIMIT) return true;
       if (!raster) hasMountedInBlock = true;
       inRun = raster;
     }
@@ -242,9 +257,18 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
     }
     return ids ?? EMPTY_IDS;
   }, [cardModes, compactRaster, entries]);
+  const rasterOnlyBoard = useMemo(() => renderedItems.length <= MAX_WHOLE_RASTER_ITEMS && renderedItems.every(item =>
+    OVERVIEW_TYPES.has(item.type) && !item.data?.attachedComments?.length), [renderedItems]);
+  const nearCompactScale = overviewScale !== undefined && overviewScale <= COMPACT_OVERVIEW_MAX_ZOOM * Math.SQRT2;
+  const wholeRaster = hasRaster && nearCompactScale && groupCards && rasterOnlyBoard && entries.length > 0
+    && entries.every(({ item, overviewEligible, immediate, dragging }) =>
+      overviewEligible && !immediate && !dragging && (!cardModes.has(item.id)
+        || (compactRaster && cardModes.get(item.id) === 'compact')));
+  const wholePreviews = useMemo(() => wholeRaster ? renderedItems.map(raster.getPreview) : null,
+    [wholeRaster, renderedItems, raster.getPreview]);
   const useCompactLayers = useMemo(() => {
     const viewport = raster.viewport;
-    if (!compactRaster || !viewport || !getColors) return null;
+    if (!compactRaster || wholeRaster || !viewport || !getColors) return null;
     const runs = getCompactRasterRuns(entries, blockIds, detailedIds);
     if (!runs.length || runs.length > MAX_OVERVIEW_CANVASES) return null;
     const pixelBudget = viewport.w * viewport.h * 3 / runs.length;
@@ -257,7 +281,7 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
         viewport={viewport} pixelBudget={pixelBudget} getColors={getColors}
         selected={raster.selected} controls={raster.controls} interactive={raster.interactive} />] as const;
     }));
-  }, [blockIds, compactRaster, detailedIds, entries, getColors, raster]);
+  }, [blockIds, compactRaster, detailedIds, entries, getColors, raster, wholeRaster]);
   const showOverview = overviewMode !== 'full';
   const flatItems: React.ReactElement[] = [];
   type PreviewRun = { key: string; items: any[] };
@@ -265,7 +289,12 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
   let blockId: number | undefined;
   let members: (React.ReactElement | PreviewRun)[] | undefined;
   let run: PreviewRun | undefined;
-  const canRaster = !useCompactLayers && rasterPreviews && raster.viewport;
+  const canRaster = !wholeRaster && !useCompactLayers && rasterPreviews && raster.viewport;
+  // The final previews can stay in their real card wrappers
+  // instead of repainting a viewport-sized canvas for each full batch.
+  let missingTailCards = 0;
+  const previewTail = canRaster && overviewMode === 'full' && requests.length - cardModes.size <= CARDS_PER_BLOCK
+    && !requests.some(({ id, immediate }) => !immediate && !cardModes.has(id) && ++missingTailCards > CARDS_PER_BLOCK);
   const renderCard = (item: any, mode: CanvasCardRequest['mode'], overviewEligible: boolean, immediate: boolean, measurementOnly: boolean, rasterTarget = false) => (
     <CanvasLayerItem key={item.id} item={item} measurementOnly={measurementOnly}
       overview={mode !== 'full'} compactOverview={mode === 'compact'} rasterTarget={rasterTarget}
@@ -275,7 +304,8 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
 
   for (const { item, overviewEligible, dragging, immediate, measurementOnly } of entries) {
     if (dragging) continue;
-    const mode = overviewEligible && !immediate ? cardModes.get(item.id) : 'full';
+    const mountedMode = overviewEligible && !immediate ? cardModes.get(item.id) : 'full';
+    const mode = mountedMode ?? (previewTail ? 'compact' : undefined);
     const id = blockIds.get(item.id);
     const staticLayer = useCompactLayers?.get(item.id);
     if (!mode && !staticLayer && (!canRaster || id === undefined)) continue;
@@ -299,7 +329,7 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
     }
     if (!mode) continue;
     run = undefined;
-    const rendered = renderCard(item, mode, overviewEligible, immediate, measurementOnly, Boolean(useCompactLayers && mode === 'compact'));
+    const rendered = renderCard(item, mode, overviewEligible, immediate, measurementOnly, Boolean((wholeRaster || useCompactLayers) && mode === 'compact'));
     if (members) members.push(rendered);
     else flatItems.push(isPreview
       ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider>
@@ -308,9 +338,21 @@ const CanvasItemLayer = memo(function CanvasItemLayer({ scope, entries, rendered
 
   if (!groupCards) return flatItems;
   const blockStyle = !containBlocks ? FLAT_BLOCK_STYLE
-    : showOverview && progressive ? COMPOSITED_BLOCK_STYLE : CONTAINED_BLOCK_STYLE;
-  if (!canRaster || !getColors) {
-    return Array.from(blocks, ([id, children]) => <div key={id} style={blockStyle}>{children as React.ReactElement[]}</div>);
+    : (showOverview && progressive) || compositeFullBlocks ? COMPOSITED_BLOCK_STYLE : CONTAINED_BLOCK_STYLE;
+  if (!canRaster || !getColors || previewTail) {
+    const children = Array.from(blocks, ([id, items]) =>
+      <div key={id} style={blockStyle}>{items as React.ReactElement[]}</div>);
+    if (wholePreviews && raster.viewport && getColors) {
+      children.unshift(
+        <div key="whole-overview" style={containBlocks ? COMPOSITED_BLOCK_STYLE : FLAT_BLOCK_STYLE}>
+          <CanvasOverviewPreviews previews={wholePreviews} viewport={raster.viewport}
+            pixelBudget={raster.viewport.w * raster.viewport.h * 3} getColors={getColors}
+            selected={raster.selected} controls={raster.controls} interactive={raster.interactive}
+            domTargets={compactRaster} clipGaps={false} reuseAcrossZoom />
+        </div>
+      );
+    }
+    return children;
   }
 
   // Empty blocks can share a canvas. A mounted card ends the run so it

@@ -2,11 +2,11 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MAX_CANVAS_ITEMS } from './usePreventOverlap';
 
 // Text previews lay out text. Full cards can also mount and measure editors.
-const CARDS_PER_FRAME = { compact: 288, overview: 88, full: 24 };
+const CARDS_PER_FRAME = { compact: 288, overview: 88, full: 16 };
 const RESTORE_LIMITS = {
   compact: { start: 224, min: 128 },
   overview: { start: 64, min: 24 },
-  full: { start: 16, min: 8 },
+  full: { start: 12, min: 8 },
 };
 const RESTORE_TARGET_MS = 400;
 const RESTORE_FRAME_GAP_MS = 100;
@@ -105,6 +105,7 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
         full: RESTORE_LIMITS.full.start };
       const restoreStarted = performance.now();
       let previousFrame: number | undefined;
+      let fastCadence = false;
 
       let changed = collapse !== wasCollapsed;
       let missing = 0;
@@ -136,6 +137,7 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
         const startedAt = performance.now();
         const elapsed = previousFrame === undefined ? 0 : time - previousFrame;
         previousFrame = time;
+        if (elapsed > 0 && elapsed < 12) fastCadence = true;
         const work = restoreWork.current.duration;
         // A throttled frame can be late even when the last commit was cheap.
         const catchUp = work <= 8 && (elapsed > RESTORE_FRAME_GAP_MS
@@ -155,9 +157,13 @@ export function useProgressiveCanvasCards(scope: unknown, requests: readonly Can
             } else {
               // Measure through the commit so normal refresh intervals do
               // not count as work. A missed frame also covers paint cost.
-              const missedFrame = work >= 8 && elapsed > 20 && elapsed <= RESTORE_FRAME_GAP_MS;
-              if (work > 11 || missedFrame) batchSizes[mode] = Math.max(min, Math.floor(size * 0.75));
-              else if (work < 8) batchSizes[mode] = Math.min(max, Math.ceil(size * 1.15));
+              const full = mode === 'full';
+              const fastFull = full && fastCadence;
+              const frameBudget = fastFull ? 13 : 20;
+              const workBudget = full ? 9 : 11;
+              const missedFrame = (fastFull || work >= 8) && elapsed > frameBudget && elapsed <= RESTORE_FRAME_GAP_MS;
+              if (work > workBudget || missedFrame) batchSizes[mode] = Math.max(min, Math.floor(size * 0.75));
+              else if (work < 8) batchSizes[mode] = Math.min(max, full ? size + 1 : Math.ceil(size * 1.15));
             }
           }
           const limit = !restoring || (mode === 'compact' && catchUp) ? max : batchSizes[mode];

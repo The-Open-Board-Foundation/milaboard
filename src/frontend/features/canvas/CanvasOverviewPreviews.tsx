@@ -22,7 +22,7 @@ export type OverviewPreviewControls = {
 
 export type OverviewColors = { background: string; foreground: string; border: string; selection: string };
 
-export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget, getColors, selected, controls, interactive, domTargets = false, clipGaps = true }: {
+export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget, getColors, selected, controls, interactive, domTargets = false, clipGaps = true, reuseAcrossZoom = false }: {
   previews: OverviewPreview[];
   viewport: OverviewViewport;
   pixelBudget: number;
@@ -32,17 +32,22 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
   interactive: boolean;
   domTargets?: boolean;
   clipGaps?: boolean;
+  reuseAcrossZoom?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { x: panX = 0, y: panY = 0, scale = 1 } = useContext(ViewportPositionContext) ?? {};
-  // Keep the settled raster in world coordinates during small pans. The
-  // extra strip covers the viewport until it crosses the next culling cell.
-  const padX = domTargets ? Math.max(1, Math.floor(viewport.w / 4)) : 0;
-  const padY = domTargets ? Math.max(1, Math.floor(viewport.h / 4)) : 0;
-  const x = padX ? (Math.floor(panX / padX) + 1) * padX : panX;
-  const y = padY ? (Math.floor(panY / padY) + 1) * padY : panY;
-  const width = viewport.w + padX;
-  const height = viewport.h + padY;
+  const { x: panX = 0, y: panY = 0, scale: liveScale = 1 } = useContext(ViewportPositionContext) ?? {};
+  // Use one backing raster across nearby zoom steps. The raster covers
+  // the largest viewport in its scale band, plus one pan cell.
+  const scale = reuseAcrossZoom ? 2 ** (Math.ceil(Math.log2(liveScale) * 2) / 2) : liveScale;
+  const zoomRatio = scale / liveScale;
+  const overscan = reuseAcrossZoom ? Math.SQRT2 : 1;
+  const padded = domTargets || reuseAcrossZoom;
+  const padX = padded ? Math.max(1, Math.floor(viewport.w / 4)) : 0;
+  const padY = padded ? Math.max(1, Math.floor(viewport.h / 4)) : 0;
+  const x = padX ? (Math.floor(panX * zoomRatio / padX) + 1) * padX : panX;
+  const y = padY ? (Math.floor(panY * zoomRatio / padY) + 1) * padY : panY;
+  const width = Math.ceil(viewport.w * overscan) + padX;
+  const height = Math.ceil(viewport.h * overscan) + padY;
   const geometry = useMemo(() => {
     const cards = [];
     let left = width;
@@ -85,13 +90,13 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.scale(bufferWidth / geometry.width, bufferHeight / geometry.height);
+    ctx.strokeStyle = colors.border;
+    ctx.lineWidth = scale;
     for (const { preview, px, py, w, h } of cards) {
       const cx = px - left;
       const cy = py - top;
       ctx.fillStyle = preview.background || colors.background;
       ctx.fillRect(cx, cy, w, h);
-      ctx.strokeStyle = colors.border;
-      ctx.lineWidth = scale;
       ctx.strokeRect(cx + scale / 2, cy + scale / 2, w - scale, h - scale);
       if (preview.accent) {
         ctx.fillStyle = preview.accent;
@@ -105,14 +110,16 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
         ctx.strokeStyle = colors.selection;
         ctx.lineWidth = 2 * scale;
         ctx.strokeRect(cx + scale, cy + scale, w - 2 * scale, h - 2 * scale);
+        ctx.strokeStyle = colors.border;
+        ctx.lineWidth = scale;
       }
     }
   }, [geometry, getColors, scale, selected, bufferWidth, bufferHeight]);
 
   const pick = useMemo(() => (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
     const rect = canvas.getBoundingClientRect();
-    const px = clientX - rect.left + geometry.left;
-    const py = clientY - rect.top + geometry.top;
+    const px = (clientX - rect.left) * geometry.width / rect.width + geometry.left;
+    const py = (clientY - rect.top) * geometry.height / rect.height + geometry.top;
     for (let index = geometry.cards.length - 1; index >= 0; index--) {
       const card = geometry.cards[index];
       if (px >= card.px && px <= card.px + card.w && py >= card.py && py <= card.py + card.h) return card.preview;
@@ -121,9 +128,9 @@ export default function CanvasOverviewPreviews({ previews, viewport, pixelBudget
   }, [geometry]);
   useLayoutEffect(() => {
     const canvas = ref.current;
-    if (!canvas || !domTargets || !interactive) return;
+    if (!canvas || (!domTargets && clipGaps) || !interactive) return;
     return registerOverviewPointerTarget(canvas, (clientX, clientY) => pick(canvas, clientX, clientY)?.item.id);
-  }, [domTargets, interactive, pick]);
+  }, [clipGaps, domTargets, interactive, pick]);
 
   const first = geometry.cards[0]?.preview;
   if (!first) return null;

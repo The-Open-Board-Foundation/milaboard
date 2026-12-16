@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const CARDS_PER_BLOCK = 128;
+export const CARDS_PER_BLOCK = 128;
 const EMPTY_BLOCKS = new Map<string, number>();
 const EMPTY_ITEMS: readonly { id: string }[] = [];
 
