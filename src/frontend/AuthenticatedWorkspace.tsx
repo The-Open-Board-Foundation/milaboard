@@ -126,7 +126,7 @@ import { useCanvasViewport } from './features/canvas/useCanvasViewport';
 import { computeInitialBoardViewport, loadSavedBoardViewport, saveBoardViewport } from './features/canvas/boardViewportStorage';
 import { getCanvasContentBounds } from './features/canvas/canvasBounds';
 import { useMeasuredItemGeometry } from './features/canvas/useMeasuredItemGeometry';
-import { usePreventOverlap } from './features/canvas/usePreventOverlap';
+import { exceedsOverlapItemLimit, usePreventOverlap } from './features/canvas/usePreventOverlap';
 import { isCanvasNavigationEditorOrOverlayTarget, isCanvasNavigationTargetExcluded } from './features/canvas/navigationGuards';
 import { getDefaultItemDimensions, getItemDimensions as getSavedItemDimensions } from '../shared/domain/itemGeometry';
 import { NoteEditingProvider } from './features/notes/NoteEditingContext';
@@ -196,6 +196,8 @@ const applyBoardAutoStyleOnName = (prevData: any, nextData: any, context: any) =
   }
   return styled;
 };
+
+const noopCanvasEdit = () => {};
 
 const updateItemDataInList = (items: any, id: any, newData: any, boardStyleContext: any = null) => {
   if (!Array.isArray(items)) return items;
@@ -1411,19 +1413,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     isCommentEditorActive,
     onUnauthorized: handleUnauthorized
   });
+  const overlapItemLimitExceeded = useMemo(() => exceedsOverlapItemLimit(items), [items]);
   const geometryBoardKey = (() => `${operationActorIdentity || 'anonymous'}:${boardNamespace}:${currentBoardId}`)();
   const {
     getItemDimensions,
     getSnapshotItemDimensions,
     reportItemSize,
-    getPendingTransitions,
+    getNextPendingTransition,
     hasPendingTransition,
     isPendingTransitionCurrent,
     consumeTransition,
     discardPendingTransitions,
     geometryVersion,
     hasCurrentMeasurement
-  } = useMeasuredItemGeometry(geometryBoardKey, items, interfaceScale);
+  } = useMeasuredItemGeometry(geometryBoardKey, items, interfaceScale,
+    userSettings.preventOverlap === true && !overlapItemLimitExceeded);
   useLayoutEffect(() => { geometryDimensionsRef.current = getItemDimensions; }, [getItemDimensions]);
 
   const handleRefresh = useCallback(async () => {
@@ -1648,7 +1652,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     actorKey: itemPresentationActorIdentity,
     boardKey: coordinatorBoardKey,
     items,
-    getPendingTransitions,
+    getNextPendingTransition,
     hasPendingTransition,
     isPendingTransitionCurrent,
     consumeTransition,
@@ -1656,6 +1660,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     geometryVersion,
     gridSize,
     enabled: userSettings.preventOverlap === true,
+    overItemLimit: overlapItemLimitExceeded,
     boardLoaded,
     loadedBoardKey,
     readOnly: isReadOnly,
@@ -1797,7 +1802,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const { canPasteContextMenu, canPasteStyles } = getContextMenuPasteActions();
 
-  const { selectedIdSet, selectedBoard, selectedColorTargets, selectedLinkCaptionTargets, selectedItemLabelTargets } = useSelectionInspector({ allItems, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity });
+  const { selectedIdSet, selectedItems: inspectorSelectedItems, selectedBoard, selectedColorTargets, selectedLinkCaptionTargets, selectedItemLabelTargets } = useSelectionInspector({ allItems, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity });
   useLayoutEffect(() => {
     itemPresentationActions.setActiveItemPresentation(null);
   }, [itemPresentationActorIdentity, boardIdentity, itemPresentationActions]);
@@ -1817,13 +1822,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     onUnauthorized: handleUnauthorized
   });
   const selectedItemLabelStates = useMemo(() => {
-    const dataList = selectedItemLabelTargets.map((target: any) => getLabelTargetData(allItems, target)).filter(Boolean);
+    if (!linkLabelCatalog.labels.length || !selectedItemLabelTargets.length) return {};
+    const matchesSelection = inspectorSelectedItems.length > 1
+      && inspectorSelectedItems.length === selectedItemLabelTargets.length
+      && selectedItemLabelTargets.every((target, index) =>
+        target.type === 'top-level' && target.itemId === inspectorSelectedItems[index]?.id);
+    const dataList = (matchesSelection
+      ? inspectorSelectedItems.map(item => item.data)
+      : selectedItemLabelTargets.map(target => getLabelTargetData(allItems, target))).filter(Boolean);
     if (!dataList.length) return {};
     return Object.fromEntries(linkLabelCatalog.labels.map((label: any) => {
       const count = dataList.reduce((total: any, data: any) => total + (Array.isArray(data.labels) && data.labels.includes(label.id) ? 1 : 0), 0);
       return [label.id, count === dataList.length ? 'all' : count ? 'some' : 'none'];
     }));
-  }, [allItems, linkLabelCatalog.labels, selectedItemLabelTargets]);
+  }, [allItems, inspectorSelectedItems, linkLabelCatalog.labels, selectedItemLabelTargets]);
   const selectedItemLabelSelectionKey = colorTargetsKey(selectedItemLabelTargets);
   const linkLabelScopeKey = (() => `${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${selectedItemLabelSelectionKey}`)();
   const [linkLabelPickerOpen, setLinkLabelPickerOpen] = useState(false);
@@ -1996,6 +2008,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const handleRenameLinkLabel = useCallback((label: any, name: any) => runLabelRecordAction(label, () => linkLabelCatalog.rename(label.id, name)), [linkLabelCatalog, runLabelRecordAction]);
   const handleRecolorLinkLabel = useCallback((label: any, color: any) => runLabelRecordAction(label, () => linkLabelCatalog.recolor(label.id, color)), [linkLabelCatalog, runLabelRecordAction]);
   const handleDeleteLinkLabel = useCallback((label: any) => runLabelRecordAction(label, () => linkLabelCatalog.remove(label.id)), [linkLabelCatalog, runLabelRecordAction]);
+  const renameCatalogLabel = linkLabelCatalog.rename;
   const handleInlineRenameLinkLabel = useCallback(async (label: any, name: any) => {
     if (!label || label.readOnly === true || !labelCatalogCanWrite) return false;
     const expectedBoardKey = coordinatorBoardKey;
@@ -2006,9 +2019,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
       && ['owner', 'editor'].includes(current.accessRole));
     if (!isCurrent(stateRef.current) || await finishActiveEditor(boardIdentity) === false || !isCurrent(stateRef.current)) return false;
-    await linkLabelCatalog.rename(label.id, name);
+    await renameCatalogLabel(label.id, name);
     return true;
-  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, labelCatalogCanWrite, linkLabelCatalog, stableBoardId, stateRef]);
+  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, labelCatalogCanWrite, renameCatalogLabel, stableBoardId, stateRef]);
   const isPresentableCard = (card: any) => ['todo', 'note', 'comment', 'table', 'document', 'file'].includes(card?.type);
   const selectedItemPresentationKey = (() => {
     function getNestedPresentationKey() {
@@ -2415,21 +2428,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       return changed ? { ...data, cards } : data;
     });
   };
-  const selectedLines = useMemo(() => {
-    if (nestedSelection || !selectedItemIds.length) return [];
-    const selected = selectedItemIds.map((id: any) => allItems.find((item: any) => item.id === id));
-    return selected.every((item: any) => item?.type === 'arrow') ? selected : [];
-  }, [allItems, nestedSelection, selectedItemIds]);
+  const selectedLines = useMemo(() => inspectorSelectedItems.every(item => item?.type === 'arrow')
+    ? inspectorSelectedItems : [], [inspectorSelectedItems]);
   const handleLineChange = useCallback((patch: any) => {
-    const ids = selectedLines.map((item: any) => item.id);
+    const ids = new Set(selectedLines.map((item: any) => item.id));
     const expectedKey = coordinatorBoardKey, expectedActor = itemPresentationActorIdentity;
-    if (!ids.length || isReadOnly) return;
+    if (!ids.size || isReadOnly) return;
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.isReadOnly || !current.boardLoaded || current.boardKey !== expectedKey
           || current.loadedBoardKey !== expectedKey || current.actorIdentity !== expectedActor || current.nestedSelection
-          || current.selectedItemIds.length !== ids.length || ids.some((id: any) => !current.selectedItemIds.includes(id))) return previous;
-      return previous.map((item: any) => ids.includes(item.id) && item.type === 'arrow'
+          || current.selectedItemIds.length !== selectedLines.length) return previous;
+      const currentIds = new Set(current.selectedItemIds);
+      for (const id of ids) if (!currentIds.has(id)) return previous;
+      return previous.map((item: any) => ids.has(item.id) && item.type === 'arrow'
         ? { ...item, data: { ...item.data, ...patch, modifiedAt: Date.now() } } : item);
     });
   }, [coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, selectedLines, setAllItems, stateRef]);
@@ -5648,6 +5660,22 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     );
   }
 
+  const canvasResizeContext = useMemo(() => ({
+    gridSize, snapDelta: snapToGrid, snapEnabled: canvasSettings.snapToGrid, viewportScale: transform.scale
+  }), [canvasSettings.snapToGrid, gridSize, snapToGrid, transform.scale]);
+
+  const selectOverviewItem = useCallback((item: any) => {
+    const current = stateRef.current;
+    if (!current?.canSelectItems || !current.boardLoaded || current.loadedBoardKey !== current.boardKey
+        || current.presentationActive || current.drawingMode
+        || !current.items.some((candidate: any) => candidate.id === item.id)) return;
+    finishActiveEditor?.();
+    setEditingItemId(null);
+    clearAttachedThreadSelection();
+    setNestedSelection(null);
+    setSelectedItemIds([item.id]);
+  }, [clearAttachedThreadSelection, finishActiveEditor, setNestedSelection, setSelectedItemIds]);
+
   function renderCanvas() {
     const editingProps = isReadOnly ? {
       onDragEnter: undefined,
@@ -5655,15 +5683,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       onDragLeave: undefined,
       onDrop: undefined,
       onDeleteItem: undefined,
-      setEditingItem: () => {},
-      setDrawingMode: () => {},
-      updateItemData: () => {},
-      onResizeStart: () => {},
-      onLinkStart: () => {},
-      onCardDragStart: () => {},
-      onArrowCurveStart: () => {},
-      onArrowAnchorStart: () => {},
-      onArrowMoveStart: () => {}
+      setEditingItem: noopCanvasEdit,
+      setDrawingMode: noopCanvasEdit,
+      updateItemData: noopCanvasEdit,
+      onResizeStart: noopCanvasEdit,
+      onLinkStart: noopCanvasEdit,
+      onCardDragStart: noopCanvasEdit,
+      onArrowCurveStart: noopCanvasEdit,
+      onArrowAnchorStart: noopCanvasEdit,
+      onArrowMoveStart: noopCanvasEdit
     } : {
       onDragEnter: handleCanvasDragOver,
       onDragOver: handleCanvasDragOver,
@@ -5708,7 +5736,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 draggedTodoTask={draggedTodoTask}
                 draggedColumnCard={draggedColumnCard}
                 getItemDimensions={getItemDimensions}
-                resizeContext={{ gridSize, snapDelta: snapToGrid, snapEnabled: canvasSettings.snapToGrid, viewportScale: transform.scale }}
+                getSnapshotItemDimensions={getSnapshotItemDimensions}
+                resizeContext={canvasResizeContext}
                 beginContentInteraction={beginContentInteraction}
                 endContentInteraction={endContentInteraction}
                 reportItemSize={reportItemSize}
@@ -5764,7 +5793,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                   setNestedSelection(null);
                   setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null, columnId: null });
                 }}
-          onItemPointerDown={canSelectItems ? handleItemPointerDown : () => {}}
+                onItemPointerDown={canSelectItems ? handleItemPointerDown : undefined}
+                enableOverview
+                onSelectOverviewItem={canSelectItems ? selectOverviewItem : undefined}
                 onShowContextMenu={showItemContextMenu}
                 onShowCardContextMenu={showCardContextMenu}
                 setNestedSelection={setNestedSelection}
@@ -5943,6 +5974,16 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     );
   }
 
+  const labelContext = useMemo(() => ({
+    labels: linkLabelCatalog.labels,
+    canEdit: labelCatalogCanWrite,
+    renameLabel: handleInlineRenameLinkLabel,
+    searchContext: searchNavigation.searchContext,
+    canvasSearchFormulaValues,
+    previewScopeKey: linkLabelScopeKey
+  }), [canvasSearchFormulaValues, handleInlineRenameLinkLabel, labelCatalogCanWrite, linkLabelCatalog.labels,
+    linkLabelScopeKey, searchNavigation.searchContext]);
+
   return (
       <MentionPickerProvider value={{
         boardId: stableBoardId,
@@ -5969,7 +6010,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       >
       <InterfaceScaleContext.Provider value={interfaceScale}>
       <FileCardActionsContext.Provider value={fileCardActions}>
-      <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${serverReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel, searchContext: searchNavigation.searchContext, canvasSearchFormulaValues, previewScopeKey: linkLabelScopeKey }}>
+      <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${serverReadOnly ? 'readonly' : accessRole}`} value={labelContext}>
       <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
 
         <AttachmentUploadQueue uploads={uploads.filter((upload: any) => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />

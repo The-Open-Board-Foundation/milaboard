@@ -1,3 +1,4 @@
+import { createId } from '../../shared/id';
 import { createCoordinatorRecoveryWriter, readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
 import { createCoordinatorUndoHistory } from '../features/boards/coordinatorUndoHistory';
 import { cloneSourceKey, findClonePlacement, findTodoPlacement } from '../features/boards/coordinatorCloneSources';
@@ -61,8 +62,10 @@ import { NOTE_CONVERT_TYPE_OPERATION } from '../../shared/domain/operationTypes'
 
 const clone = (value: any) => structuredClone(value);
 const equal = deepEqual;
-const content = ({ id, type, x, y, data, section }: any) => ({ id, type, x, y, section: itemSection({ section }), data });
-const sameItems = (a: any, b: any) => equal(a.map(content), b.map(content));
+const sameItem = (a: any, b: any) => a === b || (a.id === b.id && a.type === b.type
+  && equal(a.x, b.x) && equal(a.y, b.y) && itemSection(a) === itemSection(b) && equal(a.data, b.data));
+const sameItems = (a: any, b: any) => a === b || (a.length === b.length
+  && a.every((item: any, index: number) => sameItem(item, b[index])));
 const revision = (item: any) => item.revision;
 const startupHistoryResetActors = new Set<any>();
 const requiresDurableOperationStorage = (operation: any) => isCommentOperationType(operation?.type)
@@ -353,6 +356,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   const interactionOwners = new Map<any, any>();
   let checkpointTimer: any = null;
   let lastCheckpointAt = 0;
+  let itemRecovery: { board: any; index: number; prefix: string; suffix: string } | null = null;
   const { past, future } = savedState;
   // Proof is intentionally coordinator-local. Old or recovered history entries
   // have no proof and use the conservative board-wide guard.
@@ -422,6 +426,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     clearTimeout(checkpointTimer);
     checkpointTimer = null;
     lastCheckpointAt = Date.now();
+    itemRecovery = null;
     recoveryWriter.write(JSON.stringify(recoveryEnvelope()), hasUnresolvedRecovery());
   };
   const emit = () => { reconcileTaskCutSettlements(); version += 1; for (const listener of listeners) listener(); };
@@ -430,7 +435,37 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
     boards: [...boards], flight, status, error, past, future
   });
-  const update = () => { persist(); emit(); };
+  const update = () => { itemRecovery = null; persist(); emit(); };
+  const persistItemEdit = (key: string, board: any, index: number) => {
+    if (recoveryInvalid || !storageReadable || discardingForReload || interactionTokens.size > 0) {
+      update();
+      return;
+    }
+    // Only the edited card can change between consecutive checkpoints.
+    // Keep the exact recovery format and reuse the serialized board data.
+    let snapshot = itemRecovery;
+    if (!snapshot || snapshot.board !== board || snapshot.index !== index) {
+      const placeholder = createId(32);
+      const marker = JSON.stringify(placeholder);
+      const envelope = recoveryEnvelope();
+      const raw = JSON.stringify({
+        ...envelope,
+        boards: envelope.boards.map(([id, entry]) => id === key
+          ? [id, { ...entry, desired: entry.desired.map((item: any, position: number) => position === index ? placeholder : item) }]
+          : [id, entry])
+      });
+      const offset = raw.indexOf(marker);
+      if (offset === -1 || offset !== raw.lastIndexOf(marker)) {
+        update();
+        return;
+      }
+      snapshot = { board, index, prefix: raw.slice(0, offset), suffix: raw.slice(offset + marker.length) };
+      itemRecovery = snapshot;
+    }
+    lastCheckpointAt = Date.now();
+    recoveryWriter.write(snapshot.prefix + JSON.stringify(board.desired[index]) + snapshot.suffix, true);
+    emit();
+  };
   const { pruneHistoryAtFloor, pruneHistoryForBoardSet } = createCoordinatorUndoHistory(past, future, boards);
   let startupHistoryPruned = false;
   for (const board of boards.values()) {
@@ -3383,6 +3418,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       await applyRemoteRevision(board, payload, historyPruned);
     },
     registerBoard(id: any, payload: any) {
+      itemRecovery = null;
       const identity = registeredBoardKey(id, boardKey(id), payload);
       const { key } = identity;
       const existing = boards.get(key);
@@ -3467,11 +3503,41 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       if (!dirty() && !flight && !running) drainRemote();
       return true;
     },
-    observeBoard(id: any, items: any, imported = false) {
+    observeBoard(id: any, items: any, imported = false, previousItems?: any[]) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !actor) return;
       if (!boardAllowed(board) || store.contentLocked) return;
+      // The board subscriber publishes the coordinator's desired array after each edit.
+      // Compare against that snapshot to verify that this update replaces only one card.
+      if (!imported && !board.archiveImportPending && !flight && !running && !recovering && status !== 'conflict'
+          && previousItems && previousItems === board.desired
+          && previousItems.length === items.length && interactionTokens.size === 0
+          && CLONE_SOURCE_KINDS.every(({ field }) => !Object.keys(board[field] || {}).length)
+          && !Object.keys(board.syncedNoteCopies || {}).length) {
+        let changedIndex = -1;
+        for (let index = 0; index < items.length; index += 1) {
+          if (items[index] === previousItems[index]) continue;
+          if (changedIndex !== -1) { changedIndex = -1; break; }
+          changedIndex = index;
+        }
+        const item = items[changedIndex];
+        const before = board.desired[changedIndex];
+        const baseline = board.baseline[changedIndex];
+        if (item && before.id === item.id && before.type === item.type && baseline?.id === item.id
+            && equal(item.x, before.x) && equal(item.y, before.y)
+            && itemSection(item) === itemSection(before) && !sameItem(baseline, item)) {
+          if (sameItem(before, item)) return;
+          const desired = board.desired.slice();
+          desired[changedIndex] = clone(item);
+          board.desired = desired;
+          dirtyBoardIds.add(key);
+          status = 'saving';
+          persistItemEdit(key, board, changedIndex);
+          schedule();
+          return;
+        }
+      }
       if (sameItems(board.desired, items)) return;
       if (flight?.root === key && flight.deferredPositionFollowup) {
         flight.deferredPositionFollowup.sealed = true;
@@ -3599,7 +3665,13 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       if (protocolBlocked) recheckBlockedProtocol();
       else if (flight || dirty()) schedule();
     },
-    stop() { active = false; protocolCheckGeneration += 1; clearTimeout(timer); persist(true); },
+    stop() {
+      active = false;
+      protocolCheckGeneration += 1;
+      clearTimeout(timer);
+      persist(true);
+      recoveryWriter.releaseArchiveWorker();
+    },
     beforeUnload(event: any) {
       if (discardingForReload) return;
       if (!flight && !dirty() && interactionTokens.size === 0) return;

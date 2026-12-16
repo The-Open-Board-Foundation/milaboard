@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MAX_CANVAS_ITEMS } from './usePreventOverlap';
 
 const MEASUREMENT_BATCH_SIZE = 12;
 const MAX_CARDS_PER_SCAN = 128;
@@ -9,9 +10,13 @@ interface MeasurementItem {
   data: unknown;
 }
 
+const EMPTY_BATCH: MeasurementItem[] = [];
+
 /** Give visible cards a paint before mounting the next offscreen group. */
-export function useOffscreenMeasurements(scope: string, enabled: boolean, items: MeasurementItem[],
+export function useOffscreenMeasurements(scope: string, canMeasureOffscreen: boolean, items: MeasurementItem[],
   needsMeasurement: (item: MeasurementItem) => boolean) {
+  // Large boards measure cards as they enter the padded viewport.
+  const enabled = canMeasureOffscreen && items.length <= MAX_CANVAS_ITEMS;
   const tried = useRef({ scope, entries: new Map<string, MeasurementItem>() });
   const needsMeasurementRef = useRef(needsMeasurement);
   const [batch, setBatch] = useState<{ scope: string; items: MeasurementItem[] } | null>(null);
@@ -25,12 +30,12 @@ export function useOffscreenMeasurements(scope: string, enabled: boolean, items:
   }, [batch, enabled, scope]);
 
   useEffect(() => {
+    if (!enabled) return;
     const entries = tried.current.entries;
     const liveIds = new Set(items.map(item => item.id));
     for (const id of entries.keys()) {
       if (!liveIds.has(id)) entries.delete(id);
     }
-    if (!enabled) return;
     let index = 0;
     let frame = 0;
     let secondFrame = 0;
@@ -56,5 +61,5 @@ export function useOffscreenMeasurements(scope: string, enabled: boolean, items:
     };
   }, [enabled, items, scope]);
 
-  return enabled && batch?.scope === scope ? batch.items : [];
+  return enabled && batch?.scope === scope ? batch.items : EMPTY_BATCH;
 }

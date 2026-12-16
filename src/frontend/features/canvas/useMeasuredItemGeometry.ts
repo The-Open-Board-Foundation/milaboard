@@ -137,14 +137,6 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
     version += 1;
     listeners.forEach((listener) => listener());
   };
-  const cloneMeasurement = (value: any) => value ? { ...value } : null;
-  const cloneTransition = (value: any) => ({
-    itemId: value.itemId,
-    sequence: value.sequence,
-    previous: cloneMeasurement(value.previous),
-    current: cloneMeasurement(value.current),
-    candidateSizes: value.candidateSizes.map((size: any) => ({ ...size }))
-  });
   const snapshotCandidateSizes = () => [...sizes.entries()].map(([id, entry]) => ({
     id,
     type: entry.current.type,
@@ -155,8 +147,8 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
     pendingTransitions.push({
       itemId,
       sequence: eventSequence,
-      previous: cloneMeasurement(previous),
-      current: cloneMeasurement(current),
+      previous,
+      current,
       candidateSizes: snapshotCandidateSizes()
     });
   };
@@ -182,7 +174,7 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
       return () => listeners.delete(listener);
     },
     getSize: (itemId: any) => sizes.get(itemId)?.current,
-    getPendingTransitions: () => pendingTransitions.map(cloneTransition),
+    getNextPendingTransition: () => pendingTransitions[0],
     hasPendingTransition: (eventSequence: any) => pendingTransitions.some(event => event.sequence === eventSequence),
     isPendingTransitionCurrent: (item: any, eventSequence: any) => {
       const event = pendingTransitions.find(candidate => candidate.sequence === eventSequence);
@@ -204,14 +196,14 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
       notify();
       return true;
     },
-    reportSize: (item: any, size: any) => {
+    reportSize: (item: any, size: any, trackOverlap: boolean) => {
       const current = buildMeasurement(item, size, interfaceScale);
       if (!current) return;
       const entry = sizes.get(item.id);
       if (!entry) {
         const nextSequence = ++sequence;
         sizes.set(item.id, { previous: null, current, sequence: nextSequence });
-        enqueueTransition(item.id, null, current, nextSequence);
+        if (trackOverlap) enqueueTransition(item.id, null, current, nextSequence);
         notify();
         return;
       }
@@ -227,7 +219,7 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
           current,
           sequence: nextSequence
         });
-        if (!positionOrPixelRatioChanged) enqueueTransition(item.id, entry.current, current, nextSequence);
+        if (trackOverlap && !positionOrPixelRatioChanged) enqueueTransition(item.id, entry.current, current, nextSequence);
         notify();
         return;
       }
@@ -283,7 +275,7 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
  * Keep observed content bounds in a store scoped to one board identity.
  * Coordinates and non-layout data do not invalidate a measurement.
  */
-export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interfaceScale = 1) => {
+export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interfaceScale = 1, trackOverlap = true) => {
   const store = useMemo(() => createMeasuredGeometryStore(boardKey, interfaceScale), [boardKey, interfaceScale]);
   const geometryVersion = useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
   const sizes = useMemo(() => store.getDimensionsSnapshot(geometryVersion), [store, geometryVersion]);
@@ -293,10 +285,11 @@ export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interf
   }, [items, store]);
 
   const resolveDimensions = useMemo(() => (item: any, measured: ReturnType<typeof buildMeasurement> | undefined, fallbackSize = 120) => {
-    const saved = getSavedItemDimensions(item, fallbackSize, interfaceScale);
-    if (!measured || measured.type !== item?.type || measured.signature !== getMeasuredItemLayoutSignature(item, interfaceScale)) return saved;
+    if (!measured || measured.type !== item?.type || measured.signature !== getMeasuredItemLayoutSignature(item, interfaceScale)) {
+      return getSavedItemDimensions(item, fallbackSize, interfaceScale);
+    }
     return item.type === 'table'
-      ? { width: saved.width, height: measured.height }
+      ? { width: getSavedItemDimensions(item, fallbackSize, interfaceScale).width, height: measured.height }
       : { width: measured.width, height: measured.height };
   }, [interfaceScale]);
 
@@ -315,10 +308,10 @@ export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interf
     const reportedSize = item?.type === 'column' || item?.type === 'document' || hasSavedNoteWidth
       ? { ...size, width: getSavedItemDimensions(item, 120, interfaceScale).width }
       : size;
-    store.reportSize(item, reportedSize);
-  }, [interfaceScale, store]);
+    store.reportSize(item, reportedSize, trackOverlap);
+  }, [interfaceScale, store, trackOverlap]);
   const getLatestTransition = useMemo(() => (item: any) => store.getLatestTransition(item), [store]);
-  const getPendingTransitions = useMemo(() => () => store.getPendingTransitions(), [store]);
+  const getNextPendingTransition = useMemo(() => () => store.getNextPendingTransition(), [store]);
   const hasPendingTransition = useMemo(() => (sequence: any) => store.hasPendingTransition(sequence), [store]);
   const isPendingTransitionCurrent = useMemo(() => (item: any, sequence: any) => store.isPendingTransitionCurrent(item, sequence), [store]);
   const consumeTransition = useMemo(() => (sequence: any) => store.consumeTransition(sequence), [store]);
@@ -334,7 +327,7 @@ export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interf
     getSnapshotItemDimensions,
     reportItemSize,
     getLatestTransition,
-    getPendingTransitions,
+    getNextPendingTransition,
     hasPendingTransition,
     isPendingTransitionCurrent,
     consumeTransition,

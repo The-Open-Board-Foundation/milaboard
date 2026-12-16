@@ -17,6 +17,7 @@ export const keepRenderableArrows = (items: Entity[]) => {
 };
 
 export const keepSectionRenderableArrows = (items: Entity[]) => {
+  if (!items.some(item => item.type === ITEM_TYPES.ARROW)) return items;
   const renderableIds = new Set<string>([
     ...keepRenderableArrows(selectSectionItems(items, SECTION_CANVAS)).map((item: Entity) => item.id),
     ...keepRenderableArrows(selectSectionItems(items, SECTION_UNSORTED)).map((item: Entity) => item.id)

@@ -7,6 +7,11 @@ import { itemPresentationKey } from '../features/items/itemPresentationKeys';
 import { isMeasuredItemType } from '../features/canvas/useMeasuredItemGeometry';
 import { isBoardReferenceType } from '../tools/cardCapabilities';
 import { isLineType } from '../tools/cardCapabilities';
+import { getColorSwatchHex } from '../../shared/domain/colorSwatch';
+import { getItemAccentColor, getNoteBackgroundColor, getNoteForegroundColor } from '../../shared/domain/itemColor';
+import { getItemDimensions as getSavedItemDimensions } from '../../shared/domain/itemGeometry';
+import { getNoteText } from '../../shared/domain/noteContent';
+import { getTodoTaskText } from '../../shared/domain/todoContent';
 
 const isReferenceControlTarget = (target: any) => target instanceof Element
   && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
@@ -14,6 +19,28 @@ const DRAG_SHADOW_CARD_TYPES = new Set<any>(['note', 'todo', 'comment', 'link', 
 
 function ItemToolRender({ tool, item, renderProps }: any) {
   return tool.render(item, renderProps);
+}
+
+function getOverviewAppearance(item: any, dimensions: { width: number; height: number }) {
+  const data = item.data || {};
+  const swatch = item.type === 'color' ? getColorSwatchHex(data.color) : null;
+  const background = swatch || getNoteBackgroundColor(data.backgroundColor);
+  const accent = getItemAccentColor(data.color);
+  const text = item.type === 'note' ? getNoteText(data)
+    : item.type === 'todo' ? [data.showTitle !== false && data.title, ...(Array.isArray(data.tasks) ? data.tasks.slice(0, 3).map(getTodoTaskText) : [])]
+      .filter(Boolean).join('\n') : swatch;
+  const preview = text?.trim().slice(0, 160);
+  return {
+    preview,
+    label: preview || (item.type === 'todo' ? 'To-do list' : item.type === 'color' ? 'Color swatch' : 'Note'),
+    style: {
+      ...dimensions,
+      backgroundColor: background || 'var(--mila-card-bg)',
+      color: getNoteForegroundColor(background) || 'var(--mila-card-text)',
+      borderColor: 'var(--mila-card-border)',
+      borderLeft: accent ? `4px solid ${accent}` : undefined
+    }
+  };
 }
 
 // One positioned item on the board. Memoized so that drag/selection frames only
@@ -39,6 +66,8 @@ const BoardItem = React.memo(
     isSelected,
     isEditing,
     measurementOnly = false,
+    overview = false,
+    onSelectOverviewItem,
     columnDropIndex = null,
     draggedColumnCard,
     draggedTodoTask,
@@ -106,7 +135,7 @@ const BoardItem = React.memo(
     focusNestedCardId = null,
     presentationUnsorted = false
   }: Record<string, any>) {
-    const isMeasuredType = !isPreview && !isPresentationFocus && isMeasuredItemType(item.type);
+    const isMeasuredType = !overview && !isPreview && !isPresentationFocus && isMeasuredItemType(item.type);
     const getDragVisualClass = () => {
       if (!isBeingDragged) return '';
       const isThreeDimensionalDrag = dragEffects3d && draggedItemCount === 1 && dragMotionMode === '3d';
@@ -119,6 +148,7 @@ const BoardItem = React.memo(
     const measuredItemRef = useRef<any>(null);
     const measuredSizeRef = useRef<any>(null);
     useLayoutEffect(() => {
+      if (!isMeasuredType) return;
       measuredItemRef.current = {
         id: measurementItem.id,
         type: measurementItem.type,
@@ -127,7 +157,7 @@ const BoardItem = React.memo(
         y: measurementItem.y,
         section: measurementItem.section ?? 'canvas'
       };
-    }, [item.id, item.type, measurementItem.data, measurementItem.id, measurementItem.section, measurementItem.type, measurementItem.x, measurementItem.y, item.x, item.y, item.section]);
+    }, [isMeasuredType, item.id, item.type, measurementItem.data, measurementItem.id, measurementItem.section, measurementItem.type, measurementItem.x, measurementItem.y, item.x, item.y, item.section]);
 
     useLayoutEffect(() => {
       if (!isMeasuredType) return undefined;
@@ -264,19 +294,29 @@ const BoardItem = React.memo(
       </ItemRenderBoundary>
     );
 
-    const renderedTool = renderTool();
+    const overviewAppearance = overview
+      ? getOverviewAppearance(item, (getItemDimensions || getSavedItemDimensions)(item))
+      : null;
+    const renderedTool = overviewAppearance ? null : renderTool();
     const getPositionedItemStyle = (): React.CSSProperties => isPresentationFocus
       ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
-      : { transform: `translate3d(${item.x}px, ${item.y}px, 0)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined };
+      : overviewAppearance && !isBeingDragged
+        ? { ...overviewAppearance.style, left: item.x, top: item.y, isolation: 'isolate' }
+        : { ...overviewAppearance?.style, transform: isBeingDragged ? `translate3d(${item.x}px, ${item.y}px, 0)` : `translate(${item.x}px, ${item.y}px)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined };
     const canEnterNote = item.type === 'note' && !measurementOnly && !locked && !isPresentationFocus && !presentationActive && !isDrawingActive;
+    const canSelectFromKeyboard = Boolean(onSelectOverviewItem && !isEditing && !isDrawingActive);
     const getPositionedItemProps = () => ({
       inert: isPreview || measurementOnly || undefined,
-      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
+      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}${overviewAppearance ? ` overflow-hidden whitespace-pre-wrap break-words border p-2 text-sm leading-tight select-none${isSelected ? ' mila-card-selected' : ''}` : ''}`,
       style: getPositionedItemStyle(),
       'data-board-item-id': isTrashPreview ? undefined : item.id,
       'data-trash-preview-item-id': isTrashPreview ? item.id : undefined,
-      tabIndex: isPresentationFocus ? -1 : canEnterNote && !isEditing ? 0 : undefined,
-      'aria-keyshortcuts': canEnterNote && !isEditing ? 'Enter' : undefined,
+      tabIndex: isPresentationFocus ? -1 : (canEnterNote && !isEditing) || canSelectFromKeyboard ? 0 : undefined,
+      role: overviewAppearance ? 'group' : undefined,
+      'aria-label': overviewAppearance?.label,
+      title: overviewAppearance?.preview,
+      'aria-keyshortcuts': canSelectFromKeyboard ? 'Enter Space'
+        : canEnterNote && !isEditing ? 'Enter' : undefined,
       'data-geometry-version': isLineType(item.type) ? geometryVersion : undefined,
     });
 
@@ -302,8 +342,15 @@ const BoardItem = React.memo(
           e.preventDefault();
         }}
         onKeyDown={event => {
-          if (!canEnterNote || event.target !== event.currentTarget || event.key !== 'Enter'
-              || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return;
+          if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.shiftKey
+              || event.altKey || event.nativeEvent.isComposing) return;
+          if (canSelectFromKeyboard && (event.key === ' ' || (event.key === 'Enter' && !canEnterNote))) {
+            event.preventDefault();
+            event.stopPropagation();
+            onSelectOverviewItem(item);
+            return;
+          }
+          if (!canEnterNote || event.key !== 'Enter') return;
           event.preventDefault();
           event.stopPropagation();
           setEditing(true);
@@ -332,11 +379,13 @@ const BoardItem = React.memo(
         }}
         onContextMenu={(e) => { if (!isPreview && !isPresentationFocus) onShowContextMenu?.(e, item, isSelected); }}
       >
-        <div ref={isMeasuredType ? contentRef : undefined} className={`inline-block align-top ${getDragVisualClass()}`}>
-          {isBeingDragged ? (
-            <div className={`mila-drag-visual-inner ${dragShadowClass} ${isOverBoardDropTarget ? 'mila-drag-visual-over-board' : ''}`}>{renderedTool}</div>
-          ) : renderedTool}
-        </div>
+        {overviewAppearance ? overviewAppearance.preview : (
+          <div ref={isMeasuredType ? contentRef : undefined} className={`inline-block align-top ${getDragVisualClass()}`}>
+            {isBeingDragged ? (
+              <div className={`mila-drag-visual-inner ${dragShadowClass} ${isOverBoardDropTarget ? 'mila-drag-visual-over-board' : ''}`}>{renderedTool}</div>
+            ) : renderedTool}
+          </div>
+        )}
       </div>
     );
   });

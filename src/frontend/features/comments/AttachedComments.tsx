@@ -1,6 +1,7 @@
+import { ViewportPositionContext, ViewportScaleContext } from '../canvas/canvasCardViewport';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { clientToWorld } from '../canvas/interactions/geometry';
 import CommentCard, { AttachedCommentPinVisual } from './CommentCard';
 import { getTodoTaskText } from '../../../shared/domain/todoContent';
@@ -545,7 +546,12 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
   );
 }
 
-function AttachedCommentLayer({ item, ctx }: any) {
+function AttachedCommentLayer({ item, ctx: cardContext }: any) {
+  const transform = useContext(ViewportPositionContext);
+  const { resizeContext } = useContext(ViewportScaleContext);
+  const ctx = cardContext.transform?.x !== undefined || !transform ? cardContext
+    : { ...cardContext, transform, resizeContext };
+
   const comments = Array.isArray(item.data?.attachedComments) ? item.data.attachedComments : [];
   const threads = comments.filter((thread: any) => thread?.type === 'comment' && typeof thread.id === 'string'
     && (thread.taskId || null) === (ctx.taskCommentId || null));
@@ -569,7 +575,7 @@ function AttachedCommentLayer({ item, ctx }: any) {
 }
 
 export default function AttachedComments({ item, ctx }: any) {
-  if (ctx.isPreview || ctx.isTrashPreview || ctx.presentationHideComments) return null;
+  if (ctx.isPreview || ctx.isTrashPreview || ctx.presentationHideComments || !item.data?.attachedComments?.length) return null;
   const key = JSON.stringify([ctx.commentActions?.scopeKey || '', ctx.commentActions?.scopeToken || '', ctx.columnId || null,
     item.id, ctx.taskCommentId || null]);
   return <AttachedCommentLayer key={key} item={item} ctx={ctx} />;

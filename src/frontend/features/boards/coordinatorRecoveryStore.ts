@@ -1,4 +1,4 @@
-import { deleteRecoveryArchive, writeRecoveryArchive } from './recoveryArchive';
+import { runRecoveryArchiveWork, type ArchiveWork, type RecoveryArchiveRecord } from './recoveryArchive';
 import { parseRecoveryEnvelope, RECOVERY_VERSION } from './recovery';
 
 export function readCoordinatorRecovery(actor: any) {
@@ -31,17 +31,58 @@ export function readCoordinatorRecovery(actor: any) {
   return { storageKey, recoveryRuntimeId, legacyRecoveryRecords, legacyStorageReadError, parsedSaved, saved, invalidRecoveryRaw, recoveryInvalid, storageReadable };
 }
 
-interface RecoveryArchiveRecord {
-  actorId: string;
-  runtimeId: string;
-  generation: number;
-  updatedAt: string;
-  raw: string;
+// Archive validation can parse a complete board. Keep it off the input thread.
+function createArchiveClient() {
+  let worker: Worker | null | undefined;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const close = () => {
+    clearTimeout(idleTimer);
+    worker?.terminate();
+    worker = undefined;
+  };
+  const run = async (work: ArchiveWork) => {
+    if (typeof window === 'undefined') return runRecoveryArchiveWork(work);
+    clearTimeout(idleTimer);
+    if (worker === undefined) {
+      try {
+        worker = new Worker(new URL('./recoveryArchive.worker.ts', import.meta.url), { type: 'module' });
+      } catch {
+        worker = null;
+      }
+    }
+    const current = worker;
+    if (!current) return runRecoveryArchiveWork(work);
+    const result = await new Promise<{ ok: boolean; deletedOrWritten?: boolean; error?: string } | null>(resolve => {
+      const finish = (result: { ok: boolean; deletedOrWritten?: boolean; error?: string } | null) => {
+        clearTimeout(timeout);
+        current.onmessage = null;
+        current.onerror = null;
+        current.onmessageerror = null;
+        resolve(result);
+      };
+      const timeout = setTimeout(() => finish(null), 5000);
+      current.onmessage = event => finish(event.data);
+      current.onerror = () => finish(null);
+      current.onmessageerror = () => finish(null);
+      try { current.postMessage(work); } catch { finish(null); }
+    });
+    if (!result) {
+      current.terminate();
+      worker = null;
+      // The generation check makes retry safe if the worker already wrote it.
+      return runRecoveryArchiveWork(work);
+    }
+    idleTimer = setTimeout(close, 30_000);
+    if (!result.ok) throw new Error(result.error);
+    return result.deletedOrWritten === true;
+  };
+  return { run, close };
 }
 
 export function createCoordinatorRecoveryWriter({
   actor, storageKey, runtimeId, emit
 }: { actor: string; storageKey: string; runtimeId: string; emit: () => void }) {
+  const archive = createArchiveClient();
   let storageWriteWarning = '';
   let recoveryArchiveError = '';
   let recoveryArchiveRevision = 0;
@@ -55,7 +96,7 @@ export function createCoordinatorRecoveryWriter({
   };
   const saveRecoveryArchive = (record: RecoveryArchiveRecord, sessionSaved: boolean) => {
     const pending = queueRecoveryArchiveWork(async () => {
-      await writeRecoveryArchive(record);
+      await archive.run({ record });
       recoveryArchiveRecord = record;
     });
     pending.then(() => {
@@ -81,8 +122,8 @@ export function createCoordinatorRecoveryWriter({
   const removeRecoveryArchiveAfterCleanState = (raw: string) => {
     const pending = queueRecoveryArchiveWork(async () => {
       const record = recoveryArchiveRecord;
-      if (!record || !parseRecoveryEnvelope(raw).envelope || !parseRecoveryEnvelope(record.raw).envelope) return false;
-      if (await deleteRecoveryArchive(record)) {
+      if (!record) return false;
+      if (await archive.run({ record, cleanRaw: raw })) {
         recoveryArchiveRecord = null;
         return true;
       }
@@ -131,6 +172,7 @@ export function createCoordinatorRecoveryWriter({
   return {
     write,
     waitForRecoveryArchive,
+    releaseArchiveWorker() { void queueRecoveryArchiveWork(archive.close); },
     get storageWriteWarning() { return storageWriteWarning; },
     get recoveryArchiveError() { return recoveryArchiveError; },
     get recoveryArchiveRevision() { return recoveryArchiveRevision; }

@@ -680,12 +680,13 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     if (!enabledRef.current || !canEditRef.current || !hasLoadedBoardRef.current
         || coordinatorRef.current?.contentLocked
         || loadedIdentityRef.current !== coordinatorKey(shared, currentBoardIdRef.current)) return false;
-    const next = typeof updater === 'function' ? updater(itemsRef.current) : updater;
-    if (next === itemsRef.current) return false;
+    const previous = itemsRef.current;
+    const next = typeof updater === 'function' ? updater(previous) : updater;
+    if (next === previous) return false;
     itemsRef.current = next;
     localChangeVersionRef.current += 1;
     setItems(next);
-    coordinatorRef.current?.observeBoard(coordinatorKey(shared, currentBoardIdRef.current), next, imported);
+    coordinatorRef.current?.observeBoard(coordinatorKey(shared, currentBoardIdRef.current), next, imported, previous);
     return true;
   }, [shared]);
 

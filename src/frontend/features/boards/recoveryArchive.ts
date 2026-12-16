@@ -82,3 +82,22 @@ export const listRecoveryArchives = async (actorId: any) => {
     .sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || ''))));
 };
 
+
+export interface RecoveryArchiveRecord {
+  actorId: string;
+  runtimeId: string;
+  generation: number;
+  updatedAt: string;
+  raw: string;
+}
+
+export type ArchiveWork = { record: RecoveryArchiveRecord; cleanRaw?: string };
+
+export async function runRecoveryArchiveWork({ record, cleanRaw }: ArchiveWork) {
+  if (cleanRaw === undefined) {
+    await writeRecoveryArchive(record);
+    return true;
+  }
+  if (!parseRecoveryEnvelope(cleanRaw).envelope || !parseRecoveryEnvelope(record.raw).envelope) return false;
+  return deleteRecoveryArchive(record);
+}

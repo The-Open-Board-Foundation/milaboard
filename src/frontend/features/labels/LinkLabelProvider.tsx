@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LinkLabelContext } from './LabelContext';
 
 export default function LinkLabelProvider({ value, children }: any) {
@@ -32,14 +32,14 @@ export default function LinkLabelProvider({ value, children }: any) {
   const getLabelColor = useCallback((label: any) => colorPreview?.labelId === label?.id
     ? colorPreview.color
     : label?.color, [colorPreview]);
-  const contextValue = {
+  const contextValue = useMemo(() => ({
     ...(value || { labels: [], canEdit: false }),
     colorPreview,
     createColorPreviewToken,
     updateColorPreview,
     clearColorPreview,
     getLabelColor
-  };
+  }), [clearColorPreview, colorPreview, createColorPreviewToken, getLabelColor, updateColorPreview, value]);
   return <LinkLabelContext.Provider value={contextValue}>
     {children}
   </LinkLabelContext.Provider>;

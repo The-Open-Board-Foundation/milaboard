@@ -10,8 +10,17 @@ const PAGE_WARMUP_MS = 5000;
 const BOARD_IDLE_MS = 1000;
 const PLAN_LIMIT = 15;
 const PLAN_QUIET_MS = 1000;
-const MAX_CANVAS_ITEMS = 150;
+export const MAX_CANVAS_ITEMS = 150;
 const NEW_SOURCE_TYPES = new Set<any>(['note', 'todo', 'draw']);
+
+export function exceedsOverlapItemLimit(items: any[]) {
+  if (items.length <= MAX_CANVAS_ITEMS) return false;
+  let canvasCount = 0;
+  for (const item of items) {
+    if (itemSection(item) === 'canvas' && ++canvasCount > MAX_CANVAS_ITEMS) return true;
+  }
+  return false;
+}
 
 const boardItemKey = (actor: any, board: any, itemId: any) => `${actor || ''}\u0000${board || ''}\u0000${itemId}`;
 const itemPositionSignature = (item: any) => {
@@ -69,7 +78,7 @@ export function usePreventOverlap({
   actorKey,
   boardKey,
   items,
-  getPendingTransitions,
+  getNextPendingTransition,
   hasPendingTransition,
   isPendingTransitionCurrent,
   consumeTransition,
@@ -77,6 +86,7 @@ export function usePreventOverlap({
   geometryVersion,
   gridSize,
   enabled,
+  overItemLimit,
   boardLoaded,
   loadedBoardKey,
   readOnly,
@@ -100,6 +110,7 @@ export function usePreventOverlap({
   const lastHistoryActionVersion = useRef(operationCoordinator.historyActionVersion || 0);
   const lastGridSize = useRef(gridSize);
   const lastScope = useRef<any>(null);
+  const wasOverItemLimit = useRef(false);
 
   useEffect(() => () => {
     clearTimeout(planCounter.current.timer);
@@ -127,17 +138,18 @@ export function usePreventOverlap({
       clearTimeout(drainTimer.current);
       drainTimer.current = null;
       lastScope.current = scope;
+      wasOverItemLimit.current = false;
     }
     const loaded = Boolean(boardLoaded && loadedBoardKey === boardKey);
     const updateBoardLoad = () => {
       if (boardLoadedAt.current.key !== scope) {
         boardLoadedAt.current = { key: scope, at: loaded ? Date.now() : 0 };
         eligibleNewIds.current.clear();
-        knownItemIds.current = getItemIds(items || []);
+        knownItemIds.current = overItemLimit ? new Set() : getItemIds(items || []);
         previousPositions.current.clear();
       } else if (loaded && !boardLoadedAt.current.at) {
         boardLoadedAt.current.at = Date.now();
-        knownItemIds.current = getItemIds(items || []);
+        knownItemIds.current = overItemLimit ? new Set() : getItemIds(items || []);
         eligibleNewIds.current.clear();
       }
     };
@@ -178,6 +190,26 @@ export function usePreventOverlap({
     };
     const { live, sameScope, historyVersion, historyChanged, gridChanged } = readPlanningContext();
 
+    if (overItemLimit || (Array.isArray(live?.items) && live.items !== items && exceedsOverlapItemLimit(live.items))) {
+      clearTimeout(drainTimer.current);
+      drainTimer.current = null;
+      discardPendingTransitions();
+      eligibleNewIds.current.clear();
+      knownItemIds.current.clear();
+      previousPositions.current.clear();
+      if (!wasOverItemLimit.current) {
+        const scopePrefix = boardItemKey(actor, boardKey, '');
+        for (const key of originalYByActor.current.keys()) {
+          if (key.startsWith(scopePrefix)) originalYByActor.current.delete(key);
+        }
+        for (const key of autoTargets.current.keys()) {
+          if (key.startsWith(scopePrefix)) autoTargets.current.delete(key);
+        }
+        wasOverItemLimit.current = true;
+      }
+      return;
+    }
+
     trackManualPositionChanges();
 
     const readWarmup = () => {
@@ -189,6 +221,10 @@ export function usePreventOverlap({
     };
     const { pageWarm, boardWarm, interaction } = readWarmup();
     const currentIds = getItemIds(items || []);
+    if (wasOverItemLimit.current) {
+      knownItemIds.current = currentIds;
+      wasOverItemLimit.current = false;
+    }
     const newlyAddedIds = [...currentIds].filter(id => !knownItemIds.current.has(id));
     const canPlan = () => enabled && loaded && sameScope && !readOnly && !presentationActive
       && !drawingMode && !interaction && !historyChanged && !gridChanged && pageWarm && boardWarm;
@@ -214,15 +250,14 @@ export function usePreventOverlap({
     }
 
     const processTransition = () => {
-      const pendingEvents = getPendingTransitions();
-      const sourceEvent = pendingEvents[0] || null;
+      const sourceEvent = getNextPendingTransition();
       if (!sourceEvent) return;
       const consumeEvent = () => {
         consumeTransition(sourceEvent.sequence);
-        if (!getPendingTransitions().length || drainTimer.current !== null) return;
+        if (!getNextPendingTransition() || drainTimer.current !== null) return;
         drainTimer.current = setTimeout(() => {
           drainTimer.current = null;
-          if (getPendingTransitions().length) setWarmupTick(value => value + 1);
+          if (getNextPendingTransition()) setWarmupTick(value => value + 1);
         }, 0);
       };
       const sourceItem = byId.get(sourceEvent.itemId);
@@ -263,10 +298,6 @@ export function usePreventOverlap({
 
       const solveTransition = () => {
         const canvasItems = currentItems.filter(candidate => itemSection(candidate) === 'canvas');
-        if (canvasItems.length > MAX_CANVAS_ITEMS) {
-          discardPendingTransitions();
-          return;
-        }
         const measuredCandidates = new Map<any, any>(sourceEvent.candidateSizes.map((candidate: any) => [candidate.id, candidate]));
         const candidates = canvasItems
           .map(candidate => {
@@ -395,8 +426,8 @@ export function usePreventOverlap({
     };
     processTransition();
   }, [actorKey, boardKey, boardLoaded, drawingMode, dragState, enabled, geometryVersion,
-    getPendingTransitions, hasPendingTransition, isPendingTransitionCurrent, consumeTransition, discardPendingTransitions,
-    gridSize, items, loadedBoardKey, operationCoordinator, presentationActive,
+    getNextPendingTransition, hasPendingTransition, isPendingTransitionCurrent, consumeTransition, discardPendingTransitions,
+    gridSize, items, loadedBoardKey, operationCoordinator, overItemLimit, presentationActive,
     operationCoordinator.canApplyOptimisticPositionChanges, operationCoordinator.changeVersion,
     operationCoordinator.hasActiveInteraction, operationCoordinator.historyActionVersion,
     operationCoordinator.status, readOnly, setAllItems, stateRef, warmupTick]);

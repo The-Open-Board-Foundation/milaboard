@@ -4,31 +4,34 @@ import { isLabelableItemType } from '../../../shared/domain/itemLabels';
 import { useItemPresentationRevision } from '../items/ItemPresentationActionsContext';
 import { itemPresentationKeyMatchesScope } from '../items/itemPresentationKeys';
 
-export const getSelectedColorTargets = (items: any, selectedIds: any, nestedSelection: any) => {
-  if (nestedSelection) {
-    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
-    const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
-      .find((entry: any) => entry?.id === nestedSelection.cardId && entry.type === 'color');
-    return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
+const getSelectedItems = (items: any[], selectedIds: any[]) => {
+  if (selectedIds.length <= 1) return selectedIds.map(id => items.find(item => item.id === id));
+  const itemsById = new Map();
+  for (const item of items) {
+    if (!itemsById.has(item.id)) itemsById.set(item.id, item);
   }
-  if (selectedIds.length === 0) return [];
-  const selectedItems = selectedIds.map((id: any) => items.find((entry: any) => entry.id === id));
-  if (selectedItems.some((item: any) => item?.type !== 'color')) return [];
-  return selectedItems.filter(Boolean).map((item: any) => ({ type: 'top-level', itemId: item.id }));
+  return selectedIds.map(id => itemsById.get(id));
 };
-export const getSelectedLinkTargets = (items: any, selectedIds: any, nestedSelection: any) => {
+
+const getSelectedTypeTargets = (type: 'color' | 'link', items: any[], selectedIds: any[], nestedSelection: any,
+  selectedItems?: any[]) => {
   if (nestedSelection) {
-    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
+    const column = items.find(item => item.id === nestedSelection.columnId && item.type === 'column');
     const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
-      .find((entry: any) => entry?.id === nestedSelection.cardId && entry.type === 'link');
-    return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
+      .find((entry: any) => entry?.id === nestedSelection.cardId && entry.type === type);
+    return card ? [{ type: 'nested' as const, columnId: column.id, itemId: card.id }] : [];
   }
-  if (selectedIds.length === 0) return [];
-  const selectedItems = selectedIds.map((id: any) => items.find((entry: any) => entry.id === id));
-  if (selectedItems.some((item: any) => item?.type !== 'link')) return [];
-  return selectedItems.filter(Boolean).map((item: any) => ({ type: 'top-level', itemId: item.id }));
+  const selection = selectedItems ?? getSelectedItems(items, selectedIds);
+  if (selection.some(item => item?.type !== type)) return [];
+  return selection.map(item => ({ type: 'top-level' as const, itemId: item.id }));
 };
-const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: any, activePresentation: any = null) => {
+
+export const getSelectedColorTargets = (items: any, selectedIds: any, nestedSelection: any) =>
+  getSelectedTypeTargets('color', items, selectedIds, nestedSelection);
+export const getSelectedLinkTargets = (items: any, selectedIds: any, nestedSelection: any) =>
+  getSelectedTypeTargets('link', items, selectedIds, nestedSelection);
+
+const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: any, activePresentation: any = null, selectedItems?: any[]) => {
   const canLabel = (item: any) => isLabelableItemType(item)
     && (item.type !== 'document' || isDocumentDetailView(item.data));
   if (nestedSelection) {
@@ -49,9 +52,9 @@ const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: 
     return item ? [{ type: 'top-level', itemId: item.id }] : [];
   }
   if (selectedIds.length === 0) return [];
-  const selectedItems = selectedIds.map((id: any) => items.find((entry: any) => entry.id === id));
-  if (selectedItems.some((item: any) => !canLabel(item))) return [];
-  return selectedItems.filter(Boolean).map((item: any) => ({ type: 'top-level', itemId: item.id }));
+  const selection = selectedItems ?? getSelectedItems(items, selectedIds);
+  if (selection.some(item => !canLabel(item))) return [];
+  return selection.map((item: any) => ({ type: 'top-level', itemId: item.id }));
 };
 const getActiveItemPresentation = (actions: any, boardIdentity: any) => {
   const key = actions?.getActiveItemPresentationKey?.();
@@ -67,12 +70,14 @@ export function useSelectionInspector({ allItems, selectedItemIds, nestedSelecti
   const selectedIdSet = useMemo(() => new Set<any>(selectedItemIds), [selectedItemIds]);
   const selectedBoard = !nestedSelection && selectedItemIds.length === 1
     ? allItems.find((item: any) => item.id === selectedItemIds[0] && item.type === 'board') : null;
-  const selectedColorTargets: Array<{type: 'top-level', itemId: string} | {type: 'nested', columnId: string, itemId: string}> = useMemo(() => getSelectedColorTargets(allItems, selectedItemIds, nestedSelection), [allItems, nestedSelection, selectedItemIds]);
-  const selectedLinkCaptionTargets = useMemo(() => getSelectedLinkTargets(allItems, selectedItemIds, nestedSelection), [allItems, nestedSelection, selectedItemIds]);
+  const selectedItems = useMemo(() => nestedSelection ? [] : getSelectedItems(allItems, selectedItemIds),
+    [allItems, nestedSelection, selectedItemIds]);
+  const selectedColorTargets: Array<{type: 'top-level', itemId: string} | {type: 'nested', columnId: string, itemId: string}> = useMemo(() => getSelectedTypeTargets('color', allItems, selectedItemIds, nestedSelection, selectedItems), [allItems, nestedSelection, selectedItemIds, selectedItems]);
+  const selectedLinkCaptionTargets = useMemo(() => getSelectedTypeTargets('link', allItems, selectedItemIds, nestedSelection, selectedItems), [allItems, nestedSelection, selectedItemIds, selectedItems]);
   const activePresentation = getActiveItemPresentation(itemPresentationActions, boardIdentity);
   const selectedItemLabelTargets = useMemo(
-    () => getSelectedLabelTargets(allItems, selectedItemIds, nestedSelection, activePresentation),
-    [activePresentation, allItems, nestedSelection, selectedItemIds]
+    () => getSelectedLabelTargets(allItems, selectedItemIds, nestedSelection, activePresentation, selectedItems),
+    [activePresentation, allItems, nestedSelection, selectedItemIds, selectedItems]
   );
-  return { selectedIdSet, selectedBoard, selectedColorTargets, selectedLinkCaptionTargets, selectedItemLabelTargets };
+  return { selectedIdSet, selectedItems, selectedBoard, selectedColorTargets, selectedLinkCaptionTargets, selectedItemLabelTargets };
 }

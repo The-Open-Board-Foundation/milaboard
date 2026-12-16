@@ -152,9 +152,10 @@ function collectSharedFieldChanges(previous: any, desired: any, group: any) {
 export function collectSyncedNoteChanges(changed: any) {
   const groups = new Map<any, any>();
   for (const [boardId, board] of changed) {
+    const syncedNotes = notePlacements(board.baseline).filter(placement => hasSyncedNote(placement.item));
+    if (!syncedNotes.length) continue;
     const desiredNotes = new Map<any, any>(notePlacements(board.desired).map(placement => [placement.item.id, placement]));
-    for (const previous of notePlacements(board.baseline)) {
-      if (!hasSyncedNote(previous.item)) continue;
+    for (const previous of syncedNotes) {
       const desired = desiredNotes.get(previous.item.id);
       if (!desired) continue;
       const groupId = previous.item.data.syncedNote.groupId;

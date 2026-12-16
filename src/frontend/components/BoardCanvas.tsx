@@ -3,7 +3,7 @@ import { useCanvasTouchNavigation } from '../features/canvas/useCanvasTouchNavig
 import DrawingEraser from './DrawingEraser';
 import CanvasScrollbars from './CanvasScrollbars';
 import DrawingSelection from './DrawingSelection';
-import  { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BoardItem from './BoardItem';
 import DrawingStroke from './DrawingStroke';
@@ -18,6 +18,8 @@ import { getDragMotionMode, useDragVisualMotion } from '../features/canvas/useDr
 import { useLinkLabelContext } from '../features/labels/LabelContext';
 import { createColumnSearchMatcher } from '../features/labels/labelSearch';
 import { isLineType } from '../tools/cardCapabilities';
+import { ViewportPositionContext, ViewportScaleContext } from '../features/canvas/canvasCardViewport';
+import { MAX_CANVAS_ITEMS } from '../features/canvas/usePreventOverlap';
 
 const PresentationFocusLayer = lazy(() => import('../features/presentation/PresentationFocusLayer'));
 const PRESENTATION_FOCUS_TRANSFORM = Object.freeze({ x: 0, y: 0, scale: 1 });
@@ -25,6 +27,22 @@ const PRESENTATION_FOCUS_TRANSFORM = Object.freeze({ x: 0, y: 0, scale: 1 });
 // Stable empty map so non-arrow items get an unchanging lookup prop and
 // their React.memo comparison holds during drags.
 const EMPTY_ITEM_MAP = new Map<any, any>();
+const EMPTY_IDS = new Set<string>();
+const EMPTY_OPTIONS = Object.freeze({});
+// At 20% zoom, standard 14 px card text is 2.8 px at default interface size.
+const OVERVIEW_MAX_ZOOM = 0.2;
+const OVERVIEW_TYPES = new Set(['note', 'todo', 'color']);
+
+function PositionedBoardItem(props: Record<string, any>) {
+  const transform = useContext(ViewportPositionContext);
+  const { resizeContext } = useContext(ViewportScaleContext);
+  return <BoardItem {...props} transform={transform} resizeContext={resizeContext} />;
+}
+
+function ScaledBoardItem(props: Record<string, any>) {
+  const { scale, resizeContext } = useContext(ViewportScaleContext);
+  return <BoardItem {...props} transform={{ scale }} resizeContext={resizeContext} />;
+}
 
 const arrowIntersectsRect = (arrow: any, itemById: any, rect: any, gridSize: any, getItemDimensions: any) => {
   const bounds = getArrowBounds(arrow, itemById, gridSize, getItemDimensions);
@@ -42,7 +60,7 @@ export default function BoardCanvas({
   presentationItems = null,
   previewItems = null,
   itemPresentationScope,
-  taskAssignmentCopySource = null,
+  taskAssignmentCopySource: taskCopySource = null,
   columnLineCache = null,
   use24HourTime = false,
   tableLocale,
@@ -108,6 +126,8 @@ export default function BoardCanvas({
   onDoubleClick,
   onContextMenu,
   onItemPointerDown,
+  onSelectOverviewItem,
+  enableOverview = false,
   onDeleteItem,
   onShowContextMenu,
   onShowCardContextMenu,
@@ -125,15 +145,16 @@ export default function BoardCanvas({
   onArrowMoveStart,
   readOnly = false,
   getItemDimensions = getSavedItemDimensions,
+  getSnapshotItemDimensions = getItemDimensions,
   resizeContext,
   beginContentInteraction,
   endContentInteraction,
   reportItemSize,
   geometryVersion = 0,
   hasCurrentMeasurement = (item: any) => { void item; return true; },
-  presence = {},
-  liveDrawings = {},
-  attachments = {},
+  presence = EMPTY_OPTIONS,
+  liveDrawings = EMPTY_OPTIONS,
+  attachments = EMPTY_OPTIONS,
   commentActions,
   attachmentBasePath = '',
   getFileDownloadUrl = undefined,
@@ -141,12 +162,16 @@ export default function BoardCanvas({
   publicFileDetailNavigation = false,
   onOpenFilePreview,
   presentationActive = false,
-  presentationSettings = ({} as {focusSelected?: boolean, hideComments?: boolean}),
+  presentationSettings = EMPTY_OPTIONS,
   presentationFocusItem = null,
   onFocusPresentationItem,
   onClearPresentationFocus,
   onFinishPresentationFocusEdit
 }: any) {
+  const { boardId: taskCopyBoardId, namespace: taskCopyNamespace, ownerUserId: taskCopyOwnerId } = taskCopySource || EMPTY_OPTIONS;
+  const taskAssignmentCopySource = useMemo(() => taskCopyBoardId ? {
+    boardId: taskCopyBoardId, namespace: taskCopyNamespace, ownerUserId: taskCopyOwnerId
+  } : null, [taskCopyBoardId, taskCopyNamespace, taskCopyOwnerId]);
   const interfaceScale = useInterfaceScale();
   const { searchContext, labels, canvasSearchFormulaValues } = useLinkLabelContext();
   const isPreview = Array.isArray(previewItems);
@@ -173,6 +198,10 @@ export default function BoardCanvas({
     const dimensionsItem = expandedSearchColumns.get(item?.id) || item;
     return item?.connectionDimensions || getItemDimensions(dimensionsItem, fallbackSize);
   }, [expandedSearchColumns, getItemDimensions]);
+  const getCullItemDimensions = useCallback((item: any, fallbackSize: any) => {
+    const dimensionsItem = expandedSearchColumns.get(item?.id) || item;
+    return item?.connectionDimensions || getSnapshotItemDimensions(dimensionsItem, fallbackSize);
+  }, [expandedSearchColumns, getSnapshotItemDimensions]);
   const canonicalPresentationItems = Array.isArray(presentationItems) ? presentationItems : sourceItems;
   const hiddenItemIds = useMemo(() => getPresentationHiddenItemIds(canonicalPresentationItems, isLive && presentationActive, presentationSettings), [canonicalPresentationItems, isLive, presentationActive, presentationSettings]);
   const focusSourceId = getPresentationFocusSourceId(canonicalPresentationItems, isLive && presentationActive, presentationSettings, presentationFocusItem, hiddenItemIds);
@@ -247,45 +276,45 @@ export default function BoardCanvas({
     return () => observer?.disconnect();
   }, [boardRef]);
 
-  // Visible world rect padded by half a viewport on each side, so items pop in
-  // before they scroll into view.
-  const cullRect = useMemo(() => {
-    if (!viewport?.w || !viewport.h) return null;
-    const worldW = viewport.w / transform.scale;
-    const worldH = viewport.h / transform.scale;
-    const left = -transform.x / transform.scale;
-    const top = -transform.y / transform.scale;
-    const marginX = worldW / 2;
-    const marginY = worldH / 2;
-    return {
-      minX: left - marginX,
-      minY: top - marginY,
-      maxX: left + worldW + marginX,
-      maxY: top + worldH + marginY
-    };
-  }, [viewport, transform]);
+  // Snap the padded rectangle to quarter-viewport steps. Small pans move
+  // the world layer without changing which cards are mounted.
+  const scale = transform.scale;
+  const stepX = viewport?.w / scale / 4;
+  const stepY = viewport?.h / scale / 4;
+  const cullX = Math.floor(-transform.x / scale / stepX);
+  const cullY = Math.floor(-transform.y / scale / stepY);
+  const cullRect = useMemo(() => stepX > 0 && stepY > 0 ? {
+    minX: (cullX - 1) * stepX,
+    minY: (cullY - 1) * stepY,
+    maxX: (cullX + 6) * stepX,
+    maxY: (cullY + 6) * stepY
+  } : null, [cullX, cullY, stepX, stepY]);
+
+  const cardBounds = useMemo(() => {
+    if (isPreview) return [];
+    const bounds = [];
+    for (const item of renderedItems) {
+      if (isLineType(item.type)) continue;
+      const { width, height } = getCullItemDimensions(item, gridSize * 5);
+      bounds.push({ id: item.id, x: item.x, y: item.y, right: item.x + width, bottom: item.y + height });
+    }
+    return bounds;
+  }, [getCullItemDimensions, gridSize, isPreview, renderedItems]);
 
   const offscreenCards = useMemo(() => {
     const offscreen = new Set<string>();
-    for (const item of renderedItems) {
-      if (isLineType(item.type)) continue;
-      if (!cullRect) {
-        offscreen.add(item.id);
-        continue;
-      }
-      const { width, height } = getRenderItemDimensions(item, gridSize * 5);
-      if (item.x > cullRect.maxX || item.x + width < cullRect.minX
-          || item.y > cullRect.maxY || item.y + height < cullRect.minY) offscreen.add(item.id);
+    for (const card of cardBounds) {
+      if (!cullRect || card.x > cullRect.maxX || card.right < cullRect.minX
+          || card.y > cullRect.maxY || card.bottom < cullRect.minY) offscreen.add(card.id);
     }
-    return offscreen;
-    // The size getter reads the measurement store and keeps the same identity when a card changes size.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cullRect, geometryVersion, getRenderItemDimensions, gridSize, renderedItems]);
+    return offscreen.size ? offscreen : EMPTY_IDS;
+  }, [cardBounds, cullRect]);
   const measureOffscreen = Boolean(reportItemSize && cullRect && !isPreview && !focusKey && !drawingMode
     && !draggedIds?.size && !draggedColumnCard && !draggedTodoTask);
   const measurementBatch = useOffscreenMeasurements(itemPresentationScope, measureOffscreen, renderedItems,
     item => offscreenCards.has(item.id) && !hasCurrentMeasurement(item));
-  const measurementIds = new Set(measurementBatch.map(item => item.id));
+  const measurementIds = useMemo(() => measurementBatch.length
+    ? new Set(measurementBatch.map(item => item.id)) : EMPTY_IDS, [measurementBatch]);
 
   // Arrows resolve both endpoints on every render. Index once so that work is
   // O(items + arrows), rather than scanning every item for every arrow.
@@ -316,6 +345,10 @@ export default function BoardCanvas({
     };
   }, [getRenderItemDimensions, gridSize, interfaceScale, isPreview, transform, viewport, visibleItems]);
   const activeTransform = isPreview ? previewTransform : transform;
+  const viewportScale = useMemo(() => ({
+    scale: activeTransform.scale,
+    resizeContext
+  }), [activeTransform.scale, resizeContext]);
   const localColumnLineCache = useMemo(() => ({ scope: itemPresentationScope, entries: new Map<any, any>() }), [itemPresentationScope]).entries;
   const activeColumnLineCache = columnLineCache || localColumnLineCache;
   const columnLineGeometry = useColumnLineGeometry(boardRef, sourceItems, activeTransform, activeColumnLineCache, interfaceScale);
@@ -400,14 +433,14 @@ export default function BoardCanvas({
     return 'none';
   }, [activeTransform.scale, gridStyle]);
 
-  const getEditingCardId = (item: any) => {
+  const getEditingCardId = useCallback((item: any) => {
     if (isPreview || !editingItemId || item.type !== 'column') return null;
     return (Array.isArray(item.data?.cards) ? item.data.cards : []).some((card: any) => card.id === editingItemId)
       ? editingItemId
       : null;
-  };
+  }, [editingItemId, isPreview]);
 
-  const renderItem = (item: any, focusOptions: Record<string, any> = {}) => {
+  const renderItem = useCallback((item: any, focusOptions: Record<string, any> = {}) => {
     const focused = focusOptions.isPresentationFocus;
     const interactive = isLive && !focused;
     const getDragProps = () => ({
@@ -451,11 +484,18 @@ export default function BoardCanvas({
       focusNestedCardId: focusOptions.focusNestedCardId ?? null,
       presentationUnsorted: focusOptions.presentationUnsorted === true
     });
+    // Columns and standalone comments use viewport coordinates. Arrows and
+    // tables only need scale. Attached threads read the viewport themselves.
+    const CanvasItem = focused ? BoardItem
+      : item.type === 'column' || item.type === 'comment' ? PositionedBoardItem
+        : isLine || item.type === 'table' ? ScaledBoardItem : BoardItem;
     return (
-      <BoardItem
+      <CanvasItem
         key={item.id}
         item={item}
         measurementOnly={focusOptions.measurementOnly}
+        overview={focusOptions.overview}
+        onSelectOverviewItem={focusOptions.overviewEligible ? onSelectOverviewItem : undefined}
         liveDrawingTargetCardKeys={liveDrawingTargetCardKeys}
         measurementItem={focused ? item : (expandedSearchColumns.get(item.id) || item)}
         itemPresentationScope={itemPresentationScope}
@@ -477,8 +517,8 @@ export default function BoardCanvas({
         childCount={childCounts[item.id] || EMPTY_CONTENT_COUNTS}
         childCounts={childCounts}
         boardRef={boardRef}
-        transform={focused ? PRESENTATION_FOCUS_TRANSFORM : activeTransform}
-        resizeContext={resizeContext}
+        transform={focused ? PRESENTATION_FOCUS_TRANSFORM : undefined}
+        resizeContext={focused ? focusOptions.resizeContext : undefined}
         interfaceScale={interfaceScale}
         beginContentInteraction={beginContentInteraction}
         endContentInteraction={endContentInteraction}
@@ -510,8 +550,19 @@ export default function BoardCanvas({
         onBoardReferenceGesture={onBoardReferenceGesture}
         readOnly={readOnly}
       />
-      );
-  };
+    );
+  }, [attachments, attachmentBasePath, beginContentInteraction, boardRef, childCounts, columnDisplay,
+    commentActions, currencyDefault, deleteCompletedTasks, doubleClickNotes, dragEffects3d, draggedColumnCard,
+    draggedIds, draggedTodoTask, dragMotionMode, drawingMode, dropTargetBoardItemId, dropTargetColumnId,
+    dropTargetColumnIndex, editingItemId, endContentInteraction, expandedSearchColumns, geometryVersion,
+    getEditingCardId, getFileDownloadUrl, getRenderItemDimensions, interfaceScale, isLive, isOverBoardDropTarget,
+    isPreview, itemById, itemPresentationScope, liveDrawingTargetCardKeys, nestedSelection, onArrowAnchorStart,
+    onArrowCurveStart, onArrowMoveStart, onBoardReferenceGesture, onCardDragStart, onDeleteItem,
+    onFocusPresentationItem, onItemPointerDown, onLinkStart, onOpenFilePreview, onResizeStart,
+    onShowCardContextMenu, onShowContextMenu, onSelectOverviewItem, openBoard, ownerPreviewEdit, ownerPreviewReaction, ownerPreviewReply,
+    presentationActive, presentationSettings?.focusSelected, presentationSettings?.hideComments, publicFileDetailNavigation,
+    readOnly, reportItemSize, selectedIdSet, setDrawingMode, setEditingItem, setNestedSelection, showDownloadLinks,
+    tableLocale, taskAssignmentCopySource, theme, titleTodoLists, updateItemData, use24HourTime]);
 
   // The validated focus target is resolved from canonical items. This also
   // covers Unsorted items, which are not part of the canvas item list.
@@ -568,7 +619,7 @@ export default function BoardCanvas({
           onClose={onClearPresentationFocus}
           onFinishEditing={onFinishPresentationFocusEdit}
           renderItem={() => renderItem(focusOptions.parentItem || focusItem, {
-            isPresentationFocus: true,
+            isPresentationFocus: true, resizeContext,
             focusNestedCardId: focusOptions.focusNestedCardId,
             containerId: focusOptions.containerId,
             presentationUnsorted: focusOptions.presentationUnsorted
@@ -695,7 +746,40 @@ export default function BoardCanvas({
     <div inert={focusInert} className="mila-drawing-washout absolute inset-0 pointer-events-none z-overlay" />
   );
 
+  const lines = useMemo(() => isPreview ? [] : renderedItems.filter((item: any) => isLineType(item.type)),
+    [isPreview, renderedItems]);
+  const offscreenLines = useMemo(() => {
+    const offscreen = new Set<string>();
+    for (const item of lines) {
+      if (!cullRect || !arrowIntersectsRect(item, itemById, cullRect, gridSize, getCullItemDimensions)) offscreen.add(item.id);
+    }
+    return offscreen.size ? offscreen : EMPTY_IDS;
+  }, [cullRect, getCullItemDimensions, gridSize, itemById, lines]);
+  const showOverview = enableOverview && !isPreview && !presentationActive && renderedItems.length > MAX_CANVAS_ITEMS
+    && activeTransform.scale / interfaceScale <= OVERVIEW_MAX_ZOOM;
+  const itemLayer = useMemo(() => renderedItems.map((item: any) => {
+    if (!isPreview && draggedIds?.has(item.id)) return null;
+
+    const pinned = item.id === focusedItemId || item.id === editingItemId || getEditingCardId(item)
+      || item.id === draggedTodoTask?.containerId || item.id === dropTargetColumnId
+      || (selectedIdSet?.size === 1 && selectedIdSet.has(item.id));
+    const offscreen = offscreenCards.has(item.id);
+    const measuring = measurementIds.has(item.id);
+    if (!isPreview && !pinned && (offscreenLines.has(item.id) || (offscreen && !measuring))) return null;
+
+    const overviewEligible = showOverview && OVERVIEW_TYPES.has(item.type) && !item.data?.attachedComments?.length;
+    const rendered = renderItem(item, {
+      measurementOnly: !pinned && measuring && offscreen,
+      overviewEligible,
+      overview: overviewEligible && !pinned && !measuring
+    });
+    return isPreview ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider> : rendered;
+  }), [draggedIds, draggedTodoTask?.containerId, dropTargetColumnId, editingItemId, focusedItemId, getEditingCardId,
+    isPreview, measurementIds, offscreenCards, offscreenLines, renderedItems, renderItem, selectedIdSet, showOverview]);
+
   return (
+    <ViewportPositionContext.Provider value={activeTransform}>
+    <ViewportScaleContext.Provider value={viewportScale}>
     <div
       ref={boardRef}
       data-board-surface
@@ -733,21 +817,7 @@ export default function BoardCanvas({
         inert={focusInert}
         style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
       >
-      {renderedItems.map((item: any) => {
-          // Actively dragged items render in the elevated drag layer below
-          if (!isPreview && draggedIds?.has(item.id)) return null;
-
-          const pinned = item.id === focusedItemId || item.id === editingItemId || getEditingCardId(item)
-            || (selectedIdSet?.size === 1 && selectedIdSet.has(item.id));
-          if (!isPreview && !pinned) {
-            if (isLineType(item.type)) {
-              if (!cullRect || !arrowIntersectsRect(item, itemById, cullRect, gridSize, getRenderItemDimensions)) return null;
-            } else if (offscreenCards.has(item.id) && !measurementIds.has(item.id)) return null;
-          }
-
-          const rendered = renderItem(item, { measurementOnly: !pinned && measurementIds.has(item.id) && offscreenCards.has(item.id) });
-          return isPreview ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider> : rendered;
-        })}
+        {itemLayer}
       {renderPresenceSelections()}
       </div>
       {renderPresenceCursors()}
@@ -799,5 +869,7 @@ export default function BoardCanvas({
       {renderDrawingSelection()}
       {getFocusLayer()}
     </div>
+    </ViewportScaleContext.Provider>
+    </ViewportPositionContext.Provider>
   );
 }
