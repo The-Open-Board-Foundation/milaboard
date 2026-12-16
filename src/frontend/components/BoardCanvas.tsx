@@ -494,6 +494,9 @@ export default function BoardCanvas({
       drawingMode: interactive ? drawingMode : null
     });
     const isLine = isLineType(item.type);
+    const allowSelectedNoteClick = interactive && !focusOptions.measurementOnly && !editingItemId && selectedIdSet.size <= 1
+      && (item.type === 'note' ? !nestedSelection && selectedIdSet.has(item.id)
+        : item.type === 'column' && nestedSelection?.columnId === item.id);
     const getPresentationProps = () => ({
       presentationActive: isLive && presentationActive,
       presentationFocusEnabled: interactive && presentationActive && presentationSettings?.focusSelected !== false,
@@ -529,6 +532,7 @@ export default function BoardCanvas({
         dragMotionMode={dragMotionMode}
         isSelected={isLive && selectedIdSet.has(item.id)}
         isEditing={isLive && editingItemId === item.id}
+        allowSelectedNoteClick={allowSelectedNoteClick}
         editingCardId={getEditingCardId(item)}
         {...getDragProps()}
         {...getDrawingProps()}

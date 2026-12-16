@@ -156,6 +156,7 @@ function renderFullItem({
     dragMotionMode = 'none',
     isSelected,
     isEditing,
+    allowSelectedNoteClick = false,
     measurementOnly = false,
     onSelectOverviewItem,
     columnDropIndex = null,
@@ -278,6 +279,7 @@ function renderFullItem({
         <ItemToolRender tool={tool} item={item} renderProps={{
           isSelected: isPreview ? false : isSelected,
           isEditing: isPreview ? false : isEditing,
+          allowSelectedNoteClick,
           columnDropIndex,
           draggedColumnCard,
           draggedTodoTask,

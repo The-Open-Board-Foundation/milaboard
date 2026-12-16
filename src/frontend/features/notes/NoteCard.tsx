@@ -1,5 +1,6 @@
 import NoteRichEditor from './OnDemandNoteRichEditor';
 import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
+import { useSelectedNoteClick, type NoteClickPoint } from './useSelectedNoteClick';
 import { useBufferedNoteEditorFocusIntent } from './useNoteEditorFocusIntent';
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
@@ -204,14 +205,32 @@ function NoteSyncedBadgeControl({ item, isLive, syncedNoteLocations }: { item: C
 function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, setCalloutPickerRequest, itemActions, setEditing, onChange, onFinish, onOpenCalloutPicker, isEmptyHeading, usesCanvasSpacing, paddingClass }: any) {
   const { isEditing, isUnsorted, readOnly, onDelete } = ctx;
   const editorHost = useRef<HTMLDivElement>(null);
+  const scope: string = ctx.itemPresentationKey ?? item.id;
+  const [clickPoint, setClickPoint] = useState<{ scope: string; point: NoteClickPoint } | null>(null);
+  const [wasEditing, setWasEditing] = useState(isEditing);
+  if (wasEditing !== isEditing) {
+    setWasEditing(isEditing);
+    if (!isEditing) setClickPoint(null);
+  }
+  const clickHandlers = useSelectedNoteClick(
+    ctx.allowSelectedNoteClick && ctx.isSelected && !isEditing && !readOnly && !ctx.drawingMode
+      && !ctx.presentationActive && !ctx.isBeingDragged && (ctx.isColumnCard || !ctx.nestedSelection),
+    scope,
+    point => {
+      setClickPoint({ scope, point });
+      itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
+      setEditing(true);
+    }
+  );
   const { shouldFocusOnMount, takePendingText } = useBufferedNoteEditorFocusIntent(
-    isEditing && !readOnly && !ctx.isPreview && !ctx.isTrashPreview, editorHost, ctx.itemPresentationKey ?? item.id
+    isEditing && !readOnly && !ctx.isPreview && !ctx.isTrashPreview, editorHost, scope
   );
 
   if (isEditing && !readOnly) {
     return <div ref={editorHost} className={`w-full min-w-0 flex items-center ${paddingClass}`} onPointerDown={event => event.stopPropagation()}>
       <NoteRichEditor loading={<NoteReadContent data={item.data} content={content} searchQuery={searchQuery}
         isEmptyHeading={isEmptyHeading} usesCanvasSpacing={usesCanvasSpacing} onCalloutIconClick={null} />} itemPresentationKey={ctx.itemPresentationKey} shouldFocusOnMount={shouldFocusOnMount} takePendingText={takePendingText}
+          focusPoint={clickPoint?.scope === scope ? clickPoint.point : null}
           data={item.data}
           placeholder={isEmptyHeading ? 'Start typing...' : undefined}
           searchQuery={searchQuery} searchMode="word"
@@ -220,6 +239,7 @@ function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, s
     </div>;
   }
   return <div className={`w-full min-w-0 flex items-center ${paddingClass} cursor-pointer overflow-hidden select-none`}
+    {...clickHandlers}
     onDoubleClick={event => { if (isUnsorted && !readOnly) { event.stopPropagation(); itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); setEditing(true); } }}>
     <NoteReadContent data={item.data} content={content} searchQuery={searchQuery} isEmptyHeading={isEmptyHeading} usesCanvasSpacing={usesCanvasSpacing} onCalloutIconClick={readOnly ? null : onOpenCalloutPicker} />
   </div>;

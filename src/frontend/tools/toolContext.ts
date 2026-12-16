@@ -171,6 +171,7 @@ export interface ToolContext {
   isPreview?: boolean;
   isTrashPreview?: boolean;
   isEditing?: boolean;
+  allowSelectedNoteClick?: boolean;
   isUnsorted?: boolean;
   isColumnCard?: boolean;
   isDropTarget?: boolean;
