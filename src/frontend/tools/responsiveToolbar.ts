@@ -11,6 +11,7 @@ export interface ResponsiveToolbarEntry extends Partial<ToolbarAppearance> {
   keepVisible?: boolean;
   section: 'cards' | 'more' | 'actions' | 'layout';
   iconShape?: 'medium' | 'document';
+  moreBefore?: string;
 }
 
 const moreTrigger: ResponsiveToolbarEntry = {
@@ -32,12 +33,20 @@ export const compactTrashHeight = 110;
 function fitToolbar(toolbarEntries: readonly ResponsiveToolbarEntry[], size: ToolbarSize, height: number, selected: Set<string>, interfaceScale: number) {
   const metrics = toolbarMetrics[size];
   const main = new Set(toolbarEntries.filter(item => selected.has(item.id)));
-  const overflow = new Set(toolbarEntries.filter(item => item.section !== 'actions' && !main.has(item)));
+  const extraCards = toolbarEntries.filter(item => item.section === 'more' && !main.has(item));
+  for (const entry of [...extraCards]) {
+    const target = extraCards.find(item => item.id === entry.moreBefore);
+    if (!target || target === entry) continue;
+    extraCards.splice(extraCards.indexOf(entry), 1);
+    extraCards.splice(extraCards.indexOf(target), 0, entry);
+  }
+  const hiddenCards = toolbarEntries.filter(item => item.section === 'cards' && !main.has(item));
+  const collapsed: ResponsiveToolbarEntry[] = [];
   const collapseOrder = [...main].reverse().sort((a, b) => Number(Boolean(a.keepVisible)) - Number(Boolean(b.keepVisible)));
   const renderMain = () => {
     const cards = [...main].filter(item => item.section !== 'actions');
     const actions = [...main].filter(item => item.section === 'actions');
-    if (overflow.size) cards.push(moreTrigger);
+    if (extraCards.length || hiddenCards.length || collapsed.length) cards.push(moreTrigger);
     if (cards.length && actions.length) cards.push(divider);
     return [...cards, ...actions];
   };
@@ -54,10 +63,16 @@ function fitToolbar(toolbarEntries: readonly ResponsiveToolbarEntry[], size: Too
   for (const entry of collapseOrder) {
     if (renderedHeight(mainItems) <= height) break;
     main.delete(entry);
-    overflow.add(entry);
+    collapsed.push(entry);
     mainItems = renderMain();
   }
-  return { mainItems, moreItems: toolbarEntries.filter(item => overflow.has(item)), fits: renderedHeight(mainItems) <= height };
+  const moreItems = [
+    ...extraCards,
+    ...collapsed.filter(item => item.section !== 'actions'),
+    ...hiddenCards,
+    ...collapsed.filter(item => item.section === 'actions')
+  ];
+  return { mainItems, moreItems, fits: renderedHeight(mainItems) <= height };
 }
 
 /** Keep the preferred density and move trailing tools into More as space runs out. */

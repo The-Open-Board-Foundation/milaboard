@@ -4,6 +4,7 @@ interface PlacementOptions {
   defaultVisible?: boolean;
   keepVisible?: boolean;
   iconShape?: 'medium' | 'document';
+  moreBefore?: string;
 }
 
 const actionPlacement = <Id extends string>(id: Id, keepVisible = false) =>
@@ -35,7 +36,7 @@ export const TOOLBAR_PLACEMENTS = [
   cardPlacement('document', 'document', 'more', { iconShape: 'document' }),
   cardPlacement('audio', 'link', 'more'),
   cardPlacement('video', 'link', 'more'),
-  cardPlacement('map', 'link', 'more'),
+  cardPlacement('map', 'link', 'more', { moreBefore: 'video' }),
   cardPlacement('heading', 'note', 'more', { iconShape: 'medium' })
 ] as const;
 

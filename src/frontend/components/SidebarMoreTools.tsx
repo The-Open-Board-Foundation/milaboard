@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, type DragEvent, type FocusEvent, type MouseEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type DragEvent, type FocusEvent, type MouseEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { useAnchoredPopupPosition } from '../hooks/useAnchoredPopupPosition';
+import { usePopupPosition } from '../hooks/usePopupPosition';
 import type { ResponsiveToolbarEntry, ToolbarSize } from '../tools/responsiveToolbar';
 import { ToolbarToolIcon } from './ToolbarTile';
 import { getToolHint, getToolbarPickerTriggerProps } from './toolbarTileProps';
@@ -12,6 +12,7 @@ interface SidebarMoreToolsProps {
   sidebarWidth: number;
   toolbarSize: ToolbarSize;
   disabled: boolean;
+  focusOnOpen: boolean;
   activeActionId?: string;
   preserveDragType?: string | null;
   onClose: (restoreFocus?: boolean) => void;
@@ -23,14 +24,20 @@ interface SidebarMoreToolsProps {
 }
 
 export default function SidebarMoreTools({
-  items, anchorRef, popupRef, sidebarWidth, toolbarSize, disabled, activeActionId,
+  items, anchorRef, popupRef, sidebarWidth, toolbarSize, disabled, focusOnOpen, activeActionId,
   preserveDragType, onClose, onBlur, onPointerDown, onDragStart, onDragEnd, onActivate
 }: SidebarMoreToolsProps) {
   const focusedTile = useRef<HTMLButtonElement | null>(null);
-  useAnchoredPopupPosition(true, anchorRef, popupRef, 8, -88);
+  const gap = toolbarSize === 'large' ? -5 : -2.5;
+  usePopupPosition({
+    anchorRef, popupRef, placement: 'right-center', gap,
+    positionKey: `${toolbarSize}:${items.length}`
+  });
   useLayoutEffect(() => {
-    popupRef.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true });
-  }, [popupRef]);
+    if (focusOnOpen) {
+      popupRef.current?.querySelector<HTMLButtonElement>('button:enabled:not([aria-disabled="true"])')?.focus({ preventScroll: true });
+    }
+  }, [focusOnOpen, popupRef]);
   useLayoutEffect(() => {
     if (focusedTile.current && !focusedTile.current.isConnected && document.activeElement === document.body) {
       anchorRef.current?.focus({ preventScroll: true });
@@ -40,13 +47,11 @@ export default function SidebarMoreTools({
   return createPortal(
     <div ref={popupRef} id="sidebar-more-toolbar" data-toolbar-size={toolbarSize}
       role="group" aria-label="More tools"
-      className="mila-toolbar-more fixed z-bar overflow-y-auto overscroll-contain rounded-ui-md p-0"
+      className="mila-toolbar-more fixed z-bar overflow-y-auto overscroll-contain"
       style={{
-        left: sidebarWidth + 8, top: 8,
-        width: `min(calc(260px * var(--mila-ui-scale)), calc(100dvw - ${sidebarWidth + 16}px), var(--mila-popup-max-width, 100dvw))`,
-        maxHeight: 'var(--mila-popup-max-height, calc(100dvh - 16px))',
-        backgroundColor: 'var(--mila-more-bg)', boxShadow: '0 14px 32px var(--mila-more-shadow)'
-      }}
+        '--mila-more-columns': Math.ceil(Math.sqrt(items.length)),
+        '--mila-more-rail-offset': `${sidebarWidth + gap - 8}px`
+      } as CSSProperties}
       onBlur={onBlur}
       onKeyDown={event => {
         if (event.key === 'Escape') {
@@ -57,14 +62,20 @@ export default function SidebarMoreTools({
         }
         const grid = event.currentTarget.querySelector<HTMLElement>('.mila-toolbar-more-grid');
         if (!grid || !event.key.startsWith('Arrow')) return;
-        const buttons = [...grid.querySelectorAll<HTMLButtonElement>('button:enabled')];
+        const buttons = [...grid.querySelectorAll<HTMLButtonElement>('button')];
         const focusedIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
         if (focusedIndex < 0) return;
         const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
         const offsets: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns };
         event.preventDefault();
         event.stopPropagation();
-        buttons[focusedIndex + offsets[event.key]]?.focus();
+        const step = offsets[event.key];
+        for (let index = focusedIndex + step; buttons[index]; index += step) {
+          if (!buttons[index].disabled && buttons[index].getAttribute('aria-disabled') !== 'true') {
+            buttons[index].focus();
+            break;
+          }
+        }
       }}>
       <div className="mila-toolbar-more-grid">
         {items.map(item => {
@@ -84,7 +95,7 @@ export default function SidebarMoreTools({
               if (!disabled) onActivate(item, event);
             }}>
             <ToolbarToolIcon item={item} />
-            <span className="mila-toolbar-label" style={{ color: 'var(--mila-more-tile-label)' }}>{item.label}</span>
+            <span className="mila-toolbar-label">{item.label}</span>
           </button>;
         })}
       </div>

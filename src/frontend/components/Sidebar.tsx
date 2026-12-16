@@ -395,8 +395,9 @@ export default function Sidebar({
   const sidebarRef = useRef(null);
   const { preferredSize, visibleHeight } = useResponsiveToolbarSize(sidebarRef, interfaceScale);
   const { activeEditor, activeEditorMode, activeEditorActions }: any = useNoteEditing();
-  const moreTriggerRef = useRef<any>(null);
-  const moreFlyoutRef = useRef<any>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const moreFlyoutRef = useRef<HTMLDivElement>(null);
+  const [focusMoreToolsOnOpen, setFocusMoreToolsOnOpen] = useState(false);
   const moreDragActiveRef = useRef(false);
   const mainFocusedTileRef = useRef<HTMLElement | null>(null);
   const draggedTileRef = useRef<HTMLElement | null>(null);
@@ -429,7 +430,7 @@ export default function Sidebar({
   const closeMoreToolbar = (restoreFocus = false) => {
     if (!isMoreToolbarOpen) return;
     onCloseMoreToolbar?.();
-    if (restoreFocus) requestAnimationFrame(() => {
+    if (restoreFocus) queueMicrotask(() => {
       if (document.activeElement === document.body) moreTriggerRef.current?.focus({ preventScroll: true });
     });
   };
@@ -660,17 +661,27 @@ export default function Sidebar({
           aria-label="More tools"
           title="More tools"
           className={`mila-toolbar-tool group/tool relative flex w-full flex-col items-center gap-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-edge-focus ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-          onClick={() => {
+          onClick={event => {
             if (isMoreToolbarOpen) closeMoreToolbar();
             else {
+              const keyboard = event.detail === 0;
+              if (!keyboard) event.currentTarget.focus({ preventScroll: true });
+              setFocusMoreToolsOnOpen(keyboard);
               closeActionDialog();
               onToggleMoreToolbar?.();
             }
           }}
           onKeyDown={(event) => {
-            if (event.key === 'ArrowDown' && !isMoreToolbarOpen && !disabled) {
+            if (isMoreToolbarOpen && (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey))) {
+              const firstTool = moreFlyoutRef.current?.querySelector<HTMLButtonElement>('button:enabled:not([aria-disabled="true"])');
+              if (!firstTool) return;
               event.preventDefault();
               event.stopPropagation();
+              firstTool.focus();
+            } else if (event.key === 'ArrowDown' && !disabled) {
+              event.preventDefault();
+              event.stopPropagation();
+              setFocusMoreToolsOnOpen(true);
               closeActionDialog();
               onToggleMoreToolbar?.();
             }
@@ -784,7 +795,7 @@ export default function Sidebar({
       </div>
       {isMoreToolbarOpen &&
         <SidebarMoreTools items={moreItems} anchorRef={moreTriggerRef} popupRef={moreFlyoutRef}
-          sidebarWidth={sidebarWidth} toolbarSize={toolbarSize} disabled={disabled}
+          sidebarWidth={sidebarWidth} toolbarSize={toolbarSize} disabled={disabled} focusOnOpen={focusMoreToolsOnOpen}
           activeActionId={activeActionDialog?.id} preserveDragType={preserveToolbarDragType}
           onBlur={closeMoreToolbarOnBlur} onClose={closeMoreToolbar}
           onPointerDown={() => { draggedTileRef.current = null; }}

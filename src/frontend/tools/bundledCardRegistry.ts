@@ -52,7 +52,7 @@ export function registerBundledCards(definitions: readonly CardDefinition[]) {
     const { toolbar } = registration;
     if (toolbar.available === false) continue;
     const { label, icon, activate, accent, bareIcon, iconClass, tileClass } = toolbar;
-    toolbarEntries.push({ id, type: id, section, label, icon, activate, accent, bareIcon, iconClass, tileClass, draggable: true, iconShape: placement.iconShape, keepVisible: placement.keepVisible });
+    toolbarEntries.push({ id, type: id, section, label, icon, activate, accent, bareIcon, iconClass, tileClass, draggable: true, iconShape: placement.iconShape, keepVisible: placement.keepVisible, moreBefore: placement.moreBefore });
   }
   return { tools, creations, toolbarEntries };
 }
