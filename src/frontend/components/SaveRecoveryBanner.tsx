@@ -2,7 +2,7 @@ import { Download, RotateCw, Trash2 } from 'lucide-react';
 import { Banner } from '@the-open-board-foundation/milaboard-design/react';
 import { ICON_SIZE } from '../lib/uiScale';
 
-export default function SaveRecoveryBanner({ status, message, canRetry, onRetry, onExport, onDiscard, protocolBlocked = false, updateRequired = false, canReloadApp = false, onReloadApp, abovePresentationFocus = false, legacyRecovery = false, legacyRecoveryVersion = null, legacyRecoveryRemaining = 0, legacyRecoveryCheckFailed = false, storageUnavailable = false }: any) {
+export default function SaveRecoveryBanner({ status, message, notes = [], canRetry, onRetry, onExport, onDiscard, protocolBlocked = false, updateRequired = false, canReloadApp = false, onReloadApp, abovePresentationFocus = false, legacyRecovery = false, legacyRecoveryVersion = null, legacyRecoveryRemaining = 0, legacyRecoveryCheckFailed = false, storageUnavailable = false }: any) {
   if (status !== 'conflict' && status !== 'error' && !protocolBlocked && !updateRequired && !legacyRecovery) return null;
   const layerClass = abovePresentationFocus ? 'relative z-banner' : 'z-sticky';
   return (
@@ -36,6 +36,18 @@ export default function SaveRecoveryBanner({ status, message, canRetry, onRetry,
           }
         >
           {message || 'The save did not complete. Your changes are kept for recovery.'}
+          {notes.map((note: { id: string; local: string; saved: string; location: string }) => (
+            <details key={note.id} className="mt-1">
+              <summary className="cursor-pointer">Compare note versions</summary>
+              <dl className="grid gap-1 break-words whitespace-pre-wrap">
+                <dt className="font-semibold">Your edits</dt>
+                <dd>{note.local || 'Empty note'}</dd>
+                <dt className="font-semibold">Saved version</dt>
+                <dd>{note.location}</dd>
+                {(!note.location || note.saved) && <dd>{note.saved || 'Empty note'}</dd>}
+              </dl>
+            </details>
+          ))}
         </Banner>
       )}
     </>

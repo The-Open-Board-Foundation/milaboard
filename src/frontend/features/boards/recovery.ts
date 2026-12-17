@@ -209,7 +209,7 @@ const validSavedTodoSharedCloneSources = (value: any) => {
 const validBoard = (value: any) => hasOnlyKeys(value,
   ['baseline', 'desired', 'revision', 'shared', 'stableId', 'requestId', 'payload', 'cloneSources'],
   ['commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'syncedNoteCopies',
-   'taskAssignmentCloneSources', 'todoSharedCloneSources', 'epoch', 'accessRole', 'remotePayload', 'accessGeneration'])
+   'taskAssignmentCloneSources', 'todoSharedCloneSources', 'epoch', 'accessRole', 'remotePayload', 'accessGeneration', 'remoteAccessGeneration', 'rejectedBaseRevision'])
   && validBoardState(value)
   && validBoardCloneSources(value)
   && validBoardCommentCloneSources(value)
@@ -230,7 +230,10 @@ const validBoardAccessState = (value: any) => typeof value.requestId === 'string
   && validPayload(value.payload)
   && (value.remotePayload === undefined || validPayload(value.remotePayload))
   && (value.accessRole === undefined || value.accessRole === null || ['owner', 'editor', 'viewer'].includes(value.accessRole))
-  && validOptionalRevision(value.accessGeneration);
+  && validOptionalRevision(value.accessGeneration)
+  && validOptionalRevision(value.remoteAccessGeneration)
+  && validOptionalRevision(value.rejectedBaseRevision)
+  && (value.rejectedBaseRevision === undefined || value.rejectedBaseRevision <= value.revision);
 const validBoardCloneSources = (value: any) => (isObject(value.cloneSources) && !Object.keys(value.cloneSources).length)
   || (typeof value.payload?.ownerUserId === 'string'
     && isValidBoardCloneSources(value.cloneSources, value.payload.ownerUserId));

@@ -2,19 +2,20 @@ import { createId } from '../../shared/id';
 import { createCoordinatorRecoveryWriter, readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
 import { createCoordinatorUndoHistory } from '../features/boards/coordinatorUndoHistory';
 import { cloneSourceKey, findClonePlacement, findTodoPlacement } from '../features/boards/coordinatorCloneSources';
-import { collectSyncedNoteChanges, deepEqual, diffBoard, notePlacements, overlay, rebaseItems } from '../features/boards/coordinatorState';
+import { collectSyncedNoteChanges, deepEqual, diffBoard, notePlacements, overlay, rebaseItems, stageDisjointNoteEdits } from '../features/boards/coordinatorState';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { api } from '../lib/api';
 import { compactHistory, RECOVERY_VERSION } from '../features/boards/recovery';
 import { listRecoveryArchives } from '../features/boards/recoveryArchive';
 import { createOperationTransport } from '../features/boards/operationTransport';
-import { BOARD_OPERATION_PROTOCOL_MISMATCH, BOARD_OPERATION_PROTOCOL_VERSION } from '../../shared/config/boardProtocol';
+import { BOARD_OPERATION_PROTOCOL_MISMATCH, BOARD_OPERATION_PROTOCOL_VERSION, STALE_BOARD_REVISION } from '../../shared/config/boardProtocol';
 import {
   collectBoardCardIds, isValidBoardCloneSource, isValidCloneEntityId,
   pruneBoardCloneSources, sameBoardCloneSource
 } from '../features/boards/cloneIntents';
 import { MAX_BOARD_ITEMS, MAX_BOARD_REQUEST_BYTES, MAX_OPERATIONS } from '../../shared/domain/limits';
 import { isValidMutationUndoGroup } from '../../shared/domain/undoGroup';
+import { getNoteText } from '../../shared/domain/noteContent';
 import { hasValidItemSection, itemSection } from '../../shared/domain/itemSections';
 import { isItemTranslateOperation, translateItemPosition } from '../../shared/domain/itemTranslation';
 import { isCommentOperationType } from '../../shared/domain/commentOperations';
@@ -342,6 +343,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   let timer: any;
   let running: any = null;
   let active = false;
+  let activation = 0;
   let version = 0;
   let historyActionVersion = 0;
   let lastHistoryAction: { version: number; sourceMutationId: string; mutationId: string } | null = null;
@@ -655,6 +657,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     if (!board) return;
     const wasAllowed = boardAllowed(board);
     const accessChanged = setAccess(board, role === undefined ? boardRole(board) : role, metadata);
+    if (accessChanged && board.remoteAccessGeneration !== (board.accessGeneration || 0)) clearRemotePayload(board);
     if (wasAllowed && !boardAllowed(board)) rollbackLostBoardAccess(key, board);
     const historyChanged = (role === null || !historyAllowed(board)) && pruneHistoryForBoardSet([board.stableId]);
     if (wasAllowed && !boardAllowed(board) && lostAccessHasPendingEdits(key, board)) {
@@ -1886,36 +1889,74 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     }
   };
 
-  const drainRemote: any = () => {
-    if (interactionTokens.size > 0 || flight || running || historyBusy || recovering || dirty() || status === 'conflict') return false;
+  const clearRemotePayload = (board: any) => {
+    delete board.remotePayload;
+    delete board.remoteAccessGeneration;
+  };
+  const adoptRemotePayload = (id: string, board: any, payload: any, desired: any[]) => {
+    pruneHistoryAtFloor(payload);
+    board.baseline = clone(payload.items);
+    board.desired = desired;
+    board.revision = payload.revision;
+    board.payload = { ...board.payload, ...mergeBoardReferenceMetadata(board.payload, payload), accessRole: boardRole(board) };
+    pruneItemCloneSources(board);
+    board.syncedNoteCopies = pruneSyncedNoteCopies(board.syncedNoteCopies, desired, board.baseline);
+    clearRemotePayload(board);
+    refreshDirty(id, board);
+  };
+  const drainRemote = (beforeHistoryCommand = false) => {
+    if (interactionTokens.size > 0 || flight || running || (historyBusy && !beforeHistoryCommand)
+        || recovering || dirty() || status === 'conflict') return false;
     let changed = false;
     for (const [id, board] of boards) {
       const latest = board.remotePayload;
       if (!latest || !Number.isSafeInteger(latest.revision)) continue;
       if (pruneHistoryAtFloor(latest)) changed = true;
-      if (latest.revision <= board.revision) {
-        delete board.remotePayload;
+      if (latest.revision <= board.revision || !boardRole(board)) {
+        clearRemotePayload(board);
         continue;
       }
-      const projected = projectSharedPayload(board, latest);
-      const payload = projected.payload;
-      if (projected.projection) board.payload.referenceAccessProjection = projected.projection;
-      board.baseline = clone(payload.items || []);
-      board.desired = clone(payload.items || []);
-      board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
-      board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
-      board.mentionCloneSources = pruneMentionCloneSources(board.mentionCloneSources, board.desired, board.baseline);
-      board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
-      board.taskAssignmentCloneSources = pruneTaskAssignmentCloneSources(board.taskAssignmentCloneSources, board.desired, board.baseline);
-      board.todoSharedCloneSources = pruneTodoSharedCloneSources(board.todoSharedCloneSources, board.desired, board.baseline);
-      board.revision = payload.revision;
-      board.payload = { ...board.payload, ...mergeBoardReferenceMetadata(board.payload, payload), accessRole: boardRole(board) };
-      delete board.remotePayload;
-      refreshDirty(id, board);
+      const { payload } = projectSharedPayload(board, latest);
+      adoptRemotePayload(id, board, payload, clone(payload.items));
       changed = true;
     }
     if (changed) update();
     return changed;
+  };
+
+  const remoteMatchesBoard = (board: any, payload: any) => Array.isArray(payload?.items)
+    && payload.boardId === board.stableId && (payload.sharedBoardId ?? payload.boardId) === board.stableId
+    && typeof payload.ownerUserId === 'string' && payload.ownerUserId === board.payload?.ownerUserId
+    && (payload.operationNamespace === undefined || payload.operationNamespace === (board.shared ? 'shared' : 'owner'))
+    && Boolean(board.epoch) && payload.operationEpoch === board.epoch;
+  const remoteCanRebase = (board: any, payload: any) => remoteMatchesBoard(board, payload)
+    && boardAllowed(board) && payload.accessRole === boardRole(board) && !payload.readOnly && !payload.trashed
+    && (payload.containerMode || 'board') === (board.payload?.containerMode || 'board')
+    && board.remoteAccessGeneration === (board.accessGeneration || 0)
+    && Number.isSafeInteger(payload.revision) && payload.revision > board.revision;
+  const collaborationConflict = () => Object.assign(
+    new Error('The saved board changed. Download your recovery copy to compare your edits with the saved board.'), { status: 409 });
+
+  const preflightRemoteEdits = () => {
+    const changed = [...boards].filter(([id]) => dirtyBoardIds.has(id));
+    const pending = changed.find(([, board]) => board.remotePayload?.revision > board.revision
+      || board.rejectedBaseRevision === board.revision);
+    if (!pending) return;
+    const [id, board] = pending;
+    const latest = board.remotePayload;
+    if (changed.length !== 1 || !remoteCanRebase(board, latest) || board.archiveImportPending
+        || [...boards.values()].some(other => other !== board && other.stableId === board.stableId)
+        || CLONE_SOURCE_KINDS.some(({ field }) => Object.keys(board[field] || {}).length)
+        || Object.keys(board.syncedNoteCopies || {}).length) throw collaborationConflict();
+    const { payload } = projectSharedPayload(board, latest);
+    const desired = stageDisjointNoteEdits(board.baseline, board.desired, payload.items);
+    if (!desired) throw collaborationConflict();
+    const operations = diffBoard(id, { baseline: payload.items, desired, revision: payload.revision });
+    if (!operations.length || operations.some(operation => operation.type !== 'item.patch'
+        || Object.keys(operation.changes).length !== 1 || !Object.hasOwn(operation.changes, 'data')
+        || !Number.isSafeInteger(operation.expectedItemRevision))) throw collaborationConflict();
+    adoptRemotePayload(id, board, payload, desired);
+    update();
   };
 
   const resolveHistoryBoards = (entry: any) => {
@@ -1971,6 +2012,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     (async () => {
       await store.flush();
       if (interactionTokens.size > 0 || flight || dirty() || status === 'conflict' || !active) return;
+      drainRemote(true);
       const entry = (kind === 'undo' ? past : future).at(-1);
       if (!entry?.inverseOperations?.length) return;
       const block = checkHistoryDraftGuard(kind, entry);
@@ -2718,7 +2760,10 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     board.payload = { ...board.payload, childCounts: mergedMetadata.childCounts, childRevisions: mergedMetadata.childRevisions };
   };
   const queueRemotePayload = (board: any, payload: any) => {
-    if (!board.remotePayload || payload.revision > board.remotePayload.revision) board.remotePayload = clone(payload);
+    if (boardRole(board) && (!board.remotePayload || payload.revision >= board.remotePayload.revision)) {
+      board.remotePayload = clone(payload);
+      board.remoteAccessGeneration = board.accessGeneration || 0;
+    }
   };
   async function applyRemoteRevision(board: any, payload: any, historyPruned: any) {
     const needsFlush: any = hasPendingLocalWork();
@@ -2809,7 +2854,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const requestId = boards.get(sent.root)?.requestId || sent.root;
     const access = getPendingAccess(sent);
     if (access.accessDenied) throw Object.assign(new Error('Board access changed. Your pending edits are kept for recovery.'), { status: 403 });
-    const canSend = flightSendGuard(sent, access, flightRequiresDurableRequest(sent, access.operations));
+    const canSend = flightSendGuard(sent, access, flightRequiresDurableRequest(sent, access.operations)
+      || access.requestBoard.rejectedBaseRevision !== undefined);
     const path = sent.kind === 'quick-note-transfer'
       ? quickNoteTransferPath(sent.quickNoteSourceId)
       : boardOperationsPath(Boolean(access.requestBoard?.shared), requestId);
@@ -2823,11 +2869,43 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       if (!result) return 'reschedule';
     }
     if (!result.notePatch || !acceptNotePatch(result, sent, access.requestBoard, request)) accept(result, sent);
+    delete access.requestBoard.rejectedBaseRevision;
     checkAcceptedAccess();
     if (!flight && !dirty() && status !== 'conflict') status = 'saved';
     update();
     return 'sent';
   }
+  const staleEditBoard = (sent: any, cause: any) => {
+    if (cause.status !== 409 || cause.code !== STALE_BOARD_REVISION || flight !== sent
+        || sent.kind !== 'edit' || sent.body.source || sent.positionFollowup || sent.deferredPositionFollowup
+        || Object.keys(sent.captured).length !== 1
+        || !sent.body.operations.length || sent.body.operations.some((operation: any) => operation.type !== 'item.patch')) return null;
+    return boards.get(sent.root);
+  };
+  async function fetchRejectedEditBase(id: string, board: any, recoveryOnly = false) {
+    await recoveryWriter.waitForRecoveryArchive();
+    if (!active || recovering || (!recoveryOnly && status === 'conflict')) return;
+    if (!recoveryWriter.latestIsDurable || !boardAllowed(board)) throw collaborationConflict();
+    if (remoteCanRebase(board, board.remotePayload)) return;
+    const generation = board.accessGeneration || 0;
+    const currentActivation = activation;
+    const path = boardPathFor(board.shared, board.requestId);
+    let payload;
+    try {
+      payload = await api.get(path, { cache: 'no-store' });
+    } catch (cause: any) {
+      if (active && activation === currentActivation && boards.get(id) === board
+          && generation === (board.accessGeneration || 0) && [403, 404].includes(cause.status)) markAccess(id, null);
+      if (cause.status === 401) onUnauthorized?.();
+      throw collaborationConflict();
+    }
+    if (!active || activation !== currentActivation || recovering || boards.get(id) !== board
+        || generation !== (board.accessGeneration || 0) || (!recoveryOnly && status === 'conflict')) return;
+    if (!remoteMatchesBoard(board, payload)) throw collaborationConflict();
+    store.registerBoard(id, payload);
+    if (status !== 'conflict' && !remoteCanRebase(board, board.remotePayload)) throw collaborationConflict();
+  }
+
   const handleFlushFailure = (cause: any) => {
     if (cause.status === 401) onUnauthorized?.();
     if (cause.code === 'ITEM_COMMAND_RECOVERY_STORAGE_BLOCKED') {
@@ -2981,6 +3059,30 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     get changeVersion() { return version; },
     get historyActionVersion() { return historyActionVersion; },
     get lastHistoryAction() { return lastHistoryAction; },
+    getRecoveryNotes(id: string) {
+      if (status !== 'conflict') return [];
+      const board = boards.get(boardKey(id));
+      const saved = board?.remotePayload;
+      if (!boardRole(board) || !remoteMatchesBoard(board, saved) || saved.accessRole !== boardRole(board)
+          || board.remoteAccessGeneration !== (board.accessGeneration || 0)) return [];
+      const placements = (items: any[]) => new Map(notePlacements(items).map(placement => [placement.item.id, placement]));
+      const local = placements(board.desired);
+      const confirmed = placements(saved.items);
+      return notePlacements(board.baseline).flatMap(({ item, containerId }) => {
+        const draft = local.get(item.id)?.item;
+        if (item.type !== 'note' || !draft || equal(item.data?.content, draft.data?.content)
+            && equal(item.data?.text, draft.data?.text)) return [];
+        const remote = confirmed.get(item.id);
+        const moved = remote && (containerId !== remote.containerId || itemSection(item) !== itemSection(remote.item)
+          || item.x !== remote.item.x || item.y !== remote.item.y);
+        return [{
+          id: item.id,
+          local: getNoteText(draft.data).slice(0, 240),
+          saved: remote ? getNoteText(remote.item.data).slice(0, 240) : '',
+          location: !remote ? 'The note is no longer on this board.' : moved ? 'The saved note moved.' : ''
+        }];
+      }).slice(0, 3);
+    },
     get pendingEditMutationId() { return flight?.kind === 'edit' ? flight.body.mutationId : null; },
     get labelCatalogVersion() { return labelCatalogVersion; },
     get canApplyPositionChanges() {
@@ -3696,7 +3798,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           && (!board.remotePayload || payload.revision >= board.remotePayload.revision)) {
         const projectedPayload = { ...payload, items: clone(payload.items || []) };
         applyBoardReferenceAccessProjection(projectedPayload.items, projection);
-        board.remotePayload = projectedPayload;
+        queueRemotePayload(board, projectedPayload);
       }
       update();
       if (!dirty() && !flight && !running) drainRemote();
@@ -3762,10 +3864,19 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       if (!active || !actor || !storageReadable || recoveryInvalid || recovering || interactionTokens.size > 0 || status === 'conflict') return Promise.resolve();
       clearTimeout(timer);
       let rescheduleAfterFlight = false;
+      let replacedStaleEdit = false;
       running = (async () => {
+        await Promise.resolve();
         while (active && !recovering && interactionTokens.size === 0 && status !== 'conflict') {
-          flight ||= makeFlight();
           if (!flight) {
+            const rejected = [...boards].find(([id, board]) => dirtyBoardIds.has(id) && board.rejectedBaseRevision === board.revision);
+            if (rejected) await fetchRejectedEditBase(...rejected);
+            if (!canContinueFlush() || recovering) break;
+            preflightRemoteEdits();
+            flight = makeFlight();
+          }
+          if (!flight) {
+            for (const board of boards.values()) delete board.rejectedBaseRevision;
             if (status !== 'saved' || recoveryWriter.storageWriteWarning || checkpointTimer !== null) {
               status = 'saved';
               update();
@@ -3774,9 +3885,32 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           }
           status = 'saving'; update();
           let outcome;
+          const sent = flight;
           try {
-            outcome = await sendFlight(flight);
+            outcome = await sendFlight(sent);
           } catch (cause: any) {
+            const rejected = staleEditBoard(sent, cause);
+            if (rejected) {
+              const exhausted = replacedStaleEdit || rejected.rejectedBaseRevision !== undefined;
+              replacedStaleEdit = true;
+              flight = null;
+              rejected.rejectedBaseRevision = rejected.revision;
+              if (exhausted && status !== 'conflict') {
+                status = 'conflict';
+                error = collaborationConflict().message;
+              }
+              persist(true);
+              emit();
+              if (canContinueFlush()) continue;
+              if (exhausted && active && boardAllowed(rejected)) await fetchRejectedEditBase(sent.root, rejected, true);
+              break;
+            }
+            if (cause.status === 403 && sent.kind === 'edit') {
+              for (const id of Object.keys(sent.captured)) {
+                const board = boards.get(id);
+                if (board) clearRemotePayload(board);
+              }
+            }
             handleFlushFailure(cause);
             break;
           }
@@ -3883,6 +4017,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       trimBoardCache();
       if (saved || hasUnresolvedRecovery()) persist(true);
       active = true;
+      activation += 1;
       if (protocolBlocked) recheckBlockedProtocol();
       else if (flight || dirty()) schedule();
     },

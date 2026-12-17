@@ -5382,6 +5382,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       <SaveRecoveryBanner
               status={operationCoordinator.status}
               message={operationCoordinator.retryBlockedMessage || operationCoordinator.error}
+              notes={operationCoordinator.getRecoveryNotes(coordinatorBoardKey)}
               canRetry={operationCoordinator.canRetryPending}
               protocolBlocked={operationCoordinator.protocolBlocked}
               updateRequired={operationCoordinator.protocolBlocked || (operationCoordinator.recoveryInvalid && !operationCoordinator.legacyRecovery && !operationCoordinator.recoveryUnavailable)}

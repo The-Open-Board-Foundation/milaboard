@@ -2,6 +2,7 @@ import { itemSection } from '../../../shared/domain/itemSections';
 import { deepEqual } from '../../../shared/domain/deepEqual';
 
 export { deepEqual };
+export { stageDisjointNoteEdits } from '../../../shared/domain/disjointNoteEdits';
 
 const clone = (value: any) => structuredClone(value);
 

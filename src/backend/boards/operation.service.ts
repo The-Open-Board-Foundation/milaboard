@@ -1,3 +1,4 @@
+import { STALE_BOARD_REVISION } from '../../shared/config/boardProtocol';
 import { listAdditionalLabelReferences } from '../labels/additional-label-references';
 import { deepEqual } from '../../shared/domain/deepEqual';
 import { createLogger, formatError } from '../utils/logger';
@@ -583,7 +584,7 @@ function touch(ctx: any, boardId: any, body: any, { allowReadOnly = false }: any
   if (!integer(expected)) fail('An expected revision is required for every board.', 400);
   if (board.revision !== expected) {
     logger.warn('Board revision conflict', { boardId: board.id, expectedRevision: expected, revision: board.revision });
-    fail('The board has changed. Download your work, then reload the saved boards.');
+    fail('The board has changed. Download your work, then reload the saved boards.', 409, STALE_BOARD_REVISION);
   }
   if (!ctx.writableBoards.has(boardId)) {
     board = { ...board };

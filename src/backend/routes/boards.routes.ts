@@ -72,7 +72,10 @@ async function applyOperations(request: Request, match: RegExpMatchArray, shared
       shared, compactNotePatch: request.headers.get(BOARD_OPERATION_ACK_HEADER) === NOTE_PATCH_ACK
     }));
   } catch (error: any) {
-    if (error?.status) return json({ error: error.message, details: error.details }, error.status);
+    if (error?.status) return json({
+      error: error.message, details: error.details,
+      ...(typeof error.code === 'string' ? { code: error.code } : {})
+    }, error.status);
     throw error;
   }
 }

@@ -1,3 +1,5 @@
+import { stageDisjointNoteEdits } from '../../../shared/domain/disjointNoteEdits';
+
 export function createUndoHandlers({ MAX_ITEM_DATA_BYTES, MAX_OPERATION_RESULT_BYTES, addSyncedNoteMember, applyLabelEffects, applySyncedSharedFields, assertEntityIdsOwned, assertHistoryRevisionAvailable, assertNoRetiredHistoryReferences, collectAttachmentReferences, containerMode, db, equal, fail, getBoardAccess, getSyncedNoteGroup, indexGraph, integer, isBoardActive, isItemTranslateOperation, isValidBoardBackground, isValidMutationUndoGroup, listSyncedNoteMembers, object, parseBoardColorPalette, recordSyncedRevisionLinks, removeSyncedNoteMember, revisionLinksReach, syncedRevisionLinksReach, touch, touchSyncedFanout, translateItemPosition, updateSyncedNoteGroup, validLabelCatalogRow, validateNoteContent, validateSyncedNoteSharedData }: any) {
 
 function hasValidQuickNoteEffects(inverse: any) {
@@ -211,18 +213,49 @@ function applyUndoInverse(ctx: any, body: any, inverse: any) {
   if (inverse.labelEffects !== undefined) applyLabelEffects(ctx, inverse.labelEffects);
 }
 
+// A full restore needs a continuous undo history. Across an unrelated
+// revision, restore only the notes whose accepted rows still match.
+function restoreDisjointNotes(ctx: any, body: any, inverse: any, storedResult: string, mutationId: string) {
+  const boardId = ctx.root;
+  const expected = inverse?.revisions?.[boardId];
+  const board = ctx.boards.get(boardId);
+  if (!integer(expected) || board.revision <= expected || Object.keys(inverse.revisions).length !== 1
+      || revisionLinksReach(db, ctx.actor, boardId, expected, board.revision)
+      || !Array.isArray(inverse.items?.[boardId]) || !object(inverse.trashRecords)
+      || Object.keys(inverse.trashRecords).length !== 0 || inverse.syncedEffects || inverse.syncedOnlyBoardIds
+      || inverse.labelEffects || inverse.quickNoteEffects || inverse.templates || inverse.backgrounds) return false;
+  let result;
+  try { result = JSON.parse(storedResult); } catch { return false; }
+  const saved = result?.boards?.[0];
+  if (result?.mutationId !== mutationId || result.boardId !== boardId || result.revision !== expected
+      || result.ownerUserId !== ctx.owner || result.operationNamespace !== (ctx.shared ? 'shared' : 'owner')
+      || result.boards?.length !== 1 || saved?.boardId !== boardId || saved.revision !== expected
+      || !Array.isArray(saved.items) || result.cancelledSyncPrompts
+      || !Array.isArray(result.operations) || !result.operations.length
+      || result.operations.some((op: any) => op?.type !== 'item.patch' || op.boardId !== boardId
+        || !object(op.changes) || Object.keys(op.changes).length !== 1 || !object(op.changes.data))) return false;
+  const restored = stageDisjointNoteEdits(saved.items, inverse.items[boardId], ctx.before.get(boardId));
+  if (!restored) return false;
+  touch(ctx, boardId, body);
+  validateGroupedUndoSnapshot(ctx, result, inverse);
+  ctx.items.set(boardId, restored);
+  return true;
+}
+
 function applyUndo(ctx: any, body: any) {
   if (body.operations.length !== 1) fail('Undo must be a separate batch.', 400);
   const op = body.operations[0];
   if (op.targetBoardId !== ctx.root || typeof op.targetMutationId !== 'string') fail('Invalid undo target.', 400);
-  const stored = db.query("SELECT inverse_json FROM mutation_dedup WHERE actor_user_id = ? AND board_id = ? AND mutation_id = ? AND datetime(expires_at) > datetime('now')")
+  const stored = db.query("SELECT inverse_json, result_json FROM mutation_dedup WHERE actor_user_id = ? AND board_id = ? AND mutation_id = ? AND datetime(expires_at) > datetime('now')")
     .get(ctx.actor, ctx.root, op.targetMutationId);
   if (!stored?.inverse_json) fail('This undo record has expired. Reload the saved boards.', 410);
   let inverse;
   try { inverse = JSON.parse(stored.inverse_json); }
   catch { fail('The saved undo record is invalid.', 409); }
   ctx.undoing = true;
-  applyUndoInverse(ctx, body, inverse);
+  if (!restoreDisjointNotes(ctx, body, inverse, stored.result_json, op.targetMutationId)) {
+    applyUndoInverse(ctx, body, inverse);
+  }
 }
 
 const keysEqual = (value: any, expected: any) => object(value)
