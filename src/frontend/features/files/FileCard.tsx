@@ -23,7 +23,7 @@ const formatSize = (size: unknown) => {
 
 function getFileUrl(item: CardProps['item'], ctx: CardProps['ctx'], attachment?: Attachment) {
   const route = ctx.attachmentBasePath || '';
-  if (!attachment?.id || !route) return '';
+  if (!attachment?.id || attachment.pendingUpload || !route) return '';
   return ctx.getFileDownloadUrl?.(item, attachment) || attachmentDownloadUrl(route, attachment.id);
 }
 
@@ -49,6 +49,7 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
 
   const openPreview = (event: SyntheticEvent) => {
     event.stopPropagation();
+    if (attachment?.pendingUpload) return;
     ctx.onOpenFilePreview?.(ctx.columnId ? { ...item, columnId: ctx.columnId } : item, event);
   };
 
@@ -141,7 +142,7 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
                   onCommit={commitTitle}
                   onFinish={() => setEditing?.(false)} />
               ) : (
-                <button type="button" className="block max-w-full truncate text-left text-sm font-semibold" title={ctx.publicFileDetailNavigation ? `Select ${title}. Double-click to open.` : `Preview ${title}`}
+                <button type="button" disabled={attachment?.pendingUpload} className="block max-w-full truncate text-left text-sm font-semibold" title={ctx.publicFileDetailNavigation ? `Select ${title}. Double-click to open.` : `Preview ${title}`}
                   onPointerDown={event => event.stopPropagation()}
                   onKeyDown={event => {
                     if (!ctx.publicFileDetailNavigation || (event.key !== 'Enter' && event.key !== ' ')) return;

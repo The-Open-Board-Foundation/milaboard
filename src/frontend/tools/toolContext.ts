@@ -46,6 +46,7 @@ export interface ToolItem {
 }
 
 export interface Attachment {
+  pendingUpload?: boolean;
   id: string;
   name: string;
   size: number;

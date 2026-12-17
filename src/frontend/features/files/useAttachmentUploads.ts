@@ -100,7 +100,7 @@ function createUploadManager(scope: any) {
         }
         placement = { ...placement, expectedAttachmentId: acceptedAttachmentId };
       }
-      updatePending(attachment);
+      updatePending({ ...attachment, pendingUpload: true });
       accepted = options.onCreateFile?.(attachment, placement, scope.key, imageDimensions);
       if (accepted !== true) {
         await discardUpload(attachment.id, true);
