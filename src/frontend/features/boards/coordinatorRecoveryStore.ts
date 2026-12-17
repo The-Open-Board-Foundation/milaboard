@@ -87,60 +87,51 @@ export function createCoordinatorRecoveryWriter({
   let recoveryArchiveError = '';
   let recoveryArchiveGeneration = 0;
   let recoveryArchiveRecord: RecoveryArchiveRecord | null = null;
-  let recoveryArchiveWrite: Promise<unknown> = Promise.resolve();
-  const queueRecoveryArchiveWork = <T,>(work: () => T | Promise<T>): Promise<T> => {
-    const next = recoveryArchiveWrite.catch(() => {}).then(work);
-    recoveryArchiveWrite = next;
-    return next;
-  };
-  const saveRecoveryArchive = (record: RecoveryArchiveRecord, sessionSaved: boolean) => {
-    const pending = queueRecoveryArchiveWork(async () => {
-      const listChanged = !recoveryArchiveRecord;
-      await archive.run({ record });
-      recoveryArchiveRecord = record;
-      recoveryArchiveSync.dispatch({ actorId: actor, runtimeId, listChanged });
-    });
-    pending.then(() => {
-      if (record.generation === recoveryArchiveGeneration) {
-        recoveryArchiveError = '';
-        if (!sessionSaved) {
-          storageWriteWarning = 'Session storage could not keep the latest recovery state. A browser recovery copy is available, but it may include a save that already reached the server.';
+  let recoveryArchiveWrite: Promise<void> | null = null;
+  let pendingArchive: { raw: string; generation: number; sessionSaved: boolean; unresolved: boolean } | null = null;
+  let durableGeneration = 0;
+  let releaseRequested = false;
+
+  async function drainArchive() {
+    while (pendingArchive) {
+      const { raw, generation, sessionSaved, unresolved } = pendingArchive;
+      pendingArchive = null;
+      try {
+        if (!sessionSaved || unresolved) {
+          const record = { actorId: actor, runtimeId, generation, updatedAt: new Date().toISOString(), raw };
+          const listChanged = !recoveryArchiveRecord;
+          await archive.run({ record });
+          recoveryArchiveRecord = record;
+          recoveryArchiveSync.dispatch({ actorId: actor, runtimeId, listChanged });
+          if (generation === recoveryArchiveGeneration && !sessionSaved) {
+            durableGeneration = generation;
+            storageWriteWarning = 'Session storage could not keep the latest recovery state. A browser recovery copy is available, but it may include a save that already reached the server.';
+          }
+        } else if (recoveryArchiveRecord && await archive.run({ record: recoveryArchiveRecord, cleanRaw: raw })) {
+          recoveryArchiveRecord = null;
+          recoveryArchiveSync.dispatch({ actorId: actor, runtimeId, listChanged: true });
+        }
+        if (generation === recoveryArchiveGeneration) recoveryArchiveError = '';
+      } catch (cause: any) {
+        if (generation === recoveryArchiveGeneration) {
+          recoveryArchiveError = cause?.message || (sessionSaved && !unresolved
+            ? 'The old recovery archive could not be removed.' : 'The browser recovery archive could not be saved.');
+          if (!sessionSaved) {
+            storageWriteWarning = 'Session storage could not keep the latest recovery state, and the browser archive could not be saved. Download a manual recovery copy before you leave.';
+          }
         }
       }
       emitIfWarningsChanged();
-    }, cause => {
-      if (record.generation === recoveryArchiveGeneration) {
-        recoveryArchiveError = cause?.message || 'The browser recovery archive could not be saved.';
-        if (!sessionSaved) {
-          storageWriteWarning = 'Session storage could not keep the latest recovery state, and the browser archive could not be saved. Download a manual recovery copy before you leave.';
-        }
-      }
-      emitIfWarningsChanged();
-    });
-  };
-  const removeRecoveryArchiveAfterCleanState = (raw: string) => {
-    const pending = queueRecoveryArchiveWork(async () => {
-      const record = recoveryArchiveRecord;
-      if (!record) return false;
-      if (await archive.run({ record, cleanRaw: raw })) {
-        recoveryArchiveRecord = null;
-        recoveryArchiveSync.dispatch({ actorId: actor, runtimeId, listChanged: true });
-        return true;
-      }
-      return false;
-    });
-    pending.then(deleted => {
-      if (!deleted) return;
-      recoveryArchiveError = '';
-      emitIfWarningsChanged();
-    }, cause => {
-      recoveryArchiveError = cause?.message || 'The old recovery archive could not be removed.';
-      emitIfWarningsChanged();
-    });
-  };
+    }
+    recoveryArchiveWrite = null;
+    if (releaseRequested) {
+      releaseRequested = false;
+      archive.close();
+    }
+  }
   const waitForRecoveryArchive = async () => {
     const deadline = Date.now() + 500;
-    while (storageWriteWarning) {
+    while (durableGeneration !== recoveryArchiveGeneration && recoveryArchiveWrite) {
       const pending = recoveryArchiveWrite;
       const remaining = deadline - Date.now();
       if (remaining <= 0) return;
@@ -150,7 +141,6 @@ export function createCoordinatorRecoveryWriter({
         new Promise(resolve => { timeout = setTimeout(resolve, remaining); })
       ]);
       clearTimeout(timeout);
-      if (pending === recoveryArchiveWrite) return;
     }
   };
   const write = (raw: string, unresolved: boolean) => {
@@ -159,13 +149,15 @@ export function createCoordinatorRecoveryWriter({
     try {
       sessionStorage.setItem(storageKey, raw);
       sessionSaved = true;
+      durableGeneration = generation;
       storageWriteWarning = '';
     } catch {
       storageWriteWarning = 'Session storage could not keep the latest recovery state. Pending edits may be lost if you close or reload this tab. Download is manual, and the file may include a save already sent to the server.';
     }
-    if (!sessionSaved || unresolved) {
-      saveRecoveryArchive({ actorId: actor, runtimeId, generation, updatedAt: new Date().toISOString(), raw }, sessionSaved);
-    } else removeRecoveryArchiveAfterCleanState(raw);
+    if (!sessionSaved || unresolved || recoveryArchiveWrite || recoveryArchiveRecord) {
+      pendingArchive = { raw, generation, sessionSaved, unresolved };
+      recoveryArchiveWrite ??= Promise.resolve().then(drainArchive);
+    }
     emittedWarning = storageWriteWarning;
   };
   let emittedWarning = '';
@@ -179,7 +171,11 @@ export function createCoordinatorRecoveryWriter({
   return {
     write,
     waitForRecoveryArchive,
-    releaseArchiveWorker() { void queueRecoveryArchiveWork(archive.close); },
+    releaseArchiveWorker() {
+      if (recoveryArchiveWrite) releaseRequested = true;
+      else archive.close();
+    },
+    get latestIsDurable() { return durableGeneration === recoveryArchiveGeneration; },
     get storageWriteWarning() { return storageWriteWarning; },
     get recoveryArchiveError() { return recoveryArchiveError; }
   };

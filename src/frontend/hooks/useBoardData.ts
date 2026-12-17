@@ -578,7 +578,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     const key = coordinatorKey(shared, boardId);
     const coordinator = coordinatorRef.current;
     coordinator?.updateBoardMetadata?.(key, payload);
-    coordinator?.registerBoard(key, payload);
+    coordinator?.registerBoard(key, payload, true);
     coordinator?.setBoardAccess(key, role, payload);
     const coordinated = coordinatorRef.current?.getBoard?.(key);
     itemsRef.current = coordinated?.items || loadedItems;

@@ -68,6 +68,7 @@ const sameItems = (a: any, b: any) => a === b || (a.length === b.length
   && a.every((item: any, index: number) => sameItem(item, b[index])));
 const revision = (item: any) => item.revision;
 const startupHistoryResetActors = new Set<any>();
+const MAX_RECENT_CLEAN_BOARDS = 8;
 const requiresDurableOperationStorage = (operation: any) => isCommentOperationType(operation?.type)
   || isItemReactionOperationType(operation?.type)
   || isTaskAssignmentOperationType(operation?.type)
@@ -331,6 +332,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   let protocolBlocked = savedState.protocolBlocked;
   const operationTransport = createOperationTransport();
   const boards = new Map<any, any>(savedState.boards);
+  const recentBoards = new Set(boards.keys());
+  let viewedBoardKey: string | null = null;
   for (const board of boards.values()) ensureBoardSourceMaps(board);
   const dirtyBoardIds = new Set<any>();
   const listeners = new Set<any>();
@@ -432,10 +435,56 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   };
   const emit = () => { reconcileTaskCutSettlements(); version += 1; for (const listener of listeners) listener(); };
   const recoveryWriter = createCoordinatorRecoveryWriter({ actor, storageKey, runtimeId: recoveryRuntimeId, emit });
-  const recoveryEnvelope = () => ({
-    version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
-    boards: [...boards], flight, status, error, past, future
-  });
+  const requiredBoardKeys = () => {
+    const keys = new Set(dirtyBoardIds);
+    const identities = new Set<string>();
+    for (const entry of [...past, ...future]) {
+      keys.add(entry.root);
+      for (const id of entry.boardIds) identities.add(id);
+    }
+    if (flight) {
+      keys.add(flight.root);
+      for (const key of Object.keys(flight.captured || {})) keys.add(key);
+      for (const key of Object.keys(flight.accessGenerations || {})) keys.add(key);
+      for (const id of Object.keys(flight.body.boardRevisions || {})) identities.add(id);
+      for (const operation of flight.body.operations || []) {
+        if (operation.boardId) identities.add(operation.boardId);
+        if (operation.toBoardId) identities.add(operation.toBoardId);
+      }
+    }
+    // Keep aliases together so history and pending access checks see the same revisions.
+    for (const key of keys) {
+      const board = boards.get(key);
+      if (board) identities.add(board.stableId);
+    }
+    for (const [key, board] of boards) {
+      if (identities.has(key) || identities.has(board.stableId) || identities.has(board.requestId)) keys.add(key);
+    }
+    return keys;
+  };
+  const trimBoardCache = () => {
+    const keep = requiredBoardKeys();
+    if (viewedBoardKey) keep.add(viewedBoardKey);
+    for (const owner of interactionOwners.values()) keep.add(owner.boardKey);
+    // Retain a small cache for navigation and commands that register another board.
+    let cached = 0;
+    for (const key of [...recentBoards].reverse()) {
+      if (keep.has(key)) continue;
+      if (cached < MAX_RECENT_CLEAN_BOARDS) {
+        cached += 1;
+        continue;
+      }
+      boards.delete(key);
+      recentBoards.delete(key);
+    }
+  };
+  const recoveryEnvelope = () => {
+    const keep = requiredBoardKeys();
+    return {
+      version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
+      boards: [...boards].filter(([key]) => keep.has(key)), flight, status, error, past, future
+    };
+  };
   const update = () => { itemRecovery = null; persist(); emit(); };
   const persistItemEdit = (key: string, board: any, index: number) => {
     if (recoveryInvalid || !storageReadable || discardingForReload || interactionTokens.size > 0) {
@@ -649,7 +698,9 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     board.taskAssignmentCloneSources = pruneTaskAssignmentCloneSources(board.taskAssignmentCloneSources, board.desired, board.baseline);
     board.todoSharedCloneSources = pruneTodoSharedCloneSources(board.todoSharedCloneSources, board.desired, board.baseline);
   };
-  const accessGenerationSnapshot = () => Object.fromEntries([...boards].map(([alias, value]) => [alias, value.accessGeneration || 0]));
+  const accessGenerationSnapshot = (participants: Iterable<string>) => Object.fromEntries(
+    [...participants].map(key => [key, boards.get(key).accessGeneration || 0])
+  );
   const flightOwnerScope = (board: any) => (board.shared
     ? (board.payload?.ownerUserId || board.payload?.ownerId || board.stableId)
     : actor);
@@ -1629,6 +1680,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     for (const [alias, board] of newBoards) {
       board.desired = stagedDesired.get(alias) || board.desired;
       boards.set(alias, board);
+      recentBoards.add(alias);
       refreshDirty(alias, board);
     }
     const updatedAliases = new Set<any>([...updates.map(([alias]) => alias), ...newBoards.map(([alias]) => alias)]);
@@ -1940,10 +1992,11 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       };
       const boardRevisions = Object.fromEntries(entry.boardIds.map((boardId: any) => [boardId, currentCanonicalBoard(boardId).revision]));
       const currentRoot = currentCanonicalBoard(rootBoard.stableId);
+      const participants = [...boards].filter(([key, board]) => key === entry.root || entry.boardIds.includes(board.stableId));
       flight = {
         root: entry.root, kind,
-        captured: Object.fromEntries([...boards].map(([alias, board]) => [alias, clone(board.desired)])),
-        accessGenerations: Object.fromEntries([...boards].map(([alias, board]) => [alias, board.accessGeneration || 0])),
+        captured: Object.fromEntries(participants.map(([alias, board]) => [alias, clone(board.desired)])),
+        accessGenerations: accessGenerationSnapshot(participants.map(([alias]) => alias)),
         body: {
           mutationId: `${rootBoard.epoch}:${crypto.randomUUID()}`, baseRevision: currentRoot.revision,
           boardRevisions,
@@ -2165,7 +2218,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           captured: { [key]: clone(rootBoard.desired), ...(templateTarget && templateTargetKey !== key
             ? { [templateTargetKey]: clone(templateTarget.desired) } : {}), ...(applyTemplateSource && applyTemplateSourceKey !== key
             ? { [applyTemplateSourceKey]: clone(applyTemplateSource.desired) } : {}) },
-          accessGenerations: Object.fromEntries([...boards].map(([alias, board]) => [alias, board.accessGeneration || 0])),
+          accessGenerations: accessGenerationSnapshot([key, ...(templateTarget ? [templateTargetKey] : []),
+            ...(applyTemplateSource ? [applyTemplateSourceKey] : [])]),
           body: {
             mutationId,
             baseRevision: rootBoard.revision,
@@ -2198,7 +2252,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   }
 
   const commandEditingBlocked = (checkStorageWarning = false) => !actor || !active || recoveryInvalid || !storageReadable
-    || (checkStorageWarning && Boolean(recoveryWriter.storageWriteWarning)) || recovering || protocolBlocked
+    || (checkStorageWarning && !recoveryWriter.latestIsDurable) || recovering || protocolBlocked
     || interactionTokens.size > 0 || historyBusy;
   const snapshotCommandBoard = (key: any) => {
     const board = boards.get(key);
@@ -2212,7 +2266,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     || board.shared !== snapshot.shared || (board.accessGeneration || 0) !== snapshot.accessGeneration;
   const commandSessionChanged = (snapshot: any, currentView: any, checkStorageWarning = false) => !active
     || actor !== snapshot.actor || !currentView() || recoveryInvalid || !storageReadable
-    || (checkStorageWarning && Boolean(recoveryWriter.storageWriteWarning)) || recovering || protocolBlocked || interactionTokens.size > 0;
+    || (checkStorageWarning && !recoveryWriter.latestIsDurable) || recovering || protocolBlocked || interactionTokens.size > 0;
   const assertCommandSettled = (message: string) => {
     if (flight || dirty() || status !== 'saved') throw new Error(error || message);
   };
@@ -2324,7 +2378,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         kind: 'edit',
         durableRequest: 'todo-task-delete',
         captured: { [key]: clone(rootBoard.desired) },
-        accessGenerations: accessGenerationSnapshot(),
+        accessGenerations: accessGenerationSnapshot([key]),
         body: singleBoardBody(rootBoard, `${rootBoard.epoch}:${crypto.randomUUID()}`, operations)
       }, 'The task deletion is saved for recovery and will retry with the same request ID.');
     });
@@ -2369,7 +2423,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         root: key,
         kind: 'edit',
         captured: { [key]: clone(board.desired) },
-        accessGenerations: accessGenerationSnapshot(),
+        accessGenerations: accessGenerationSnapshot([key]),
         body: singleBoardBody(board, `${board.epoch}:${crypto.randomUUID()}`, [{ type: 'labels.createAndAssign', boardId: board.stableId,
           label: { name: cleanName, color: label.color.toLowerCase() }, targets: targetRefs }])
       }, 'The new label request is saved for recovery and will retry with the same request ID.');
@@ -2504,7 +2558,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         sourceRootRevision: capture.sourceRootRevision
       },
       captured: { [key]: clone(nextDesired) },
-      accessGenerations: accessGenerationSnapshot(),
+      accessGenerations: accessGenerationSnapshot([key]),
       body
     };
     status = 'saving';
@@ -2729,7 +2783,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   const flightSendGuard = (sent: any, access: any, requiresDurableRequest: boolean) => async () => {
     await recoveryWriter.waitForRecoveryArchive();
     if (!active || flight !== sent || status !== 'saving' || interactionTokens.size > 0) return false;
-    if (requiresDurableRequest && recoveryWriter.storageWriteWarning) {
+    if (requiresDurableRequest && !recoveryWriter.latestIsDurable) {
       throw Object.assign(new Error('Browser storage is full. Free space, then retry this change.'), {
         status: 409,
         code: 'ITEM_COMMAND_RECOVERY_STORAGE_BLOCKED'
@@ -2883,6 +2937,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       cloneSources: {}, commentCloneSources: {}, labelCloneSources: {}, mentionCloneSources: {}, taskAssignmentCloneSources: {}, todoSharedCloneSources: {}, syncedNoteCopies: {}
     };
     boards.set(key, board);
+    recentBoards.add(key);
     refreshDirty(key, board);
   };
   async function reloadBoardsFromServer() {
@@ -2893,8 +2948,9 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       const recoveryVersion = version;
       const payloads = await fetchReloadPayloads();
       if (version !== recoveryVersion) throw new Error('New local changes were made during reload. Download your work before reloading again.');
-      flight = null; past.length = 0; future.length = 0; boards.clear(); dirtyBoardIds.clear();
+      flight = null; past.length = 0; future.length = 0; boards.clear(); recentBoards.clear(); dirtyBoardIds.clear();
       for (const [id, payload] of payloads) registerReloadedBoard(id, payload);
+      trimBoardCache();
       status = 'saved'; error = ''; update();
     } catch (cause: any) { status = 'conflict'; error = cause.message; update(); }
     finally { recovering = false; }
@@ -3197,7 +3253,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           root: key,
           kind: 'edit',
           captured: { [key]: clone(board.desired) },
-          accessGenerations: accessGenerationSnapshot(),
+          accessGenerations: accessGenerationSnapshot([key]),
           body: singleBoardBody(board, `${board.epoch}:${crypto.randomUUID()}`, [operation])
         }, 'The sync request is saved for recovery and will retry with the same request ID.');
       });
@@ -3250,7 +3306,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         }
         return submitCommandFlight({
           root: key, kind: 'edit', captured: { [key]: clone(board.desired) },
-          accessGenerations: accessGenerationSnapshot(),
+          accessGenerations: accessGenerationSnapshot([key]),
           body: singleBoardBody(board, `${board.epoch}:${crypto.randomUUID()}`, operations)
         }, 'The reactions are saved for recovery and will retry with the same request ID.');
       });
@@ -3510,7 +3566,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           root: key,
           kind: 'edit',
           captured,
-          accessGenerations: Object.fromEntries([...boards].map(([alias, board]) => [alias, board.accessGeneration || 0])),
+          accessGenerations: accessGenerationSnapshot(Object.keys(captured)),
           body: {
             mutationId: `${rootBoard.epoch}:${crypto.randomUUID()}`,
             baseRevision: rootBoard.revision,
@@ -3555,15 +3611,19 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       }
       await applyRemoteRevision(board, payload, historyPruned);
     },
-    registerBoard(id: any, payload: any) {
+    registerBoard(id: any, payload: any, viewed = false) {
       itemRecovery = null;
       const identity = registeredBoardKey(id, boardKey(id), payload);
       const { key } = identity;
+      if (viewed) viewedBoardKey = key;
+      recentBoards.delete(key);
+      recentBoards.add(key);
       const existing = boards.get(key);
       payload = projectRegisteredPayload(existing, identity.shared, payload);
       const historyPruned = pruneHistoryAtFloor(payload);
       if (existing && payloadHasAccessMetadata(payload)) markAccess(key, payload.accessRole, payload);
       if (existing && payload.revision < existing.revision) {
+        trimBoardCache();
         if (historyPruned) update();
         return existing.desired;
       }
@@ -3573,6 +3633,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         refreshDirty(key, board);
       }
       else queueRegisteredPayload(existing, payload);
+      trimBoardCache();
       if (dirty() || flight) { if (status !== 'conflict') status = 'saving'; schedule(); }
       update();
       return boards.get(key).desired;
@@ -3728,6 +3789,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           running = null;
           if (!flight && status === 'saving') status = dirty() ? 'saving' : 'saved';
           drainRemote();
+          trimBoardCache();
           emit();
           if (rescheduleAfterFlight && active && status !== 'conflict' && interactionTokens.size === 0 && (flight || dirty())) schedule();
         });
@@ -3818,7 +3880,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           emit();
         }
       }
-      if (hasUnresolvedRecovery()) persist(true);
+      trimBoardCache();
+      if (saved || hasUnresolvedRecovery()) persist(true);
       active = true;
       if (protocolBlocked) recheckBlockedProtocol();
       else if (flight || dirty()) schedule();
