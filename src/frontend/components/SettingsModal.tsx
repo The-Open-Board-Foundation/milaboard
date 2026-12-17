@@ -7,7 +7,6 @@ import { defaultToolbarVisibleItems } from '../tools/registry';
 import { DEFAULT_INTERFACE_SIZE, DEFAULT_LOCALIZATION, DEFAULT_SETTINGS } from '../../shared/domain/settings';
 import { ICON_SIZE, uiPx } from '../lib/uiScale';
 import { accountAppleLinkStartPath, accountApplePath, accountGoogleLinkStartPath, accountGooglePath, accountPasswordPath, authVerifyPasswordPath, configPath } from '../../shared/api/routes';
-import { useBoardArchiveImport } from '../features/exports/useBoardArchiveImport';
 import { Banner, Button, NavList, NavListItem, Select } from '@the-open-board-foundation/milaboard-design/react';
 
 import AccountTab from '../features/settings/AccountTab';
@@ -145,7 +144,7 @@ export default function SettingsModal({
   activeTab = 'account',
   onChangeActiveTab,
   setItems,
-  flushBoard,
+  boardArchiveImport,
   boardId,
   isReadOnly = false,
   settingsSaveStatus,
@@ -195,9 +194,7 @@ export default function SettingsModal({
   const [deleteError, setDeleteError] = useState('');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
-  const { importError, importStatus, importBusy, fileInputRef, handleImportJSON } = useBoardArchiveImport({
-    boardId, isReadOnly, isOpen, accountEmail, accountName, setItems, flushBoard
-  });
+  const { importError, importStatus, importBusy, fileInputRef, handleImportJSON } = boardArchiveImport;
   useEffect(() => {
     if (!isOpen) return;
     let active = true;

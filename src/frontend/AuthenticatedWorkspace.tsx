@@ -171,6 +171,7 @@ import { createWorkspaceStore, useWorkspaceStoreApi } from './features/workspace
 import { WorkspaceProvider } from './features/workspace/WorkspaceProvider';
 import { getPresentationHiddenItemIds } from './features/presentation/presentationVisibility';
 import { useBoardExport } from './features/exports/useBoardExport';
+import { useBoardArchiveImport } from './features/exports/useBoardArchiveImport';
 import { is24HourTime, nextInterfaceSize } from '../shared/domain/settings';
 import { resolveTableLocale } from '../shared/domain/tableLocale';
 import { normalizeTableCurrency } from '../shared/domain/tableCurrency';
@@ -1267,6 +1268,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       && current.boardLoaded && current.loadedBoardKey === scope.boardKey);
   }, []);
   const exportScopeKey = (() => `${itemPresentationActorIdentity || ''}\u0000${coordinatorBoardKey}\u0000${stableBoardId}\u0000${boardNamespace}`)();
+  const boardArchiveImport = useBoardArchiveImport({
+    boardId: boardIdentity,
+    isReadOnly: isReadOnly || !boardLoaded,
+    isOpen: isSettingsOpen,
+    accountEmail: authState?.email,
+    accountName,
+    setItems: setAllItems,
+    flushBoard: async () => {
+      await operationCoordinator.flush();
+      if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
+        throw new Error(operationCoordinator.error || 'Could not save the imported board.');
+      }
+    }
+  });
   const boardExport = useBoardExport({ getSnapshot: getExportSnapshot, getScope: getExportScope, finishActiveEditor, isCurrent: isExportCurrent, scopeKey: exportScopeKey });
   function getTrashAccess() {
     const fileUploadScopeKey = `${authState?.homeBoardId || authState?.email || authState?.username || ''}\u0000${sharedBoardMode ? 'shared' : 'owner'}\u0000${stableBoardId}`;
@@ -5488,12 +5503,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           canvasSettings={canvasSettings}
           onSaveCanvasSettings={saveCanvasSettings}
           setItems={setAllItems}
-          flushBoard={async () => {
-            await operationCoordinator.flush();
-            if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
-              throw new Error(operationCoordinator.error || 'Could not save the imported board.');
-            }
-          }}
+          boardArchiveImport={boardArchiveImport}
           boardId={boardIdentity}
           isReadOnly={isReadOnly || !boardLoaded}
           onExportJSON={() => boardExport.exportBoard({ format: 'json' })}
@@ -6150,6 +6160,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           <div role="alert" className="fixed bottom-4 right-4 z-modal max-w-sm rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
             <p>{logoutError || authError}</p>
             <button onClick={requestLogout} className="mt-2 rounded bg-white/15 px-3 py-1 text-xs font-semibold hover:bg-white/25">Try log out again</button>
+          </div>
+        )}
+        {boardArchiveImport.importError && !isSettingsOpen && (
+          <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
+            <span>{boardArchiveImport.importError}</span>
+            <button type="button" onClick={boardArchiveImport.dismissImportError} className="shrink-0 font-semibold underline">Dismiss</button>
           </div>
         )}
         {settingsSaveStatus === 'error' && !isSettingsOpen && (
