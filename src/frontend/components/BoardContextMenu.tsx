@@ -198,7 +198,8 @@ export default function BoardContextMenu({
         selectionHasUnsorted={stackBlocked} onSendToFront={onSendToFront} onSendToBack={onSendToBack}
         github={sidebarCardGitHub && <GitHubAttachmentsControl {...sidebarCardGitHub} menu />} />
     );
-    if (isNestedMenu) return (
+    if (isNestedMenu) return <>
+      {sidebarCardGitHub && <GitHubAttachmentsControl {...sidebarCardGitHub} menu />}
       <NestedCardContextMenu showTrashShortcut={showTrashShortcut} linkImageAction={linkImageAction} item={contextItem} onMoveToBoard={onMoveToBoard} boardReferenceAvailable={boardReferenceAvailable}
         onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} onCut={onCut} onCopy={onCopy}
       onDuplicate={onDuplicate} onCreateSyncedCopy={onCreateSyncedCopy} onDelete={onDelete} onToggleLock={onToggleLock}
@@ -206,7 +207,7 @@ export default function BoardContextMenu({
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} onConvertNoteOrDocument={onConvertNoteOrDocument} onRename={onRename}
         templateMenuActive={contextMenu.visible} canChangeBoardTemplate={canChangeBoardTemplate}
         getBoardTemplateState={getBoardTemplateState} onSetBoardTemplate={onSetBoardTemplate} />
-    );
+    </>;
     if (isBoardItemMenu) return (
       <BoardNodeMenu showTrashShortcut={showTrashShortcut} contextItem={contextItem} onMoveToBoard={onMoveToBoard} templateMenuActive={contextMenu.visible} sidebarMenu={contextMenu.sidebarBoardMenu}
         canChangeBoardTemplate={canChangeBoardTemplate} getBoardTemplateState={getBoardTemplateState} onSetBoardTemplate={onSetBoardTemplate}

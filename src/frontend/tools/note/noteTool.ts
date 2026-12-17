@@ -12,7 +12,7 @@ import { NoteSelectedSidebar, NoteEditingSidebar } from './noteViews';
 
 export const noteToolbar = { id: 'note', label: 'Note', icon: NoteToolbarIcon } as const;
 
-export const noteMenu: CardMenuDefinition = { sidebar: 'root', sidebarGitHub: true, syncedCopy: true, conversionLabel: 'Convert to Document' };
+export const noteMenu: CardMenuDefinition = { sidebar: 'any', sidebarGitHub: true, syncedCopy: true, conversionLabel: 'Convert to Document' };
 
 export const headingToolbar = { id: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-n-500',
   createData: () => ({

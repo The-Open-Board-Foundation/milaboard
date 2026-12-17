@@ -103,7 +103,7 @@ export default function BoardCanvas({
   adapt,
   theme,
   childCounts,
-  marqueeRef,
+  marqueeRef, marqueeHits,
   liveLinkRef,
   liveStrokeRef,
   onWheel,
@@ -467,8 +467,13 @@ export default function BoardCanvas({
       : null;
   }, [editingItemId, isPreview]);
 
-  const mixedTopIds = useMemo(() => new Set(getSelectionTargets(nestedSelection)
-    .filter(target => target.columnId === null).map(target => target.cardId)), [nestedSelection]);
+  const mixedTopIds = useMemo(() => {
+    const ids = new Set(marqueeHits);
+    for (const target of getSelectionTargets(nestedSelection)) {
+      if (target.columnId === null) ids.add(target.cardId);
+    }
+    return ids;
+  }, [marqueeHits, nestedSelection]);
   const dropTargetColumn = useMemo(() => dropTargetBoardItemId
     ? renderedItems.find((item: any) => item.type === 'column'
       && item.data.cards?.some((card: any) => card.id === dropTargetBoardItemId))
@@ -975,7 +980,7 @@ export default function BoardCanvas({
         )))}
         {/* Marquee Selection Box */}
         {isLive && marqueeRef && <div ref={marqueeRef} hidden
-          className="absolute left-0 top-0 border border-neutral-400/60 bg-neutral-400/10 pointer-events-none z-float" />}
+          className="absolute left-0 top-0 mila-selection-marquee pointer-events-none z-float" />}
 
         {/* Live Hover Link Line */}
         <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-float">

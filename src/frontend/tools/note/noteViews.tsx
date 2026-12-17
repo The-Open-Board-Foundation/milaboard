@@ -41,7 +41,7 @@ export function NoteSelectedSidebar(slots: CardSidebarSlots) {
   return <NoteToolbarPopupScope>
     <div className="mila-note-actions">
       {slots.color}{slots.noteActions?.labels}{slots.reaction}{slots.noteActions?.comment}
-      {slots.presentation.containerId ? slots.noteActions?.github : <NoteCardActions selected disabled={slots.disabled} onClick={slots.onMore} />}
+      <NoteCardActions selected disabled={slots.disabled} onClick={slots.onMore} />
     </div>
   </NoteToolbarPopupScope>;
 }

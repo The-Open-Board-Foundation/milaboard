@@ -242,6 +242,17 @@
   pointer-events: stroke;
 }
 
+.mila-selection-marquee {
+  background: rgba(0, 0, 0, 0.05);
+  border: 1px solid rgb(141, 146, 154);
+  box-shadow: none;
+}
+
+.dark .mila-selection-marquee {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgb(174, 180, 190);
+}
+
 .mila-drawing-selection-marquee {
   fill: color-mix(in srgb, var(--mila-black) 5%, transparent);
   stroke: var(--mila-c-500);

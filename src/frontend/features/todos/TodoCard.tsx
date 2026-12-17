@@ -155,7 +155,7 @@ export function TodoCard({ item, ctx }: CardProps) {
   const setEditing = getSetEditing(ctx);
   const updateItemData = getUpdateItemData(ctx);
   const dimensions = ctx.getItemDimensions?.(item) || getItemDimensions(item);
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [targetTaskId, setTargetTaskId] = useState<string | null>(null);
   const [assignmentPickerRequest, setAssignmentPickerRequest] = useState<PickerRequest | null>(null);
   const [assignmentPopupTaskId, setAssignmentPopupTaskId] = useState<string | null>(null);
   const [pendingEmptyChip, setPendingEmptyChip] = useState<string | null>(null);
@@ -191,6 +191,8 @@ export function TodoCard({ item, ctx }: CardProps) {
     return [createTodoTask({ id: emptyTaskId })];
   }, [emptyTaskId, todoData.tasks]);
   const { slot, layoutTasks } = getTaskLayout(ctx, item.id, tasks);
+  if (targetTaskId && !isSelected && !isEditing) setTargetTaskId(null);
+  const activeTaskId = tasks.length === 1 && isSelected && !isEditing ? tasks[0].id : targetTaskId;
   const selectedTaskId = isSelected && !isEditing && tasks.some(task => task.id === activeTaskId) ? activeTaskId : null;
   useLayoutEffect(() => {
     assignmentSelectionRef.current = { itemId: item.id, taskId: selectedTaskId };
@@ -327,7 +329,7 @@ export function TodoCard({ item, ctx }: CardProps) {
   }, [ctx.commentActions, item.id, openDueDatePicker, readOnly, selectedTaskId, tasks]);
   const openTaskDueDatePicker = useCallback((taskId: string, opener: HTMLElement) => {
     if (readOnly || taskCutPending) return;
-    setActiveTaskId(taskId);
+    setTargetTaskId(taskId);
     itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
     setDuePicker({ taskId, anchor: opener, opener, source: 'inline' });
   }, [ctx.itemPresentationKey, itemPresentationActions, readOnly, taskCutPending]);
@@ -354,7 +356,7 @@ export function TodoCard({ item, ctx }: CardProps) {
         || !ctx.commentActions?.isCurrent?.() || ctx.commentActions.hasPending) return false;
     const task = tasks.find(entry => entry.id === taskId);
     if (!task) return false;
-    setActiveTaskId(taskId);
+    setTargetTaskId(taskId);
     itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
     setTaskCutError(null);
     const empty = !task.assigneeIds?.length;
@@ -509,7 +511,7 @@ export function TodoCard({ item, ctx }: CardProps) {
   const focusTask = (taskId: string | undefined) => {
     if (readOnly) return;
     itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
-    setActiveTaskId(taskId ?? null);
+    setTargetTaskId(taskId ?? null);
     setEditing(true);
   };
   const handleTitleEnter = (atEnd: boolean) => {
@@ -571,14 +573,14 @@ export function TodoCard({ item, ctx }: CardProps) {
     const fallback = tasks.length === 1 ? createTodoTask({ id: createId() }) : undefined;
     if (!await requestTaskDeletion([taskId], { fallbackTask: fallback })) return;
     const next = tasks.filter(task => task.id !== taskId);
-    setActiveTaskId(next[Math.max(0, index - 1)]?.id || fallback?.id || null);
+    setTargetTaskId(next[Math.max(0, index - 1)]?.id || fallback?.id || null);
   };
   const removeFirstTaskAndFocusTitle = async (taskId: string) => {
     if (readOnly || typeof updateItemData !== 'function') return;
     if (!await requestTaskDeletion([taskId], { showTitle: true })) return;
     titleVisibilityRef.current = true;
     titleFocusRequestRef.current = true;
-    setActiveTaskId(null);
+    setTargetTaskId(null);
     setEditing(false);
     requestAnimationFrame(() => {
       const titleInput = titleInputRef.current;
@@ -601,7 +603,7 @@ export function TodoCard({ item, ctx }: CardProps) {
     const fallbackTask = tasks.every(task => task.completed) ? emptyTask : undefined;
     if (!await requestTaskDeletion([...completedTaskIds], { fallbackTask })) return;
     if (activeTaskId && completedTaskIds.has(activeTaskId)) {
-      setActiveTaskId(null);
+      setTargetTaskId(null);
       setEditing(false);
       if (itemPresentationActions && itemPresentationActions.getActiveItemPresentationKey() === (ctx.itemPresentationKey ?? null)) {
         itemPresentationActions.setActiveItemPresentation(null);
@@ -620,7 +622,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       next.splice(index + 1, 0, { ...insertedTask, depth: previous?.depth || 0 });
       return next;
     });
-    setActiveTaskId(newTask.id);
+    setTargetTaskId(newTask.id);
     setEditing(true);
   };
   const splitTask = (taskId: string, leftContent: TodoTask['content'], rightContent: TodoTask['content']) => {
@@ -633,7 +635,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       next.splice(index + 1, 0, { ...newTask, depth: current[index]?.depth || 0, content: rightContent });
       return next;
     });
-    setActiveTaskId(newTask.id);
+    setTargetTaskId(newTask.id);
     setEditing(true);
   };
   const changeDepth = (taskId: string, delta: number) => {
@@ -757,7 +759,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       taskId={task.id}
       assigneeIds={task.assigneeIds}
       onActivate={() => {
-        setActiveTaskId(task.id);
+        setTargetTaskId(task.id);
         itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
       }}
       onPopupChange={open => setAssignmentPopupTaskId(current => open ? task.id : current === task.id ? null : current)}
@@ -875,8 +877,8 @@ export function TodoCard({ item, ctx }: CardProps) {
         <div className="min-w-0 flex-1" style={{ paddingInlineEnd: taskReadOnly ? undefined : (canDragTask ? 30 : 0) + (task.completed ? 25 : 0) }}
           onPointerDown={event => { if (editing) event.stopPropagation(); }} onClick={() => {
           if (taskReadOnly || editing) return;
-          if (isSelected && activeTaskId === task.id) focusTask(task.id);
-          else { setActiveTaskId(task.id); itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey); }
+          if (isSelected && targetTaskId === task.id) focusTask(task.id);
+          else { setTargetTaskId(task.id); itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey); }
         }} onDoubleClick={event => event.stopPropagation()}>
           {renderTaskContent(task, editing, taskReadOnly)}
           {taskCutError?.taskId === task.id && <div role="alert" className="mt-1 text-xs text-danger-text">{taskCutError.message}</div>}
@@ -910,7 +912,7 @@ export function TodoCard({ item, ctx }: CardProps) {
   return (
     <div ref={todoRootRef} className={`${classes} ${ctx.isColumnCard ? 'mila-card-inset' : 'mila-card-framed'}`} data-item-presentation-owner-id={item.id}
       onPointerDown={event => {
-        if (event.target instanceof Element && !event.target.closest('[data-todo-task-id]')) setActiveTaskId(null);
+        if (event.target instanceof Element && !event.target.closest('[data-todo-task-id]')) setTargetTaskId(null);
       }}
       style={{ width: dimensions.width, minHeight: getDefaultItemDimensions('todo').height, backgroundColor: 'var(--mila-card-bg)' }}>
       {renderAccent()}

@@ -786,6 +786,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     workspaceMountedRef.current = true;
     return () => { workspaceMountedRef.current = false; presentationFocusIntentRef.current += 1; };
   }, []);
+  const [marqueeHits, setMarqueeHits] = useState<Set<string> | null>(null);
   const marqueeRef = useRef<HTMLDivElement>(null);
   const [editingItemId, setEditingItemId] = useState<any>(null);
 
@@ -3898,7 +3899,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setSelectedItemIds,
     setNestedSelection,
     setSelectionTargets,
-    marqueeRef,
+    marqueeRef, setMarqueeHits,
     geometryVersion,
     transform,
     setTransform,
@@ -5667,6 +5668,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                     compactMore={nestedMultiSelection}
                     canReact={commentActions.canWriteItems} pending={commentActions.hasPending}
                     onReact={selectedNotes ? react : undefined}
+                    canDistribute={canAlign && selectedItemIds.length >= 3}
                     onAlign={canAlign ? (direction: SelectionAlignment) => {
                       void align(direction).catch(() => setItemActionNotice('The selected cards could not be aligned.'));
                     } : undefined}
@@ -5898,6 +5900,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 theme={theme}
                 childCounts={childCounts}
                 marqueeRef={marqueeRef}
+                marqueeHits={marqueeHits}
                 liveLinkRef={liveLinkRef}
                 liveStrokeRef={liveStrokeRef}
                 onWheel={handleBoardWheel}

@@ -78,19 +78,34 @@ export function useWorkspaceSelectionActions({
       if (!isCurrent()) return previous;
       const selection = getSelection(indexSelectionItems(previous), ids);
       if (selection.length !== ids.length || !selection.every(canAlignCanvasItem)) return previous;
-      const isHorizontal = ['left', 'center', 'right'].includes(direction);
+      const distribute = direction === 'horizontal' || direction === 'vertical';
+      if (distribute && selection.length < 3) return previous;
+      const isHorizontal = ['left', 'center', 'right', 'horizontal'].includes(direction);
       const axis = isHorizontal ? 'x' : 'y';
       const size = isHorizontal ? 'width' : 'height';
       const boxes = selection.map(item => ({ item, start: item[axis], length: getItemDimensions(item)[size] }));
       if (boxes.some(box => !Number.isFinite(box.start) || !Number.isFinite(box.length) || box.length <= 0)) return previous;
       const start = Math.min(...boxes.map(box => box.start));
       const end = Math.max(...boxes.map(box => box.start + box.length));
-      const positions = new Map(boxes.map(box => {
-        const position = direction === 'left' || direction === 'top' ? start
-          : direction === 'right' || direction === 'bottom' ? end - box.length
-            : (start + end - box.length) / 2;
-        return [box.item.id, position];
-      }));
+      const positions = new Map<string, number>();
+      if (distribute) {
+        boxes.sort((a, b) => a.start - b.start);
+        const last = boxes[boxes.length - 1];
+        const span = last.start + last.length - start;
+        const gap = (span - boxes.reduce((sum, box) => sum + box.length, 0)) / (boxes.length - 1);
+        let cursor = start;
+        for (const box of boxes) {
+          positions.set(box.item.id, box === last ? last.start : cursor);
+          cursor += box.length + gap;
+        }
+      } else {
+        for (const box of boxes) {
+          const position = direction === 'left' || direction === 'top' ? start
+            : direction === 'right' || direction === 'bottom' ? end - box.length
+              : (start + end - box.length) / 2;
+          positions.set(box.item.id, position);
+        }
+      }
       if (boxes.every(box => positions.get(box.item.id) === box.start)) return previous;
       return applyLegacyLineCurves(previous, promotions).map((item: any) => positions.has(item.id)
         ? { ...item, [axis]: positions.get(item.id) } : item);

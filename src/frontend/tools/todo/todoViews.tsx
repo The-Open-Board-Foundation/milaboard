@@ -1,3 +1,5 @@
+import { CalendarDays, UserPlus } from 'lucide-react';
+import SidebarActionControl from '../../components/SidebarActionControl';
 import SidebarMoreIcon from '../../components/SidebarMoreIcon';
 import { NoteToolbarPopupScope } from '../../features/notes/NoteToolbarPopupScope';
 import { useDismissNoteToolbarPopup } from '../../features/notes/noteToolbarPopups';
@@ -10,6 +12,16 @@ function TodoSelectedControls({ slots }: { slots: CardSidebarSlots }) {
   return <div className="mila-todo-rail">
     {slots.color}
     <TaskListTitleButton visible={presentation.titleVisible} onClick={presentation.toggleTitle} disabled={disabled} />
+    {presentation.selectedTaskId && <>
+      {slots.reaction}
+      <SidebarActionControl label="Due date" Icon={CalendarDays} active={presentation.selectedTaskShowDueDate}
+        disabled={disabled || !slots.canWrite || slots.pending || !presentation.toggleTaskDueDate}
+        onToggle={() => presentation.toggleTaskDueDate?.(!presentation.selectedTaskShowDueDate)} />
+      <SidebarActionControl label="Assign" Icon={UserPlus}
+        disabled={disabled || !slots.canWrite || slots.pending || !presentation.openAssignments}
+        onToggle={() => presentation.openAssignments?.()} />
+      {slots.noteActions?.labels}
+    </>}
     {slots.noteActions?.comment}
     <button type="button" data-note-toolbar className="mila-sidebar-more-button" aria-label="More To-do actions"
       title="More To-do actions" aria-haspopup="menu" disabled={disabled}

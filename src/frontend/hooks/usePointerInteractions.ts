@@ -369,7 +369,7 @@ export function usePointerInteractions({
   setSelectedItemIds,
   setNestedSelection,
   setSelectionTargets,
-  marqueeRef,
+  marqueeRef, setMarqueeHits,
   geometryVersion,
   transform,
   setTransform,
@@ -439,7 +439,8 @@ export function usePointerInteractions({
   } | null>(null);
   const setSelectionBox = useCallback((bounds: InteractionBounds | null) => {
     renderMarquee(marqueeRef.current, bounds);
-  }, [marqueeRef]);
+    if (!bounds) setMarqueeHits(null);
+  }, [marqueeRef, setMarqueeHits]);
 
   const commentScopeChangeBlock = useCallback((scopes: any) => {
     if (!(scopes || []).length) return null;
@@ -964,16 +965,11 @@ export function usePointerInteractions({
     };
     if (deferCanvasTouchTap(e, clearSelection)) return;
     const additive = e.shiftKey && latest.current.canInteract && e.pointerType !== 'touch';
-    if (!additive) clearSelection();
-    else {
-      setEditingItemId(null);
-      if (contextMenuVisible) closeContextMenu();
-      setNestedSelection?.(null);
-    }
 
     // A viewer click on empty canvas only clears selection. Do not leave a
     // marquee visible when content interaction is disabled.
     if (!latest.current.canInteract || e.pointerType === 'touch') {
+      clearSelection();
       setSelectionBox(null);
       return;
     }
@@ -989,9 +985,11 @@ export function usePointerInteractions({
     }
 
     if (dragStateRef.current) return;
+    setEditingItemId(null);
+    if (contextMenuVisible) closeContextMenu();
     beginInteraction('marquee', {
       startX: worldX, startY: worldY, pointerId: e.pointerId,
-      additiveIds: additive ? new Set<string>(selectedItemIds) : null
+      additive, hits: new Set<string>()
     });
     if (dragStateRef.current) setSelectionBox({ minX: worldX, minY: worldY, maxX: worldX, maxY: worldY });
   }, [toWorld, setSelectedItemIds, setNestedSelection, setEditingItemId, closeContextMenu, setSelectionBox, setCursorMode, liveStrokeRef, livePointsRef, beginInteraction, dragStateRef]);
@@ -1504,17 +1502,11 @@ export function usePointerInteractions({
         maxY: Math.max(activeDrag.startY, worldY)
       };
       setSelectionBox(bounds);
-      const selectedIds = queryBounds(bounds).map(item => item.id);
-      if (activeDrag.additiveIds) {
-        const hits = new Set(selectedIds);
-        selectedIds.unshift(...[...activeDrag.additiveIds].filter(id => !hits.has(id)));
-      }
-      const previous: string[] = latest.current.selectedItemIds;
-      if (selectedIds.length !== previous.length || selectedIds.some((id, index) => id !== previous[index])) {
-        const membership = new Set(selectedIds);
-        if (selectedIds.length !== previous.length || previous.some(id => !membership.has(id))) {
-          setSelectedItemIds(selectedIds);
-        }
+      const hits = new Set(queryBounds(bounds).map(item => item.id));
+      const previous: Set<string> = activeDrag.hits;
+      if (hits.size !== previous.size || [...previous].some(id => !hits.has(id))) {
+        activeDrag.hits = hits;
+        setMarqueeHits(hits);
       }
       return;
     }
@@ -1987,7 +1979,7 @@ export function usePointerInteractions({
     }
 
     moveOrResizeItem();
-  }, [boardRef, toWorld, getItemSize, queryBounds, findItemAt, findNestedTodoAt, showTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, dragStateRef, liveLinkRef, onDragEnd, setDraggedIds, setDraggedColumnCard, setDraggedTodoTask, setDragVisualInput, finishInteraction, commentScopeChangeBlock, notifyTaskMoveBlocked]);
+  }, [boardRef, toWorld, getItemSize, queryBounds, findItemAt, findNestedTodoAt, showTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setMarqueeHits, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, dragStateRef, liveLinkRef, onDragEnd, setDraggedIds, setDraggedColumnCard, setDraggedTodoTask, setDragVisualInput, finishInteraction, commentScopeChangeBlock, notifyTaskMoveBlocked]);
 
   useLayoutEffect(() => { processPointerMoveRef.current = processPointerMove; }, [processPointerMove]);
 
@@ -2205,6 +2197,11 @@ export function usePointerInteractions({
     }
 
     if (shouldCancelRelease()) return;
+    if (activeDrag?.type === 'marquee') {
+      const targets = activeDrag.additive ? getSelectionTargets(activeDrag.nestedSelectionBefore) : [];
+      const ids = activeDrag.additive ? [...activeDrag.selectedBefore, ...activeDrag.hits] : [...activeDrag.hits];
+      setSelectionTargets([...targets, ...ids.map(cardId => ({ columnId: null, cardId }))]);
+    }
 
     function finishNoteHeightResize() {
       if (activeDrag?.noteHeightModel) {

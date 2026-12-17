@@ -2,7 +2,7 @@ import { SECTION_CANVAS, itemSection } from '../../../shared/domain/itemSections
 import { BOARD_ITEM_TYPE_SET, isArrowItem } from '../../../shared/domain/itemTypes';
 import type { ToolItem } from '../../tools/toolContext';
 
-export type SelectionAlignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+export type SelectionAlignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom' | 'horizontal' | 'vertical';
 
 export function canAlignCanvasItem(item: ToolItem): item is ToolItem & { x: number; y: number } {
   return BOARD_ITEM_TYPE_SET.has(item.type) && !isArrowItem(item) && !item.data.locked

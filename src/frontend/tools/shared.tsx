@@ -33,7 +33,7 @@ export const ResizeGrabber = ({ cursorClass, onPointerDown, onDoubleClick, colum
 export const LinkButton = ({ onPointerDown, item }: { onPointerDown: (event: PointerEvent<HTMLDivElement>, item: ToolItem) => void; item: ToolItem }) => {
   const [isHovered, setIsHovered] = useState(false);
   return (
-    <div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/2 w-6 h-6 flex items-center justify-center z-bar cursor-crosshair pointer-events-auto" onMouseEnter={() => setIsHovered(true)} onMouseLeave={() => setIsHovered(false)} onPointerDown={(event) => { event.stopPropagation(); onPointerDown(event, item); }}>
+    <div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/2 size-[30px] flex items-center justify-center z-bar cursor-crosshair pointer-events-auto" onMouseEnter={() => setIsHovered(true)} onMouseLeave={() => setIsHovered(false)} onPointerDown={(event) => { event.stopPropagation(); onPointerDown(event, item); }}>
       <div className={`rounded-full bg-white flex items-center justify-center shadow-md transition-all duration-normal ease-out select-none ${isHovered ? 'w-5 h-5 text-heading' : 'w-2 h-2'}`}>
         {isHovered && <ArrowUpRight size={ICON_SIZE.sm} strokeWidth={2.5} />}
       </div>
