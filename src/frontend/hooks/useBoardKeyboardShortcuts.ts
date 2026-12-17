@@ -205,7 +205,7 @@ export function useBoardKeyboardShortcuts({
             if (imported !== true) return;
           }
         }
-        copyCommands.run(copyCommands.paste({ ...pasteOptions, keyboard: true }));
+        copyCommands.run(copyCommands.paste(pasteOptions));
         closeContextMenu();
       })();
     };

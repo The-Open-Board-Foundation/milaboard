@@ -113,7 +113,7 @@ import { createDefaultLineGeometry } from './features/lines/defaultLineGeometry'
 import { findClearCanvasPosition } from './features/boards/itemPlacement';
 import { matchesDrawingTargetSnapshot, translateDrawingStrokes } from './tools/draw/drawingTargetSnapshot';
 import { getItemAccentColor, getNoteBackgroundColor } from '../shared/domain/itemColor';
-import { canBeColumnCard, isArrowItem, isContainerItem, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
+import { canBeColumnCard, hasItemCapability, isArrowItem, isContainerItem, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
 import { api } from './lib/api';
 import { onDemandDialog } from './components/onDemandDialog';
 import ModalShell from './components/ModalShell';
@@ -2380,8 +2380,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     }
   }, [coordinatorBoardKey, itemPresentationActorIdentity]);
 
-  // Moves the given board items into the unsorted area (arrows are positional
-  // links, so they stay behind and get cleaned up if left dangling).
+  // Moves eligible items into Unsorted and removes dangling canvas arrows.
   const moveItemsToUnsorted = useCallback((ids: string[], beforeId: any = undefined, preserveGroup = false, reveal = false) => {
     if (isReadOnly || !boardLoaded) return;
     const idSet = new Set<any>(ids);
@@ -2390,7 +2389,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const current: any = stateRef.current;
     if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
       || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return;
-    const moved = current.allItems.filter((i: any) => idSet.has(i.id) && !isArrowItem(i)
+    const moved = current.allItems.filter((i: any) => idSet.has(i.id)
+      && (itemSection(i) === SECTION_UNSORTED || hasItemCapability(i, 'unsorted'))
       && !i.data?.locked && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(i)));
     if (!preserveGroup && moved.length === 0) return;
     const movedIds = preserveGroup ? idSet : new Set<any>(moved.map((i: any) => i.id));
@@ -2398,7 +2398,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       const live: any = stateRef.current;
       if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded) return prev;
-      const liveMoved = prev.filter((item: any) => movedIds.has(item.id) && !isArrowItem(item)
+      const liveMoved = prev.filter((item: any) => movedIds.has(item.id)
+        && (itemSection(item) === SECTION_UNSORTED || hasItemCapability(item, 'unsorted'))
         && !item.data?.locked && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item)));
       if (liveMoved.length !== movedIds.size) return prev;
       if (beforeId === undefined) {
@@ -5397,7 +5398,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 canPaste={canPasteContextMenu}
                 onPaste={() => {
                   const options = contextMenu.itemId
-                    ? { fromContextMenu: true, columnId: contextMenu.columnId }
+                    ? { fromContextMenu: true, columnId: contextMenu.columnId ?? (contextItem?.type === 'column' ? contextItem.id : null) }
                     : { section: SECTION_CANVAS, point: toWorld({ clientX: contextMenu.x, clientY: contextMenu.y }), forceCanvas: true } as const;
                   if (contextMenu.itemId || !trashClipboard.tryPaste(options)) copyCommands.run(copyCommands.paste(options));
                   closeContextMenu();

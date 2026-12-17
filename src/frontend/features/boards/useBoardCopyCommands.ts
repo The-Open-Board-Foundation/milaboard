@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getNestedCardIds, getSelectionTargets, makeNestedSelection, makeTargetSelection } from './nestedSelection';
 import { resolveNestedCommandSelection } from './nestedSelectionCommands';
 import { cloneBoardItems, cloneColumnCard, keepSectionRenderableArrows } from '../../../shared/domain/boardItems';
-import { canBeColumnCard, supportsAttachedComments } from '../../../shared/domain/itemTypes';
+import { canBeColumnCard, hasItemCapability, supportsAttachedComments } from '../../../shared/domain/itemTypes';
 import { isLabelableItemType } from '../../../shared/domain/itemLabels';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection, selectSectionItems } from '../../../shared/domain/itemSections';
 import { applyPasteStyle, getItemPasteStyle, hasPasteStyleChange, isValidItemPasteStyle } from '../../../shared/domain/itemStyle';
@@ -1211,7 +1211,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     if (packet.source.actorIdentity !== current.actorIdentity
       || (packet.source.ownerUserId !== current.ownerUserId && !isSupportedCrossOwnerLabelCopy(packet, current))
       || operationCoordinator.hasActiveInteraction) return false;
-    return section !== SECTION_UNSORTED || packet.entries.every((entry: any) => entry.item.type !== 'arrow');
+    return section !== SECTION_UNSORTED || packet.entries.every((entry: any) => hasItemCapability(entry.item, 'unsorted'));
   }, [clipboardRef, operationCoordinator, readOnly, snapshot]);
 
   const pasteStyles = useCallback(() => {
@@ -1463,30 +1463,33 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       const destinationItems = getAllItems(current);
       const selectedColumn = current.selectedItemIds.length === 1
         ? destinationItems.find((item: any) => item.id === current.selectedItemIds[0] && item.type === 'column') : null;
-      const selectedColumnCanReceive = selectedColumn && packet.entries.every((entry: any) => canBeColumnCard(entry.item));
       const defaultPaste = !options.fromContextMenu && !options.point && !forceCanvas
-        && (requestedSection == null || options.keyboard === true);
+        && requestedSection == null;
       const allNested = packet.entries.every((entry: any) => entry.containerId !== null);
       const allUnsorted = packet.entries.every((entry: any) => entry.containerId === null && itemSection(entry.item) === SECTION_UNSORTED);
-      const prependToColumn = Boolean(defaultPaste && !current.nestedSelection && selectedColumnCanReceive);
+      const prependToColumn = Boolean(defaultPaste && !current.nestedSelection && selectedColumn);
       const explicitUnsorted = !prependToColumn && (defaultPaste ? allNested || allUnsorted : requestedSection === SECTION_UNSORTED);
+      if (explicitUnsorted && packet.entries.some((entry: any) => !hasItemCapability(entry.item, 'unsorted'))) {
+        throw new Error('This selection contains items that cannot be placed in Unsorted.');
+      }
       const defaultCanvas = defaultPaste && !explicitUnsorted && !prependToColumn;
       const nestedTargets = getSelectionTargets(current.nestedSelection);
       const selectedNestedColumn = nestedTargets.length && nestedTargets.every(target => target.columnId === nestedTargets[0].columnId)
         ? nestedTargets[0].columnId : null;
       const targetColumnId = forceCanvas || explicitUnsorted ? null
-        : (defaultPaste ? null : options.columnId ?? selectedNestedColumn) || (selectedColumnCanReceive ? selectedColumn.id : null);
+        : (defaultPaste ? null : options.columnId ?? selectedNestedColumn) || selectedColumn?.id || null;
+      const targetColumn = targetColumnId
+        ? destinationItems.find((item: any) => item.id === targetColumnId && item.type === 'column') : null;
       if (targetColumnId) {
-        const targetColumn = destinationItems.find((item: any) => item.id === targetColumnId && item.type === 'column');
         if (!targetColumn || targetColumn.data?.locked) throw new Error('The selected column is unavailable or locked.');
         if (packet.entries.some((entry: any) => !canBeColumnCard(entry.item))) {
           throw new Error('This selection contains items that cannot be placed in a column.');
         }
       }
-      return { explicitUnsorted, defaultCanvas, destinationItems, targetColumnId, prependToColumn };
+      return { explicitUnsorted, defaultCanvas, destinationItems, targetColumn, targetColumnId, prependToColumn };
     }
 
-    const { explicitUnsorted, defaultCanvas, destinationItems, targetColumnId, prependToColumn } = getPasteDestination();
+    const { explicitUnsorted, defaultCanvas, destinationItems, targetColumn, targetColumnId, prependToColumn } = getPasteDestination();
     const placementSection = explicitUnsorted ? SECTION_UNSORTED : defaultCanvas || requestedSection === SECTION_CANVAS ? SECTION_CANVAS : undefined;
     const insertCards = (items: any[], cards: any[]) => items.map(item => {
       if (item.id !== targetColumnId) return item;
@@ -1496,11 +1499,12 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       if (error) throw new Error(error);
       return next;
     });
-    const selectPasted = (ids: string[]) => {
-      if (prependToColumn) return;
+    const selectPasted = (ids: string[], moved = false) => {
+      if (prependToColumn && !moved) return;
       if (targetColumnId) {
-        setSelectedItemIds([]);
-        setNestedSelection?.(makeNestedSelection(targetColumnId, ids));
+        const collapsed = targetColumn?.data.collapsed === true;
+        setSelectedItemIds(collapsed ? [targetColumnId] : []);
+        setNestedSelection?.(collapsed ? null : makeNestedSelection(targetColumnId, ids));
       } else {
         setSelectedItemIds(ids);
         setNestedSelection?.(null);
@@ -1571,7 +1575,6 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
             y: Number.isFinite(item.y) ? item.y : (Number.isFinite(container?.y) ? container.y : 72) + staged
           };
         });
-        if (explicitUnsorted && moved.some((item: any) => item.type === 'arrow')) throw new Error('Arrows cannot be moved into Unsorted.');
         const movedForDestination = (placementSection || forceCanvas)
           ? moved.map((item: any) => ({ ...item, section: placementSection || SECTION_CANVAS }))
           : moved;
@@ -1658,7 +1661,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       }
 
       applyCutMove();
-      selectPasted(packet.entries.map((entry: any) => entry.item.id));
+      selectPasted(packet.entries.map((entry: any) => entry.item.id), true);
       await operationCoordinator.flush();
       function updateClipboardAfterCut() {
         if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) throw new Error(operationCoordinator.error || 'The move is still waiting for the server. The cut items remain in the clipboard.');
@@ -1686,7 +1689,6 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       closeContextMenu?.(); return;
     }
     function assertCopyPlacement(copies: any[]) {
-      if (explicitUnsorted && copies.some((item: any) => item.type === 'arrow')) throw new Error('Arrows cannot be pasted into Unsorted.');
       const destinationIds = new Set<any>(selectSectionItems(destinationItems, SECTION_CANVAS).map(item => item.id));
       const copiedIds = new Set<any>(copies.map((item: any) => item.id));
       if (!targetColumnId && copies.some((item: any) => item.type === 'arrow' && [item.data?.startId, item.data?.endId].some(id => id && !destinationIds.has(id) && !copiedIds.has(id)))) {

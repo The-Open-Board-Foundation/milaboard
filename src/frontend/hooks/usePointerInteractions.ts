@@ -19,7 +19,7 @@ import { normalizeNoteData } from '../../shared/domain/noteContent';
 import { createTodoTask, normalizeTodoDepths, normalizeTodoTasks } from '../../shared/domain/todoContent';
 import { appendDrawingPoint, createDrawingStroke, getDrawingPressure } from '../../shared/domain/drawingStrokes';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections';
-import { canBeColumnCard } from '../../shared/domain/itemTypes';
+import { canBeColumnCard, hasItemCapability } from '../../shared/domain/itemTypes';
 import { keepSectionRenderableArrows } from '../../shared/domain/boardItems';
 import { buildInteractionBoundsIndex, clientToWorld, getItemSize as measureItem, getColumnDropSlot, getTodoDropSlot, insertAtColumnDropSlot, pointerEventSnapshot, type InteractionBounds } from '../features/canvas/interactions/geometry';
 import { restoreCancelledInteraction } from '../features/canvas/interactions/boardState';
@@ -87,9 +87,10 @@ function findUnsortedDragColumn(root: HTMLElement | null, point: { clientX: numb
 }
 
 function canDropAtUnsortedRoot(items: any[], drag: { mixedTargets?: SelectionTarget[]; items: any[] }) {
-  const canMove = (item: any) => item && item.type !== 'arrow' && !item.data?.locked
-    && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
-  return drag.mixedTargets ? items.length === drag.items.length && items.every(canMove) : items.some(canMove);
+  const canMove = (item: any) => item && !item.data?.locked
+    && (itemSection(item) === SECTION_UNSORTED || hasItemCapability(item, 'unsorted'));
+  if (drag.mixedTargets) return items.length === drag.items.length && items.every(canMove);
+  return items.some(canMove) && items.every(item => item.type === 'arrow' || canMove(item));
 }
 
 const avoidTaskIdCollisions = (existingTasks: any, incomingTasks: any) => {
@@ -2455,7 +2456,7 @@ export function usePointerInteractions({
       function dropOnUnsorted() {
         // Dropping onto the Unsorted pill/panel moves the dragged items there
         if (droppedOnUnsorted) {
-          if (activeDrag.mixedTargets && !canDropAtUnsortedRoot(draggedTopItems, activeDrag)) {
+          if (!canDropAtUnsortedRoot(draggedTopItems, activeDrag)) {
             handlePointerCancelRef.current?.();
             return true;
           }
@@ -3091,8 +3092,8 @@ export function usePointerInteractions({
       if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
       const draggedIds = new Set<string>(activeDrag.items.map((item: any) => item.id));
       const draggedItems = resolveDraggedItems(latest.current.itemById, activeDrag);
-      if (!canDropAtUnsortedRoot(draggedItems, activeDrag)) return;
       const column = findUnsortedDragColumn(root, { clientX, clientY }, draggedItems, draggedIds.size, latest.current.itemById);
+      if (!column && !canDropAtUnsortedRoot(draggedItems, activeDrag)) return;
       setDropTargetColumnId(column?.id ?? null, column ? getColumnDropSlot(root, column.id, clientY, draggedIds).index : null);
       activeDrag.lastOverUnsorted = !column;
       setIsDraggingOverUnsorted(!column);
