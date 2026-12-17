@@ -4,7 +4,7 @@ import { getDefaultItemDimensions, NOTE_DEFAULT_WIDTH_GU, NOTE_MIN_WIDTH_GU } fr
 import { createNoteContent } from '../../shared/domain/noteContent';
 import { measureNoteResizeContent } from './noteResize';
 import { BoardTool } from '../../frontend/tools/BoardTool';
-import NoteCard from '../../frontend/features/notes/NoteCard';
+import NoteCard from './NoteCard';
 import { ICON_SIZE } from '../../frontend/lib/uiScale';
 import { NoteToolbarIcon } from '../../frontend/tools/toolbarIcons';
 import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../../frontend/tools/cardConfiguration';

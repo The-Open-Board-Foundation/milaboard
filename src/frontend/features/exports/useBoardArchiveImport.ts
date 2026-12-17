@@ -4,7 +4,7 @@ import { cloneBoardItems, walkBoardItemTree } from '../../../shared/domain/board
 import { MAX_BOARD_REQUEST_BYTES } from '../../../shared/domain/limits';
 import { BOARD_OPERATION_PROTOCOL_HEADER, BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol';
 import { boardAttachmentsPath, boardOperationsPath, boardPath } from '../../../shared/api/routes';
-import { uploadAttachment } from '../files/attachmentTransport';
+import { uploadAttachment } from '../../../cards/file/attachmentTransport';
 import { createId } from '../../../shared/id';
 import type { ConvertedCommentPost } from '../../../shared/domain/milaboardArchive';
 

@@ -3,7 +3,7 @@ import type { DrawStroke } from '../../frontend/tools/cardConfiguration';
 import { getAdaptiveColor, getDrawingColor } from '../../frontend/lib/colors';
 import { getItemDimensions, getSafeItemDimension } from '../../shared/domain/itemGeometry';
 import DrawingStroke from '../../frontend/components/DrawingStroke';
-import AttachedComments from '../../frontend/features/comments/AttachedComments';
+import AttachedComments from '../comment/AttachedComments';
 import { LinkButton, ResizeGrabber } from '../../frontend/tools/shared';
 import type { CardProps } from '../../frontend/tools/cardConfiguration';
 

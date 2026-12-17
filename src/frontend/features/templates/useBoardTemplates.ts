@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BOARD_TEMPLATES, countTemplateCategories, createBoardTemplateItems, type TemplateCategory, type TemplateMetadata } from './boardTemplates';
-import { attachmentBasePath } from '../files/attachmentTransport';
+import { attachmentBasePath } from '../../../cards/file/attachmentTransport';
 import { boardCloneManifestPath, boardPath, boardTemplatesPath } from '../../../shared/api/routes';
 
 type ExtendedCatalog = typeof import('./extendedBoardTemplates').EXTENDED_BOARD_TEMPLATES;

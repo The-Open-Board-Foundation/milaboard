@@ -19,11 +19,11 @@ import { noteToPlainText } from '../../../shared/domain/noteTextExport';
 import { getTodoTaskText } from '../../../shared/domain/todoContent';
 import { getTableCellBold } from '../../../shared/domain/tableTextStyle';
 import { validateTableContent } from '../../../shared/domain/tableContent';
-import { getVisibleLineGeometry, lineTargetRect } from '../lines/lineGeometry';
-import { formatTableCellValue } from '../tables/tableCellFormatting';
-import { getTableCellValue } from '../tables/tableCellValues';
-import { evaluateTableFormulas } from '../tables/tableFormulaEngine';
-import type { TableCell, TableData } from '../tables/tableTypes';
+import { getVisibleLineGeometry, lineTargetRect } from '../../../cards/arrow/lineGeometry';
+import { formatTableCellValue } from '../../../cards/table/tableCellFormatting';
+import { getTableCellValue } from '../../../cards/table/tableCellValues';
+import { evaluateTableFormulas } from '../../../cards/table/tableFormulaEngine';
+import type { TableCell, TableData } from '../../../cards/table/tableTypes';
 import type { Attachment } from '../../tools/toolContext';
 import { getLayoutMedia, type LayoutMedia } from './boardLayoutMedia';
 

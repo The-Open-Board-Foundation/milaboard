@@ -3,7 +3,7 @@ import { MessageSquare } from 'lucide-react';
 import { getDefaultItemDimensions } from '../../shared/domain/itemGeometry';
 import { createCommentContent } from '../../shared/domain/commentContent';
 import { BoardTool } from '../../frontend/tools/BoardTool';
-import CommentCard from '../../frontend/features/comments/CommentCard';
+import CommentCard from './CommentCard';
 import { ICON_SIZE } from '../../frontend/lib/uiScale';
 import { CommentToolbarIcon } from '../../frontend/tools/toolbarIcons';
 import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../../frontend/tools/cardConfiguration';

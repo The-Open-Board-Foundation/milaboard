@@ -1,6 +1,6 @@
 import { validateCommentMessages } from '../../../shared/domain/commentContent';
 import { validateCommentOperation } from '../../../shared/domain/commentOperations';
-import { createStandaloneCommentReplyDraftScope, createAttachedCommentReplyDraftScope } from '../comments/commentReplyDraftScopes';
+import { createStandaloneCommentReplyDraftScope, createAttachedCommentReplyDraftScope } from '../../../cards/comment/commentReplyDraftScopes';
 import { validCommentReplyContent, validCommentReplyDraftMessageId } from '../notes/editorDraftRecovery';
 
 const sameJson = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);

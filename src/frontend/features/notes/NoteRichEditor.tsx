@@ -13,7 +13,7 @@ import { MAX_TABLE_METADATA_TEXT_BYTES } from '../../../shared/domain/tableConte
 import { TODO_TASK_COPY_MIME, TODO_TASK_CUT_MIME } from '../../../shared/domain/clipboardTypes';
 import { getTableCellTextStyle, normalizeTableCellTextStyle } from '../../../shared/domain/tableTextStyle';
 import { getCalloutIcon } from '../../../shared/domain/noteCallout';
-import { flattenTaskPasteSlice } from '../todos/taskPaste';
+import { flattenTaskPasteSlice } from '../../../cards/todo/taskPaste';
 import { NoteContentGuard, sanitizePastedNoteHTML } from './NoteContentGuard';
 import { useNoteEditing } from './useNoteEditing';
 import { useEditorDraftRecovery } from './editorDraftRecovery';

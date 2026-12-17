@@ -2,8 +2,8 @@ import { getBoardTitle } from '../../../shared/domain/containerContent';
 import { getNoteContent, getNoteText } from '../../../shared/domain/noteContent';
 import { getCommentMessageText } from '../../../shared/domain/commentContent';
 import { getLinkCaptionContent } from '../../../shared/domain/linkContent';
-import { getTableCellValue } from '../tables/tableCellValues';
-import { formatTableCellValue } from '../tables/tableCellFormatting';
+import { getTableCellValue } from '../../../cards/table/tableCellValues';
+import { formatTableCellValue } from '../../../cards/table/tableCellFormatting';
 import { compileCanvasSearchQuery } from '../search/canvasSearchQuery';
 import { isLabelableItemType } from '../../../shared/domain/itemLabels';
 

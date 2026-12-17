@@ -24,7 +24,7 @@ import ItemTitleEditor from '../../frontend/features/items/ItemTitleEditor';
 import NoteContentView from '../../frontend/features/notes/NoteContentView';
 import { useLinkCaptionEdit } from '../../frontend/features/items/LinkCaptionEditContext';
 import LinkVideoMedia from './LinkVideoMedia';
-import AttachedComments from '../../frontend/features/comments/AttachedComments';
+import AttachedComments from '../comment/AttachedComments';
 import LinkLabelChips from '../../frontend/features/labels/LinkLabelChips';
 import { useLinkLabelContext } from '../../frontend/features/labels/LabelContext';
 import ItemReactionControl from '../../frontend/features/items/ItemReactionControl';

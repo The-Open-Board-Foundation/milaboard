@@ -7,7 +7,7 @@ import { COLUMN_SKETCH_PADDING, getColumnSketchDimensions } from '../../shared/d
 import { MAX_ITEM_DATA_BYTES } from '../../shared/domain/limits';
 import { validateItemData } from '../../shared/domain/itemValidation';
 import DrawingStroke from '../../frontend/components/DrawingStroke';
-import AttachedComments from '../../frontend/features/comments/AttachedComments';
+import AttachedComments from '../comment/AttachedComments';
 import { DEFAULT_INK_COLOR } from '../../frontend/lib/colors';
 import { ICON_SIZE } from '../../frontend/lib/uiScale';
 import type { CardProps, DrawStroke, ItemData } from '../../frontend/tools/cardConfiguration';

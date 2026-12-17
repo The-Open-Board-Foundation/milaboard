@@ -3,7 +3,7 @@ import { createId } from '../../shared/id';
 import { createTodoTask } from '../../shared/domain/todoContent';
 import { getDefaultItemDimensions } from '../../shared/domain/itemGeometry';
 import { BoardTool } from '../../frontend/tools/BoardTool';
-import { TodoCard } from '../../frontend/features/todos/TodoCard';
+import { TodoCard } from './TodoCard';
 import { TodoToolbarIcon } from '../../frontend/tools/toolbarIcons';
 import type { CardDefinition, CardSidebarDefinition } from '../../frontend/tools/cardConfiguration';
 import { TodoEditingSidebar, TodoSelectedSidebar } from './todoViews';

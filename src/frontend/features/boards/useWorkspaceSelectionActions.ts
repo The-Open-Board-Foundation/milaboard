@@ -3,7 +3,7 @@ import { canBeColumnCard } from '../../../shared/domain/itemTypes';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../shared/domain/itemSections';
 import { MAX_BOARD_ITEMS } from '../../../shared/domain/limits';
 import { planLineConnections } from '../../../shared/domain/lineConnections';
-import { applyLegacyLineCurves, captureLegacyLineCurves } from '../lines/legacyLineCurves';
+import { applyLegacyLineCurves, captureLegacyLineCurves } from '../../../cards/arrow/legacyLineCurves';
 import type { MoveItemEntry } from './useMoveToBoard';
 
 import { getNestedCardIds } from './nestedSelection';

@@ -9,7 +9,7 @@ import { applyPasteStyle, getItemPasteStyle, hasPasteStyleChange, isValidItemPas
 import { getItemSize } from '../canvas/interactions/geometry';
 import { api } from '../../lib/api';
 import { collectBoardCardIds } from './cloneIntents';
-import { pairNonemptyCommentClones } from '../comments/commentCloneIntents';
+import { pairNonemptyCommentClones } from '../../../cards/comment/commentCloneIntents';
 import { pairLabeledLinkClones } from '../labels/labelCloneIntents';
 import { hasMentionOccurrencesInCloneTree, pairMentionCloneItems } from './mentionCloneIntents';
 import { buildMentionCloneContextMap } from '../../../shared/domain/mentionClone';
@@ -27,10 +27,10 @@ import { validateImportedItems, validateItemData } from '../../../shared/domain/
 import { isSafeCrossOwnerLabelCopyItem } from '../../../shared/domain/crossOwnerLabelCopy';
 import { isSafeCrossOwnerTodoCopyItem } from '../../../shared/domain/todoSharedClone';
 import { isValidTodoSharedCloneSource } from './todoSharedCloneIntents';
-import { isRasterImageMime } from '../files/rasterImageUtils';
+import { isRasterImageMime } from '../../../cards/file/rasterImageUtils';
 import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from '../../../cards/link/linkPreviewMetadata';
 import { pairTodoAssignmentClones } from './taskAssignmentCloneIntents';
-import { enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../comments/commentReplyDraftScopes';
+import { enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../../../cards/comment/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../notes/editorDraftRecovery';
 import { boardPathFor, linkPreviewPath } from '../../../shared/api/routes';
 

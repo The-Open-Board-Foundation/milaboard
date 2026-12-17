@@ -1,4 +1,4 @@
-import { attachmentDownloadUrl } from '../files/attachmentTransport';
+import { attachmentDownloadUrl } from '../../../cards/file/attachmentTransport';
 import type { Attachment } from '../../tools/toolContext';
 
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);

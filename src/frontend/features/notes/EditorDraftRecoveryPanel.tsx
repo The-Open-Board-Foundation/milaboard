@@ -3,7 +3,7 @@ import { Button, EmptyState } from '@the-open-board-foundation/milaboard-design/
 import { useEffect, useMemo, useState } from 'react';
 import { useEditorDraftRecovery } from './editorDraftRecovery';
 import { getNoteText } from '../../../shared/domain/noteContent';
-import { commentReplyDraftScopeKey, enumerateCommentReplyDraftScopes } from '../comments/commentReplyDraftScopes';
+import { commentReplyDraftScopeKey, enumerateCommentReplyDraftScopes } from '../../../cards/comment/commentReplyDraftScopes';
 import { validCommentReplyDraftScope } from './editorDraftRecovery';
 import { useNoteEditing } from './useNoteEditing';
 import { ICON_SIZE } from '../../lib/uiScale';

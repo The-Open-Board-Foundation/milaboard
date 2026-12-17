@@ -1,9 +1,9 @@
 import { useContext, useRef } from 'react';
 import { getGridImageFrameRatio } from '../../shared/domain/fileImageFrame';
 import { getItemDimensions } from '../../shared/domain/itemGeometry';
-import { FileCardActionsContext } from '../../frontend/features/files/FileCardActionsContext';
+import { FileCardActionsContext } from './FileCardActionsContext';
 import { Captions } from 'lucide-react';
-import { FileCard } from '../../frontend/features/files/FileCard';
+import { FileCard } from './FileCard';
 import { ContextMenuDivider, ContextMenuRow } from '../../frontend/components/ContextMenuPrimitives';
 import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, LockActionRow, RenameActionRow } from '../../frontend/components/ContextMenuActionRows';
 import SidebarActionControl from '../../frontend/components/SidebarActionControl';

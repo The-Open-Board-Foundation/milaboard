@@ -11,12 +11,12 @@ const CONTENT_COLOR_FILES = new Set([
   'components/DrawingToolbar.tsx', 'components/DrawingStroke.tsx', 'components/DrawingEraser.tsx',
   'components/DrawingSelection.tsx', 'components/BoardCanvas.tsx', 'components/BoardContextMenu.tsx',
   'components/Sidebar.tsx', 'features/settings/SettingsPanelParts.tsx', 'components/LandingPage.tsx',
-  'features/colors/ColorSwatchCard.tsx', 'features/items/ItemColorControl.tsx',
+  'cards/color/ColorSwatchCard.tsx', 'features/items/ItemColorControl.tsx',
   'features/labels/LabelRowActions.tsx', 'features/labels/LinkLabelChips.tsx', 'features/labels/LinkLabelsControl.tsx',
-  'features/lines/LineLabel.tsx', 'features/tables/TableCellToolbar.tsx', 'features/documents/DocumentCard.tsx',
+  'cards/arrow/LineLabel.tsx', 'cards/table/TableCellToolbar.tsx', 'cards/document/DocumentCard.tsx',
   'features/notes/noteMarkStyles.ts', 'features/notes/TextMarkPalette.tsx', 'features/notes/NoteBoardLinkNodeView.tsx',
-  'features/notes/NoteContentView.tsx', 'features/notes/NoteCard.tsx', 'features/notes/SyncedNoteLocationsPopup.tsx',
-  'features/files/PdfCanvasPreview.tsx', 'features/comments/CommentCard.tsx', 'tools/color/colorTool.tsx'
+  'features/notes/NoteContentView.tsx', 'cards/note/NoteCard.tsx', 'cards/note/SyncedNoteLocationsPopup.tsx',
+  'cards/file/PdfCanvasPreview.tsx', 'cards/comment/CommentCard.tsx', 'cards/color/tool.tsx'
 ]);
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/;
 const SCALE = String.raw`calc\([0-9.]+px ?\* ?var\(--mila-ui-scale(?:,1)?\)\)`;
@@ -39,7 +39,7 @@ function walk(dir: string) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) { walk(path); continue; }
     if (!/\.(tsx?|css)$/.test(name)) continue;
-    const rel = path.slice(ROOT.length + 1);
+    const rel = path.replace(/^src\/(?:frontend\/)?/, '');
     if (rel.startsWith('exports/') || rel.includes('/exports/')) continue;
     readFileSync(path, 'utf8').split('\n').forEach((line, index) => {
       if (rel === 'styles.css' && /^\s*--mila-[\w-]+:\s*#[0-9a-fA-F]{3,8};/.test(line)) return;
@@ -51,6 +51,7 @@ function walk(dir: string) {
 }
 
 walk(ROOT);
+walk('src/cards');
 if (bad.length) {
   console.error(`Theme violations found. Colors and layout values must come from styles.css.\n${bad.join('\n')}`);
   process.exit(1);

@@ -143,14 +143,14 @@ export default defineConfig(({ mode }) => {
               assign('board-copy', staticModules('/features/boards/useBoardCopyCommands.ts'));
               assign('workspace-keyboard', staticModules('/frontend/hooks/useBoardKeyboardShortcuts.ts'));
               assign('workspace-keyboard', staticModules('/frontend/hooks/useBoardUtilityShortcuts.ts'));
-              assign('workspace-keyboard', staticModules('/features/columns/useKeyboardRowReorder.ts'));
+              assign('workspace-keyboard', staticModules('/cards/column/useKeyboardRowReorder.ts'));
               assign('workspace-selection', staticModules('/features/boards/useWorkspaceSelectionActions.ts'));
               assign('workspace-draft-recovery', staticModules('/features/notes/EditorDraftRecoveryContext.tsx'));
               assign('workspace-board-state', staticModules('/frontend/hooks/useBoardData.ts'));
               assign('workspace-board-state', staticModules('/features/trash/useBoardTrash.ts'));
               assign('workspace-board-state', staticModules('/features/templates/useBoardTemplates.ts'));
               assign('workspace-navigation', staticModules('/features/search/useSearchNavigation.ts'));
-              assign('workspace-navigation', staticModules('/features/files/useFilePreviewNavigation.ts'));
+              assign('workspace-navigation', staticModules('/cards/file/useFilePreviewNavigation.ts'));
               assign('pdf-compression', staticModules('/node_modules/browserify-zlib/lib/index.js'));
               assign('pdf-compression', staticModules('/node_modules/brotli/decompress.js'));
               assign('pdf-font-engine', staticModules('/node_modules/fontkit/dist/browser-module.mjs'));

@@ -9,7 +9,7 @@ import { getSetEditing, getUpdateItemData } from '../../frontend/tools/toolConte
 import { useNestedBlankLinkEntry } from './useNestedBlankLinkEntry';
 import { LinkCardView } from './linkViews';
 import { ResizeGrabber } from '../../frontend/tools/shared';
-import AttachedComments from '../../frontend/features/comments/AttachedComments';
+import AttachedComments from '../comment/AttachedComments';
 
 const MAX_MAP_INPUT_LENGTH = 2048;
 const COLUMN_MAP_PROMPT = 'Paste a link from Google Maps';

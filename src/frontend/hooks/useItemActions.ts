@@ -1,4 +1,4 @@
-import { captureLegacyLineCurves, applyLegacyLineCurves } from '../features/lines/legacyLineCurves';
+import { captureLegacyLineCurves, applyLegacyLineCurves } from '../../cards/arrow/legacyLineCurves';
 import { toolRegistry, resolveDropSpec } from '../tools/registry';
 import { createId } from '../../shared/id';
 import { groupItemsIntoColumn } from '../../shared/domain/boardItems';
@@ -7,8 +7,8 @@ import { canBeColumnCard } from '../../shared/domain/itemTypes';
 import { SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections';
 import { findBoardReference, getAvailableBoardReferenceId } from '../lib/boardReferences';
 import { getItemSize as measureItem } from '../features/canvas/interactions/geometry';
-import { createDefaultLineGeometry } from '../features/lines/defaultLineGeometry';
-import { enumerateCommentReplyDraftScopesForItem, checkCommentDraftScopeChange } from '../features/comments/commentReplyDraftScopes';
+import { createDefaultLineGeometry } from '../../cards/arrow/defaultLineGeometry';
+import { enumerateCommentReplyDraftScopesForItem, checkCommentDraftScopeChange } from '../../cards/comment/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../features/notes/editorDraftRecovery';
 import { selectBoardAutoColor } from '../../shared/domain/boardAutoColor';
 

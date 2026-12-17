@@ -1,7 +1,7 @@
-import TableCellToolbar from '../../frontend/features/tables/TableCellToolbar';
-import TableMetadataToolbar from '../../frontend/features/tables/TableMetadataToolbar';
+import TableCellToolbar from './TableCellToolbar';
+import TableMetadataToolbar from './TableMetadataToolbar';
 import TablePreview from './TablePreview';
-import LazyTableCardRenderer from '../../frontend/features/tables/LazyTableCard';
+import LazyTableCardRenderer from './LazyTableCard';
 import SidebarMoreIcon from '../../frontend/components/SidebarMoreIcon';
 import { NoteToolbarPopupScope } from '../../frontend/features/notes/NoteToolbarPopupScope';
 import { useDismissNoteToolbarPopup } from '../../frontend/features/notes/noteToolbarPopups';

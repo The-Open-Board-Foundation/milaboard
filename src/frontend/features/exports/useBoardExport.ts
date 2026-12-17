@@ -1,6 +1,6 @@
 import { getBoardTitle } from '../../../shared/domain/containerContent';
 import { collectFileAttachmentIds } from '../../../shared/domain/attachmentReferences';
-import { attachmentBasePath } from '../files/attachmentTransport';
+import { attachmentBasePath } from '../../../cards/file/attachmentTransport';
 import { createBoardAttachmentArchive } from './boardAttachmentArchive';
 import { api } from '../../lib/api';
 import { useCallback, useEffect, useRef, useState } from 'react';

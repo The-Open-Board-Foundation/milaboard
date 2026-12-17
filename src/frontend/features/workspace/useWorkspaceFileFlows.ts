@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { attachmentDownloadUrl } from '../files/attachmentTransport';
+import { attachmentDownloadUrl } from '../../../cards/file/attachmentTransport';
 import { getFilePreviewPath } from '../../lib/routes';
 
 export function useWorkspaceFileFlows({ boardAttachmentPath, boardAttachments, closeContextMenu, setItemActionNotice }: any) {

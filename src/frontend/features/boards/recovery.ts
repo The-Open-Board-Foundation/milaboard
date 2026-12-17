@@ -12,7 +12,7 @@ import { validateLabelCloneOperation } from '../../../shared/domain/labelClone';
 import { validateTrashRestoreOperation } from '../../../shared/domain/trashRestore';
 import { COLUMN_CONVERSION_OPERATION, validateColumnConversion } from '../../../shared/domain/columnConversion';
 import { validateTableContent } from '../../../shared/domain/tableContent';
-import { collectNonemptyCommentIds, isValidCommentCloneSources, isValidCommentCloneSource, sameCommentCloneSource } from '../comments/commentCloneIntents';
+import { collectNonemptyCommentIds, isValidCommentCloneSources, isValidCommentCloneSource, sameCommentCloneSource } from '../../../cards/comment/commentCloneIntents';
 import {
   collectLabelCloneTargetIds, findLabeledItem, isValidLabelCloneSource,
   isValidLabelCloneSourceForDestination, sameLabelCloneSource

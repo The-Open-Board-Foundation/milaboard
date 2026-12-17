@@ -7,10 +7,10 @@ import SidebarActionControl from '../../components/SidebarActionControl';
 import ContextMenuSurface from '../../components/ContextMenuSurface';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
-import TaskListTitleButton from '../todos/TaskListTitleButton';
+import TaskListTitleButton from '../../../cards/todo/TaskListTitleButton';
 import TextMarkPalette from './TextMarkPalette';
 import { uiPx, ICON_SIZE } from '../../lib/uiScale';
-import DocumentInsertMenu from '../documents/DocumentInsertMenu';
+import DocumentInsertMenu from '../../../cards/document/DocumentInsertMenu';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 
 import NoteToolbarMore from './NoteToolbarMore';

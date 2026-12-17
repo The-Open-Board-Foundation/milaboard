@@ -1,12 +1,12 @@
-import { tableCellBackground } from '../../frontend/features/tables/tableCellBackground';
+import { tableCellBackground } from './tableCellBackground';
 import type { ToolContext, ToolItem } from '../../frontend/tools/cardConfiguration';
-import type { TableColumn, TableData, TableRow } from '../../frontend/features/tables/tableTypes';
-import { formatTableCellValue } from '../../frontend/features/tables/tableCellFormatting';
+import type { TableColumn, TableData, TableRow } from './tableTypes';
+import { formatTableCellValue } from './tableCellFormatting';
 import { getTableDimensions, TABLE_DEFAULT_ROW_HEIGHT, validateTableContent } from '../../shared/domain/tableContent';
-import { getTableCellPresentation } from '../../frontend/features/tables/tableCellPresentation';
+import { getTableCellPresentation } from './tableCellPresentation';
 import NoteContentView from '../../frontend/features/notes/NoteContentView';
-import useTableFormulaValues from '../../frontend/features/tables/useTableFormulaValues';
-import '../../frontend/features/tables/tables.css';
+import useTableFormulaValues from './useTableFormulaValues';
+import './tables.css';
 import { resolveTableLocale } from '../../shared/domain/tableLocale';
 import { getTrashTablePreviewScale } from '../../frontend/features/trash/trashTablePreviewScale';
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CommentComposer } from '../comments/CommentParts';
+import { CommentComposer } from '../../../cards/comment/CommentParts';
 import { ownerPreviewCommentTargetKey, ownerPreviewCommentTargetScope } from './ownerPreviewCommentTarget';
 import {
   clearOwnerPreviewEditFlight,

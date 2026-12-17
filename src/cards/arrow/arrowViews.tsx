@@ -3,8 +3,8 @@ import { getItemDimensions as getSavedItemDimensions } from '../../frontend/lib/
 import { getLineStyle } from '../../shared/domain/lineStyle';
 import { getLineControlPoint } from '../../shared/domain/lineCurve';
 import { resolveLineEndpoint } from '../../shared/domain/lineEndpoints';
-import LineLabel from '../../frontend/features/lines/LineLabel';
-import { getVisibleLineGeometry, lineTargetRect } from '../../frontend/features/lines/lineGeometry';
+import LineLabel from './LineLabel';
+import { getVisibleLineGeometry, lineTargetRect } from './lineGeometry';
 import type { CardPointerEvent, CardProps, ToolItem, ItemData } from '../../frontend/tools/cardConfiguration';
 
 const positiveScaleOr1 = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 1);

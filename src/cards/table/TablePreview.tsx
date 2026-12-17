@@ -1,10 +1,10 @@
-import { tableCellBackground } from '../../frontend/features/tables/tableCellBackground';
+import { tableCellBackground } from './tableCellBackground';
 import type { ToolContext, ToolItem } from '../../frontend/tools/cardConfiguration';
-import type { TableColumn, TableRow } from '../../frontend/features/tables/tableTypes';
+import type { TableColumn, TableRow } from './tableTypes';
 import { lazy, Suspense } from 'react';
 import { getTableDimensions } from '../../shared/domain/tableContent';
-import { getTableColumnScale, getTableFrameInset } from '../../frontend/features/tables/tableDisplayGeometry';
-import '../../frontend/features/tables/tables.css';
+import { getTableColumnScale, getTableFrameInset } from './tableDisplayGeometry';
+import './tables.css';
 
 
 

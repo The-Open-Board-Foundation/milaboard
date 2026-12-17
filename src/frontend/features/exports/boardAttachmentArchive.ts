@@ -1,5 +1,5 @@
 import { collectAttachmentReferences } from '../../../shared/domain/attachmentReferences';
-import { attachmentDownloadUrl } from '../files/attachmentTransport';
+import { attachmentDownloadUrl } from '../../../cards/file/attachmentTransport';
 
 export const MAX_ATTACHMENT_ARCHIVE_FILES = 500;
 export const MAX_ATTACHMENT_ARCHIVE_BYTES = 250 * 1024 * 1024;

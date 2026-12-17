@@ -3,7 +3,7 @@ import { resolveNestedCommandSelection } from '../boards/nestedSelectionCommands
 import { getNestedCardIds } from '../boards/nestedSelection';
 import { useMemo } from 'react';
 import { isDocumentDetailView } from '../../../shared/domain/documentContent';
-import { isRasterImageMime } from '../files/rasterImageUtils';
+import { isRasterImageMime } from '../../../cards/file/rasterImageUtils';
 import { isLabelableItemType } from '../../../shared/domain/itemLabels';
 import { useItemPresentationRevision } from '../items/ItemPresentationActionsContext';
 import { itemPresentationKeyMatchesScope } from '../items/itemPresentationKeys';

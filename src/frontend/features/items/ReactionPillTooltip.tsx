@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { createPortal } from 'react-dom';
-import { useTaskAssigneeRoster } from '../todos/useTaskAssigneeRoster';
+import { useTaskAssigneeRoster } from '../../../cards/todo/useTaskAssigneeRoster';
 import { formatReactionNames, getReactionTooltipParts } from './reactionTooltipText';
 
 export default function ReactionPillTooltip({ userIds, count, actorId, children }: any) {

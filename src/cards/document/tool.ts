@@ -4,7 +4,7 @@ import { FileText } from 'lucide-react';
 import { getDefaultItemDimensions } from '../../shared/domain/itemGeometry';
 import { createNoteContent } from '../../shared/domain/noteContent';
 import { BoardTool } from '../../frontend/tools/BoardTool';
-import DocumentCard from '../../frontend/features/documents/DocumentCard';
+import DocumentCard from './DocumentCard';
 import { ICON_SIZE } from '../../frontend/lib/uiScale';
 import type { CardToolbarActivation, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../../frontend/tools/cardConfiguration';
 import { DocumentSelectedSidebar, DocumentEditingSidebar } from './documentViews';

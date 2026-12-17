@@ -3,7 +3,7 @@ import { createElement, useEffect, useMemo, useRef, useState, type ChangeEvent, 
 import { createPortal } from 'react-dom';
 import { BOARD_PICKER_COLORS, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle, resolveBoardCoverImageUrl } from '../../shared/domain/containerContent';
 import { createId } from '../../shared/id';
-import { uploadAttachment } from '../../frontend/features/files/attachmentTransport';
+import { uploadAttachment } from '../file/attachmentTransport';
 import { generateDualColorList } from '../../shared/domain/boardAutoColor';
 import { getDefaultBoardColorPalette, isValidBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette';
 import { getItemDimensions } from '../../shared/domain/itemGeometry';

@@ -2,9 +2,9 @@ import { getBoardTitle, getColumnTitle } from '../../../shared/domain/containerC
 import { itemSection, SECTION_CANVAS } from '../../../shared/domain/itemSections';
 import { getTodoTaskText } from '../../../shared/domain/todoContent';
 import { markdownLink, noteToMarkdown, noteToPlainText, escapeMarkdownText } from '../../../shared/domain/noteTextExport';
-import { evaluateTableFormulas } from '../tables/tableFormulaEngine';
-import { getTableCellValue } from '../tables/tableCellValues';
-import { formatTableCellValue } from '../tables/tableCellFormatting';
+import { evaluateTableFormulas } from '../../../cards/table/tableFormulaEngine';
+import { getTableCellValue } from '../../../cards/table/tableCellValues';
+import { formatTableCellValue } from '../../../cards/table/tableCellFormatting';
 import { getColorSwatchValueText } from '../../../shared/domain/itemText';
 import { getLinkCaptionContent, hasLinkCaption } from '../../../shared/domain/linkContent';
 import { MAX_EXPORT_OUTPUT_BYTES } from './collectExportBoards';

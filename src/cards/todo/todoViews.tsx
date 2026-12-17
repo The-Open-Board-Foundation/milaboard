@@ -3,7 +3,7 @@ import SidebarActionControl from '../../frontend/components/SidebarActionControl
 import SidebarMoreIcon from '../../frontend/components/SidebarMoreIcon';
 import { NoteToolbarPopupScope } from '../../frontend/features/notes/NoteToolbarPopupScope';
 import { useDismissNoteToolbarPopup } from '../../frontend/features/notes/noteToolbarPopups';
-import TaskListTitleButton from '../../frontend/features/todos/TaskListTitleButton';
+import TaskListTitleButton from './TaskListTitleButton';
 import type { CardSidebarSlots } from '../../frontend/tools/cardConfiguration';
 
 function TodoSelectedControls({ slots }: { slots: CardSidebarSlots }) {

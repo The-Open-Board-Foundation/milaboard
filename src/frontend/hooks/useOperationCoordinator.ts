@@ -29,11 +29,11 @@ import {
   applyAuthoritativeCommentMessages,
   collectAuthoritativeCommentCreators,
   collectAuthoritativeCommentMessages
-} from '../features/comments/commentMessages';
+} from '../../cards/comment/commentMessages';
 import {
   collectNonemptyCommentIds, findCommentThread, isValidCommentCloneSource, pruneCommentCloneSources,
   sameCommentCloneSource
-} from '../features/comments/commentCloneIntents';
+} from '../../cards/comment/commentCloneIntents';
 import {
   collectLabelCloneTargetIds, findLabeledItem, findLabeledItemPlacement,
   isValidLabelCloneSourceForDestination, pruneLabelCloneSources, sameLabelCloneSource
@@ -59,7 +59,7 @@ import {
   mergeProjectedBoardReferenceMetadata
 } from '../features/boards/boardReferenceMetadata';
 import { prepareServerItemCommand } from '../features/boards/serverItemCommands';
-import { commentReplyDraftScopeKey, enumerateCommentReplyDraftScopes } from '../features/comments/commentReplyDraftScopes';
+import { commentReplyDraftScopeKey, enumerateCommentReplyDraftScopes } from '../../cards/comment/commentReplyDraftScopes';
 import { boardCloneManifestPath, boardOperationsPath, boardPath, boardPathFor, quickNoteTransferPath, sharedBoardPath } from '../../shared/api/routes';
 import { NOTE_CONVERT_TYPE_OPERATION } from '../../shared/domain/operationTypes';
 

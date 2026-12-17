@@ -2,7 +2,7 @@ import { Palette } from 'lucide-react';
 import { createColorSwatchCaption, createColorSwatchData, getColorSwatchHex, isValidColorSwatchData, normalizeColorSwatchColor, parseColorSwatchValue } from '../../shared/domain/colorSwatch';
 import { getColorResizeData } from './colorResize';
 import { BoardTool } from '../../frontend/tools/BoardTool';
-import ColorSwatchCard from '../../frontend/features/colors/ColorSwatchCard';
+import ColorSwatchCard from './ColorSwatchCard';
 import { ICON_SIZE } from '../../frontend/lib/uiScale';
 import type { CardDefinition, CardSidebarDefinition, ToolItem } from '../../frontend/tools/cardConfiguration';
 
