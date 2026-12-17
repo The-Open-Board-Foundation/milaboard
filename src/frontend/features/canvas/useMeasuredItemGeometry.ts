@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { getColumnCardContentWidth, getItemDimensions as getSavedItemDimensions } from '../../../shared/domain/itemGeometry';
+import { type GeometryAttachments, getColumnCardContentWidth, getItemDimensions as getSavedItemDimensions } from '../../../shared/domain/itemGeometry';
 import { getColumnContentHeight, getColumnRowGeometry } from '../../../shared/domain/columnCardGeometry';
 import { getNoteContent } from '../../../shared/domain/noteContent';
 import { getDocumentContent, isDocumentDetailView } from '../../../shared/domain/documentContent';
@@ -299,17 +299,17 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
   };
 };
 
-function createUnmeasuredDimensionResolver(interfaceScale: number) {
+function createUnmeasuredDimensionResolver(interfaceScale: number, attachments?: GeometryAttachments) {
   const columnSizes = new WeakMap<object, ReturnType<typeof getSavedItemDimensions>>();
   return (item: any, fallbackSize: number) => {
-    const size = getSavedItemDimensions(item, fallbackSize, interfaceScale);
+    const size = getSavedItemDimensions(item, fallbackSize, interfaceScale, attachments);
     const data = item?.data;
     if (item?.type !== 'column' || data?.collapsed || !Array.isArray(data?.cards) || !data.cards.length) return size;
 
     const cached = columnSizes.get(data);
     if (cached) return cached;
     const rowWidth = getColumnCardContentWidth(size.width);
-    const rowsHeight = data.cards.reduce((sum: number, card: any) => sum + getColumnRowGeometry(card, rowWidth, interfaceScale).height, 0);
+    const rowsHeight = data.cards.reduce((sum: number, card: any) => sum + getColumnRowGeometry(card, rowWidth, interfaceScale, attachments).height, 0);
     const height = Math.max(size.height, getColumnContentHeight(rowsHeight, data.cards.length));
     const estimate = { ...size, height };
     columnSizes.set(data, estimate);
@@ -321,7 +321,7 @@ function createUnmeasuredDimensionResolver(interfaceScale: number) {
  * Keep observed content bounds in a store scoped to one board identity.
  * Coordinates and non-layout data do not invalidate a measurement.
  */
-export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interfaceScale = 1, trackOverlap = true) => {
+export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interfaceScale = 1, trackOverlap = true, attachments?: GeometryAttachments) => {
   const store = useMemo(() => createMeasuredGeometryStore(boardKey, interfaceScale), [boardKey, interfaceScale]);
   const geometryVersion = useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
   const sizes = useMemo(() => store.getDimensionsSnapshot(geometryVersion), [store, geometryVersion]);
@@ -330,7 +330,7 @@ export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interf
     store.retainItems(items);
   }, [items, store]);
 
-  const getUnmeasuredDimensions = useMemo(() => createUnmeasuredDimensionResolver(interfaceScale), [interfaceScale]);
+  const getUnmeasuredDimensions = useMemo(() => createUnmeasuredDimensionResolver(interfaceScale, attachments), [interfaceScale, attachments]);
   const resolveDimensions = useMemo(() => (item: any, measured: ReturnType<typeof buildMeasurement> | undefined, fallbackSize = 120) => {
     if (!measured || measured.type !== item?.type || measured.signature !== getMeasuredItemLayoutSignature(item, interfaceScale)) {
       return getUnmeasuredDimensions(item, fallbackSize);

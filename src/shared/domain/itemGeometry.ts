@@ -1,3 +1,4 @@
+import { isRasterImageMime } from './rasterImageMime';
 import { getFileImageFrameRatio } from './fileImageFrame';
 interface GeometryData { [key: string]: unknown; type?: string; width?: number; height?: number; widthGU?: number; minHeight?: number; minHeightGU?: number; maxHeightGU?: number; autoHeight?: boolean; imageAspectRatio?: number; imageFrameAspectRatio?: number; originalWidth?: number; originalHeight?: number; scaleStrokes?: boolean; collapsed?: boolean; media?: { width?: number; height?: number }; displayMode?: string }
 
@@ -25,8 +26,13 @@ export const DEFAULT_ITEM_DIMENSIONS: Record<string, { width: number; height: nu
 
 export const FILE_ICON_DIMENSIONS = Object.freeze({ width: 98, height: 157 });
 export const FILE_ROW_DIMENSIONS = Object.freeze({ width: 338, height: 102 });
-export const isOrdinaryFile = (data: GeometryData) =>
-  typeof data.attachmentId === 'string' && !getFileImageFrameRatio(data);
+export type GeometryAttachments = Record<string, { mimeType?: unknown }>;
+export const isOrdinaryFile = (data: GeometryData, attachments?: GeometryAttachments) => {
+  if (typeof data.attachmentId !== 'string') return false;
+  const mimeType = attachments?.[data.attachmentId]?.mimeType ?? data.mimeType;
+  // Preserve saved dimensions until the attachment type is known.
+  return typeof mimeType === 'string' && mimeType.length > 0 && !isRasterImageMime(mimeType);
+};
 
 export const COMMENT_COLLAPSED_DIMENSIONS = Object.freeze({ width: 19, height: 23 });
 
@@ -121,11 +127,11 @@ const getItemGeometryData = (item: string | { type?: string; data?: GeometryData
   data: typeof item === 'object' && item !== null ? (('data' in item && item.data) || item) as GeometryData : {}
 });
 
-export const getItemDimensions = (item: string | { type?: string; data?: GeometryData } | GeometryData, fallbackSize = 120, interfaceScale = 1) => {
+export const getItemDimensions = (item: string | { type?: string; data?: GeometryData } | GeometryData, fallbackSize = 120, interfaceScale = 1, attachments?: GeometryAttachments) => {
   const { type, data } = getItemGeometryData(item);
   const safeFallbackSize = getSafeItemDimension(fallbackSize, 120);
   const fallback = DEFAULT_ITEM_DIMENSIONS[type || ''] || { width: safeFallbackSize, height: safeFallbackSize };
-  if (type === 'file' && isOrdinaryFile(data)) {
+  if (type === 'file' && isOrdinaryFile(data, attachments)) {
     return typeof item === 'object' && 'section' in item && item.section === 'unsorted'
       ? FILE_ROW_DIMENSIONS : FILE_ICON_DIMENSIONS;
   }

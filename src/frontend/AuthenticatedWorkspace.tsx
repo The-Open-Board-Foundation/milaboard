@@ -1475,7 +1475,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     geometryVersion,
     hasCurrentMeasurement
   } = useMeasuredItemGeometry(geometryBoardKey, items, interfaceScale,
-    userSettings.preventOverlap === true && !isReadOnly);
+    userSettings.preventOverlap === true && !isReadOnly, coordinatorBoard?.payload?.attachments);
   useLayoutEffect(() => { markLocalLayoutChangesRef.current = markLocalLayoutChanges; }, [markLocalLayoutChanges]);
   useLayoutEffect(() => {
     geometryDimensionsRef.current = getItemDimensions;

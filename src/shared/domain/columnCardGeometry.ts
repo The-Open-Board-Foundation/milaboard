@@ -1,5 +1,5 @@
 import {
-  COLUMN_CARD_GAP, COLUMN_CARD_INSET, COLUMN_HEADER_HEIGHT, FILE_ROW_DIMENSIONS, isOrdinaryFile, getItemDimensions, getSafeItemDimension
+  COLUMN_CARD_GAP, COLUMN_CARD_INSET, COLUMN_HEADER_HEIGHT, FILE_ROW_DIMENSIONS, type GeometryAttachments, isOrdinaryFile, getItemDimensions, getSafeItemDimension
 } from './itemGeometry';
 import { isDocumentDetailView } from './documentContent';
 
@@ -39,13 +39,13 @@ export type ColumnRowGeometry = {
 type ColumnChild = { type?: string; data?: Record<string, unknown> };
 
 /** Estimate a row at its displayed width before text or media can be measured. */
-export function getColumnRowGeometry(card: ColumnChild, rowWidth: number, interfaceScale = 1): ColumnRowGeometry {
+export function getColumnRowGeometry(card: ColumnChild, rowWidth: number, interfaceScale = 1, attachments?: GeometryAttachments): ColumnRowGeometry {
   const { type, data = {} } = card;
-  const saved = getItemDimensions(card, 120, interfaceScale);
+  const saved = getItemDimensions(card, 120, interfaceScale, attachments);
   if (type === 'board' || type === 'shortcut' || (type === 'document' && !isDocumentDetailView(data))) {
     return { width: rowWidth, height: 92 };
   }
-  if (type === 'file' && isOrdinaryFile(data)) return { width: rowWidth, height: FILE_ROW_DIMENSIONS.height };
+  if (type === 'file' && isOrdinaryFile(data, attachments)) return { width: rowWidth, height: FILE_ROW_DIMENSIONS.height };
   if (type === 'link' && !data.url && !data.mapLocation) return { width: rowWidth, height: 70 };
   if (type === 'note' || type === 'todo') return { width: rowWidth, height: Math.max(72, saved.height) };
   if (type === 'table') return { width: rowWidth, height: saved.height + 2 * COLUMN_CARD_FRAME };

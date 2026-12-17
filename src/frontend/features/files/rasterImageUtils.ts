@@ -1,9 +1,5 @@
-export const RASTER_MIME_TYPES = new Set<string>(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-
-export const isRasterImageMime = (value: unknown) => {
-  if (typeof value !== 'string') return false;
-  return RASTER_MIME_TYPES.has(value.split(';', 1)[0].trim().toLowerCase());
-};
+import { RASTER_MIME_TYPES } from '../../../shared/domain/rasterImageMime';
+export { RASTER_MIME_TYPES, isRasterImageMime } from '../../../shared/domain/rasterImageMime';
 
 export const sniffRasterMime = (bytes: Uint8Array) => {
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47

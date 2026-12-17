@@ -176,8 +176,8 @@ export async function createLayoutScene(ctx: CanvasRenderingContext2D, items: It
   const indexed = new Map<string, LayoutCard>();
   const layoutCard = async (item: Item, x: number, y: number, rowWidth?: number): Promise<LayoutCard> => {
     await checkpoint();
-    const columnRow = rowWidth === undefined ? undefined : getColumnRowGeometry(item, rowWidth);
-    const dimensions = columnRow ?? getItemDimensions(item);
+    const columnRow = rowWidth === undefined ? undefined : getColumnRowGeometry(item, rowWidth, 1, attachments);
+    const dimensions = columnRow ?? getItemDimensions(item, 120, 1, attachments);
     const { width } = dimensions;
     const swatchFrame = columnRow?.swatch;
     const textPadding = swatchFrame ? Math.min(COLUMN_SWATCH_PADDING, swatchFrame.mediaWidth * 0.12) : CARD_PADDING;
@@ -203,7 +203,7 @@ export async function createLayoutScene(ctx: CanvasRenderingContext2D, items: It
     const mediaHeight = swatchFrame?.mediaHeight ?? (
       nodeKind ? Math.min(width, columnRow ? 44 : 98) : swatch ? Math.max(32, dimensions.height - textHeight - 20)
         : fileFrameRatio ? width / fileFrameRatio
-        : media && item.type === 'file' ? dimensions.height * (width / getItemDimensions(item).width)
+        : media && item.type === 'file' ? dimensions.height * (width / getItemDimensions(item, 120, 1, attachments).width)
         : media ? Math.max(55, dimensions.height - textHeight - 20) : 0
     );
     let contentHeight = (textHeight ? textHeight + CARD_PADDING * 2 : 0) + mediaHeight;
