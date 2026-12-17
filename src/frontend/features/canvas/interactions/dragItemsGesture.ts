@@ -161,7 +161,7 @@ export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commen
       startY: e.clientY,
       startWorld: originWorld,
       items: draggedItemsData,
-      itemSnapshots: candidates,
+      itemSnapshotsById: new Map(candidates.map((item: any) => [item.id, item])),
       originSection: sourceSection,
       unsortedIds: draggedItemsData.filter((dragItem: any) => dragItem.section === SECTION_UNSORTED).map((dragItem: any) => dragItem.id),
       pointerId: e.pointerId,

@@ -23,15 +23,73 @@ export const getItemSize = (item: any, gridSize: any, resolveDimensions = getIte
   return { w: width, h: height };
 };
 
-export const findTopItemAt = (items: any, worldX: any, worldY: any, gridSize: any, predicate = (item: any) => { void item; return true; }, resolveDimensions = getItemDimensions) => {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const item = items[index];
-    if (!predicate(item)) continue;
-    const { w, h } = getItemSize(item, gridSize, resolveDimensions);
-    if (worldX >= item.x && worldX <= item.x + w && worldY >= item.y && worldY <= item.y + h) return item;
-  }
-  return undefined;
-};
+export interface InteractionBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+const CELL_SIZE = 512;
+const MAX_QUERY_CELLS = 64;
+
+function getCellRange({ minX, minY, maxX, maxY }: InteractionBounds) {
+  return [minX, minY, maxX, maxY].map(value => Math.floor(value / CELL_SIZE));
+}
+
+export function buildInteractionBoundsIndex<T extends { x: number; y: number }>(
+  items: readonly T[], measure: (item: T) => { w: number; h: number }
+) {
+  const cells = new Map<string, number[]>();
+  const largeItems: number[] = [];
+  const bounds = items.map((item, index) => {
+    const { w, h } = measure(item);
+    const rect = { minX: item.x, minY: item.y, maxX: item.x + w, maxY: item.y + h };
+    const [left, top, right, bottom] = getCellRange(rect);
+    if (!Number.isSafeInteger((right - left + 1) * (bottom - top + 1))
+        || (right - left + 1) * (bottom - top + 1) > MAX_QUERY_CELLS
+        || ![left, top, right, bottom].every(Number.isSafeInteger)) {
+      largeItems.push(index);
+      return rect;
+    }
+    for (let x = left; x <= right; x++) {
+      for (let y = top; y <= bottom; y++) {
+        const key = `${x}:${y}`;
+        const cell = cells.get(key);
+        if (cell) cell.push(index);
+        else cells.set(key, [index]);
+      }
+    }
+    return rect;
+  });
+
+  const intersects = (index: number, rect: InteractionBounds) => {
+    const item = bounds[index];
+    return !(item.minX > rect.maxX || item.maxX < rect.minX
+      || item.minY > rect.maxY || item.maxY < rect.minY);
+  };
+
+  return {
+    query(rect: InteractionBounds) {
+      const [left, top, right, bottom] = getCellRange(rect);
+      const area = (right - left + 1) * (bottom - top + 1);
+      if (!Number.isSafeInteger(area) || area > MAX_QUERY_CELLS
+          || ![left, top, right, bottom].every(Number.isSafeInteger)) {
+        return items.filter((_, index) => intersects(index, rect));
+      }
+      const hits = new Set(largeItems.filter(index => intersects(index, rect)));
+      for (let x = left; x <= right; x++) {
+        for (let y = top; y <= bottom; y++) {
+          for (const index of cells.get(`${x}:${y}`) ?? []) {
+            if (intersects(index, rect)) hits.add(index);
+          }
+        }
+      }
+      // Preserve board order for the selection and topmost hit.
+      return [...hits].sort((a, b) => a - b).map(index => items[index]);
+    }
+  };
+}
 
 function getVerticalInsertionIndex(rows: readonly Element[], clientY: number) {
   // Both drop lists render their rows in vertical DOM order.

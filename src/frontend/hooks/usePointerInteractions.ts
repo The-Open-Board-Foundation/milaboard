@@ -1,6 +1,6 @@
 import { useDragItemsGesture } from '../features/canvas/interactions/dragItemsGesture';
 import { useColumnCardGesture } from '../features/canvas/interactions/columnCardGesture';
-import { updateMarqueeGesture } from '../features/canvas/interactions/marqueeGesture';
+import { renderMarquee } from '../features/canvas/interactions/marqueeGesture';
 import { useArrowGesture } from '../features/canvas/interactions/arrowGesture';
 import { useResizeGesture } from '../features/canvas/interactions/resizeGesture';
 import { getColumnResizeWidth } from '../features/canvas/interactions/columnResize';
@@ -9,7 +9,7 @@ import { clearLineAttachmentHover, findLineAttachmentTarget, getFixedLineAttachm
 import { captureLegacyLineCurves, applyLegacyLineCurves } from '../features/lines/legacyLineCurves';
 import { lineCurveFromPoint } from '../../shared/domain/lineCurve';
 import { snapLineEndpoint } from '../features/lines/lineSnap';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clearPendingDirectDragMotion, getDragMotionAnchor, notifyDirectDragMotion } from '../features/canvas/useDragVisualMotion';
 import { flushSync } from 'react-dom';
 import { getCardTool, toolRegistry } from '../tools/registry';
@@ -21,7 +21,7 @@ import { appendDrawingPoint, createDrawingStroke, getDrawingPressure } from '../
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections';
 import { canBeColumnCard } from '../../shared/domain/itemTypes';
 import { keepSectionRenderableArrows } from '../../shared/domain/boardItems';
-import { clientToWorld, findTopItemAt, getItemSize as measureItem, getColumnDropSlot, getTodoDropSlot, insertAtColumnDropSlot, pointerEventSnapshot } from '../features/canvas/interactions/geometry';
+import { buildInteractionBoundsIndex, clientToWorld, getItemSize as measureItem, getColumnDropSlot, getTodoDropSlot, insertAtColumnDropSlot, pointerEventSnapshot, type InteractionBounds } from '../features/canvas/interactions/geometry';
 import { restoreCancelledInteraction } from '../features/canvas/interactions/boardState';
 import { isPointerOverElement as pointerOverElement } from '../features/canvas/interactions/dropZones';
 import { CARD_PICKUP_THRESHOLD } from '../features/canvas/interactions/constants';
@@ -73,7 +73,7 @@ const hasCurrentInteractionScope = (latestState: any, interaction: any, requireE
 
 const resolveDraggedItems = (itemById: ReadonlyMap<string, any>, activeDrag: any): any[] => (
   (activeDrag.items || [])
-    .map(({ id }: any) => itemById.get(id) ?? activeDrag.itemSnapshots?.find((item: any) => item.id === id))
+    .map(({ id }: any) => itemById.get(id) ?? activeDrag.itemSnapshotsById?.get(id))
     .filter(Boolean)
 );
 
@@ -359,7 +359,8 @@ export function usePointerInteractions({
   setSelectedItemIds,
   setNestedSelection,
   setSelectionTargets,
-  setSelectionBox,
+  marqueeRef,
+  geometryVersion,
   transform,
   setTransform,
   drawingMode,
@@ -417,6 +418,17 @@ export function usePointerInteractions({
   const isSpacePressed = useCallback(() => spacePressedRef.current, []);
   // Live mirror of everything the stable handlers need to read.
   const latest = useRef<any>(null);
+  const itemById = useMemo(() => new Map<any, any>(allItems.map((item: any) => [item.id, item])), [allItems]);
+  const boundsCache = useRef<{
+    items: unknown;
+    version: number;
+    gridSize: number;
+    measure: typeof getItemDimensions;
+    index: ReturnType<typeof buildInteractionBoundsIndex<any>>;
+  } | null>(null);
+  const setSelectionBox = useCallback((bounds: InteractionBounds | null) => {
+    renderMarquee(marqueeRef.current, bounds);
+  }, [marqueeRef]);
 
   const commentScopeChangeBlock = useCallback((scopes: any) => {
     if (!(scopes || []).length) return null;
@@ -450,7 +462,8 @@ export function usePointerInteractions({
       canNavigate,
       getItemDimensions,
       columnLineCache,
-      itemById: new Map<any, any>(allItems.map((item: any) => [item.id, item])),
+      itemById,
+      geometryVersion,
       selectedItemIds,
       nestedSelection,
       transform,
@@ -472,7 +485,7 @@ export function usePointerInteractions({
       commentActions, imageReplacementDrop, boardItemDrop,
       onDrawingPathStart, onDrawingPathUpdate, onDrawingPathEnd, onDrawingPathCancel
     };
-  }, [items, allItems, boardIdentity, stateRef, restoreInteractionItems, extendInteractionRollbackItems, boardKey, actorKey, canInteract, canSelectItems, canNavigate, getItemDimensions, columnLineCache, selectedItemIds, nestedSelection, transform, drawingMode, captureDrawingHistory, restoreDrawingHistory, brushSettings, inkEffect, adaptStrokeColor, contextMenu.visible, gridSize, interfaceScale, snapToGrid, isDraggingOverTrash, isDraggingOverUnsorted, moveItemsToUnsorted, deleteItems, cloneForDrag, commentActions, imageReplacementDrop, boardItemDrop, onDrawingPathStart, onDrawingPathUpdate, onDrawingPathEnd, onDrawingPathCancel]);
+  }, [items, allItems, itemById, geometryVersion, boardIdentity, stateRef, restoreInteractionItems, extendInteractionRollbackItems, boardKey, actorKey, canInteract, canSelectItems, canNavigate, getItemDimensions, columnLineCache, selectedItemIds, nestedSelection, transform, drawingMode, captureDrawingHistory, restoreDrawingHistory, brushSettings, inkEffect, adaptStrokeColor, contextMenu.visible, gridSize, interfaceScale, snapToGrid, isDraggingOverTrash, isDraggingOverUnsorted, moveItemsToUnsorted, deleteItems, cloneForDrag, commentActions, imageReplacementDrop, boardItemDrop, onDrawingPathStart, onDrawingPathUpdate, onDrawingPathEnd, onDrawingPathCancel]);
 
   const clearLiveDrawingStroke = useCallback(() => {
     if (drawingToolbarHiddenRef.current) {
@@ -518,10 +531,28 @@ export function usePointerInteractions({
   // An item's effective on-board size, falling back to the standard 5-grid-cell default.
   const getItemSize = useCallback((item: any) => measureItem(item, latest.current.gridSize, latest.current.getItemDimensions), []);
 
-  // Topmost item whose bounding box contains (worldX, worldY) and passes `predicate`.
-  const findItemAt = useCallback((worldX: any, worldY: any, predicate: any) => (
-    findTopItemAt(latest.current.items, worldX, worldY, latest.current.gridSize, predicate, latest.current.getItemDimensions)
-  ), []);
+  const queryBounds = useCallback((bounds: InteractionBounds) => {
+    const { items, gridSize, getItemDimensions, geometryVersion } = latest.current;
+    let cache = boundsCache.current;
+    if (!cache || cache.items !== items || cache.gridSize !== gridSize
+        || cache.measure !== getItemDimensions || cache.version !== geometryVersion) {
+      cache = {
+        items, gridSize, measure: getItemDimensions, version: geometryVersion,
+        index: buildInteractionBoundsIndex(items, getItemSize)
+      };
+      boundsCache.current = cache;
+    }
+    return cache.index.query(bounds);
+  }, [getItemSize]);
+
+  // Board order determines which eligible item is on top.
+  const findItemAt = useCallback((worldX: number, worldY: number, predicate: (item: any) => boolean) => {
+    const hits = queryBounds({ minX: worldX, minY: worldY, maxX: worldX, maxY: worldY });
+    for (let index = hits.length - 1; index >= 0; index--) {
+      if (predicate(hits[index])) return hits[index];
+    }
+    return undefined;
+  }, [queryBounds]);
 
   useLayoutEffect(() => {
     const activeDrag = dragStateRef.current;
@@ -921,7 +952,13 @@ export function usePointerInteractions({
       setNestedSelection?.(null);
     };
     if (deferCanvasTouchTap(e, clearSelection)) return;
-    clearSelection();
+    const additive = e.shiftKey && latest.current.canInteract && e.pointerType !== 'touch';
+    if (!additive) clearSelection();
+    else {
+      setEditingItemId(null);
+      if (contextMenuVisible) closeContextMenu();
+      setNestedSelection?.(null);
+    }
 
     // A viewer click on empty canvas only clears selection. Do not leave a
     // marquee visible when content interaction is disabled.
@@ -940,9 +977,13 @@ export function usePointerInteractions({
       selection.removeAllRanges();
     }
 
-    setSelectionBox({ startX: worldX, startY: worldY, endX: worldX, endY: worldY });
-    beginInteraction('marquee', { startX: worldX, startY: worldY, pointerId: e.pointerId });
-  }, [toWorld, setSelectedItemIds, setNestedSelection, setEditingItemId, closeContextMenu, setSelectionBox, setCursorMode, liveStrokeRef, livePointsRef, beginInteraction]);
+    if (dragStateRef.current) return;
+    beginInteraction('marquee', {
+      startX: worldX, startY: worldY, pointerId: e.pointerId,
+      additiveIds: additive ? new Set<string>(selectedItemIds) : null
+    });
+    if (dragStateRef.current) setSelectionBox({ minX: worldX, minY: worldY, maxX: worldX, maxY: worldY });
+  }, [toWorld, setSelectedItemIds, setNestedSelection, setEditingItemId, closeContextMenu, setSelectionBox, setCursorMode, liveStrokeRef, livePointsRef, beginInteraction, dragStateRef]);
 
   const handleSpacePanPointerDown = useCallback((e: any) => {
     if (e.button !== 0 || !spacePressedRef.current || !latest.current.canNavigate
@@ -1163,7 +1204,7 @@ export function usePointerInteractions({
           const { w, h } = getItemSize(item);
           return { id: item.id, startX: item.x, startY: item.y, width: w, height: h, section: SECTION_CANVAS };
         }),
-        itemSnapshots: draggedItems,
+        itemSnapshotsById: draggedById,
         originalMixedCards: new Map(entries.filter(entry => entry.target.columnId).map(entry => [entry.card.id, entry.card])),
         directDomDrag: !hasConnectedArrows(current.allItems, draggedIds),
         livePositions: new Map(),
@@ -1400,7 +1441,7 @@ export function usePointerInteractions({
         items: draggedItems.map(({ item, width, height }) => ({
           id: item.id, startX: item.x, startY: item.y, width, height, section: SECTION_CANVAS
         })),
-        itemSnapshots: draggedItems.map(({ item }) => item),
+        itemSnapshotsById: new Map(draggedItems.map(({ item }) => [item.id, item])),
         directDomDrag: isTodoTask || !hasConnectedArrows(latest.current.allItems, new Set(draggedItems.map(({ item }) => item.id))),
         livePositions: new Map<string, { x: number; y: number }>(),
         anchorId: getDragMotionAnchor(draggedItems.map(({ item }) => item))?.id ?? null,
@@ -1438,7 +1479,25 @@ export function usePointerInteractions({
     }
 
     if (activeDrag.type === 'marquee') {
-      updateMarqueeGesture({ activeDrag, worldX, worldY, setSelectionBox, latest, getItemSize, setSelectedItemIds });
+      const bounds = {
+        minX: Math.min(activeDrag.startX, worldX),
+        minY: Math.min(activeDrag.startY, worldY),
+        maxX: Math.max(activeDrag.startX, worldX),
+        maxY: Math.max(activeDrag.startY, worldY)
+      };
+      setSelectionBox(bounds);
+      const selectedIds = queryBounds(bounds).map(item => item.id);
+      if (activeDrag.additiveIds) {
+        const hits = new Set(selectedIds);
+        selectedIds.unshift(...[...activeDrag.additiveIds].filter(id => !hits.has(id)));
+      }
+      const previous: string[] = latest.current.selectedItemIds;
+      if (selectedIds.length !== previous.length || selectedIds.some((id, index) => id !== previous[index])) {
+        const membership = new Set(selectedIds);
+        if (selectedIds.length !== previous.length || previous.some(id => !membership.has(id))) {
+          setSelectedItemIds(selectedIds);
+        }
+      }
       return;
     }
 
@@ -1683,7 +1742,7 @@ export function usePointerInteractions({
           height: getItemSize(item).h,
           section: SECTION_CANVAS
         }));
-        activeDrag.itemSnapshots = canvasDuplicates;
+        activeDrag.itemSnapshotsById = new Map(canvasDuplicates.map((item: any) => [item.id, item]));
         activeDrag.unsortedIds = [];
         activeDrag.promoted = true;
         activeDrag.livePositions?.clear();
@@ -1736,19 +1795,14 @@ export function usePointerInteractions({
               cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
             });
           }
-          const updateDraggedItems = (prev: any) => {
-            const newItems = [...applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions)];
-            activeDrag.items.forEach((dragItemInfo: any) => {
-              const targetX = dragItemInfo.startX + dragX;
-              const targetY = dragItemInfo.startY + dragY;
-              const currentItemIndex = newItems.findIndex(i => i.id === dragItemInfo.id);
-              if (currentItemIndex === -1) return;
-              newItems[currentItemIndex] = {
-                ...newItems[currentItemIndex],
-                ...(promoteUnsorted ? { section: SECTION_CANVAS } : {}),
-                x: targetX,
-                y: targetY
-              };
+          const positions = new Map<string, { x: number; y: number }>(activeDrag.items.map((item: any) =>
+            [item.id, { x: item.startX + dragX, y: item.startY + dragY }]));
+          const promotions = activeDrag.legacyCurvePromotions;
+          const updateDraggedItems = (prev: any[]) => {
+            const newItems = applyLegacyLineCurves(prev, promotions).map((item: any) => {
+              const position = positions.get(item.id);
+              if (!position) return item;
+              return { ...item, ...position, ...(promoteUnsorted ? { section: SECTION_CANVAS } : {}) };
             });
             return promoteUnsorted ? keepSectionRenderableArrows(newItems) : newItems;
           };
@@ -1909,7 +1963,7 @@ export function usePointerInteractions({
     }
 
     moveOrResizeItem();
-  }, [boardRef, toWorld, getItemSize, findItemAt, findNestedTodoAt, showTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, dragStateRef, liveLinkRef, onDragEnd, setDraggedIds, setDraggedColumnCard, setDraggedTodoTask, setDragVisualInput, finishInteraction, commentScopeChangeBlock, notifyTaskMoveBlocked]);
+  }, [boardRef, toWorld, getItemSize, queryBounds, findItemAt, findNestedTodoAt, showTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, dragStateRef, liveLinkRef, onDragEnd, setDraggedIds, setDraggedColumnCard, setDraggedTodoTask, setDragVisualInput, finishInteraction, commentScopeChangeBlock, notifyTaskMoveBlocked]);
 
   useLayoutEffect(() => { processPointerMoveRef.current = processPointerMove; }, [processPointerMove]);
 
@@ -1917,9 +1971,10 @@ export function usePointerInteractions({
     if (!canInteract || !panByDragEdge) return;
     const edgeScroll = createDragEdgeScroll({
       getCanvas: () => boardRef.current,
+      getUnsorted: () => dragStateRef.current?.type === 'drag' ? document.getElementById('unsorted-dropzone') : null,
       isActive: () => {
         const drag = dragStateRef.current;
-        return drag?.type === 'drag' && drag.boardIdentity === boardIdentity
+        return (drag?.type === 'drag' || drag?.type === 'marquee') && drag.boardIdentity === boardIdentity
           && hasCurrentInteractionScope(latest.current, drag);
       },
       panBy: panByDragEdge,
@@ -1991,7 +2046,7 @@ export function usePointerInteractions({
       return;
     }
 
-    // Everything else updates React state: coalesce to one update per frame.
+    // Coalesce pointer movement to one update per frame.
     pendingMoveRef.current = { clientX: e.clientX, clientY: e.clientY, altKey: e.altKey, shiftKey: e.shiftKey };
     if (!rafRef.current) {
       rafRef.current = requestAnimationFrame(() => {
@@ -2000,7 +2055,8 @@ export function usePointerInteractions({
         pendingMoveRef.current = null;
         if (move && dragStateRef.current) {
           processPointerMove(move);
-          if (dragStateRef.current?.type === 'drag') dragEdgeScrollRef.current?.update(move);
+          const type = dragStateRef.current?.type;
+          if (type === 'drag' || type === 'marquee') dragEdgeScrollRef.current?.update(move);
         }
       });
     }

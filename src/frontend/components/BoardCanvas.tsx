@@ -100,7 +100,7 @@ export default function BoardCanvas({
   adapt,
   theme,
   childCounts,
-  selectionBox,
+  marqueeRef,
   liveLinkRef,
   liveStrokeRef,
   onWheel,
@@ -465,6 +465,10 @@ export default function BoardCanvas({
 
   const mixedTopIds = useMemo(() => new Set(getSelectionTargets(nestedSelection)
     .filter(target => target.columnId === null).map(target => target.cardId)), [nestedSelection]);
+  const dropTargetColumn = useMemo(() => dropTargetBoardItemId
+    ? renderedItems.find((item: any) => item.type === 'column'
+      && item.data.cards?.some((card: any) => card.id === dropTargetBoardItemId))
+    : undefined, [dropTargetBoardItemId, renderedItems]);
   const renderItem = useCallback((item: any, focusOptions: Record<string, any> = {}) => {
     const focused = focusOptions.isPresentationFocus;
     const interactive = isLive && !focused;
@@ -477,8 +481,9 @@ export default function BoardCanvas({
         onSelectOverviewItem={onSelectOverviewItem} setEditingItem={setEditingItem}
         setDrawingMode={setDrawingMode} updateItemData={updateItemData} openBoard={openBoard} childCounts={childCounts} />;
     }
+    const isBeingDragged = interactive && Boolean(draggedIds?.has(item.id));
     const getDragProps = () => ({
-      draggedItemCount: draggedIds?.size || 0,
+      draggedItemCount: isBeingDragged ? draggedIds.size : 0,
       draggedTodoTask: interactive && draggedTodoTask?.containerId === item.id ? draggedTodoTask : null,
       draggedColumnCard: interactive ? getDraggedColumnCard(draggedColumnCard, item.id) : null,
       ...getDropProps()
@@ -486,10 +491,10 @@ export default function BoardCanvas({
     const getDropProps = () => ({
       columnDropIndex: isLive && dropTargetColumnId === item.id ? dropTargetColumnIndex : null,
       isDropTarget: interactive && (dropTargetColumnId === item.id || dropTargetBoardItemId === item.id),
-      dropTargetBoardItemId: interactive ? dropTargetBoardItemId : null,
-      isBeingDragged: interactive && draggedIds ? draggedIds.has(item.id) : false,
-      isOverValidDropTarget: interactive && Boolean(dropTargetColumnId || isOverBoardDropTarget),
-      isOverBoardDropTarget: interactive && Boolean(isOverBoardDropTarget)
+      dropTargetBoardItemId: interactive && dropTargetColumn?.id === item.id ? dropTargetBoardItemId : null,
+      isBeingDragged,
+      isOverValidDropTarget: isBeingDragged && Boolean(dropTargetColumnId || isOverBoardDropTarget),
+      isOverBoardDropTarget: isBeingDragged && Boolean(isOverBoardDropTarget)
     });
     const getPointerHandlers = () => ({
       onItemPointerDown: interactive ? onItemPointerDown : undefined,
@@ -577,8 +582,8 @@ export default function BoardCanvas({
         {...getPresentationProps()}
         onShowCardContextMenu={onShowCardContextMenu}
         setNestedSelection={setNestedSelection}
-        nestedSelection={nestedSelection}
-        columnDisplay={columnDisplay}
+        nestedSelection={item.type === 'column' ? nestedSelection : null}
+        columnDisplay={item.type === 'column' ? columnDisplay : null}
         itemById={isLine ? itemById : EMPTY_ITEM_MAP}
         {...getPointerHandlers()}
         setEditingItem={setEditingItem}
@@ -592,7 +597,7 @@ export default function BoardCanvas({
   }, [attachments, attachmentBasePath, beginContentInteraction, boardRef, childCounts, columnDisplay,
     commentActions, currencyDefault, deleteCompletedTasks, doubleClickNotes, dragEffects3d, draggedColumnCard,
     draggedIds, draggedTodoTask, dragMotionMode, drawingMode, dropTargetBoardItemId, dropTargetColumnId,
-    dropTargetColumnIndex, editingItemId, endContentInteraction, expandedSearchColumns, geometryVersion,
+    dropTargetColumnIndex, dropTargetColumn, editingItemId, endContentInteraction, expandedSearchColumns, geometryVersion,
     getEditingCardId, getFileDownloadUrl, getRenderItemDimensions, interfaceScale, isLive, isOverBoardDropTarget,
     isPreview, itemById, itemPresentationScope, liveDrawingTargetCardKeys, mixedTopIds, nestedSelection, onArrowAnchorStart,
     onArrowCurveStart, onArrowMoveStart, onBoardReferenceGesture, onCardDragStart, onDeleteItem,
@@ -816,18 +821,6 @@ export default function BoardCanvas({
     </div>
   );
 
-  const renderMarquee = () => !isPreview && selectionBox && (
-    <div
-      className="absolute border border-neutral-400/60 bg-neutral-400/10 pointer-events-none z-float"
-      style={{
-        left: Math.min(selectionBox.startX, selectionBox.endX),
-        top: Math.min(selectionBox.startY, selectionBox.endY),
-        width: Math.abs(selectionBox.endX - selectionBox.startX),
-        height: Math.abs(selectionBox.endY - selectionBox.startY),
-      }}
-    />
-  );
-
   const renderDrawingWashout = () => isLive && drawingMode && (
     <div inert={focusInert} className="mila-drawing-washout absolute inset-0 pointer-events-none z-overlay" />
   );
@@ -976,7 +969,8 @@ export default function BoardCanvas({
           </svg>
         )))}
         {/* Marquee Selection Box */}
-        {renderMarquee()}
+        {isLive && marqueeRef && <div ref={marqueeRef} hidden
+          className="absolute left-0 top-0 border border-neutral-400/60 bg-neutral-400/10 pointer-events-none z-float" />}
 
         {/* Live Hover Link Line */}
         <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-float">

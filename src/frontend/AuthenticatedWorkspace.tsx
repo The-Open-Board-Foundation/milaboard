@@ -812,7 +812,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     workspaceMountedRef.current = true;
     return () => { workspaceMountedRef.current = false; presentationFocusIntentRef.current += 1; };
   }, []);
-  const [selectionBox, setSelectionBox] = useState(null); // Marquee Box
+  const marqueeRef = useRef<HTMLDivElement>(null);
   const [editingItemId, setEditingItemId] = useState<any>(null);
 
   // Drawing Tool State
@@ -4174,7 +4174,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setSelectedItemIds,
     setNestedSelection,
     setSelectionTargets,
-    setSelectionBox,
+    marqueeRef,
+    geometryVersion,
     transform,
     setTransform,
     drawingMode,
@@ -6176,7 +6177,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 adapt={adapt}
                 theme={theme}
                 childCounts={childCounts}
-                selectionBox={selectionBox}
+                marqueeRef={marqueeRef}
                 liveLinkRef={liveLinkRef}
                 liveStrokeRef={liveStrokeRef}
                 onWheel={handleBoardWheel}

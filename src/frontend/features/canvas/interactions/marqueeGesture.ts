@@ -1,18 +1,11 @@
-export function updateMarqueeGesture({ activeDrag, worldX, worldY, setSelectionBox, latest, getItemSize, setSelectedItemIds }: any) {
-      setSelectionBox((prev: any) => ({ ...prev, endX: worldX, endY: worldY }));
-      const minX = Math.min(activeDrag.startX, worldX);
-      const maxX = Math.max(activeDrag.startX, worldX);
-      const minY = Math.min(activeDrag.startY, worldY);
-      const maxY = Math.max(activeDrag.startY, worldY);
+import type { InteractionBounds } from './geometry';
 
-      const newSelectedIds = latest.current.items.filter((item: any) => {
-        const { w, h } = getItemSize(item);
-        return !(item.x > maxX || item.x + w < minX || item.y > maxY || item.y + h < minY);
-      }).map((i: any) => i.id);
-
-      // Only publish a new selection when membership actually changed
-      const prevIds = latest.current.selectedItemIds;
-      if (newSelectedIds.length !== prevIds.length || newSelectedIds.some((id: any, index: any) => id !== prevIds[index])) {
-        setSelectedItemIds(newSelectedIds);
-      }
+export function renderMarquee(element: HTMLDivElement | null, bounds: InteractionBounds | null) {
+  if (!element) return;
+  if (bounds) {
+    element.style.transform = `translate(${bounds.minX}px, ${bounds.minY}px)`;
+    element.style.width = `${bounds.maxX - bounds.minX}px`;
+    element.style.height = `${bounds.maxY - bounds.minY}px`;
+  }
+  element.hidden = !bounds;
 }
