@@ -1,11 +1,40 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { cloneBoardItems } from '../../../shared/domain/boardItems';
+import { cloneBoardItems, walkBoardItemTree } from '../../../shared/domain/boardItems';
 import { MAX_BOARD_BACKUP_BYTES, parseBoardImport } from '../../components/boardBackup';
 import { BOARD_OPERATION_PROTOCOL_HEADER, BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol';
 import { boardAttachmentsPath, boardOperationsPath, boardPath } from '../../../shared/api/routes';
 import { uploadAttachment } from '../files/attachmentTransport';
 import { createId } from '../../../shared/id';
+import type { ConvertedCommentPost } from '../../../shared/domain/milaboardArchive';
+
+type ImportedCommentPost = ConvertedCommentPost & { threadId?: string };
+
+function renderImportedMentionsAsText(node: ConvertedCommentPost['content']['content'][number]): typeof node {
+  if (node.type === 'mention') return { type: 'text', text: `@${node.attrs?.label ?? ''}` };
+  return node.content ? { ...node, content: node.content.map(renderImportedMentionsAsText) } : node;
+}
+
+function prepareBackupItems(items: any[]) {
+  const cloned = cloneBoardItems(items);
+  const commentPosts: ImportedCommentPost[] = [];
+  for (const { item, rootItem, parentItem, kind, containerId } of walkBoardItemTree(cloned)) {
+    if (item.type !== 'comment' || !Array.isArray(item.data.messages)) continue;
+    const attached = kind === 'attached-comment';
+    const cardId = containerId ? (attached ? parentItem?.id : item.id) : undefined;
+    for (const message of item.data.messages) {
+      commentPosts.push({
+        itemId: rootItem.id,
+        cardId,
+        ...(attached ? { threadId: item.id } : {}),
+        messageId: createId(),
+        content: { ...message.content, content: message.content.content.map(renderImportedMentionsAsText) }
+      });
+    }
+    item.data.messages = [];
+  }
+  return { items: cloned, commentPosts };
+}
 
 function postArchiveOperations(boardId: string, epoch: string, revision: number, operations: any[], signal?: AbortSignal) {
   return api.post(
@@ -21,12 +50,14 @@ function postArchiveOperations(boardId: string, epoch: string, revision: number,
   );
 }
 
-function importedCommentOperation(boardId: string, post: any) {
+function importedCommentOperation(boardId: string, post: ImportedCommentPost, expectedItemRevision?: number) {
   return {
     type: 'comment.post',
     boardId,
     itemId: post.itemId,
     ...(post.cardId ? { cardId: post.cardId } : {}),
+    ...(post.threadId ? { threadId: post.threadId } : {}),
+    ...(expectedItemRevision === undefined ? {} : { expectedItemRevision }),
     messageId: post.messageId,
     content: post.content
   };
@@ -45,7 +76,7 @@ function prepareAssetUpload(asset: any, blob: Blob) {
   return { file: new File([blob], name, { type: mimeType }), mimeType };
 }
 
-export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmail, accountName, setItems }: any) {
+export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmail, accountName, setItems, flushBoard }: any) {
   const [importError, setImportError] = useState('');
   const [importStatus, setImportStatus] = useState('');
   const [importBusy, setImportBusy] = useState(false);
@@ -86,20 +117,11 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
     setImportError('');
     setImportStatus('');
 
-    if (!parsed.isArchive) {
-      setItems?.(cloneBoardItems(parsed.items, 0), true);
-      return;
-    }
-
     // Archive items already have fresh IDs that match childBoards[].boardId.
-    setItems?.(parsed.items, true);
+    const { items, commentPosts } = parsed.isArchive ? parsed : prepareBackupItems(parsed.items);
+    if (!setItems(items, true)) throw new Error('The board is unavailable for import.');
 
-    if (parsed.childBoards.length === 0 && parsed.commentPosts.length === 0) {
-      setImportStatus(`Imported 1 board (${parsed.itemCount} items).`);
-      return;
-    }
-
-    void (async () => {
+    return (async () => {
       setImportBusy(true);
       try {
         const ensureActive = () => {
@@ -107,47 +129,22 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
             throw new DOMException('Import was cancelled.', 'AbortError');
           }
         };
-        const importRootComments = async () => {
-          const commentItemIds = new Set(parsed.commentPosts.map(post => post.itemId));
-          const deadline = Date.now() + 10_000;
-          let rootPayload: any = null;
-          while (Date.now() < deadline) {
-            ensureActive();
-            try {
-              const candidate = await api.get(boardPath(capturedBoardId), { signal });
-              const existingIds = new Set((candidate?.items || []).map((item: any) => item.id));
-              if ([...commentItemIds].every(id => existingIds.has(id))) {
-                rootPayload = candidate;
-                break;
-              }
-            } catch { /* wait for sync */ }
-            await new Promise(resolve => setTimeout(resolve, 150));
-          }
-          if (rootPayload) {
-            const rootEpoch = rootPayload.operationEpoch || 'import';
-            const rootRev = rootPayload.revision ?? 0;
-            await postArchiveOperations(capturedBoardId, rootEpoch, rootRev,
-              parsed.commentPosts.map(post => importedCommentOperation(capturedBoardId, post)), signal);
-          }
-        };
-        if (parsed.commentPosts.length > 0 && capturedBoardId) await importRootComments();
+        await flushBoard();
+        ensureActive();
+        if (commentPosts.length > 0) {
+          const rootPayload = await api.get(boardPath(capturedBoardId), { signal, cache: 'no-store' });
+          const itemRevisions = new Map<string, number>(rootPayload.items.map((item: any) => [item.id, item.revision]));
+          const operations = commentPosts.map(post => {
+            const revision = itemRevisions.get(post.itemId);
+            if (revision === undefined) throw new Error('An imported comment target is unavailable.');
+            return importedCommentOperation(capturedBoardId, post, revision);
+          });
+          await postArchiveOperations(capturedBoardId, rootPayload.operationEpoch, rootPayload.revision, operations, signal);
+        }
 
         const totalChildren = parsed.childBoards.length;
-        const waitForChildBoard = async (childBoardId: string) => {
-          const deadline = Date.now() + 10_000;
-          while (Date.now() < deadline) {
-            ensureActive();
-            try {
-              return await api.get(boardPath(childBoardId), { signal });
-            } catch {
-              await new Promise(resolve => setTimeout(resolve, 150));
-            }
-          }
-          throw new Error(`Timed out waiting for sub-board ${childBoardId} to be created.`);
-        };
-
         const importChild = async (child: (typeof parsed.childBoards)[number]) => {
-          const childPayload = await waitForChildBoard(child.boardId);
+          const childPayload = await api.get(boardPath(child.boardId), { signal });
           const epoch = childPayload.operationEpoch || 'import';
           let childRevision = childPayload.revision ?? 0;
           if (child.items.length > 0) {
@@ -183,11 +180,11 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
           await importChild(child);
           importedChildren += 1;
         }
-        setImportStatus(`Imported ${parsed.boardCount} boards (${parsed.itemCount} items).`);
+        setImportStatus(`Imported ${parsed.boardCount} board${parsed.boardCount === 1 ? '' : 's'} (${parsed.itemCount} items).`);
       } catch (childError: any) {
         if (signal?.aborted || childError?.name === 'AbortError') return;
         setImportStatus('');
-        setImportError(childError?.message || 'Could not import all sub-boards.');
+        setImportError(childError?.message || 'Could not finish importing the board.');
       } finally {
         setImportBusy(false);
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -269,15 +266,19 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
           if (!attachmentIdByAssetId) return;
 
           if (isInactive()) return;
-          setImportBusy(false);
-          clearFileInput();
-          runParsedBoardImport(archiveText, capturedBoardId, attachmentIdByAssetId, controller.signal);
+          await runParsedBoardImport(archiveText, capturedBoardId, attachmentIdByAssetId, controller.signal);
         } catch (err: any) {
           if (controller.signal.aborted) return;
           setImportStatus('');
           setImportError(err?.message || 'Could not import ZIP archive.');
           setImportBusy(false);
           clearFileInput();
+        } finally {
+          if (activeImportRef.current === activeImport) {
+            activeImportRef.current = null;
+            setImportBusy(false);
+            clearFileInput();
+          }
         }
       })();
       return;
@@ -288,21 +289,22 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
     activeImportRef.current?.reader?.abort();
     const controller = new AbortController();
     activeImportRef.current = { controller, reader, boardId: capturedBoardId };
-    reader.onload = (readerEvent) => {
-      if (controller.signal.aborted || activeBoardIdRef.current !== capturedBoardId || activeImportRef.current?.reader !== reader) { if (fileInputRef.current) fileInputRef.current.value = ''; return; }
-      activeImportRef.current = null;
-      if (activeReadOnlyRef.current) {
-        if (fileInputRef.current) fileInputRef.current.value = '';
-        return;
-      }
+    reader.onload = async (readerEvent) => {
+      if (controller.signal.aborted || activeBoardIdRef.current !== capturedBoardId
+          || activeImportRef.current?.reader !== reader) return;
       try {
+        if (activeReadOnlyRef.current) return;
         const result = readerEvent.target?.result;
-        runParsedBoardImport(typeof result === 'string' ? result : '', capturedBoardId, undefined, controller.signal);
+        await runParsedBoardImport(typeof result === 'string' ? result : '', capturedBoardId, undefined, controller.signal);
       } catch (error: any) {
+        if (controller.signal.aborted) return;
         setImportStatus('');
         setImportError(error.message || 'Could not read that JSON file.');
       } finally {
-        if (fileInputRef.current) fileInputRef.current.value = '';
+        if (activeImportRef.current?.reader === reader) {
+          activeImportRef.current = null;
+          clearFileInput();
+        }
       }
     };
     reader.onerror = () => {

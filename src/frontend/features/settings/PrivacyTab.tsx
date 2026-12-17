@@ -26,7 +26,7 @@ export default function PrivacyTab({ handleExportJSON, exportBusy, exportDisable
               {importStatus && <span className="text-ui-sm text-body">{importStatus}</span>}
               {importError && <span className="text-ui-sm text-danger">{importError}</span>}
             </div>
-            <p className="mt-1 text-ui-sm text-body">Accepts Milaboard backup JSON or .milaboard.json archives (including sub-boards). Imported item IDs are replaced.</p>
+            <p className="mt-1 text-ui-sm text-body">Accepts Milaboard backup JSON or .milaboard.json archives (including sub-boards). Import assigns new item IDs and posts imported comments under your name.</p>
           </SettingsRow>
         </div>
         <SectionDivider />

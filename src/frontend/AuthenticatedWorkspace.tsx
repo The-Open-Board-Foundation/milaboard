@@ -5488,6 +5488,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           canvasSettings={canvasSettings}
           onSaveCanvasSettings={saveCanvasSettings}
           setItems={setAllItems}
+          flushBoard={async () => {
+            await operationCoordinator.flush();
+            if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
+              throw new Error(operationCoordinator.error || 'Could not save the imported board.');
+            }
+          }}
           boardId={boardIdentity}
           isReadOnly={isReadOnly || !boardLoaded}
           onExportJSON={() => boardExport.exportBoard({ format: 'json' })}

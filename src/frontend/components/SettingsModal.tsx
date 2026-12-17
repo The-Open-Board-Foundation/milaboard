@@ -145,6 +145,7 @@ export default function SettingsModal({
   activeTab = 'account',
   onChangeActiveTab,
   setItems,
+  flushBoard,
   boardId,
   isReadOnly = false,
   settingsSaveStatus,
@@ -195,7 +196,7 @@ export default function SettingsModal({
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const { importError, importStatus, importBusy, fileInputRef, handleImportJSON } = useBoardArchiveImport({
-    boardId, isReadOnly, isOpen, accountEmail, accountName, setItems
+    boardId, isReadOnly, isOpen, accountEmail, accountName, setItems, flushBoard
   });
   useEffect(() => {
     if (!isOpen) return;
