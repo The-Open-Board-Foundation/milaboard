@@ -1122,23 +1122,31 @@ export default function NoteRichEditor(props: NoteRichEditorProps) {
       focusRequestHandledRef.current = false;
       return;
     }
-    const view = getMountedEditorView(editor);
-    if (focusRequestHandledRef.current || !editable || !editor || !editor.isEditable || !view || view.composing) return;
-    const activeElement = document.activeElement;
-    const isCommentTrigger = activeElement instanceof Element
-      && Boolean(activeElement.closest('[data-attached-comment-request], [data-comment-editor-focus-trigger]'));
-    const isEditorFocused = activeElement === view.dom || view.dom.contains(activeElement);
-    if (shouldFocusOnMount?.() === false || (activeElement !== document.body && activeElement !== document.documentElement
-        && !isCommentTrigger && !isEditorFocused)) {
+    const focusEditor = () => {
+      const view = getMountedEditorView(editor);
+      if (focusRequestHandledRef.current || !editable || !editor || !editor.isEditable || !view || view.composing) return;
+      const activeElement = document.activeElement;
+      const isCommentTrigger = activeElement instanceof Element
+        && Boolean(activeElement.closest('[data-attached-comment-request], [data-comment-editor-focus-trigger]'));
+      const isEditorFocused = activeElement === view.dom || view.dom.contains(activeElement);
+      if (shouldFocusOnMount?.() === false || (activeElement !== document.body && activeElement !== document.documentElement
+          && !isCommentTrigger && !isEditorFocused)) {
+        focusRequestHandledRef.current = true;
+        return;
+      }
       focusRequestHandledRef.current = true;
-      return;
+      if (!isEditorFocused) {
+        view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
+        view.focus();
+      }
+    };
+    if (mode === 'comment') {
+      // The canvas can move a comment card when it enters editing.
+      const frame = requestAnimationFrame(focusEditor);
+      return () => cancelAnimationFrame(frame);
     }
-    focusRequestHandledRef.current = true;
-    if (!isEditorFocused) {
-      view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
-      view.focus();
-    }
-  }, [editable, editor, focusOnMount, shouldFocusOnMount]);
+    focusEditor();
+  }, [editable, editor, focusOnMount, mode, shouldFocusOnMount]);
 
   useLayoutEffect(() => {
     if (!editor || !recoveryPresentationKey) return undefined;

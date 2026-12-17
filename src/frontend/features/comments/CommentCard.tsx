@@ -544,17 +544,17 @@ export default function CommentCard({ item, ctx }: CardProps) {
         updateStoredReplyState(stored, nextSession, upserted);
       }
     };
-    setScopeState(current => {
-      const currentSession = current.scopeKey === scopeIdentity ? current.session : null;
-      const nextSession = typeof next === 'function' ? next(currentSession) : next;
-      const unchanged = sameDraftSession(currentSession, nextSession);
-      rememberReplyOrigin(nextSession);
-      persistReply(nextSession);
-      const updated = { scopeKey: scopeIdentity, session: nextSession, error: '', submitted: unchanged ? current.submitted : null };
-      if (nextSession?.sessionToken) setComposerVisible(true, nextSession.sessionToken);
-      return updated;
-    });
-  }, [actions, canWrite, commentReplyDraftScope, editorDraftRecovery, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, setComposerVisible, setSavedReplyDraft]);
+    const nextSession = typeof next === 'function' ? next(session) : next;
+    rememberReplyOrigin(nextSession);
+    persistReply(nextSession);
+    if (nextSession?.sessionToken) setComposerVisible(true, nextSession.sessionToken);
+    setScopeState(current => ({
+      scopeKey: scopeIdentity,
+      session: nextSession,
+      error: '',
+      submitted: current.scopeKey === scopeIdentity && sameDraftSession(current.session, nextSession) ? current.submitted : null
+    }));
+  }, [actions, canWrite, commentReplyDraftScope, editorDraftRecovery, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, session, setComposerVisible, setSavedReplyDraft]);
 
   useEffect(() => {
     const canReadStoredDraft = () => canWrite && actions.isCurrent?.() === true;
