@@ -32,7 +32,7 @@ import { isOwnerPreviewFeedbackLeaseCurrent, persistOwnerPreviewFeedbackSnapshot
   prepareOwnerPreviewFeedbackWriter, subscribeOwnerPreviewFeedbackCoordination } from './ownerPreviewFeedbackCoordination';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { COMMENT_DRAG_TYPE } from '../../../shared/domain/clipboardTypes';
-import { Banner, Button, Textarea } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Textarea } from '@the-open-board-foundation/milaboard-design/react';
 
 const textForError = (error: any) => error?.status === 401
   ? 'Preview sign in expired. Sign in again, then retry the saved request.'
@@ -828,7 +828,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     setNotice('The invalid saved record was removed.');
   };
 
-  const storageRecoveryPanel = (kind: any, error: any, raw: any, canRecover: any) => error && <Banner key={kind} variant="err" role="alert" className="fixed bottom-16 left-1/2 z-banner-top w-[min(92vw,620px)] -translate-x-1/2 rounded border p-3 text-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-heading)' }}>
+  const storageRecoveryPanel = (kind: any, error: any, raw: any, canRecover: any) => error && <div key={kind} role="alert" className="text-danger-text fixed bottom-16 left-1/2 z-banner-top w-[min(92vw,620px)] -translate-x-1/2 rounded border p-3 text-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-heading)' }}>
     <p className="font-semibold">Saved {kind === 'draw' ? 'drawing' : kind} data could not be loaded: {error}</p>
     <p className="mt-1">The original record remains in browser storage. Copy it before you remove it.</p>
     {typeof raw === 'string' && <details className="mt-2"><summary>View saved record</summary><Textarea readOnly rows={4} value={raw} className="mt-2 w-full select-text rounded border p-2 font-mono text-ui-2xs" style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} /></details>}
@@ -836,7 +836,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       {canRecover && <Button type="button" variant="secondary" size="small" onClick={() => recoverInvalidRecord(kind)} className="rounded border px-2 py-1">Recover valid draft</Button>}
       {typeof raw === 'string' && <Button type="button" variant="secondary" size="small" onClick={() => removeInvalidRecord(kind)} className="rounded border px-2 py-1">Remove invalid record</Button>}
     </div>
-  </Banner>;
+  </div>;
 
   const renderCommentComposer = () => {
     const commentLocked = Boolean(isUnresolvedFlight(commentFlight));

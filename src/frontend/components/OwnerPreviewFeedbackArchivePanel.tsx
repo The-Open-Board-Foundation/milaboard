@@ -1,4 +1,4 @@
-import { Banner, Button, Checkbox } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Checkbox } from '@the-open-board-foundation/milaboard-design/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   deleteOwnerPreviewFeedbackArchive,
@@ -165,11 +165,11 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '' }
   if (!actorId || (!loadError && records.length === 0)) return null;
 
   return (
-    <Banner aria-label="Owner Preview feedback archives" className="mx-4 mt-2 rounded border border-accent/40 bg-ink px-4 py-3 text-sm text-white shadow-sm">
+    <section aria-label="Owner Preview feedback archives" className="mx-4 mt-2 text-sm text-label">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="min-w-0 flex-1 font-semibold">Owner Preview feedback archives</h2>
+        <h2 className="min-w-0 font-semibold">Owner Preview feedback archives</h2>
         <Button variant="link" size="small" type="button" onClick={() => { setMessage(''); setReviewedRows(new Set<any>()); void loadArchives(); }} disabled={loading || Boolean(busyRow)}
-          className="rounded px-2 py-1 text-xs font-medium underline underline-offset-2 disabled:opacity-50">Refresh</Button>
+          className="rounded px-2 py-1 text-xs font-medium disabled:opacity-50">Refresh</Button>
       </div>
       <p className="mt-1 text-xs">These are browser copies of Preview comments, drawings, replies, reactions, and message edits. Nothing is sent or restored by inspecting a copy. A pending or unknown-result exact request may be needed to retry safely.</p>
       {loading && <p role="status" className="mt-2 text-xs">Loading Preview feedback archives…</p>}
@@ -182,7 +182,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '' }
           {matchingRecords.map((record: any) => {
             const renderArchiveDetails = () => (
               <details className="mt-2" onToggle={event => { if (!event.currentTarget.open) setReviewed(key, false); }}>
-                <summary className="cursor-pointer text-xs font-semibold underline underline-offset-2">Inspect stored record ({bytes.toLocaleString()} bytes)</summary>
+                <summary className="cursor-pointer text-xs font-semibold">Inspect stored record ({bytes.toLocaleString()} bytes)</summary>
                 {valid && <p className="mt-2 text-xs">Parsed content is shown as stored. The exact request is never replayed here.</p>}
                 {record.invalid && <p role="alert" className="mt-2 text-xs">{record.error || 'This archive record failed validation.'}</p>}
                 {parsed.invalid && !record.invalid && <p role="alert" className="mt-2 text-xs">{parsed.error || 'This archive does not match the expected format.'}</p>}
@@ -194,7 +194,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '' }
                 </label>
                 <Button variant="link" size="small" type="button" disabled={!reviewed || Boolean(busyRow) || !isDeletableRecord(record)}
                   onClick={() => { void handleDelete(record); }}
-                  className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2">
+                  className="mt-2 font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2">
                   {busyRow === key ? 'Deleting…' : 'Delete this exact archive record'}
                 </Button>
               </details>
@@ -207,15 +207,15 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '' }
             const { bytes, preview, truncated } = getRawInspection(record.raw);
             const label = SUPPORTED_KINDS.has(record.kind) ? record.kind : 'unrecognized';
             return (
-              <li key={key} className="rounded border border-white/15 p-2">
+              <li key={key} className="rounded border border-edge p-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <strong className="capitalize">{label}</strong>
                   <span className="text-xs">Board {record.boardId}. Runtime {record.runtimeId || 'unknown'}. {recordDate(record.updatedAt)}. Generation {record.generation}.</span>
                   <span className="min-w-0 flex-1 text-xs">{archiveStatus(record, parsed)}</span>
                   {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => { void copyArchive(record.raw).then(() => setMessage('The exact archive text was copied.')).catch(error => setMessage(error.message)); }}
-                    className="font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2">Copy</Button>}
+                    className="font-semibold focus-visible:outline focus-visible:outline-2">Copy</Button>}
                   {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)}
-                    className="font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2">Download</Button>}
+                    className="font-semibold focus-visible:outline focus-visible:outline-2">Download</Button>}
                 </div>
                 {renderArchiveDetails()}
               </li>
@@ -223,6 +223,6 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '' }
           })}
         </ul>
       )}
-    </Banner>
+    </section>
   );
 }

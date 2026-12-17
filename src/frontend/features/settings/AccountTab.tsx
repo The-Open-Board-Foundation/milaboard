@@ -1,7 +1,7 @@
 import { uiPx } from '../../lib/uiScale';
 import { AccountProviderLink, EmailFlowInput } from './SettingsPanelParts';
 import { accentLink } from './settingsPanelStyles';
-import { Button, Input, PasswordInput, Banner, Divider } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Input, PasswordInput, Divider } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFlowError, handlePasswordKeyDown, emailFlowError, verifyPasswordForEmail, isVerifyingPassword, cancelEmailFlow, emailDraft, setEmailDraft, handleEmailKeyDown, saveEmail, passwordResetDraft, setPasswordResetDraft, setPasswordResetError, resetPassword, cancelPasswordReset, passwordResetError, isResettingPassword, passwordResetSuccess, isEditingName, nameError, nameDraft, setNameDraft, handleNameKeyDown, saveName, displayName, updateName, displayEmail, updateEmail, openPasswordReset, googleConfigured, googleLinked, googleAccountLoaded, showGoogleLink, googleLinkPassword, googleLinkError, googleLinkStatus, isLinkingGoogle, setShowGoogleLink, setGoogleLinkError, setGoogleLinkPassword, startGoogleLink, appleConfigured, appleLinked, appleAccountLoaded, showAppleLink, appleLinkPassword, appleLinkError, appleLinkStatus, isLinkingApple, setShowAppleLink, setAppleLinkError, setAppleLinkPassword, startAppleLink, onChangeActiveTab, emailFlowStep }: any) {
     const renderEmailPasswordScreen = () => (
@@ -133,9 +133,9 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
         </h2>
 
         {passwordResetSuccess && (
-          <Banner role="status" variant="ok" className="mb-5.5 text-ui-md font-bold">
+          <div role="status" className="text-label mb-5.5 text-ui-md font-bold">
             {passwordResetSuccess}
-          </Banner>
+          </div>
         )}
 
         <div className="mila-settings-account-rows text-ui-lg">

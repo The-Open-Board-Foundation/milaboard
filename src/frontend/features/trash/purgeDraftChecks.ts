@@ -69,7 +69,7 @@ const PREVIEW_ACTOR_MISSING = 'Saved Preview feedback could not be checked becau
 const PREVIEW_DRAFTS_INVALID = 'Saved Preview feedback could not be checked safely. Restore browser storage or resolve the invalid feedback record before emptying Trash.';
 const PREVIEW_ARCHIVE_UNREADABLE = 'Saved Preview feedback archive could not be checked safely. Restore browser storage before emptying Trash.';
 const PREVIEW_ARCHIVE_INVALID = 'Saved Preview feedback archive could not be checked safely. Restore browser storage or resolve the invalid feedback record before emptying Trash.';
-const RECOVERY_COPY_BLOCK = 'Empty Trash is blocked because a board recovery copy may contain changes for an entry selected for deletion. Open Board recovery archives, inspect the copy, and compare it with the current board. The check covers supported text changes only. Download the copy if you are unsure. Delete it only after you confirm you do not need its contents.';
+const RECOVERY_COPY_BLOCK = 'Cannot empty Trash. A local copy may contain unsaved changes to an item selected for deletion.';
 
 const commentEditorBusy = (isCommentEditorActive: any) => typeof isCommentEditorActive !== 'function' || isCommentEditorActive();
 const commentDraftReaderAvailable = (commentDraftActor: any, editorDraftRecovery: any) => Boolean(commentDraftActor)

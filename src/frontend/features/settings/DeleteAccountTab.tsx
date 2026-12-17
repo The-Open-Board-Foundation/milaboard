@@ -1,5 +1,5 @@
 import { uiPx } from '../../lib/uiScale';
-import { Button, Input, PasswordInput, Banner } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Input, PasswordInput } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function DeleteAccountTab({ deleteEmail, displayEmail, setDeleteEmail, setDeleteError, deleteAccount, cancelDeleteAccount, deletePassword, setDeletePassword, deleteError, isDeletingAccount }: any) {
     const renderDeleteAccount = () => {
@@ -44,7 +44,7 @@ export default function DeleteAccountTab({ deleteEmail, displayEmail, setDeleteE
             }}
             className="mt-2.25 h-9.75 w-full rounded-ui-xs border border-edge bg-input px-3.75 text-ui-lg text-heading outline-none placeholder:text-muted focus:border-edge-focus"
           />
-          {deleteError && <Banner role="alert" variant="err" className="mt-2.25 text-ui-md">{deleteError}</Banner>}
+          {deleteError && <div role="alert" className="text-danger-text mt-2.25 text-ui-md">{deleteError}</div>}
           <div className="mt-6.5 flex items-center gap-6">
             <Button
               variant="danger"

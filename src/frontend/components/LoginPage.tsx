@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Banner, Button, Divider, Input, PasswordInput, Spinner } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Divider, Input, PasswordInput, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 import { api } from '../lib/api';
 import { hasAuthDestinationInPath } from '../lib/routes';
 import { authFromPayload } from '../lib/authPayload';
@@ -68,7 +68,7 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
         <PasswordInput id="password" autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={isLogin ? undefined : 12} maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); clearError(); }} className={inputClass} />
       </div>
 
-      {error && <Banner role="alert" variant="err">{error}</Banner>}
+      {error && <div role="alert" className="text-sm text-danger-text">{error}</div>}
 
       <Button id="login-submit" type="submit" variant="primary" disabled={loading} className="h-10 w-full rounded-ui-lg bg-auth-primary text-sm font-semibold text-white hover:opacity-90">
         {loading && <Spinner size="sm" />}

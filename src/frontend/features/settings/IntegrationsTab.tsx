@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Banner, Button, PasswordInput } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, PasswordInput } from '@the-open-board-foundation/milaboard-design/react';
 import {
   githubIntegrationPath, githubIntegrationStartPath, githubIntegrationTokenPath, integrationsPath
 } from '../../../shared/api/routes';
@@ -78,7 +78,7 @@ export default function IntegrationsTab({ callbackResult }: { callbackResult: st
     <p className="text-ui-md text-muted">People who can see a board can read the GitHub details saved on its cards.</p>
     {loading && <p role="status" className="text-ui-md text-muted">Loading integrations…</p>}
     {status && <p role="status" className="text-ui-md text-label">{status}</p>}
-    {error && <Banner variant="err" role="alert">{error}</Banner>}
+    {error && <div role="alert" className="text-sm text-danger-text">{error}</div>}
     {github && <>
       <p className="text-ui-md text-label">{github.connected ? <>Connected as <strong>{github.username}</strong></> : 'GitHub is disconnected.'}</p>
       {github.connected && <Button type="button" variant="ghost" disabled={busy} onClick={() => void run('disconnect')}>Disconnect GitHub</Button>}

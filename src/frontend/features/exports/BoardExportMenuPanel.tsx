@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
-import { Banner, Button, Checkbox, Spinner } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Checkbox, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
 const LAYOUT_EXPORTS = [
   { label: 'PDF standard', detail: 'Small file size', format: 'layout-pdf', quality: 'normal' },
@@ -83,10 +83,10 @@ export default function BoardExportMenuPanel({ id, onExport, busy = false, error
       {notice && <p className="px-4 py-2 text-xs" role="status">{notice}</p>}
       {error && <>
         <ContextMenuDivider margin={4} />
-        <Banner variant="err" className="px-4 py-2 text-xs">
+        <div className="text-danger-text px-4 py-2 text-xs" role="alert">
           <span>{error}</span>
           <Button type="button" variant="link" size="small" aria-label="Dismiss export error" className="ml-2 underline" onClick={onDismissError}>Dismiss</Button>
-        </Banner>
+        </div>
       </>}
       {busy && <>
         <div className="flex items-center gap-2 px-4 py-2 text-xs opacity-70" role="status"><Spinner size="sm" />Preparing export…</div>

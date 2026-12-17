@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl } from '../../components/contextMenuKeyboard';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
-import { Banner, Button, Spinner } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
 const FORMATS = [
   ['pdf', 'PDF'],
@@ -90,7 +90,7 @@ function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error
       {busy && <div className="flex items-center gap-2 px-4 py-2 text-xs opacity-70" role="status" aria-live="polite"><Spinner size="sm" />{busyPhase === 'downloading' ? 'Downloading…' : 'Preparing download…'}</div>}
       {error && <>
         <ContextMenuDivider margin={4} />
-        <Banner variant="err" className="px-4 py-2 text-xs">
+        <div className="text-danger-text px-4 py-2 text-xs" role="alert">
           <span>{error}</span>
           <Button type="button" variant="link" size="small" aria-label="Dismiss export error" className="ml-2 underline" onClick={() => {
             onDismissError?.();
@@ -98,7 +98,7 @@ function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error
               if (menuRef.current?.isConnected) focusFirstMenuControl(menuRef.current);
             });
           }}>Dismiss</Button>
-        </Banner>
+        </div>
       </>}
     </ContextMenuSurface>, document.body
   );

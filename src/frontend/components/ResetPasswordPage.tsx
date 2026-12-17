@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Banner, Button, Field, PasswordInput, Spinner } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Field, PasswordInput, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 import { api } from '../lib/api';
 import { authPasswordResetConfirmPath } from '../../shared/api/routes';
 
@@ -79,7 +79,7 @@ export default function ResetPasswordPage() {
         <Field label="Confirm new password" htmlFor="reset-password-confirm">
           <PasswordInput id="reset-password-confirm" name="confirmPassword" autoComplete="new-password" required minLength={12} maxLength={128} value={confirmPassword} onChange={event => { setConfirmPassword(event.target.value); setError(''); }} className="h-10 bg-white text-ink" />
         </Field>
-        {error && <Banner role="alert" variant="err">{error}</Banner>}
+        {error && <div role="alert" className="text-sm text-danger-text">{error}</div>}
         <Button type="submit" variant="primary" disabled={loading} className="h-10 w-full font-bold">
           {loading && <Spinner size="sm" />}{loading ? 'Updating…' : 'Update password'}
         </Button>

@@ -53,7 +53,7 @@ import BoardCanvas from './components/BoardCanvas';
 import BoardItem from './components/BoardItem';
 import { createAnnotationData, getAnnotationCrop, groupAnnotationStrokes } from './lib/annotationGeometry';
 import UnsortedPanel from './components/UnsortedPanel';
-import SaveRecoveryBanner from './components/SaveRecoveryBanner';
+import SaveFeedback from './components/SaveFeedback';
 import EditorDraftRecoveryPanel from './features/notes/EditorDraftRecoveryPanel';
 import { EditorDraftRecoveryProvider } from './features/notes/EditorDraftRecoveryContext';
 import { useEditorDraftRecovery, validCommentReplyDraftScope } from './features/notes/editorDraftRecovery';
@@ -184,7 +184,6 @@ const TrashPanel = onDemandDialog(() => import('./features/trash/TrashPanel'), '
 const SharingModal = onDemandDialog(() => import('./components/SharingModal'), 'Sharing', props => props.onClose());
 const KeyboardShortcutsModal = onDemandDialog(() => import('./components/KeyboardShortcutsModal'), 'Keyboard shortcuts', props => props.onClose());
 const NotificationInbox = onDemandDialog(() => import('./features/notifications/NotificationInbox'), 'Notifications', props => props.onClose());
-const RecoveryArchivePanel = lazy(() => import('./components/RecoveryArchivePanel'));
 const OwnerPreviewFeedbackArchivePanel = lazy(() => import('./components/OwnerPreviewFeedbackArchivePanel'));
 const SettingsModal = onDemandDialog(() => import('./components/SettingsModal'), 'Settings', props => props.onClose());
 const SearchPalette = onDemandDialog(() => import('./components/SearchPalette'), 'Search', props => props.onClose(), <div role="status" aria-live="polite" className="fixed right-2 top-12 z-modal rounded-ui-sm border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>
@@ -4921,22 +4920,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const { dragPointerType, dragMovementX, dragMovementY } = getDragVisualPosition();
 
-  const getRecoveryArchiveRestoreContext = useCallback(() => {
-    const current: any = stateRef.current;
-    const boardKey = current?.boardKey;
-    const board = boardKey ? operationCoordinator.getBoard(boardKey) : null;
-    return {
-      actorId: current?.actorIdentity || '', authUserId: current?.actorId || null,
-      boardKey, stableBoardId: current?.stableBoardId, namespace: current?.namespace,
-      boardLoaded: current?.boardLoaded === true, loadedBoardKey: current?.loadedBoardKey,
-      canEdit: current?.canWriteBoardItems === true, isReadOnly: current?.isReadOnly === true,
-      accessRole: current?.accessRole, boardTrashed: current?.boardTrashed === true,
-      editingItemId: current?.editingItemId, activeEditor: current?.activeCommentEditor === true || filePreviewNavigation.isOpen,
-      board, coordinator: operationCoordinator, refreshBoard, setItems: setAllItems,
-      onUnauthorized: handleUnauthorized
-    };
-  }, [filePreviewNavigation.isOpen, handleUnauthorized, operationCoordinator, refreshBoard, setAllItems]);
-
   function renderDocumentEditor() {
     const document = filePreviewNavigation.document;
     const containerId = filePreviewNavigation.containerId;
@@ -5102,7 +5085,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   function renderSaveRecovery() {
     return (
-      <SaveRecoveryBanner
+      <SaveFeedback
               status={operationCoordinator.status}
               message={operationCoordinator.retryBlockedMessage || operationCoordinator.error}
               notes={operationCoordinator.getRecoveryNotes(coordinatorBoardKey)}
@@ -5507,13 +5490,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onSaveCanvasSettings={saveCanvasSettings}
           setItems={setAllItems}
           boardArchiveImport={boardArchiveImport}
-          recoveryPanel={<Suspense fallback={null}><RecoveryArchivePanel
-              actorId={homeBoardId || authEmail || ''}
-              showUnavailable={Boolean(operationCoordinator.storageWriteWarning)}
-              archiveError={operationCoordinator.recoveryArchiveError}
-              currentRuntimeId={operationCoordinator.recoveryRuntimeId}
-              getRestoreContext={getRecoveryArchiveRestoreContext}
-            /></Suspense>}
           boardId={boardIdentity}
           isReadOnly={isReadOnly || !boardLoaded}
           onExportJSON={() => boardExport.exportBoard({ format: 'json' })}
@@ -6172,38 +6148,38 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return (
       <>
         {!logoutPending && (logoutError || authError) && (
-          <div role="alert" className="fixed bottom-4 right-4 z-modal max-w-sm rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
+          <div role="alert" className="fixed bottom-4 right-4 z-modal max-w-sm rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
             <p>{logoutError || authError}</p>
-            <button onClick={requestLogout} className="mt-2 rounded bg-white/15 px-3 py-1 text-xs font-semibold hover:bg-white/25">Try log out again</button>
+            <button onClick={requestLogout} className="mt-2 rounded bg-raised px-3 py-1 text-xs font-semibold hover:bg-raised">Try log out again</button>
           </div>
         )}
         {boardArchiveImport.importError && !isSettingsOpen && (
-          <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
+          <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
             <span>{boardArchiveImport.importError}</span>
-            <button type="button" onClick={boardArchiveImport.dismissImportError} className="shrink-0 font-semibold underline">Dismiss</button>
+            <button type="button" onClick={boardArchiveImport.dismissImportError} className="shrink-0 font-semibold">Dismiss</button>
           </div>
         )}
         {settingsSaveStatus === 'error' && !isSettingsOpen && (
-          <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
+          <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
             <span>{settingsSaveError || 'Settings could not be saved.'}</span>
-            <button onClick={retrySettingsSave} className="shrink-0 font-semibold underline">Retry</button>
+            <button onClick={retrySettingsSave} className="shrink-0 font-semibold">Retry</button>
           </div>
         )}
         {copyCommands.commandError && (
-          <div role="alert" className="absolute left-1/2 top-[76px] z-bar flex -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/50 bg-ink px-4 py-2 text-sm text-white shadow-xl">
+          <div role="alert" className="absolute left-1/2 top-[76px] z-bar flex -translate-x-1/2 items-center gap-3 rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
             <span>{copyCommands.commandError}</span>
-            <button type="button" className="rounded px-2 py-1 hover:bg-white/10" onClick={copyCommands.clearCommandError}>Dismiss</button>
+            <button type="button" className="rounded px-2 py-1 hover:bg-raised" onClick={copyCommands.clearCommandError}>Dismiss</button>
           </div>
         )}
         {operationCoordinator.storageWriteWarning && (
-          <div className="fixed bottom-4 left-4 z-notice flex max-w-md flex-wrap items-center gap-3 rounded border-l-4 border-accent bg-ink px-4 py-3 text-sm text-white shadow-xl">
-            <span role="status" className="min-w-0 flex-1">{operationCoordinator.storageWriteWarning}</span>
+          <div className="fixed bottom-4 left-4 z-notice flex max-w-md flex-wrap items-center gap-3 rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
+            <span role="status" className="min-w-0">{operationCoordinator.storageWriteWarning}</span>
             <button
               type="button"
               onClick={() => operationCoordinator.exportRecovery?.()}
               aria-label="Download unsaved work"
               title="Download a manual recovery copy. It may include a save already sent to the server."
-              className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="shrink-0 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
             >
               Download recovery
             </button>

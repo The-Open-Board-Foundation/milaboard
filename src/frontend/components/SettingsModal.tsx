@@ -7,7 +7,7 @@ import { defaultToolbarVisibleItems } from '../tools/registry';
 import { DEFAULT_INTERFACE_SIZE, DEFAULT_LOCALIZATION, DEFAULT_SETTINGS } from '../../shared/domain/settings';
 import { ICON_SIZE, uiPx } from '../lib/uiScale';
 import { accountAppleLinkStartPath, accountApplePath, accountGoogleLinkStartPath, accountGooglePath, accountPasswordPath, authVerifyPasswordPath, configPath } from '../../shared/api/routes';
-import { Banner, Button, NavList, NavListItem, Select } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, NavList, NavListItem, Select } from '@the-open-board-foundation/milaboard-design/react';
 
 import AccountTab from '../features/settings/AccountTab';
 import AppearanceTab from '../features/settings/AppearanceTab';
@@ -145,7 +145,6 @@ export default function SettingsModal({
   onChangeActiveTab,
   setItems,
   boardArchiveImport,
-  recoveryPanel,
   boardId,
   isReadOnly = false,
   settingsSaveStatus,
@@ -559,7 +558,7 @@ export default function SettingsModal({
               <p className="sr-only" role="status">
                 {settingsSaveStatus === 'saving' ? 'Saving settings…' : settingsSaveStatus === 'saved' ? 'Settings saved.' : ''}
               </p>
-              {settingsSaveStatus === 'error' && <Banner variant="err" className="mb-4 flex items-center justify-between gap-3 text-sm" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><Button type="button" variant="link" size="small" className="font-bold underline" onClick={onRetrySettingsSave}>Retry</Button></Banner>}
+              {settingsSaveStatus === 'error' && <div className="text-danger-text mb-4 flex items-center flex-wrap gap-2 text-sm" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><Button type="button" variant="link" size="small" className="font-bold" onClick={onRetrySettingsSave}>Retry</Button></div>}
               <div key={activeTab} className="mila-tab-enter">
                 {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameError={nameError} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}
                 {activeTab === 'delete' && <DeleteAccountTab deleteEmail={deleteEmail} displayEmail={displayEmail} setDeleteEmail={setDeleteEmail} setDeleteError={setDeleteError} deleteAccount={deleteAccount} cancelDeleteAccount={cancelDeleteAccount} deletePassword={deletePassword} setDeletePassword={setDeletePassword} deleteError={deleteError} isDeletingAccount={isDeletingAccount} />}
@@ -569,7 +568,6 @@ export default function SettingsModal({
                 {activeTab === 'preferences' && <PreferencesTab preferences={preferences} canvasSettings={canvasSettings} updateUserSetting={updateUserSetting} updateCanvasSetting={updateCanvasSetting} />}
                 {activeTab === 'localization' && <LocalizationTab localization={localization} updateLocalization={updateLocalization} />}
                 {activeTab === 'toolbar' && <ToolbarTab visibleToolbarItems={visibleToolbarItems} toggleToolbarItem={toggleToolbarItem} updateToolbarItems={updateToolbarItems} />}
-                {activeTab === 'privacy' && recoveryPanel}
                 {activeTab === 'privacy' && <PrivacyTab handleExportJSON={handleExportJSON} exportBusy={exportBusy} exportDisabled={exportDisabled} exportError={exportError} onDismissExportError={onDismissExportError} fileInputRef={fileInputRef} handleImportJSON={handleImportJSON} isReadOnly={isReadOnly} importBusy={importBusy} importStatus={importStatus} importError={importError} boardId={boardId} clearConfirmBoardId={clearConfirmBoardId} setClearConfirmBoardId={setClearConfirmBoardId} clearBoard={clearBoard} />}
               </div>
             </div>

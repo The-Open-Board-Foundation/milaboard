@@ -1,5 +1,5 @@
 import { clearOwnerPreviewEditFlight } from './ownerPreviewEditRecovery';
-import { Button, Banner } from '@the-open-board-foundation/milaboard-design/react';
+import { Button } from '@the-open-board-foundation/milaboard-design/react';
 
 // Lists saved comment edits whose target message no longer exists on the board.
 // The owner can only discard them, because there is nothing left to apply them to.
@@ -12,7 +12,7 @@ export default function MissingOwnerPreviewEditRecovery({ actorId, rootId, board
     await onSaved?.();
   };
   return (
-    <Banner variant="warn" role="alert" data-owner-preview-missing-edit-recovery className="rounded border border-edge bg-raised p-3 text-xs text-label">
+    <div role="alert" data-owner-preview-missing-edit-recovery className="text-label text-xs">
       <p className="font-semibold">
         {records.length === 1 ? 'A saved comment edit' : `${records.length} saved comment edits`} could not be applied because the comment was removed.
       </p>
@@ -24,6 +24,6 @@ export default function MissingOwnerPreviewEditRecovery({ actorId, rootId, board
           </li>
         ))}
       </ul>
-    </Banner>
+    </div>
   );
 }

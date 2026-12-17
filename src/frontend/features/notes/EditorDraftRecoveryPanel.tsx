@@ -1,5 +1,5 @@
 import { Download, Trash2 } from 'lucide-react';
-import { Button, Banner, EmptyState } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, EmptyState } from '@the-open-board-foundation/milaboard-design/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useEditorDraftRecovery } from './editorDraftRecovery';
 import { getNoteText } from '../../../shared/domain/noteContent';
@@ -127,7 +127,7 @@ function useReplyInventory(recovery: any) {
   return [replyInventory, setReplyInventory] as const;
 }
 
-const LINK_ICON_CLASS = 'inline-flex items-center gap-1 underline underline-offset-2';
+const LINK_ICON_CLASS = 'inline-flex items-center gap-1 font-medium';
 
 function EditorDraftRow({ draft, items, boardScope, boardLoaded, onDownload, onDiscard }: any) {
   const onOpenBoard = draft.boardScope === boardScope && boardLoaded;
@@ -144,10 +144,10 @@ function ReplyDraftActions({ draft, guard, onDownload, onCopy, onDiscard }: any)
   const baseline = draft.persistedBaseline;
   return <>
     <Button variant="link" size="small" type="button" onClick={() => onDownload(draft)} className={LINK_ICON_CLASS}><Download size={ICON_SIZE.sm} />{draft.invalid ? 'Download raw' : 'Download rich draft'}</Button>
-    {!draft.invalid && draft.content && <Button variant="link" size="small" type="button" onClick={() => void onCopy(draft)} className="underline underline-offset-2">Copy text</Button>}
+    {!draft.invalid && draft.content && <Button variant="link" size="small" type="button" onClick={() => void onCopy(draft)} className="font-medium">Copy text</Button>}
     {baseline?.content && <>
       <Button variant="link" size="small" type="button" onClick={() => onDownload({ ...draft, ...baseline, volatile: false })} className={LINK_ICON_CLASS}><Download size={ICON_SIZE.sm} />Download saved version</Button>
-      <Button variant="link" size="small" type="button" onClick={() => void onCopy({ ...draft, ...baseline })} className="underline underline-offset-2">Copy saved text</Button>
+      <Button variant="link" size="small" type="button" onClick={() => void onCopy({ ...draft, ...baseline })} className="font-medium">Copy saved text</Button>
     </>}
     {guard && <span role="status">{replyDraftGuardMessage(guard)}</span>}
     <Button variant="link" size="small" type="button" onClick={() => onDiscard(draft)} disabled={Boolean(guard)} className={`${LINK_ICON_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}><Trash2 size={ICON_SIZE.sm} />{draft.volatile ? 'Discard page copy' : 'Discard'}</Button>
@@ -164,7 +164,7 @@ function ReplyDraftRow({ draft, guard, location, onDownload, onCopy, onDiscard }
 function ReplyDraftsSection({ replyDrafts, complete, notice, showReplyDrafts, setShowReplyDrafts, renderRow }: any) {
   const volatileReplyCount = replyDrafts.filter((record: any) => record.volatile && !record.invalid).length;
   return <div className="mt-3 border-t border-accent/40 pt-2">
-    <Button variant="link" size="small" type="button" aria-expanded={showReplyDrafts} onClick={() => setShowReplyDrafts((value: boolean) => !value)} className="font-semibold underline underline-offset-2">
+    <Button variant="link" size="small" type="button" aria-expanded={showReplyDrafts} onClick={() => setShowReplyDrafts((value: boolean) => !value)} className="font-semibold">
       {showReplyDrafts ? 'Hide' : 'Show'} comment reply drafts in this tab ({replyDrafts.length})
     </Button>
     {volatileReplyCount > 0 && <p className="mt-1">{volatileReplyCount} reply {volatileReplyCount === 1 ? 'draft is' : 'drafts are'} only in this page. Download before leaving or reloading.</p>}
@@ -272,10 +272,10 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
     return 'Thread is not present on the open board. It may be on another board, unavailable, or deleted.';
   };
   return (
-    <section role="region" aria-label="Local editor drafts" className="flex w-full shrink-0 flex-wrap items-start justify-between gap-2 border-b border-accent/40 bg-ink px-4 py-2 text-xs text-white shadow-sm">
+    <section role="region" aria-label="Local editor drafts" className="mx-4 my-2 max-h-[35vh] shrink-0 overflow-auto text-xs text-label">
       <div className="min-w-0 flex-1">
         <p className="font-semibold">Local composing drafts. They are not restored automatically.</p>
-        {recovery.storageError && <Banner role="alert" variant="warn" className="flex flex-wrap items-center gap-2"><span>{recovery.storageError}</span><Button variant="link" size="small" type="button" onClick={recovery.acknowledgeStorageError} className="underline underline-offset-2">Dismiss warning</Button></Banner>}
+        {recovery.storageError && <div role="alert" className="text-label flex flex-wrap items-center gap-2"><span>{recovery.storageError}</span><Button variant="link" size="small" type="button" onClick={recovery.acknowledgeStorageError} className="font-medium">Dismiss warning</Button></div>}
         {!drafts.length && !replyDrafts.length && replyInventory.complete && <EmptyState title="No local drafts" />}
         {drafts.map((draft: any) => <EditorDraftRow key={draft.key} draft={draft} items={items} boardScope={boardScope} boardLoaded={boardLoaded}
           onDownload={downloadEditorDraft} onDiscard={() => recovery.discardDraft(draft.key, draft.raw)} />)}

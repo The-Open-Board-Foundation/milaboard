@@ -1,6 +1,5 @@
 import { Check } from 'lucide-react';
 import {
-  Banner,
   Button,
   Divider,
   Input,
@@ -39,7 +38,7 @@ const AccountProviderLink = ({ provider, configured, linked, loaded, showForm, p
   if (!configured) return null;
   const passwordInputId = `account-link-${provider.toLowerCase()}-password`;
   return <>
-    {status && <Banner role="status" variant="ok" className="mb-5.5 font-bold">{status}</Banner>}
+    {status && <div role="status" className="text-label mb-5.5 font-bold">{status}</div>}
     <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(82)} minmax(0, 1fr) ${uiPx(58)}` }}>
       <div className="font-bold text-label">{provider}:</div>
       <div className="text-heading">{!loaded ? 'Loading…' : linked ? 'Connected' : 'Not connected'}</div>

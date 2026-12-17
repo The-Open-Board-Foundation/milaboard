@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Banner, Button, Field, Input, Spinner } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Field, Input, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 import { api } from '../lib/api';
 import { getSafeAuthReturnTo } from '../lib/authNavigation';
 import { authPasswordResetRequestPath } from '../../shared/api/routes';
@@ -41,7 +41,7 @@ export default function ForgotPasswordPage({ passwordResetEnabled = false }: any
           <Field label="Email address" htmlFor="reset-request-email">
             <Input id="reset-request-email" name="email" type="email" autoComplete="email" required value={email} onChange={event => { setEmail(event.target.value); setError(''); }} className="h-10 bg-white text-ink" />
           </Field>
-          {error && <Banner role="alert" variant="err">{error}</Banner>}
+          {error && <div role="alert" className="text-sm text-danger-text">{error}</div>}
           <Button type="submit" variant="primary" disabled={loading} className="h-10 w-full font-bold">
             {loading && <Spinner size="sm" />}{loading ? 'Sending…' : 'Request reset link'}
           </Button>

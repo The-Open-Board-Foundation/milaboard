@@ -1,7 +1,7 @@
 import { uiPx } from '../../lib/uiScale';
 import { SettingsRow, SectionDivider } from './SettingsPanelParts';
 import { accentLink, sectionStyle } from './settingsPanelStyles';
-import { Button, Input, Banner } from '@the-open-board-foundation/milaboard-design/react';
+import { Button, Input } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function PrivacyTab({ handleExportJSON, exportBusy, exportDisabled, exportError, onDismissExportError, fileInputRef, handleImportJSON, isReadOnly, importBusy, importStatus, importError, boardId, clearConfirmBoardId, setClearConfirmBoardId, clearBoard }: any) { return (
       <div style={{ maxWidth: uiPx(532) }}>
@@ -15,7 +15,7 @@ export default function PrivacyTab({ handleExportJSON, exportBusy, exportDisable
           <SettingsRow label="Board backup:">
             <div>
               <Button type="button" variant="link" size="small" className={accentLink} onClick={handleExportJSON} disabled={exportBusy || exportDisabled}>{exportBusy ? 'Preparing export…' : 'Export current board JSON'}</Button>
-              {exportError && <Banner className="text-ui-sm" variant="err" role="alert">{exportError} <Button type="button" variant="link" size="small" className="underline" onClick={onDismissExportError}>Dismiss</Button></Banner>}
+              {exportError && <div className="text-danger-text text-ui-sm" role="alert">{exportError} <Button type="button" variant="link" size="small" className="font-medium" onClick={onDismissExportError}>Dismiss</Button></div>}
               <p className="mt-1 text-ui-sm text-body">This backup contains this board only.</p>
             </div>
           </SettingsRow>
