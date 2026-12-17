@@ -4,7 +4,7 @@ import SearchHighlightText from '../search/SearchHighlightText';
 
 const titleLayout = 'w-full px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5';
 
-type TaskListTitleEditorProps = {value?: string, searchQuery?: string | null, ownerId?: string, onChange?: (value: string) => void, onEnter?: () => void, onFocus?: () => void, onBlur?: (event: FocusEvent<HTMLTextAreaElement>) => void, readOnly?: boolean};
+type TaskListTitleEditorProps = {value?: string, searchQuery?: string | null, ownerId?: string, onChange?: (value: string) => void, onEnter?: (atEnd: boolean) => void, onFocus?: () => void, onBlur?: (event: FocusEvent<HTMLTextAreaElement>) => void, readOnly?: boolean};
 
 const TaskListTitleEditor: import('react').ForwardRefExoticComponent<TaskListTitleEditorProps & import('react').RefAttributes<HTMLTextAreaElement>> = forwardRef(function TaskListTitleEditor(props, forwardedRef) {
   const { value, searchQuery, ownerId, onChange, onEnter, onFocus, onBlur, readOnly = false } = props;
@@ -55,7 +55,8 @@ const TaskListTitleEditor: import('react').ForwardRefExoticComponent<TaskListTit
           }
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
-            onEnter?.();
+            const { selectionStart, selectionEnd, value } = event.currentTarget;
+            onEnter?.(selectionStart === value.length && selectionEnd === value.length);
           }
         }} />
       {showHighlights && <div aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words peer-focus:invisible ${titleLayout}`}>

@@ -512,6 +512,17 @@ export function TodoCard({ item, ctx }: CardProps) {
     setActiveTaskId(taskId ?? null);
     setEditing(true);
   };
+  const handleTitleEnter = (atEnd: boolean) => {
+    if (taskCutPending) return;
+    const firstTask = tasks[0];
+    if (!atEnd || (firstTask && !textFor(firstTask).trim())) {
+      focusTask(firstTask?.id);
+      return;
+    }
+    const newTask = createTodoTask({ id: createId() });
+    save(current => [newTask, ...current]);
+    focusTask(newTask.id);
+  };
   const finishTaskEditor = (taskId: string) => {
     if (!activeTaskId || activeTaskId === taskId) {
       setEditing(false);
@@ -667,7 +678,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       ? <div className="min-h-[46px] w-full whitespace-pre-wrap break-words px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5" style={{ color: 'var(--mila-card-text)' }}><SearchHighlightText value={todoData.title} query={searchQuery} mode="word" /><span aria-hidden="true" className="inline-block w-0" /></div>
       : <TaskListTitleEditor ref={titleInputRef} value={todoData.title} searchQuery={searchQuery} ownerId={item.id}
         onChange={updateTitle}
-        onEnter={() => focusTask(tasks[0]?.id)}
+        onEnter={handleTitleEnter}
         onFocus={() => {
           itemPresentationActions?.finishActiveEditor();
     itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);

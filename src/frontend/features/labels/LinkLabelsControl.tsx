@@ -283,7 +283,7 @@ export default function LinkLabelsControl({
       >
         <form className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--mila-menu-border)' }} onSubmit={submit}>
           <Search size={ICON_SIZE.md} aria-hidden="true" className="shrink-0 opacity-60" />
-          <Input ref={inputRef} value={query} maxLength={30} aria-label="Search or create a label" placeholder="Search or create a label" className="min-w-0 flex-1 bg-transparent text-sm outline-none" onChange={event => setQuery(event.target.value)} />
+          <Input ref={inputRef} value={query} maxLength={30} aria-label="Search or create a label" placeholder="Enter label name..." className="min-w-0 flex-1 bg-transparent text-sm outline-none" onChange={event => setQuery(event.target.value)} />
           {query && <Button variant="ghost" size="small" type="button" aria-label="Clear search" className="shrink-0 rounded p-1 opacity-70 hover:bg-black/10" onClick={() => { setQuery(''); inputRef.current?.focus(); }}><X size={ICON_SIZE.sm} /></Button>}
           {query.trim() && <Button variant="ghost" size="small" type="submit" disabled={submitting} aria-label={exactMatch ? `Add ${exactMatch.name}` : 'Create label'} className="shrink-0 rounded p-1 hover:bg-black/10 disabled:opacity-50"><Plus size={ICON_SIZE.md} /></Button>}
         </form>
@@ -295,7 +295,7 @@ export default function LinkLabelsControl({
             {group.labels.map(renderLabelRow)}
           </div>)}
           {!query.trim() && !suggestionRows.length && suggestionsLoading && <p className="px-3 py-3 text-center text-xs opacity-60">Loading suggestions…</p>}
-          {!query.trim() && !suggestionRows.length && !suggestionsLoading && !suggestionsError && <EmptyState title="No labels yet" className="px-3 py-4 text-center text-xs opacity-60" />}
+          {!query.trim() && !suggestionRows.length && !suggestionsLoading && !suggestionsError && <EmptyState title="Labels let you visually categorize your content." className="px-3 py-4 text-center text-xs opacity-60" />}
           {query.trim() && !exactMatch && <MenuItem disabled={submitting} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-black/5 disabled:opacity-50" onClick={submit}><Plus size={ICON_SIZE.sm} className="shrink-0" /><span className="min-w-0 truncate">Create “{query.trim()}”</span></MenuItem>}
         </div>
       </section>,

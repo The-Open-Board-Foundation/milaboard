@@ -171,7 +171,7 @@ export default function BoardTemplateChooser({
           aria-label={categoryId ? 'Back to categories' : 'Back to quick templates'}
           className="shrink-0 rounded px-1 text-ui-sm hover:bg-hover-soft">‹ Back</Button>}
         <h2 id="board-template-title" className="min-w-0 flex-1 text-ui-md font-semibold">
-          {showMore ? category?.name || (categoryId === 'custom' ? 'Your custom templates' : 'More templates') : 'Quick templates'}
+          {showMore ? category?.name || (categoryId === 'custom' ? 'Your custom templates' : 'More templates') : 'Choose a template'}
         </h2>
         <Button type="button" aria-label="Close template chooser" onClick={onClose} disabled={applying}
           className="shrink-0 cursor-pointer rounded px-1 text-base leading-none opacity-65 hover:opacity-100">×</Button>
