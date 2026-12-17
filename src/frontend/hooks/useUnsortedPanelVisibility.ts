@@ -70,6 +70,7 @@ export function useUnsortedPanelVisibility(
 
   const setOpen = useCallback((value: boolean) => {
     if (!scope) return;
+    setPrevious(current => current?.scope === scope && current.dragging ? { ...current, open: value } : current);
     setChoices(currentChoices => withChoice(currentChoices, scope, value));
     if (storageKey) persistChoice(storageKey, value);
   }, [scope, storageKey]);

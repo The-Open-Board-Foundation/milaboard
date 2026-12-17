@@ -396,6 +396,7 @@ export default function UnsortedPanel({
   onOpen,
   onClose,
   items,
+  dragSlots,
   selectedItemIds = [],
   canSelectItems = false,
   onItemPointerDown,
@@ -548,8 +549,14 @@ export default function UnsortedPanel({
   const focusSourceId = getPresentationFocusSourceId(items, presentationActive, presentationSettings, presentationFocusItem, hiddenItemIds);
   const presentationFocusEnabled = presentationActive && presentationSettings?.focusSelected !== false;
   const presentationHideComments = presentationActive && presentationSettings?.hideComments === true;
-  const visibleItems = useMemo(() => items.filter((item: any) => isUnsortedListItem(item)
-    && !hiddenItemIds.has(item.id) && item.id !== focusSourceId), [focusSourceId, hiddenItemIds, items]);
+  const visibleItems = useMemo(() => {
+    const rows = [...items];
+    for (const { item, index } of dragSlots ?? []) {
+      if (!rows.some(row => row.id === item.id)) rows.splice(index, 0, item);
+    }
+    return rows.filter((item: any) => isUnsortedListItem(item)
+      && !hiddenItemIds.has(item.id) && item.id !== focusSourceId);
+  }, [dragSlots, focusSourceId, hiddenItemIds, items]);
   const virtual = visibleItems.length >= VIRTUAL_LIST_MIN_ITEMS && typeof IntersectionObserver === 'function';
 
   useLayoutEffect(() => {
@@ -586,6 +593,7 @@ export default function UnsortedPanel({
   const handleDrop = (event: any) => {
     const types = Array.from(event.dataTransfer.types || []);
     setToolbarDropPreview(null);
+    setTriggerToken(null);
     onClearBoardToolbarDragHover?.();
     if (types.includes(TRASH_DRAG_TYPE)) {
       event.preventDefault();
@@ -611,7 +619,7 @@ export default function UnsortedPanel({
     const creationData = type === 'color' ? readColorSwatchDragData(event.dataTransfer) : null;
     const columnTarget = !readOnly && isSupportedUnsortedToolbarDrop(type)
       ? getToolbarColumnTarget(event, resolveToolbarType(type)) : null;
-    const targetReference = getBoardReferenceDropTarget(items, event.target);
+    const targetReference = getBoardReferenceDropTarget(items, event.target, event.clientY);
     const beforeId = getUnsortedDropPosition(event.currentTarget, event.clientY)?.beforeId || null;
     if (targetReference) {
       if (!readOnly) onBoardToolbarDrop?.(targetReference.itemId, type, beforeId, targetReference.containerId, creationData, columnTarget);
@@ -623,7 +631,7 @@ export default function UnsortedPanel({
     }
   };
   const updateToolbarHover = (event: ToolbarDropHover) => {
-    const targetReference = getBoardReferenceDropTarget(items, event.target);
+    const targetReference = getBoardReferenceDropTarget(items, event.target, event.clientY);
     const rawBoardType = activeToolbarDragType;
     if (rawBoardType === 'comment' && onCommentToolbarDragHover?.(event, activeToolbarDragToken)) {
       onColumnToolHover?.(null);
@@ -665,6 +673,24 @@ export default function UnsortedPanel({
     toolbarHoverRef.current = updateToolbarHover;
   });
 
+  const [triggerToken, setTriggerToken] = useState(null);
+  const toolPoint = useRef<{ clientX: number; clientY: number } | null>(null);
+  const hoverTrigger = !isOpen && (isDraggingOver || (hasSupportedToolbarDrag && triggerToken != null && triggerToken === activeToolbarDragToken));
+  const openRef = useRef(onOpen);
+  useLayoutEffect(() => { openRef.current = onOpen; });
+  useEffect(() => {
+    if (!hoverTrigger) return;
+    const timer = window.setTimeout(() => openRef.current(), 1000);
+    return () => window.clearTimeout(timer);
+  }, [hoverTrigger, activeToolbarDragToken]);
+  useLayoutEffect(() => {
+    const point = toolPoint.current;
+    const panel = panelRef.current;
+    if (!isOpen || !panel || !point || !triggerToken || triggerToken !== activeToolbarDragToken) return;
+    const target = document.elementFromPoint(point.clientX, point.clientY);
+    if (target && panel.contains(target)) toolbarHoverRef.current({ ...point, currentTarget: panel, target });
+  }, [activeToolbarDragToken, isOpen, triggerToken]);
+
   const handleDragOver = (event: any) => {
     const types = Array.from(event.dataTransfer.types || []);
     if (!readOnly && (types.includes(TRASH_DRAG_TYPE) || types.includes('Files'))) {
@@ -676,6 +702,10 @@ export default function UnsortedPanel({
     } else if (hasSupportedToolbarDrag && types.includes('application/board-item')) {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'copy';
+      if (!isOpen) {
+        setTriggerToken(activeToolbarDragToken);
+        toolPoint.current = { clientX: event.clientX, clientY: event.clientY };
+      }
       if (isOpen) toolbarEdgeScroll?.update(event.currentTarget, event, (hover: ToolbarDropHover) => toolbarHoverRef.current(hover));
       updateToolbarHover(event);
     } else {
@@ -687,6 +717,7 @@ export default function UnsortedPanel({
   };
   const handleDragLeave = (event: any) => {
     const nextTarget = event.relatedTarget;
+    if (!isOpen && (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget))) setTriggerToken(null);
     if (nextTarget instanceof Node) {
       if (event.currentTarget.contains(nextTarget)) return;
       toolbarEdgeScroll?.stop(event.currentTarget);
@@ -735,7 +766,7 @@ export default function UnsortedPanel({
           type="button"
           id="unsorted-dropzone"
           data-note-toolbar
-          className={`mila-unsorted-trigger rounded-ui-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-current ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
+          className={`mila-unsorted-trigger rounded-ui-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-current ${hoverTrigger ? 'mila-drop-outline' : ''}`}
           onClick={onOpen}
           onDragEnter={handleDragOver}
           onDragOver={handleDragOver}
@@ -750,7 +781,7 @@ export default function UnsortedPanel({
 
   const renderDropIndicators = () => (
     <>
-      {itemDropPreview && !itemDropPreview.empty && (
+      {!toolbarDropTargetItemId && itemDropPreview && !itemDropPreview.empty && (
         <div
           aria-hidden="true"
           data-unsorted-item-drop-preview="line"
@@ -830,7 +861,7 @@ export default function UnsortedPanel({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`mila-unsorted-panel absolute inset-y-0 right-0 z-bar flex max-w-full flex-col ${isDraggingOver ? 'outline outline-2 -outline-offset-2 outline-white' : ''}`}
+      className="mila-unsorted-panel absolute inset-y-0 right-0 z-bar flex max-w-full flex-col"
     >
       {/* Header */}
       <div className="mila-unsorted-header grid shrink-0 items-center">
@@ -904,6 +935,7 @@ export default function UnsortedPanel({
               itemProps={{
                 'data-card-surface': '',
                 'data-unsorted-item-id': item?.id,
+                className: dragSlots?.some((slot: any) => slot.item.id === item.id) ? 'mila-drag-placeholder pointer-events-none' : undefined,
                 tabIndex: canEnterNote ? 0 : -1,
                 'aria-keyshortcuts': canEnterNote ? 'Enter' : undefined,
                 onFocus: canEnterNote ? preloadNoteRichEditor : undefined,

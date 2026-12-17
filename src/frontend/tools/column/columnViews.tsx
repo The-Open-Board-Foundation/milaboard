@@ -478,6 +478,8 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     if (!readOnly) onCardDragStart?.(e, item, card);
   };
 
+  const originalSlot = slotsById.size > 0 && [...slotsById.values()].every((slot, offset) =>
+    slot.index === (ctx.columnDropIndex ?? -1) + offset);
   const renderColumnCard = (card: ToolItem, cardIndex: number) => {
     const renderInsertionLine = () => (
       (lineAtTop || lineAtBottom) && (
@@ -494,9 +496,9 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
 
     const slot = slotsById.get(card.id);
     if (slot) {
-      return <div key={card.id} aria-hidden="true" className="pointer-events-none shrink-0" style={{ height: slot.height, backgroundColor: 'var(--mila-column-inner-bg)' }} />;
+      return <div key={card.id} aria-hidden="true" className="mila-drag-placeholder pointer-events-none shrink-0" style={{ height: slot.height }} />;
     }
-    const { lineAtTop, lineAtBottom } = getColumnDropLines(cardIndex, isDropTarget ? ctx.columnDropIndex : null, dropCardCount);
+    const { lineAtTop, lineAtBottom } = getColumnDropLines(cardIndex, isDropTarget && !originalSlot ? ctx.columnDropIndex : null, dropCardCount);
     const isSearchMatch = isUnsortedSearchMatch(ctx.searchContext, item.id, card.id);
     const isCardLocked = readOnly || item.data?.locked || card.data?.locked;
     const isLiveDrawingTarget = ctx.liveDrawingTargetCardKeys?.has(`${item.id}\u0000${card.id}`) === true;
@@ -507,7 +509,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         data-column-card-id={ctx.isPreview ? undefined : card.id}
         tabIndex={-1}
         data-search-match={isSearchMatch ? '' : undefined}
-        className={`group/card relative transition-all ${isCardLocked ? '' : 'cursor-grab active:cursor-grabbing'} ${isMultiSelection && selectedIds.has(card.id) ? 'mila-card-selected' : ''} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
+        className={`group/card relative ${isCardLocked ? '' : 'cursor-grab active:cursor-grabbing'} ${isMultiSelection && selectedIds.has(card.id) ? 'mila-card-selected' : ''} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
         onPointerDownCapture={event => {
           if (!ctx.presentationActive && !event.altKey && (event.shiftKey || event.ctrlKey || event.metaKey)
               && !isReferenceControlTarget(event.target)) handleColumnCardPointerDown(event, card);
@@ -578,7 +580,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       ref={cardListRef}
       id={`column-cards-${item.id}`}
       data-column-comment-drop-area={item.id}
-      className={`ListContainer flex flex-col transition-all ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : ''} ${isDropTarget && dropCardCount === 0 ? 'ring-2 ring-white/50' : ''}`}
+      className={`ListContainer flex flex-col ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : ''}`}
       style={{
         backgroundColor: layoutCards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent',
         marginInline: COLUMN_CARD_INSET,
@@ -680,7 +682,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         data-column-render-id={item.id}
         data-column-selected={isSelected ? 'true' : undefined}
         data-column-collapsed={isCollapsed ? 'true' : undefined}
-        className={`mila-card-framed relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
+        className={`mila-card-framed relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'mila-drop-outline' : ''}`}
         style={columnStyle}
       >
         {accentColor && (

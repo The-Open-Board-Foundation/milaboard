@@ -3916,6 +3916,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     isDraggingOverTrash,
     setIsDraggingOverTrash,
     isDraggingOverUnsorted,
+    isUnsortedOpen,
     setIsDraggingOverUnsorted,
     setUnsortedItemDropPreview,
     moveItemsToUnsorted,
@@ -4678,7 +4679,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const { x: worldX, y: worldY } = toWorld(e);
     const createdAt = performance.timeOrigin + e.timeStamp;
     const { clientY } = e;
-    const targetReference = getBoardReferenceDropTarget(allItems, e.target);
+    const targetReference = getBoardReferenceDropTarget(allItems, e.target, e.clientY);
     if (targetReference) {
       const { itemId, containerId } = targetReference;
       const targetId = getBoardReferenceId(targetReference.item);
@@ -4760,7 +4761,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
     const { x, y } = toWorld(event);
     const hoverColumn = findToolbarDropColumn(activeToolbarDropType, x, y);
-    const hoverBoardReference = getBoardReferenceDropTarget(current.allItems, event.target);
+    const hoverBoardReference = getBoardReferenceDropTarget(current.allItems, event.target, event.clientY);
     if (hoverBoardReference) {
       setDropTargetColumnId(null);
       const { itemId, containerId } = hoverBoardReference;
@@ -4803,7 +4804,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (nextTarget instanceof Node) {
       if (event.currentTarget.contains(nextTarget)) return;
       toolbarEdgeScroll.stop(event.currentTarget);
-      const nextTargetReference = getBoardReferenceDropTarget(stateRef.current?.allItems, nextTarget);
+      const nextTargetReference = getBoardReferenceDropTarget(stateRef.current?.allItems, nextTarget, event.clientY);
       if (nextTargetReference && boardDropHoverRef.current.itemId === nextTargetReference.itemId
           && boardDropHoverRef.current.containerId === nextTargetReference.containerId) {
         setDropTargetColumnId(null);
@@ -5205,14 +5206,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                     const size = crossBoardDrag.itemSizes?.[draggedItem.id];
                     const offsetX = offset && Number.isFinite(offset.dx) ? offset.dx : (size?.w || 0) / 2;
                     const offsetY = offset && Number.isFinite(offset.dy) ? offset.dy : (size?.h || 0) / 2;
-                    const isOverTarget = Boolean(dropTargetBoardItemId || dropTargetBreadcrumbBoardId || dropTargetColumnId);
+                    const shrink = dropTargetBoardItemId || dropTargetBreadcrumbBoardId;
                     return (
                       <div
                         key={draggedItem.id}
-                        className={`absolute transition-opacity duration-normal ${isOverTarget ? 'opacity-60' : 'opacity-95'}`}
+                        className="absolute"
                         style={{ transform: `translate3d(${-offsetX}px, ${-offsetY}px, 0)` }}
                       >
-                        <div className={`mila-drag-visual-inner ${isOverTarget ? 'mila-drag-visual-over-board' : ''}`}>
+                        <div className="mila-drag-visual-inner" style={{ transformOrigin: `${offsetX}px ${offsetY}px` }}
+                          data-drop={shrink ? 'shrink' : dropTargetColumnId || isDraggingOverUnsorted ? 'list' : undefined}>
                           <BoardItem
                             item={{ ...draggedItem, x: 0, y: 0, section: SECTION_CANVAS }}
                             measurementItem={{ ...draggedItem, x: 0, y: 0, section: SECTION_CANVAS }}
@@ -5772,7 +5774,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onCloseMoreToolbar={() => setIsMoreToolbarOpen(false)}
                 onMoreToolbarDragStateChange={setIsMoreToolbarDragging}
                 selectedCount={selectedItemIds.length}
-                isDraggingOverTrash={isDraggingOverTrash}
+                isDraggingItems={Boolean(draggedIds)}
                 isTrashOpen={isTrashOpen}
                 onTrashClick={() => {
                   if (!canAccessTrash) return;
@@ -5883,7 +5885,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 dropTargetColumnId={dropTargetColumnId}
                 dropTargetColumnIndex={dropTargetColumnIndex}
                 dropTargetBoardItemId={dropTargetBoardItemId}
-                isOverBoardDropTarget={Boolean(dropTargetBoardItemId || dropTargetBreadcrumbBoardId)}
+                isOverBoardDropTarget={Boolean(dropTargetBoardItemId || dropTargetBreadcrumbBoardId || isDraggingOverTrash)}
+                isOverUnsorted={isDraggingOverUnsorted}
+                dragOrigins={dragVisualInput?.origins}
                 draggedIds={draggedIds}
                 dragPointerType={dragPointerType}
                 dragMovementX={dragMovementX}
@@ -5961,6 +5965,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onOpen={() => setIsUnsortedOpen(true)}
                 onClose={closeUnsortedPanel}
                 items={visibleUnsortedItems}
+                dragSlots={dragVisualInput?.unsortedSlots}
                 columnDisplay={columnDisplay}
                 draggedTodoTask={draggedTodoTask}
                 draggedColumnCard={draggedColumnCard}
@@ -6252,7 +6257,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         {drawingMode && !isReadOnly && <DrawingWorkspaceShield boardRef={boardRef} />}
         {renderDrawingToolbar()}
 
-        <ToolbarDragPreviews hostRef={previewHostRef} />
+        <ToolbarDragPreviews hostRef={previewHostRef} drop={dropTargetBoardItemId || dropTargetBreadcrumbBoardId ? 'shrink' : dropTargetColumnId ? 'list' : undefined} />
         {renderTopBar()}
 
         {renderQuickNotes()}

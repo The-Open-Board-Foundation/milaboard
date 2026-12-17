@@ -82,6 +82,8 @@ export default function BoardCanvas({
   draggedTodoTask,
   dropTargetBoardItemId = null,
   isOverBoardDropTarget = false,
+  isOverUnsorted = false,
+  dragOrigins,
   draggedIds,
   dragPointerType = null,
   dragMovementX = 0,
@@ -495,7 +497,8 @@ export default function BoardCanvas({
       isDropTarget: interactive && (dropTargetColumnId === item.id || dropTargetBoardItemId === item.id),
       dropTargetBoardItemId: interactive && dropTargetColumn?.id === item.id ? dropTargetBoardItemId : null,
       isBeingDragged,
-      isOverValidDropTarget: isBeingDragged && Boolean(dropTargetColumnId || isOverBoardDropTarget),
+      dragOrigin: isBeingDragged ? dragOrigins?.get(item.id) : undefined,
+      isOverValidDropTarget: isBeingDragged && Boolean(dropTargetColumnId || isOverBoardDropTarget || isOverUnsorted),
       isOverBoardDropTarget: isBeingDragged && Boolean(isOverBoardDropTarget)
     });
     const getPointerHandlers = () => ({
@@ -600,7 +603,7 @@ export default function BoardCanvas({
     commentActions, currencyDefault, deleteCompletedTasks, doubleClickNotes, dragEffects3d, draggedColumnCard,
     draggedIds, draggedTodoTask, dragMotionMode, drawingMode, dropTargetBoardItemId, dropTargetColumnId,
     dropTargetColumnIndex, dropTargetColumn, editingItemId, endContentInteraction, expandedSearchColumns, geometryVersion,
-    getEditingCardId, getFileDownloadUrl, getRenderItemDimensions, interfaceScale, isLive, isOverBoardDropTarget,
+    getEditingCardId, getFileDownloadUrl, getRenderItemDimensions, interfaceScale, isLive, isOverBoardDropTarget, isOverUnsorted, dragOrigins,
     isPreview, itemById, itemPresentationScope, liveDrawingTargetCardKeys, mixedTopIds, nestedSelection, onArrowAnchorStart,
     onArrowCurveStart, onArrowMoveStart, onBoardReferenceGesture, onCardDragStart, onDeleteItem,
     onFocusPresentationItem, onItemPointerDown, onLinkStart, onOpenFilePreview, onResizeStart,

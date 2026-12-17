@@ -1,10 +1,16 @@
 const isBoardReference = (item: any) => item && isBoardReferenceType(item.type);
 import { isBoardReferenceType } from '../../tools/cardCapabilities';
 
-export function getBoardReferenceDropTarget(items: any, target: any) {
+export function getBoardReferenceDropTarget(items: any, target: any, clientY: number) {
   if (!(target instanceof Element)) return null;
 
   const nestedNode = target.closest('[data-column-card-id]');
+  const row = nestedNode || target.closest('[data-unsorted-item-id]');
+  if (row) {
+    const { top, height } = row.getBoundingClientRect();
+    const inset = height * 18 / 92;
+    if (clientY < top + inset || clientY >= top + height - inset) return null;
+  }
   if (nestedNode) {
     const containerNode = nestedNode.closest('[data-board-item-id], [data-unsorted-item-id]');
     const containerId = containerNode?.getAttribute('data-board-item-id')

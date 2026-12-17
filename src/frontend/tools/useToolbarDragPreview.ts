@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { getColorSwatchDisplayValue, getColorSwatchHex, getColorSwatchName } from '../../shared/domain/colorSwatch';
 import { DEFAULT_COLOR_SWATCH_HEX } from '../lib/colors';
+import { isSupportedUnsortedToolbarDrop } from './registry';
 import type { ItemData } from './cardConfiguration';
 
 type PreviewStart = {
@@ -48,6 +49,8 @@ export function useToolbarDragPreview() {
     cleanupRef.current = () => {
       listeners.abort();
       delete preview.dataset.live;
+      delete preview.dataset.overTrash;
+      delete preview.dataset.overUnsorted;
       delete preview.dataset.dragLift;
       preview.style.removeProperty('transform');
       preview.style.removeProperty('zoom');
@@ -80,9 +83,14 @@ export function useToolbarDragPreview() {
       stop();
       return;
     }
+    preview.style.setProperty('--pickup', `${hotspot.x / scale}px ${hotspot.y / scale}px`);
+    const canUnsort = isSupportedUnsortedToolbarDrop(type);
     place(event.clientX, event.clientY);
     document.addEventListener('dragover', over => {
       place(over.clientX, over.clientY);
+      const target = over.target instanceof Element ? over.target : null;
+      preview.toggleAttribute('data-over-trash', Boolean(target?.closest('#sidebar-trash')));
+      preview.toggleAttribute('data-over-unsorted', canUnsort && Boolean(target?.closest('#unsorted-dropzone')));
       if (over.clientX !== event.clientX || over.clientY !== event.clientY) preview.toggleAttribute('data-drag-lift', true);
     }, capture);
     document.addEventListener('dragleave', leave => {

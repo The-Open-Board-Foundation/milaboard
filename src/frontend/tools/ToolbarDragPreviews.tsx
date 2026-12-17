@@ -11,9 +11,9 @@ function renderPreview(id: string, tool: CardTool, dataOverrides: ItemData) {
   </div>;
 }
 
-function ToolbarDragPreviews({ hostRef }: { hostRef: RefObject<HTMLDivElement | null> }) {
+function ToolbarDragPreviews({ hostRef, drop }: { drop?: 'list' | 'shrink'; hostRef: RefObject<HTMLDivElement | null> }) {
   return (
-    <div ref={hostRef} className="mila-world-content absolute top-[-9999px] left-[-9999px] pointer-events-none" aria-hidden="true" inert={true}>
+    <div ref={hostRef} data-tool-drop={drop} className="mila-world-content absolute top-[-9999px] left-[-9999px] pointer-events-none" aria-hidden="true" inert={true}>
       <canvas width={1} height={1} />
       {tools.map(tool => renderPreview(tool.type, tool, {}))}
       {toolbarVariantPreviews.map(id => {

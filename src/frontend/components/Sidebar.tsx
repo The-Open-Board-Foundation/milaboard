@@ -322,7 +322,7 @@ export default function Sidebar({
   onCloseMoreToolbar,
   onMoreToolbarDragStateChange,
   selectedCount,
-  isDraggingOverTrash,
+  isDraggingItems,
   isTrashOpen = false,
   onTrashClick,
   onPointerDown,
@@ -752,8 +752,8 @@ export default function Sidebar({
   };
 
   const renderTrash = () => {
-    const trashActive = selectedCount > 0 || isTrashOpen;
-    const trashStyle = isDraggingOverTrash || trashActive ? {} : { color: 'var(--mila-sidebar-trash)' };
+    const trashActive = !isDraggingItems && (selectedCount > 0 || isTrashOpen);
+    const trashStyle = trashActive ? {} : { color: 'var(--mila-sidebar-trash)' };
     return (
       <div className="mila-toolbar-trash-container flex w-full shrink-0 flex-col items-center" style={visibleHeight < compactTrashHeight ? { padding: 0 } : undefined}>
         <button
@@ -767,23 +767,19 @@ export default function Sidebar({
           aria-label="Open trash"
         >
           <div className={`mila-toolbar-trash-icon flex items-center justify-center transition-all duration-slow ${
-            isDraggingOverTrash
-              ? 'text-danger-text scale-105'
-              : trashActive ? 'text-danger-text' : 'cursor-pointer'
+            trashActive ? 'text-danger-text' : 'cursor-pointer'
           }`} style={trashStyle}>
             <Trash2
               size={30}
               fill="currentColor"
               strokeWidth={1.2}
-              className={`mila-toolbar-trash-svg transition-all duration-slow ${isDraggingOverTrash ? 'animate-bounce text-danger-text' : ''}`}
+              className="mila-toolbar-trash-svg"
             />
           </div>
           <span className={`mila-toolbar-trash-label select-none ${
-            isDraggingOverTrash
-              ? 'text-danger-text'
-              : trashActive ? 'text-danger-text' : ''
+            trashActive ? 'text-danger-text' : ''
           }`} style={trashStyle}>
-            {isDraggingOverTrash ? 'Delete' : 'Trash'}
+            Trash
           </span>
         </button>
       </div>

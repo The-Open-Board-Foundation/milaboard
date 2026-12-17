@@ -26,7 +26,7 @@ import type { CardProps, ItemMenuProps, ToolItem, ItemData } from '../cardConfig
 export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?: ReactNode }) {
   const renderBoardCover = () => (
     <div
-      className={`mila-board-node-icon relative flex shrink-0 items-center justify-center transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
+      className={`mila-board-node-icon relative flex shrink-0 items-center justify-center ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
       style={{
         backgroundColor: item.data.color || DEFAULT_BOARD_COLOR
       }}

@@ -1,4 +1,4 @@
-import { getItemDimensions } from '../../../../shared/domain/itemGeometry';
+import { COLUMN_CARD_GAP, getItemDimensions } from '../../../../shared/domain/itemGeometry';
 
 export const clientToWorld = ({ clientX, clientY }: any, rect: any, transform: any) => ({
   x: (clientX - rect.left - transform.x) / transform.scale,
@@ -124,7 +124,13 @@ export function getColumnListDropSlot(list: Element | null, clientY: number, exc
     ? [...list.querySelectorAll(':scope > [data-column-card-id]')]
       .filter(row => !excludedIds?.has(row.getAttribute('data-column-card-id') || ''))
     : [];
-  const index = getVerticalInsertionIndex(rows, clientY);
+  let index = 0;
+  for (const row of rows) {
+    const { top, height } = row.getBoundingClientRect();
+    const scale = row instanceof HTMLElement && row.offsetHeight ? height / row.offsetHeight : 1;
+    if (clientY <= top + (height + COLUMN_CARD_GAP * scale) / 2) break;
+    index++;
+  }
   return {
     index,
     prepend: false,

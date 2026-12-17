@@ -168,6 +168,7 @@ function renderFullItem({
     isBeingDragged,
     isOverValidDropTarget,
     isOverBoardDropTarget = false,
+    dragOrigin,
     isDrawingActive,
     nestedSelection,
     columnDisplay,
@@ -346,7 +347,7 @@ function renderFullItem({
     const canSelectFromKeyboard = Boolean(onSelectOverviewItem && !isEditing && !isDrawingActive);
     const getPositionedItemProps = () => ({
       inert: isPreview || measurementOnly || undefined,
-      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isMixedSelected ? 'mila-card-selected' : ''} ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
+      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} ${isMixedSelected ? 'mila-card-selected' : ''} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
       style: getPositionedItemStyle(),
       'data-card-surface': '',
       'data-board-item-id': isTrashPreview ? undefined : item.id,
@@ -400,7 +401,8 @@ function renderFullItem({
         <BoardItemContent item={item} measurementItem={measurementItem} reportItemSize={reportItemSize}
           isMeasuredType={isMeasuredType} className={`inline-block align-top ${getDragVisualClass()}`}>
             {isBeingDragged ? (
-              <div className={`mila-drag-visual-inner ${dragShadowClass} ${isOverBoardDropTarget ? 'mila-drag-visual-over-board' : ''}`}>{renderedTool}</div>
+              <div className={`mila-drag-visual-inner ${dragShadowClass}`} style={{ transformOrigin: dragOrigin }}
+                data-drop={isOverBoardDropTarget ? 'shrink' : isOverValidDropTarget ? 'list' : undefined}>{renderedTool}</div>
             ) : renderedTool}
         </BoardItemContent>
       </div>

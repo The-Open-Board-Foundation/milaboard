@@ -9,7 +9,7 @@ import { canEditPayload, sourceCanSave } from './useBoardReferenceToolbarDrop';
 import { collectMovedBoardIds } from './useMoveToBoard';
 import { getBoardDropHit } from './boardDropHit';
 
-const DWELL_DELAY_MS = 1700;
+const DWELL_DELAY_MS = 700;
 const DWELL_PULSE_MS = 300;
 
 export interface BoardItemDropTarget {
@@ -180,7 +180,7 @@ export function useBoardItemDrop({
       const owner = element.closest('[data-board-item-id], [data-unsorted-item-id]');
       const ownerId = owner?.getAttribute('data-board-item-id') || owner?.getAttribute('data-unsorted-item-id');
       if (ownerId && draggedIds.has(ownerId)) continue;
-      const refTarget = getBoardReferenceDropTarget(live.allItems, element);
+      const refTarget = getBoardReferenceDropTarget(live.allItems, element, clientY);
       if (refTarget) return referenceDropTarget(refTarget, live, draggedIds, draggedBoardIds);
       if (owner) return null;
     }

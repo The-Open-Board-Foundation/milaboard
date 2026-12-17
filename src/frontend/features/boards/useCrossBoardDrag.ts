@@ -276,7 +276,7 @@ export function useCrossBoardDragListeners({
 
       const target = resolveOverviewPointerTarget(hit, clientX, clientY);
       if (target.closest('[data-board-item-id], [data-unsorted-item-id]')
-          && getBoardReferenceDropTarget(current.allItems, target)) return null;
+          && getBoardReferenceDropTarget(current.allItems, target, clientY)) return null;
       const columnId = panel ? getUnsortedColumnIdAt(panel, clientX, clientY)
         : target.closest('[data-column-render-id]')?.getAttribute('data-column-render-id');
       if (columnId && session.items.every(canBeColumnCard)) {

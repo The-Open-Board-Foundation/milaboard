@@ -44,7 +44,16 @@ import type { DraggedColumnCard } from '../tools/toolContext';
 
 const SAVE_GESTURES = new Set<any>(['drag', 'drag_pickup', 'card_pickup', 'resize', 'linking', 'curve_arrow', 'anchor_arrow', 'move_arrow', 'drawing']);
 
+function getUnsortedSlots(items: any[], ids: ReadonlySet<string>) {
+  return items.filter(item => itemSection(item) === SECTION_UNSORTED && item.type !== 'arrow')
+    .map((item, index) => ({ item, index })).filter(({ item }) => ids.has(item.id));
+}
+
 const getDragVisualInput = (drag: any) => ({
+  origins: drag.origins ??= new Map(drag.items.map((item: any) => [
+    item.id, `${drag.startWorld.x - item.startX}px ${drag.startWorld.y - item.startY}px`
+  ])),
+  unsortedSlots: drag.unsortedSlots,
   pointerType: drag.pointerType,
   originClientX: drag.originClientX,
   originClientY: drag.originClientY,
@@ -378,6 +387,7 @@ export function usePointerInteractions({
   isDraggingOverTrash,
   setIsDraggingOverTrash,
   isDraggingOverUnsorted,
+  isUnsortedOpen,
   setIsDraggingOverUnsorted,
   setUnsortedItemDropPreview,
   moveItemsToUnsorted,
@@ -1209,6 +1219,7 @@ export function usePointerInteractions({
           return { id: item.id, startX: item.x, startY: item.y, width: w, height: h, section: SECTION_CANVAS };
         }),
         itemSnapshotsById: draggedById,
+        unsortedSlots: getUnsortedSlots(current.allItems, topIds),
         originalMixedCards: new Map(entries.filter(entry => entry.target.columnId).map(entry => [entry.card.id, entry.card])),
         directDomDrag: !hasConnectedArrows(current.allItems, draggedIds),
         livePositions: new Map(),
@@ -1463,6 +1474,9 @@ export function usePointerInteractions({
     function activateItemDrag() {
       if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < 6) return;
       activeDrag.type = 'drag';
+      if (activeDrag.unsortedIds?.length) {
+        activeDrag.unsortedSlots = getUnsortedSlots(latest.current.allItems, new Set(activeDrag.unsortedIds));
+      }
       activeDrag.pendingSelectId = null;
       activeDrag.trashRect = document.getElementById('sidebar-trash')?.getBoundingClientRect() || null;
       activeDrag.unsortedEl = document.getElementById('unsorted-dropzone') || null;
@@ -1655,10 +1669,13 @@ export function usePointerInteractions({
           const unsortedPosition = isOver
             ? getUnsortedDropPosition(unsortedEl, move.clientY, draggedIds)
             : null;
+          const slots = activeDrag.unsortedSlots;
+          const originalSlot = slots?.length === draggedIds.size && slots.every((slot: any, offset: number) =>
+            slot.index === (unsortedPosition?.index ?? -1) + offset);
           if (isOver || activeDrag.hadUnsortedPreview) {
             activeDrag.hadUnsortedPreview = Boolean(unsortedPosition);
             setUnsortedItemDropPreview?.((current: any) => {
-              if (!unsortedPosition) return current === null ? current : null;
+              if (!unsortedPosition || originalSlot) return current === null ? current : null;
               const next = unsortedPosition.empty
                 ? { empty: true }
                 : { empty: false, lineTop: unsortedPosition.lineTop, lineLeft: unsortedPosition.lineLeft, lineWidth: unsortedPosition.lineWidth };
@@ -1748,6 +1765,9 @@ export function usePointerInteractions({
         }));
         activeDrag.itemSnapshotsById = new Map(canvasDuplicates.map((item: any) => [item.id, item]));
         activeDrag.unsortedIds = [];
+        activeDrag.origins = undefined;
+        activeDrag.unsortedSlots = undefined;
+        setDragVisualInput?.(getDragVisualInput(activeDrag));
         activeDrag.promoted = true;
         activeDrag.livePositions?.clear();
         activeDrag.anchorId = getDragMotionAnchor(activeDrag.items)?.id ?? null;
@@ -3085,6 +3105,13 @@ export function usePointerInteractions({
     };
   }, [boardRef, dragStateRef, isWindowTracked, handlePointerMove, handlePointerUp, handlePointerCancel]);
 
+  useLayoutEffect(() => {
+    const drag = dragStateRef.current;
+    if (isUnsortedOpen && drag?.type === 'drag' && drag.lastOverUnsorted) {
+      processPointerMoveRef.current?.({ clientX: drag.pointerClientX, clientY: drag.pointerClientY });
+    }
+  }, [dragStateRef, isUnsortedOpen]);
+
   useEffect(() => {
     const refreshPreviewAfterScroll = () => {
       const activeDrag = dragStateRef.current;
@@ -3093,24 +3120,11 @@ export function usePointerInteractions({
       const rect = root.getBoundingClientRect();
       const { pointerClientX: clientX, pointerClientY: clientY } = activeDrag;
       if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
-      const draggedIds = new Set<string>(activeDrag.items.map((item: any) => item.id));
-      const draggedItems = resolveDraggedItems(latest.current.itemById, activeDrag);
-      const column = findUnsortedDragColumn(root, { clientX, clientY }, draggedItems, draggedIds.size, latest.current.itemById);
-      if (!column && !canDropAtUnsortedRoot(draggedItems, activeDrag)) return;
-      setDropTargetColumnId(column?.id ?? null, column ? getColumnDropSlot(root, column.id, clientY, draggedIds).index : null);
-      activeDrag.lastOverUnsorted = !column;
-      setIsDraggingOverUnsorted(!column);
-      const position = column ? null : getUnsortedDropPosition(root, clientY, draggedIds);
-      activeDrag.hadUnsortedPreview = Boolean(position);
-      if (column) setUnsortedItemDropPreview?.(null);
-      if (!position) return;
-      setUnsortedItemDropPreview?.(position.empty
-        ? { empty: true }
-        : { empty: false, lineTop: position.lineTop, lineLeft: position.lineLeft, lineWidth: position.lineWidth });
+      processPointerMoveRef.current?.({ clientX, clientY });
     };
     window.addEventListener('scroll', refreshPreviewAfterScroll, true);
     return () => window.removeEventListener('scroll', refreshPreviewAfterScroll, true);
-  }, [dragStateRef, setDropTargetColumnId, setIsDraggingOverUnsorted, setUnsortedItemDropPreview]);
+  }, [dragStateRef]);
 
   useEffect(() => () => {
     cancelAnimationFrame(rafRef.current);
