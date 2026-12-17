@@ -1073,7 +1073,8 @@ export function hasPendingRecoveryEdits(value: any) {
       && Object.keys(board.labelCloneSources || {}).length === 0
       && Object.keys(board.mentionCloneSources || {}).length === 0
       && Object.keys(board.taskAssignmentCloneSources || {}).length === 0
-      && Object.keys(board.todoSharedCloneSources || {}).length === 0);
+      && Object.keys(board.todoSharedCloneSources || {}).length === 0
+      && Object.keys(board.syncedNoteCopies || {}).length === 0);
 }
 
 function readRecoveryCompatibility(value: any) {
@@ -1111,7 +1112,7 @@ function readRecoveryCompatibility(value: any) {
   }
   const isCleanOlderProtocol = canReadOlderProtocol(value);
   if (isCleanOlderProtocol) return { envelope: null, error: null };
-  return { envelope: null, error: 'Saved recovery data came from an incompatible app or server version. Download it before updating.' };
+  return { envelope: null, incompatible: true, error: 'Saved recovery data came from an incompatible app or server version. Download it before updating.' };
 }
 
 export const parseRecoveryEnvelope = (raw: any) => {

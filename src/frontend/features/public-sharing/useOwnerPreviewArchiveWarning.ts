@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { hasOwnerPreviewFeedbackArchiveFailure } from './ownerPreviewFeedbackArchive';
 
 const EVENT_NAME = 'milaboard-owner-preview-feedback-archive-status';
-const WARNING = 'Shared recovery storage is unavailable. This draft is saved in this tab. New requests are blocked until the archive is available.';
+const WARNING = 'Your draft is in this tab. Keep it open until the browser can save again.';
 
 const matches = (detail: any, identity: any) => detail?.actorId === identity.actorId
   && detail.rootId === identity.rootId && detail.boardId === identity.boardId

@@ -556,7 +556,7 @@ export default function SettingsModal({
 
             <div className="mila-settings-main min-h-0 min-w-0 flex-1 overflow-y-auto">
               <p className="sr-only" role="status">
-                {settingsSaveStatus === 'saving' ? 'Saving settings…' : settingsSaveStatus === 'saved' ? 'Settings saved.' : ''}
+                {settingsSaveStatus === 'waiting' ? 'Waiting to save settings…' : settingsSaveStatus === 'saving' ? 'Saving settings…' : settingsSaveStatus === 'saved' ? 'Settings saved.' : ''}
               </p>
               {settingsSaveStatus === 'error' && <div className="text-danger-text mb-4 flex items-center flex-wrap gap-2 text-sm" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><Button type="button" variant="link" size="small" className="font-bold" onClick={onRetrySettingsSave}>Retry</Button></div>}
               <div key={activeTab} className="mila-tab-enter">

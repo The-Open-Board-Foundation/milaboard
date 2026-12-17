@@ -5094,16 +5094,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               updateRequired={operationCoordinator.protocolBlocked || (operationCoordinator.recoveryInvalid && !operationCoordinator.legacyRecovery && !operationCoordinator.recoveryUnavailable)}
               canReloadApp={operationCoordinator.canReloadApp}
               legacyRecovery={operationCoordinator.legacyRecovery}
-              legacyRecoveryVersion={operationCoordinator.legacyRecoveryVersion}
-              legacyRecoveryRemaining={operationCoordinator.legacyRecoveryRemaining}
-              legacyRecoveryCheckFailed={operationCoordinator.legacyRecoveryCheckFailed}
               storageUnavailable={operationCoordinator.recoveryUnavailable}
               onRetry={() => { void operationCoordinator.retryPending?.(); }}
               onReloadApp={() => operationCoordinator.reloadApp?.()}
               onExport={() => operationCoordinator.exportRecovery?.()}
               onDiscard={() => {
                 const prompt = operationCoordinator.legacyRecovery
-                  ? `Discard only the legacy v${operationCoordinator.legacyRecoveryVersion} recovery data and reload? Other legacy records and v4 recovery data will be kept.`
+                  ? 'Remove these older edits and reload? Other edits will stay in this tab.'
                   : 'Discard unsaved work and reload saved boards?';
                 if (window.confirm(prompt)) operationCoordinator.discardAndReload?.();
               }}
@@ -5506,7 +5503,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   function renderReadOnlyNotice() {
     return (
-      !logoutPending && currentBoardLoaded && serverReadOnly && <div className="absolute left-1/2 top-2 z-raised -translate-x-1/2 rounded-full bg-ink/90 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Legacy recovery data is present · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Recovery storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Recovery data is invalid · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>
+      !logoutPending && currentBoardLoaded && serverReadOnly && <div className="absolute left-1/2 top-2 z-raised -translate-x-1/2 rounded-full bg-ink/90 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Older edits could not be opened · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Browser storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Edits could not be opened · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>
     );
   }
 
@@ -6178,10 +6175,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               type="button"
               onClick={() => operationCoordinator.exportRecovery?.()}
               aria-label="Download unsaved work"
-              title="Download a manual recovery copy. It may include a save already sent to the server."
+              title="Save a copy of your edits."
               className="shrink-0 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
             >
-              Download recovery
+              Save a copy
             </button>
           </div>
         )}

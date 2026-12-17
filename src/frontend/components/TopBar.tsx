@@ -201,7 +201,7 @@ export default function TopBar({
   const { activeEditor }: any = useNoteEditing();
   const preserveEditorFocus = (event: React.PointerEvent) => { if (activeEditor) event.preventDefault(); };
   const hasBoardActions = Boolean(onOpenShared || onRefresh || showUndoRedo);
-  const saveMessage = saveStatus === 'conflict' ? 'Unsaved changes: conflict' : saveStatus === 'error' ? 'Save failed, retrying' : '';
+  const saveMessage = saveStatus === 'conflict' ? 'Unsaved changes' : saveStatus === 'error' ? 'Waiting to save…' : '';
   const firstCrumb = breadcrumbs?.[0];
   const breadcrumbTrail = getBreadcrumbTrail(breadcrumbs, firstCrumb, homeBoardId);
   const ancestorBreadcrumbs = breadcrumbTrail.slice(0, -1);

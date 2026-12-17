@@ -1,10 +1,11 @@
+import { onSaveResume, retryDelay, retryableSave } from '../lib/saveRetry';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/domain/settings';
 import { accountSettingsPath } from '../../shared/api/routes';
 
 const ownerOf = (authState: any) => authState?.homeBoardId || authState?.email || null;
-const newQueue = (owner: any, generation: any) => ({ owner, generation, pending: null as any, latest: null as any, running: null as Promise<void> | null, controller: null as any, error: false });
+const newQueue = (owner: any, generation: any) => ({ owner, generation, pending: null as any, latest: null as any, running: null as Promise<void> | null, controller: null as any, attempts: 0, error: false });
 
 export function useServerSettings(authState: any, onUnauthorized: any) {
   const owner = ownerOf(authState);
@@ -51,6 +52,7 @@ export function useServerSettings(authState: any, onUnauthorized: any) {
             ? { ...current, saveStatus: queue.pending ? 'saving' : 'saved', saveError: '' }
             : current);
           queue.error = false;
+          queue.attempts = 0;
           if (!queue.pending) queue.latest = null;
         } catch (error: any) {
           if (ownerRef.current.owner !== job.owner || ownerRef.current.generation !== job.generation
@@ -59,7 +61,7 @@ export function useServerSettings(authState: any, onUnauthorized: any) {
           queue.error = true;
           if (error.status === 401) onUnauthorized?.();
           setState(current => current.owner === job.owner
-            ? { ...current, saveStatus: 'error', saveError: error.message || 'Settings could not be saved.' }
+            ? { ...current, saveStatus: retryableSave(error.status) ? 'waiting' : 'error', saveError: error.message || 'Settings could not be saved.' }
             : current);
           return;
         } finally {
@@ -101,6 +103,17 @@ export function useServerSettings(authState: any, onUnauthorized: any) {
     setState(current => current.owner === owner ? { ...current, saveStatus: 'saving', saveError: '' } : current);
     void runQueue(queue);
   }, [owner, runQueue]);
+
+  useLayoutEffect(() => {
+    const queue = queueRef.current;
+    if (state.owner !== owner || state.saveStatus !== 'waiting') return;
+    const resume = () => {
+      if (queueRef.current === queue && queue.error && !queue.running) retrySave();
+    };
+    const timer = setTimeout(resume, retryDelay(queue.attempts++));
+    const unsubscribe = onSaveResume(resume);
+    return () => { clearTimeout(timer); unsubscribe(); };
+  }, [owner, state, retrySave]);
 
   const flushSettings = useCallback(async () => {
     const queue = queueRef.current;

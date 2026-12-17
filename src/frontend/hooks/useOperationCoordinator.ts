@@ -1,3 +1,4 @@
+import { onSaveResume, retryableSave, retryDelay } from '../lib/saveRetry';
 import { MAX_BOARD_DELTA_REPLACEMENTS, type BoardDeltaMessage } from '../../shared/domain/boardDelta';
 import { createId } from '../../shared/id';
 import { createCoordinatorRecoveryWriter, pruneRecoveryArchives, readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
@@ -325,7 +326,7 @@ const restoredCoordinatorState = (saved: any) => ({
 });
 const initialCoordinatorStatus = (parsedSaved: any, saved: any, protocolBlocked: boolean) => ({
   status: parsedSaved.error || saved?.status === 'conflict' || protocolBlocked ? 'conflict' : 'saved',
-  error: parsedSaved.error || saved?.error || (protocolBlocked ? 'The app and server versions do not match. Your changes are kept for recovery.' : '')
+  error: parsedSaved.error || saved?.error || (protocolBlocked ? 'The app and server versions do not match. Your edits are still in this tab.' : '')
 });
 
 function createCoordinator(actor: any, onUnauthorized: any) {
@@ -343,6 +344,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   let flight = savedState.flight;
   let { status, error } = initialCoordinatorStatus(parsedSaved, saved, protocolBlocked);
   let timer: any;
+  let retryAt = 0;
+  let attempts = 0;
   let running: any = null;
   let active = false;
   let activation = 0;
@@ -664,7 +667,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const historyChanged = (role === null || !historyAllowed(board)) && pruneHistoryForBoardSet([board.stableId]);
     if (wasAllowed && !boardAllowed(board) && lostAccessHasPendingEdits(key, board)) {
       status = 'conflict';
-      error = 'Board access changed. Your pending edits are kept for recovery.';
+      error = 'Board access changed. Your edits are still in this tab.';
     }
     if (accessChanged || historyChanged || persistRelatedChanges) update();
   };
@@ -696,7 +699,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   };
   const schedule: any = () => {
     clearTimeout(timer);
-    if (active && actor && storageReadable && !recoveryInvalid && !recovering && interactionTokens.size === 0 && status !== 'conflict') timer = setTimeout(() => store.flush(), 350);
+    if (active && actor && storageReadable && !recoveryInvalid && !recovering && interactionTokens.size === 0 && status !== 'conflict') timer = setTimeout(() => store.flush(), Math.max(350, retryAt - Date.now()));
   };
   const pruneItemCloneSources = (board: any) => {
     board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
@@ -759,16 +762,16 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       }
     }
     if (operations.length > MAX_OPERATIONS) {
-      throw new Error(`This edit needs ${operations.length} operations. The limit is ${MAX_OPERATIONS}. Your changes are kept for recovery.`);
+      throw new Error(`This edit needs ${operations.length} operations. The limit is ${MAX_OPERATIONS}. Your edits are still in this tab.`);
     }
     return operations;
   };
   const encodeFlightBody = (body: any) => {
     let serializedBody: string;
     try { serializedBody = JSON.stringify(body); }
-    catch { throw new Error('These changes cannot be encoded for saving. Your changes are kept for recovery.'); }
+    catch { throw new Error('These changes cannot be encoded for saving. Your edits are still in this tab.'); }
     if (new TextEncoder().encode(serializedBody).byteLength > MAX_BOARD_REQUEST_BYTES) {
-      throw new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your changes are kept for recovery.`);
+      throw new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your edits are still in this tab.`);
     }
     return serializedBody;
   };
@@ -780,7 +783,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         if (!desiredIds.has(itemId) || baselineIds.has(itemId)) continue;
         if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
             || !kind.isValid(source, destinationOwnerId)) {
-          throw new Error(`${kind.subject} Your changes are kept for recovery.`);
+          throw new Error(`${kind.subject} Your edits are still in this tab.`);
         }
         pending[kind.field].push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
       }
@@ -818,7 +821,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const allChanged = [...boards.entries()].filter(([id]) => dirtyBoardIds.has(id));
     if (!allChanged.length) return null;
     if (allChanged.some(([, board]) => !boardAllowed(board))) {
-      throw Object.assign(new Error('You can no longer edit this board. Your pending edits are kept for recovery.'), { status: 403 });
+      throw Object.assign(new Error('You can no longer edit this board. Your edits are still in this tab.'), { status: 403 });
     }
     const changed = selectFlightBoards(allChanged);
     const [root, rootBoard] = changed[0];
@@ -898,14 +901,14 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const orderedBaseOperations = baseOperations.filter((operation: any) => operation.type !== 'item.reorder');
     const completedOperations = [...orderedBaseOperations, ...addedOperations, ...reorderOperations];
     if (completedOperations.length > MAX_OPERATIONS) {
-      throw Object.assign(new Error(`This edit exceeds the ${MAX_OPERATIONS} operation limit. Your changes are kept for recovery.`), { status: 413 });
+      throw Object.assign(new Error(`This edit exceeds the ${MAX_OPERATIONS} operation limit. Your edits are still in this tab.`), { status: 413 });
     }
     const completedBody = { ...sent.body, operations: completedOperations };
     let serializedBody: string;
     try { serializedBody = JSON.stringify(completedBody); }
-    catch { throw Object.assign(new Error('These changes cannot be encoded for saving. Your changes are kept for recovery.'), { status: 400 }); }
+    catch { throw Object.assign(new Error('These changes cannot be encoded for saving. Your edits are still in this tab.'), { status: 400 }); }
     if (new TextEncoder().encode(serializedBody).byteLength > MAX_BOARD_REQUEST_BYTES) {
-      throw Object.assign(new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your changes are kept for recovery.`), { status: 413 });
+      throw Object.assign(new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your edits are still in this tab.`), { status: 413 });
     }
     return { body: completedBody, serializedBody };
   };
@@ -946,7 +949,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     ].some(Boolean);
     const hasKnownSourceOwner = () => hasSources && typeof ownerUserId === 'string';
     if (!destination || !hasKnownSourceOwner()) {
-      throw Object.assign(new Error('The copied board source information is incomplete. Your changes are kept for recovery.'), { status: 409 });
+      throw Object.assign(new Error('The copied board source information is incomplete. Your edits are still in this tab.'), { status: 409 });
     }
     const addedOperations: any[] = [];
 
@@ -974,25 +977,25 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       function appendBoardCloneOperation() {
         if (!manifest || manifest.ownerUserId !== ownerUserId || !Array.isArray(manifest.sources)
             || !manifest.revisions || typeof manifest.revisions !== 'object' || Array.isArray(manifest.revisions)) {
-          throw Object.assign(new Error('The server returned an invalid copy manifest. Your changes are kept for recovery.'), { status: 409 });
+          throw Object.assign(new Error('The server returned an invalid copy manifest. Your edits are still in this tab.'), { status: 409 });
         }
         const sourceByRequest = new Map<any, any>();
         for (const source of manifest.sources) {
           if (!source || typeof source.requestedBoardId !== 'string'
               || !['owner', 'shared'].includes(source.namespace) || !isValidCloneEntityId(source.boardId)) {
-            throw Object.assign(new Error('The server returned an invalid copy manifest. Your changes are kept for recovery.'), { status: 409 });
+            throw Object.assign(new Error('The server returned an invalid copy manifest. Your edits are still in this tab.'), { status: 409 });
           }
           const key = `${source.namespace}\u0000${source.requestedBoardId}`;
           if (sourceByRequest.has(key)) throw Object.assign(new Error('The server returned duplicate copy sources.'), { status: 409 });
           sourceByRequest.set(key, source.boardId);
         }
         if (sourceByRequest.size !== sourceDescriptors.size) {
-          throw Object.assign(new Error('The server returned an incomplete copy manifest. Your changes are kept for recovery.'), { status: 409 });
+          throw Object.assign(new Error('The server returned an incomplete copy manifest. Your edits are still in this tab.'), { status: 409 });
         }
         const sourceRevisions = Object.create(null);
         for (const [id, value] of Object.entries<any>(manifest.revisions)) {
           if (!isValidCloneEntityId(id) || !Number.isSafeInteger(value) || value < 0) {
-            throw Object.assign(new Error('The server returned invalid source revisions. Your changes are kept for recovery.'), { status: 409 });
+            throw Object.assign(new Error('The server returned invalid source revisions. Your edits are still in this tab.'), { status: 409 });
           }
           sourceRevisions[id] = value;
         }
@@ -1001,7 +1004,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           const requestKey = `${entry.source.namespace}\u0000${entry.source.boardId}`;
           const sourceBoardId = sourceByRequest.get(requestKey);
           if (!sourceBoardId || !Object.hasOwn(sourceRevisions, sourceBoardId)) {
-            throw Object.assign(new Error('The server returned an incomplete copy manifest. Your changes are kept for recovery.'), { status: 409 });
+            throw Object.assign(new Error('The server returned an incomplete copy manifest. Your edits are still in this tab.'), { status: 409 });
           }
           sources.push({ sourceBoardId, newBoardId: entry.itemId });
         }
@@ -1063,7 +1066,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         }
         for (const operation of operationsByDestination.values()) {
           if (validateCommentCloneOperation({ type: 'comments.clone', ...operation })) {
-            throw Object.assign(new Error('The copied comment operation is invalid. Your changes are kept for recovery.'), { status: 409 });
+            throw Object.assign(new Error('The copied comment operation is invalid. Your edits are still in this tab.'), { status: 409 });
           }
           addedOperations.push({ type: 'comments.clone', ...operation });
         }
@@ -1131,7 +1134,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         }
         for (const operation of operationsByDestination.values()) {
           if (validateLabelCloneOperation({ type: 'labels.clone', ...operation })) {
-            throw Object.assign(new Error('The copied item label operation is invalid. Your changes are kept for recovery.'), { status: 409 });
+            throw Object.assign(new Error('The copied item label operation is invalid. Your edits are still in this tab.'), { status: 409 });
           }
           addedOperations.push({ type: 'labels.clone', ...operation });
         }
@@ -1154,7 +1157,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           const target = findClonePlacement(destinationBoard.desired, entry.itemId);
           if (!target || findClonePlacement(destinationBoard.baseline, entry.itemId)
               || target.item.type === 'board') {
-            throw Object.assign(new Error('The copied item is no longer available. Your changes are kept for recovery.'), { status: 409 });
+            throw Object.assign(new Error('The copied item is no longer available. Your edits are still in this tab.'), { status: 409 });
           }
           const destinationId = destinationBoard.stableId;
           let group = operationsByDestination.get(destinationId);
@@ -1168,7 +1171,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         }
         for (const operation of operationsByDestination.values()) {
           const validationError = validateMentionCloneOperation({ type: 'mentions.clone', ...operation });
-          if (validationError) throw Object.assign(new Error(`${validationError} Your changes are kept for recovery.`), { status: 409 });
+          if (validationError) throw Object.assign(new Error(`${validationError} Your edits are still in this tab.`), { status: 409 });
           addedOperations.push({ type: 'mentions.clone', ...operation });
         }
       }
@@ -1180,14 +1183,14 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       for (const operation of operationsByDestination.values()) {
         const cloneOperation = { type: 'tasks.cloneAssignments', ...operation };
         if (validateTaskAssignmentCloneOperation(cloneOperation)) {
-          throw Object.assign(new Error('The copied task assignment operation is invalid. Your changes are kept for recovery.'), { status: 409 });
+          throw Object.assign(new Error('The copied task assignment operation is invalid. Your edits are still in this tab.'), { status: 409 });
         }
         addedOperations.push(cloneOperation);
       }
       for (const operation of cutOperationsByDestination.values()) {
         const cutPasteOperation = { type: 'tasks.pasteCutAssignments', ...operation };
         if (validateTaskCutPasteOperation(cutPasteOperation)) {
-          throw Object.assign(new Error('The copied cut task reference is invalid. Your changes are kept for recovery.'), { status: 409 });
+          throw Object.assign(new Error('The copied cut task reference is invalid. Your edits are still in this tab.'), { status: 409 });
         }
         addedOperations.push(cutPasteOperation);
       }
@@ -1320,7 +1323,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         for (const operation of operationsByDestination.values()) {
           const cloneOperation = { type: 'todos.cloneShared', ...operation };
           if (validateTodoSharedCloneOperation(cloneOperation)) {
-            throw Object.assign(new Error('The shared To-do copy operation is invalid. Your changes are kept for recovery.'), { status: 409 });
+            throw Object.assign(new Error('The shared To-do copy operation is invalid. Your edits are still in this tab.'), { status: 409 });
           }
           addedOperations.push(cloneOperation);
         }
@@ -1872,7 +1875,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const blockedPending = [...boards.entries()].some(([id, board]) => dirtyBoardIds.has(id) && !boardAllowed(board));
     if (blockedPending) {
       status = 'conflict';
-      error = 'Board access changed. Your pending edits are kept for recovery.';
+      error = 'Board access changed. Your edits are still in this tab.';
     } else error = '';
   };
 
@@ -1882,8 +1885,9 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       await operationTransport.check({ force: true });
       if (generation !== protocolCheckGeneration || !protocolBlocked) return;
       protocolBlocked = false;
-      status = 'conflict';
-      error = 'This app can save again. Retry the pending save to send the same saved request.';
+      status = 'saving';
+      error = '';
+      schedule();
       update();
     } catch (cause: any) {
       if (generation !== protocolCheckGeneration || !protocolBlocked) return;
@@ -1944,7 +1948,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     && board.remoteAccessGeneration === (board.accessGeneration || 0)
     && Number.isSafeInteger(payload.revision) && payload.revision > board.revision;
   const collaborationConflict = () => Object.assign(
-    new Error('The saved board changed. Download your recovery copy to compare your edits with the saved board.'), { status: 409 });
+    new Error('Someone else changed the same item. Your edits are still in this tab.'), { status: 409 });
 
   const preflightRemoteEdits = () => {
     const changed = [...boards].filter(([id]) => dirtyBoardIds.has(id));
@@ -2075,7 +2079,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       if (!currentView()) throw new Error('The board changed before the change could be saved.');
       if (!actor || !active || recoveryInvalid || !storageReadable || recovering || protocolBlocked
           || interactionTokens.size > 0 || historyBusy) {
-        throw new Error('This change is unavailable while board recovery or editing is active.');
+        throw new Error('This change is unavailable while the board is busy.');
       }
       if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before changing this item.');
     };
@@ -2095,7 +2099,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       const initialShared = initialBoard?.shared;
       const initialAccessGeneration = initialBoard?.accessGeneration || 0;
       if (!initialBoard || !boardAllowed(initialBoard)) throw new Error('This board cannot accept changes.');
-      if (!initialBoard.epoch) throw new Error('Board revision information is unavailable. Reload the board before saving.');
+      if (!initialBoard.epoch) throw new Error('The board is out of date. Reload the board before saving.');
       return { initialStableId, initialRequestId, initialBoardRevision, initialBoardDesired,
         initialBoardBaseline, initialShared, initialAccessGeneration };
     };
@@ -2226,7 +2230,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         const parent = prepared.target(rootBoard.desired, rootBoard.revision);
         const expectedItemRevision = parent?.revision;
         if (!isBoardTemplateCommand && (!Number.isSafeInteger(expectedItemRevision) || expectedItemRevision < 0)) {
-          throw new Error('The item has no current revision. Reload the board and retry.');
+          throw new Error('The item is out of date. Reload the board and retry.');
         }
 
         const isNoteConversion = commandSnapshot.type === NOTE_CONVERT_TYPE_OPERATION;
@@ -2258,7 +2262,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         const mutationId = requestedMutationId || `${rootBoard.epoch}:${crypto.randomUUID()}`;
         if (typeof mutationId !== 'string' || mutationId.length > 200
             || !mutationId.startsWith(`${rootBoard.epoch}:`) || mutationId.length <= String(rootBoard.epoch).length + 1) {
-          throw new Error('The reserved mutation ID is no longer valid. Retry the cut from the current board.');
+          throw new Error('This cut expired. Retry the cut from the current board.');
         }
         return mutationId;
       };
@@ -2292,7 +2296,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         settleTaskCut(mutationId, true);
         return true;
       }
-      throw new Error(error || 'The change request is saved for recovery and will retry with the same request ID.');
+      throw new Error(error || 'Waiting to save. We’ll try again automatically.');
     } finally {
       historyBusy = false;
       preparingConversion = false;
@@ -2370,7 +2374,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     if (target?.type !== 'todo') throw new Error('The to-do list is no longer on this board.');
     const expectedItemRevision = host.revision;
     if (!Number.isSafeInteger(expectedItemRevision) || expectedItemRevision < 0) {
-      throw new Error('The to-do list has no current revision. Reload the board and retry.');
+      throw new Error('The to-do list is out of date. Reload the board and retry.');
     }
     const taskIdSet = new Set<any>(taskIds);
     const currentTasks = Array.isArray(target.data?.tasks) ? target.data.tasks : [];
@@ -2396,7 +2400,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     if (!currentView()) throw new Error('The board changed before the task could be deleted.');
     if (typeof request.actorId !== 'string' || !request.actorId) throw new Error('The current account is unavailable. Reload the board and retry.');
     if (commandEditingBlocked()) {
-      throw new Error('Task deletion is unavailable while board recovery or editing is active.');
+      throw new Error('Task deletion is unavailable while the board is busy.');
     }
     if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before deleting this task.');
     if (!todoDeleteRequestIsValid(request)) throw new Error('The task deletion request is invalid.');
@@ -2413,7 +2417,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
 
     const key = boardKey(id);
     const snapshot = snapshotCommandBoard(key);
-    assertCommandBoardEditable(snapshot.board, 'This board cannot accept changes.', 'Board revision information is unavailable. Reload the board before saving.');
+    assertCommandBoardEditable(snapshot.board, 'This board cannot accept changes.', 'The board is out of date. Reload the board before saving.');
 
     return runExclusiveCommand(async () => {
       const rootBoard = boards.get(key);
@@ -2431,7 +2435,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         captured: { [key]: clone(rootBoard.desired) },
         accessGenerations: accessGenerationSnapshot([key]),
         body: singleBoardBody(rootBoard, `${rootBoard.epoch}:${crypto.randomUUID()}`, operations)
-      }, 'The task deletion is saved for recovery and will retry with the same request ID.');
+      }, 'Waiting to save. We’ll try again automatically.');
     });
   }
 
@@ -2442,7 +2446,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       throw new Error('The new label details are invalid or no longer current.');
     }
     if (commandEditingBlocked(true)) {
-      throw new Error('Label creation is unavailable while board recovery or editing is active.');
+      throw new Error('Label creation is unavailable while the board is busy.');
     }
     if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before creating a label.');
     const key = boardKey(rootId);
@@ -2477,7 +2481,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         accessGenerations: accessGenerationSnapshot([key]),
         body: singleBoardBody(board, `${board.epoch}:${crypto.randomUUID()}`, [{ type: 'labels.createAndAssign', boardId: board.stableId,
           label: { name: cleanName, color: label.color.toLowerCase() }, targets: targetRefs }])
-      }, 'The new label request is saved for recovery and will retry with the same request ID.');
+      }, 'Waiting to save. We’ll try again automatically.');
     });
   }
 
@@ -2617,7 +2621,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     update();
     await store.flush();
     if (positionFollowupCommitted(mutationId)) return true;
-    throw new Error(error || 'The position follow-up is saved for recovery and will retry with the same request ID.');
+    throw new Error(error || 'Waiting to save. We’ll try again automatically.');
   }
 
   async function transferQuickNote(targetBoardKey: string, sourceNoteId: string, sourceRevision: number, { x, y, section = 'canvas', isCurrent }: any) {
@@ -2627,13 +2631,13 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       throw new Error('The Quick Note transfer details are invalid.');
     }
     if (commandEditingBlocked()) {
-      throw new Error('Quick Note transfer is unavailable while board recovery or editing is active.');
+      throw new Error('Quick Note transfer is unavailable while the board is busy.');
     }
     if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before transferring a Quick Note.');
 
     const key = boardKey(targetBoardKey);
     const snapshot = snapshotCommandBoard(key);
-    assertCommandBoardEditable(snapshot.board, 'This board cannot accept a Quick Note.', 'Board revision information is unavailable. Reload the board before transferring a Quick Note.');
+    assertCommandBoardEditable(snapshot.board, 'This board cannot accept a Quick Note.', 'The board is out of date. Reload the board before transferring a Quick Note.');
 
     return runExclusiveCommand(async () => {
       const target = boards.get(key);
@@ -2659,7 +2663,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           y,
           section
         }
-      }, 'The Quick Note transfer is saved for recovery and will retry with the same request ID.');
+      }, 'Waiting to save. We’ll try again automatically.');
     });
   }
 
@@ -2844,7 +2848,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       });
     }
     if (!access.affectedEntries.every((entry: any) => affectedEntryAccessIsCurrent(sent, access, entry))) {
-      throw Object.assign(new Error('Board access changed while preparing this save. Your changes are kept for recovery.'), { status: 403 });
+      throw Object.assign(new Error('Board access changed while preparing this save. Your edits are still in this tab.'), { status: 403 });
     }
     if (sent.kind === 'quick-note-transfer' && !quickNoteTransferFlightIsCurrent(sent, access.requestBoard)) {
       throw Object.assign(new Error('The board changed before the Quick Note transfer could be sent. Retry from the current board.'), { status: 409 });
@@ -2862,7 +2866,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     if (flight !== sent) return canContinueFlush() ? 'continue' : 'break';
     const requestId = boards.get(sent.root)?.requestId || sent.root;
     const access = getPendingAccess(sent);
-    if (access.accessDenied) throw Object.assign(new Error('Board access changed. Your pending edits are kept for recovery.'), { status: 403 });
+    if (access.accessDenied) throw Object.assign(new Error('Board access changed. Your edits are still in this tab.'), { status: 403 });
     const canSend = flightSendGuard(sent, access, flightRequiresDurableRequest(sent, access.operations)
       || access.requestBoard.rejectedBaseRevision !== undefined);
     const path = sent.kind === 'quick-note-transfer'
@@ -2906,6 +2910,10 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       if (active && activation === currentActivation && boards.get(id) === board
           && generation === (board.accessGeneration || 0) && [403, 404].includes(cause.status)) markAccess(id, null);
       if (cause.status === 401) onUnauthorized?.();
+      if (!recoveryOnly && retryableSave(cause.status)) {
+        handleFlushFailure(cause);
+        return false;
+      }
       throw collaborationConflict();
     }
     if (!active || activation !== currentActivation || recovering || boards.get(id) !== board
@@ -2926,15 +2934,18 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     if (cause.code === BOARD_OPERATION_PROTOCOL_MISMATCH) {
       protocolBlocked = true;
       status = 'conflict';
-      error = cause.message || 'The app and server versions do not match. Your changes are kept for recovery.';
+      error = cause.message || 'The app and server versions do not match. Your edits are still in this tab.';
       update();
       return;
     }
-    const retryable = !cause.status || cause.status >= 500;
+    const retryable = cause.status == null || retryableSave(cause.status);
     status = retryable ? 'error' : 'conflict';
-    error = cause.message || 'The board could not be saved.';
+    error = retryable ? 'Waiting to save. We’ll try again automatically.' : cause.message || 'The board could not be saved.';
     update();
-    if (retryable && active) timer = setTimeout(() => store.flush(), 2000);
+    if (retryable && active) {
+      retryAt = Date.now() + retryDelay(attempts++);
+      schedule();
+    }
   };
   const failDiscard = (message: string) => {
     error = message;
@@ -3086,11 +3097,11 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           || item.x !== remote.item.x || item.y !== remote.item.y);
         return [{
           id: item.id,
-          local: getNoteText(draft.data).slice(0, 240),
-          saved: remote ? getNoteText(remote.item.data).slice(0, 240) : '',
+          local: getNoteText(draft.data),
+          saved: remote ? getNoteText(remote.item.data) : '',
           location: !remote ? 'The note is no longer on this board.' : moved ? 'The saved note moved.' : ''
         }];
-      }).slice(0, 3);
+      });
     },
     get pendingEditMutationId() { return flight?.kind === 'edit' ? flight.body.mutationId : null; },
     get labelCatalogVersion() { return labelCatalogVersion; },
@@ -3113,7 +3124,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     },
     get retryBlockedMessage() {
       if (!active || !flight || (status !== 'conflict' && status !== 'error') || !getPendingAccess(flight).accessDenied) return '';
-      return 'Board access changed. Restore edit access before you retry. Your pending edits are kept for recovery.';
+      return 'Board access changed. Restore edit access before you retry. Your edits are still in this tab.';
     },
     get quickNotesVersion() { return quickNotesVersion; },
     capturePositionFollowup,
@@ -3335,7 +3346,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     },
     async runNoteSync(id: any, source: any, target: any, options: Record<string, any> = {}) {
       if (commandEditingBlocked()) {
-        throw new Error('This change is unavailable while board recovery or editing is active.');
+        throw new Error('This change is unavailable while the board is busy.');
       }
       if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before syncing notes.');
       const key = boardKey(id);
@@ -3347,7 +3358,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           || typeof initialBoard.payload?.ownerUserId !== 'string' || !isCurrent()) {
         throw new Error('The notes are not available to sync on this board.');
       }
-      if (!initialBoard.epoch) throw new Error('Board revision information is unavailable. Reload the board before syncing notes.');
+      if (!initialBoard.epoch) throw new Error('The board is out of date. Reload the board before syncing notes.');
       return runExclusiveCommand(async () => {
         const board = boards.get(key);
         if (!active || actor !== snapshot.actor || !isCurrent() || commandBoardChanged(snapshot, board)) {
@@ -3366,7 +3377,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           captured: { [key]: clone(board.desired) },
           accessGenerations: accessGenerationSnapshot([key]),
           body: singleBoardBody(board, `${board.epoch}:${crypto.randomUUID()}`, [operation])
-        }, 'The sync request is saved for recovery and will retry with the same request ID.');
+        }, 'Waiting to save. We’ll try again automatically.');
       });
     },
     runCommentCommand(id: any, command: any, options: any) {
@@ -3419,7 +3430,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           root: key, kind: 'edit', captured: { [key]: clone(board.desired) },
           accessGenerations: accessGenerationSnapshot([key]),
           body: singleBoardBody(board, `${board.epoch}:${crypto.randomUUID()}`, operations)
-        }, 'The reactions are saved for recovery and will retry with the same request ID.');
+        }, 'Waiting to save. We’ll try again automatically.');
       });
     },
     runItemReactionCommand(id: any, command: any, options: any) {
@@ -3562,7 +3573,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       const verifyRestoreAvailable = () => {
         if (!isCurrent()) throw new Error('The trash view changed before restore started.');
         if (!actor || !active || recoveryInvalid || !storageReadable || recovering || interactionTokens.size > 0 || historyBusy) {
-          throw new Error('Trash restore is unavailable while board recovery or editing is active.');
+          throw new Error('Trash restore is unavailable while the board is busy.');
         }
         if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before restoring an item.');
         if (typeof trashItemId !== 'string' || !trashItemId) throw new Error('The trash item ID is invalid.');
@@ -3576,7 +3587,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       const initialActor = actor;
       const initialStableId = rootBoard?.stableId;
       if (!rootBoard || !boardAllowed(rootBoard)) throw new Error('This board cannot restore items from trash.');
-      if (!rootBoard.epoch) throw new Error('Board revision information is unavailable. Reload the board before restoring an item.');
+      if (!rootBoard.epoch) throw new Error('The board is out of date. Reload the board before restoring an item.');
       const verifyRestorePlacement = () => {
         if (!['canvas', 'unsorted'].includes(requestedDestination.section)
             || !Number.isFinite(requestedDestination.x) || !Number.isFinite(requestedDestination.y)
@@ -3628,7 +3639,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
             throw new Error(error || 'Finish saving board changes before restoring an item.');
           }
           if (!boardAllowed(rootBoard)) throw new Error('This board can no longer restore items from trash.');
-          if (!rootBoard.epoch) throw new Error('Board revision information is unavailable. Reload the board before restoring an item.');
+          if (!rootBoard.epoch) throw new Error('The board is out of date. Reload the board before restoring an item.');
           verifyRestoreDestinationAfterFlush();
           if (!isCurrent()) throw new Error('The trash view changed before restore started.');
         };
@@ -3934,7 +3945,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         while (active && !recovering && interactionTokens.size === 0 && status !== 'conflict') {
           if (!flight) {
             const rejected = [...boards].find(([id, board]) => dirtyBoardIds.has(id) && board.rejectedBaseRevision === board.revision);
-            if (rejected) await fetchRejectedEditBase(...rejected);
+            if (rejected && await fetchRejectedEditBase(...rejected) === false) break;
             if (!canContinueFlush() || recovering) break;
             preflightRemoteEdits();
             flight = makeFlight();
@@ -3952,6 +3963,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           const sent = flight;
           try {
             outcome = await sendFlight(sent);
+            if (outcome === 'sent') attempts = retryAt = 0;
           } catch (cause: any) {
             const rejected = staleEditBoard(sent, cause);
             if (rejected) {
@@ -4065,6 +4077,15 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       else if (recoveryInvalid) discardInvalidRecovery();
       else await reloadBoardsFromServer();
     },
+    resumeSave() {
+      if (!active || running) return;
+      if (protocolBlocked) void recheckBlockedProtocol();
+      else if (retryAt && (flight || dirty())) {
+        clearTimeout(timer);
+        retryAt = 0;
+        void store.flush();
+      }
+    },
     start() {
       if (!startupHistoryResetActors.has(actor)) {
         startupHistoryResetActors.add(actor);
@@ -4108,8 +4129,9 @@ export function useOperationCoordinator({ authState, onUnauthorized }: any) {
   useSyncExternalStore(coordinator.subscribe, coordinator.getSnapshot, coordinator.getSnapshot);
   useEffect(() => {
     coordinator.start();
+    const unsubscribe = onSaveResume(coordinator.resumeSave);
     window.addEventListener('beforeunload', coordinator.beforeUnload);
-    return () => { coordinator.stop(); window.removeEventListener('beforeunload', coordinator.beforeUnload); };
+    return () => { unsubscribe(); coordinator.stop(); window.removeEventListener('beforeunload', coordinator.beforeUnload); };
   }, [coordinator]);
   return coordinator;
 }

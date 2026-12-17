@@ -1,5 +1,19 @@
 import { recoveryArchiveSync, runRecoveryArchiveWork, type ArchiveWork, type RecoveryArchiveRecord } from './recoveryArchive';
-import { parseRecoveryEnvelope, RECOVERY_VERSION } from './recovery';
+import { hasPendingRecoveryEdits, parseRecoveryEnvelope, RECOVERY_VERSION } from './recovery';
+
+// Preserve unreadable edits before removing them from the active save queue.
+function retireLocalCopy(key: string, raw: string, preserve: boolean) {
+  try {
+    if (preserve && raw.trim() && !/^\s*(?:null|\{\s*\}|\[\s*\])\s*$/.test(raw)) {
+      const backup = key + '.unreadable:' + crypto.randomUUID();
+      sessionStorage.setItem(backup, raw);
+      if (sessionStorage.getItem(backup) !== raw) return false;
+    }
+    if (sessionStorage.getItem(key) !== raw) return false;
+    sessionStorage.removeItem(key);
+    return true;
+  } catch { return false; }
+}
 
 export function readCoordinatorRecovery(actor: any) {
   const storageKey = `milaboard.operations.v${RECOVERY_VERSION}:${actor}`;
@@ -14,16 +28,24 @@ export function readCoordinatorRecovery(actor: any) {
   try {
     for (const entry of legacyStorageKeys) {
       const raw = sessionStorage.getItem(entry.key);
-      if (raw !== null) legacyRecoveryRecords.push({ ...entry, raw });
+      if (raw !== null && !retireLocalCopy(entry.key, raw, true)) legacyRecoveryRecords.push({ ...entry, raw });
     }
   } catch { legacyStorageReadError = 'Browser storage is unavailable. Legacy recovery data cannot be checked safely.'; }
   let rawSaved = null;
   let storageReadError = '';
   try { rawSaved = actor ? sessionStorage.getItem(storageKey) : null; }
   catch { storageReadError = 'Browser storage is unavailable. Unsaved changes cannot be kept for recovery.'; }
-  const parsedSaved = storageReadError || legacyStorageReadError
+  let parsedSaved = storageReadError || legacyStorageReadError
     ? { envelope: null, error: storageReadError || legacyStorageReadError }
     : parseRecoveryEnvelope(rawSaved);
+  if (rawSaved !== null && !legacyStorageReadError && !('incompatible' in parsedSaved)) {
+    const { envelope, error } = parsedSaved;
+    const stale = envelope && !hasPendingRecoveryEdits(envelope) && envelope.status !== 'saved';
+    if ((!envelope || stale) && retireLocalCopy(storageKey, rawSaved, Boolean(error))) {
+      rawSaved = null;
+      parsedSaved = { envelope: null, error: null };
+    }
+  }
   const saved = parsedSaved.envelope;
   const invalidRecoveryRaw = parsedSaved.error ? rawSaved : null;
   const recoveryInvalid = Boolean(parsedSaved.error && rawSaved !== null) || legacyRecoveryRecords.length > 0;
@@ -112,7 +134,7 @@ export function createCoordinatorRecoveryWriter({
           recoveryArchiveSync.dispatch({ actorId: actor, runtimeId, listChanged });
           if (generation === recoveryArchiveGeneration && !sessionSaved) {
             durableGeneration = generation;
-            storageWriteWarning = 'Session storage could not keep the latest recovery state. A browser recovery copy is available, but it may include a save that already reached the server.';
+            storageWriteWarning = 'Keep this tab open until your changes are saved.';
           }
         } else if (recoveryArchiveRecord && await archive.run({ record: recoveryArchiveRecord, cleanRaw: raw })) {
           recoveryArchiveRecord = null;
@@ -124,7 +146,7 @@ export function createCoordinatorRecoveryWriter({
           recoveryArchiveError = cause?.message || (!unresolved
             ? 'The old recovery archive could not be removed.' : 'The browser recovery archive could not be saved.');
           if (!sessionSaved && unresolved) {
-            storageWriteWarning = 'Session storage could not keep the latest recovery state, and the browser archive could not be saved. Download a manual recovery copy before you leave.';
+            storageWriteWarning = 'Keep this tab open until your changes are saved.';
           }
         }
       }
@@ -164,7 +186,7 @@ export function createCoordinatorRecoveryWriter({
         storageWriteWarning = '';
         try { sessionStorage.removeItem(storageKey); } catch { /* Storage is unavailable. */ }
       } else {
-        storageWriteWarning = 'Session storage could not keep the latest recovery state. Pending edits may be lost if you close or reload this tab. Download is manual, and the file may include a save already sent to the server.';
+        storageWriteWarning = 'Keep this tab open until your changes are saved.';
       }
     }
     if (unresolved || recoveryArchiveWrite || recoveryArchiveRecord) {

@@ -14,8 +14,6 @@ import { Button, Textarea } from '@the-open-board-foundation/milaboard-design/re
 const coordinatedKinds = new Set<any>(['comment', 'draw', 'reply', 'reaction']);
 const slotKeyFor = (record: any) => `${record.boardId}:${record.kind}:${JSON.stringify(record.scopeId || '')}`;
 const rowKeyFor = (record: any) => record.recoveryKey || `session:${slotKeyFor(record)}`;
-const displayScopeId = (scopeId: any) => typeof scopeId === 'string' ? scopeId
-  : scopeId && typeof scopeId === 'object' ? scopeId.threadId || scopeId.cardId || scopeId.itemId || 'item' : '';
 const scopeOf = (record: any) => record.scopeId || null;
 const kindLabels = new Map<string, string>([['reaction', 'reaction'], ['reply', 'reply'], ['draw', 'drawing']]);
 const kindLabel = (kind: any) => kindLabels.get(kind) || 'Comment';
@@ -115,16 +113,15 @@ const mergeRecoveryRecords = (records: any[], archivedRecords: any[], actorId: a
 const recordSummary = (record: any) => {
   if (record.kind === 'draw') return 'Drawing';
   if (record.kind === 'reply') return 'Comment reply';
-  if (record.kind === 'reaction') return `Item reaction on ${record.target?.cardId || record.target?.itemId || 'item'}`;
+  if (record.kind === 'reaction') return 'Reaction';
   return 'New Comment';
 };
 
 function RecoveryRowStatus({ record }: any) {
   return <>
-    {record.slotConflict && <p className="mt-1" role="alert">Conflicting saved copies exist for this action. This row is {record.recoverySource === 'archive' ? 'the archive copy' : 'the session copy'}. Both copies remain unchanged. Compare their exact data before recovery.</p>}
-    {record.kind === 'reply' && <p className="mt-1">Thread ID: {displayScopeId(record.scopeId)}</p>}
-    {record.outcomeUnknown && <p className="mt-1" role="status">This request may already be applied. Inspect the current board. Retry only to check the saved result. Do not reapply or discard this request.</p>}
-    {record.request && !record.rejected && !record.outcomeUnknown && <p className="mt-1" role="status">This exact request may already have reached the server. Retry it to check the saved result. Do not replace or discard it until the result is clear.</p>}
+    {record.slotConflict && <p className="mt-1" role="alert">Two copies differ. This one is from {record.recoverySource === 'archive' ? 'this browser' : 'this tab'}. Both copies are safe.</p>}
+    {record.outcomeUnknown && <p className="mt-1" role="status">This may already be saved. Check before sending it again.</p>}
+    {record.request && !record.rejected && !record.outcomeUnknown && <p className="mt-1" role="status">Check whether this was saved.</p>}
   </>;
 }
 
@@ -132,17 +129,25 @@ function RecoveryRow({ record, notice, busyKey, retryBoardId, onRetry, onDiscard
   const key = rowKeyFor(record);
   const canRetry = canRetryRecord(record, retryBoardId) && !record.slotConflict;
   const canDiscard = canDiscardRecord(record) && !record.slotConflict;
-  const showRaw = record.invalid || record.slotConflict;
+  const draftText = record.draft?.text ?? record.draft?.emoji;
   return <details className="mt-2 rounded border p-2" style={{ borderColor: 'var(--mila-edge)' }}>
-    <summary className="cursor-pointer">{recordSummary(record)} on {record.boardId}</summary>
+    <summary className="cursor-pointer">{recordSummary(record)}</summary>
     <RecoveryRowStatus record={record} />
-    <Textarea readOnly rows={4} value={showRaw ? record.raw || '' : JSON.stringify(record.draft, null, 2)}
-      aria-label="Saved Preview feedback data" className="mt-2 w-full rounded border p-2 font-mono text-ui-2xs" />
-    {record.invalid && <p className="mt-1">The record format is invalid. Copy it before you remove or change browser data.</p>}
-    {record.rejected && <p className="mt-1" role="status">This request was rejected. Its exact request remains saved. Use the matching feedback control to reapply it.</p>}
+    {draftText != null && <Textarea readOnly rows={4} value={draftText}
+      aria-label="Saved feedback" className="mt-2 w-full rounded border p-2 text-sm" />}
+    {record.invalid && <p className="mt-1">This draft could not be opened.</p>}
+    {(record.invalid || record.slotConflict || record.kind === 'draw') && record.raw &&
+      <Button type="button" variant="secondary" size="small" onClick={() => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([record.raw], { type: 'application/json' }));
+        link.download = 'feedback.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      }}>Save a copy</Button>}
+    {record.rejected && <p className="mt-1" role="status">This change was not accepted. Your draft is still here.</p>}
     {notice && <p role="status" className="mt-1">{notice}</p>}
     <div className="mt-2 flex justify-end gap-2">
-      {canRetry && <Button type="button" variant="secondary" size="small" disabled={Boolean(busyKey)} onClick={() => void onRetry(record)}>{busyKey === key ? 'Checking…' : `Take over and retry exact ${record.kind === 'reply' ? 'reply' : 'request'}`}</Button>}
+      {canRetry && <Button type="button" variant="secondary" size="small" disabled={Boolean(busyKey)} onClick={() => void onRetry(record)}>{busyKey === key ? 'Checking…' : 'Check and retry'}</Button>}
       {canDiscard && <Button type="button" variant="secondary" size="small" disabled={Boolean(busyKey)} onClick={() => void onDiscard(record)}>Discard saved draft</Button>}
     </div>
   </details>;
@@ -180,7 +185,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
   const setNotice = (key: any, message: any) => setNotices(current => ({ ...current, [key]: message }));
 
   const getWriter = async (record: any) => {
-    if (!coordinatedKinds.has(record.kind)) throw new Error('This feedback type cannot use coordinated recovery.');
+    if (!coordinatedKinds.has(record.kind)) throw new Error('This type of feedback cannot be sent here.');
     const input = { actorId, rootId, boardId: record.boardId, kind: record.kind,
       scopeId: record.scopeId || null, raw: record.raw, snapshotSequence: 1 };
     confirmTakeover(record.kind);
@@ -200,7 +205,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
     if (!latest || latest.invalid || latest.raw !== raw) throw new Error('The saved request changed before storage completed.');
     const updated = { lease: saved.lease, archive: saved.record, sequence };
     if (!await isOwnerPreviewFeedbackLeaseCurrent(updated.lease)) {
-      throw new Error('Another recovery action took over this scope. The saved request was not sent.');
+      throw new Error('Another tab is saving this change.');
     }
     return updated;
   };
@@ -222,7 +227,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
     const { unknownOutcome, reason } = classifyRetryFailure(exactRecord, error, progress);
     if (!unknownOutcome && !reason) {
       setNotice(key, progress.accepted && progress.sessionCleared
-        ? 'The server and Preview confirmed the request. Its tab record is clear, but a shared recovery copy remains. Inspect it before you remove it.'
+        ? 'Saved. A copy is still in this browser.'
         : error?.message || 'The exact request remains saved. Retry it later.');
       return;
     }
@@ -232,7 +237,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
         ? `The ${kindLabel(exactRecord.kind)} result is unknown. The exact request remains saved. Inspect the board and retry only to check its saved result.`
         : rejectionNotices[reason as string]);
     } catch (updateError: any) {
-      setNotice(key, updateError?.message || 'The request outcome could not be saved. The current recovery record remains unchanged.');
+      setNotice(key, updateError?.message || 'We could not confirm the change. Your draft is still here.');
     }
   };
 
@@ -244,7 +249,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
     const cleared = await clearAcknowledgedOwnerPreviewFeedback({ archive: writer.archive, lease: writer.lease,
       raw: exactRecord.raw, snapshotSequence: writer.sequence,
       confirmation: { mutationId: exactRecord.request.mutationId, outcome: 'server-accepted', refreshConfirmed: true } });
-    if (!cleared) throw new Error('Preview confirmed the request, but its exact shared recovery record could not be cleared. It remains saved.');
+    if (!cleared) throw new Error('Saved. A copy is still in this browser.');
   };
 
   const retry = async (record: any) => {
@@ -267,14 +272,14 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
         throw new Error('The saved request changed before retry. It was not sent.');
       }
       if (!await isOwnerPreviewFeedbackLeaseCurrent(writer.lease)) {
-        throw new Error('Another recovery action took over this scope. The saved request was not sent.');
+        throw new Error('Another tab is saving this change.');
       }
       progress.requestDispatched = true;
       const { response, data } = await postOwnerPreviewFeedback(rootId, exactRecord.boardId, exactRecord.request);
       if (!response.ok) throw ownerPreviewFeedbackError(response, data, 'The saved request could not be confirmed.');
       progress.accepted = true;
       await confirmAcceptedRetry(exactRecord, writer, progress);
-      setNotice(key, 'The exact request was confirmed and removed from recovery.');
+      setNotice(key, 'Saved.');
     } catch (error: any) {
       await handleRetryFailure(key, exactRecord, writer, error, progress);
     } finally { setBusyKey(null); }
@@ -298,7 +303,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
       if (!matchesRaw(readFlightFor(actorId, rootId, record), record)) throw new Error('The saved record changed. It was left unchanged.');
       const deleted = await discardOwnerPreviewFeedbackDraft({ archive: writer.archive, lease: writer.lease,
         raw: record.raw, snapshotSequence: writer.sequence, confirmation: { action } });
-      if (!deleted) throw new Error('The exact shared recovery record could not be cleared. It remains saved.');
+      if (!deleted) throw new Error('The draft could not be removed.');
       if (!clearOwnerPreviewFeedbackFlight(actorId, rootId, record.boardId, record.kind, record.raw, scopeOf(record))) {
         throw new Error('The shared record was cleared, but the tab copy changed. Inspect the current tab before you continue.');
       }
