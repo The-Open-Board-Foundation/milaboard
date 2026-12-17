@@ -11,6 +11,7 @@ import { TodoEditingSidebar, TodoSelectedSidebar } from './todoViews';
 export const todoToolbar = { id: 'todo', label: 'To-do', icon: TodoToolbarIcon } as const;
 
 export const todoSidebar: CardSidebarDefinition = {
+  labelEditorMode: 'todo',
   selected: slots => createElement(TodoSelectedSidebar, slots),
   editing: slots => createElement(TodoEditingSidebar, slots)
 };
@@ -32,4 +33,13 @@ export class TodoTool extends BoardTool {
 
 }
 
-export const todoCard: CardDefinition = { type: 'todo', component: TodoCard, sidebar: todoSidebar, createTool: () => new TodoTool(), editOnCreate: true, toolbar: [todoToolbar] };
+export const todoCard: CardDefinition = { type: 'todo', presentation: {
+    selection: 'any',
+    taskActions: entry => entry.selectedTaskId ? {
+      dueVisible: entry.selectedTaskShowDueDate,
+      onToggleDueDate: entry.toggleTaskDueDate,
+      onAssign: entry.openAssignments
+    } : undefined,
+    taskComment: (entry, mode) =>
+    (mode === 'todo' ? entry.commentOnEditingTask : undefined)
+    || (entry.selectedTaskId ? entry.commentOnTask : undefined) }, component: TodoCard, sidebar: todoSidebar, menu: { sidebar: 'any', sidebarGitHub: true, sidebarTask: true }, createTool: () => new TodoTool(), editOnCreate: true, toolbar: [todoToolbar] };

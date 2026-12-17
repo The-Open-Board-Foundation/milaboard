@@ -1,3 +1,4 @@
+import { getColumnBackgroundColor } from '../../../shared/domain/itemColor';
 import { createElement } from 'react';
 import { createColumnData } from '../../../shared/domain/containerContent';
 import { Rows3 } from 'lucide-react';
@@ -31,4 +32,4 @@ export class ColumnTool extends BoardTool {
 
 }
 
-export const columnCard: CardDefinition = { type: 'column', component: ColumnCard, sidebar: columnSidebar, createTool: () => new ColumnTool(), editOnCreate: true, toolbar: [columnToolbar] };
+export const columnCard: CardDefinition = { type: 'column', presentation: { selection: 'root', sidebarRename: true, background: data => getColumnBackgroundColor(data.backgroundColor) }, component: ColumnCard, sidebar: columnSidebar, menu: { sidebar: 'root' }, createTool: () => new ColumnTool(), editOnCreate: true, toolbar: [columnToolbar] };

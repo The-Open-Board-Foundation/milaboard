@@ -1,3 +1,4 @@
+import { isDocumentDetailView } from '../../../shared/domain/documentContent';
 import { createElement } from 'react';
 import { FileText } from 'lucide-react';
 import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
@@ -32,4 +33,4 @@ export class DocumentTool extends BoardTool {
 
 }
 
-export const documentCard: CardDefinition = { type: 'document', component: DocumentCard, sidebar: documentSidebar, createTool: () => new DocumentTool(), menu: documentMenu, toolbar: [documentToolbar] };
+export const documentCard: CardDefinition = { type: 'document', presentation: { selection: 'any', canComment: isDocumentDetailView, canReact: entry => entry.detailView === true }, component: DocumentCard, sidebar: documentSidebar, createTool: () => new DocumentTool(), menu: documentMenu, toolbar: [documentToolbar] };

@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 
 interface ColorSwatchPreview {
   previewHex: string | null;
-  setPreviewHex: (hex: string | null) => void;
+  setPreviewHex: (owner: symbol, hex: string | null) => void;
   scopeKey: string;
 }
 

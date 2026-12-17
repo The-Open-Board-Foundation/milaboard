@@ -1,10 +1,11 @@
+import { findCardPlacement, isCurrentCardBoard, placementData, resolveCardPlacement, updateCardPlacements } from './features/boards/cardPlacements';
 import { getFileImageFrameRatio, isValidImageAspectRatio } from '../shared/domain/fileImageFrame';
 import { useWorkspacePresence } from './features/boards/useWorkspacePresence';
 import ToolbarDragPreviews from './tools/ToolbarDragPreviews';
 import { useToolbarDragPreview } from './tools/useToolbarDragPreview';
 import { useToolbarDragEdgeScroll } from './tools/useToolbarDragEdgeScroll';
-import { getToolbarDragHotspot, TOOLBAR_LINE_PREVIEW_SIZE } from './tools/toolbarDragHotspot';
-import type { DraggedColumnCard, DraggedTodoTask, NestedSelection } from './tools/toolContext';
+import { getToolbarDragHotspot } from './tools/toolbarDragHotspot';
+import type { DraggedColumnCard, DraggedTodoTask, NestedSelection, ToolItem } from './tools/toolContext';
 import { updateGitCardItem } from '../shared/domain/gitCardItems';
 import { MAX_ITEM_DATA_BYTES } from '../shared/domain/limits';
 import { isValidGitAttachments, isValidGitCardData } from '../shared/domain/gitCard';
@@ -30,12 +31,11 @@ import AccountMenu from './components/AccountMenu';
 import Sidebar from './components/Sidebar';
 import DrawingToolbar from './components/DrawingToolbar';
 import { getDrawingPalette } from './lib/drawingPalette';
-import { createColorSwatchCaption, createColorSwatchData, getColorSwatchHex, isValidColorSwatchData, normalizeColorSwatchColor, parseColorSwatchValue } from '../shared/domain/colorSwatch';
+import { getColorSwatchHex } from '../shared/domain/colorSwatch';
 import { getColorSwatchCaptionText } from '../shared/domain/itemText';
 import { getLinkCaptionText } from '../shared/domain/linkContent';
 import { getNoteText } from '../shared/domain/noteContent';
 import { getTodoTaskText } from '../shared/domain/todoContent';
-import { isDocumentDetailView } from '../shared/domain/documentContent';
 import { canToggleLinkPreview, isLinkMediaOnlyPreferred, isLinkMediaVisible, shouldShowLinkMediaOnly } from '../shared/domain/linkMediaDisplay';
 import { ColorSwatchPreviewProvider } from './features/colors/ColorSwatchPreviewProvider';
 import LinkLabelProvider from './features/labels/LinkLabelProvider';
@@ -112,8 +112,8 @@ import { getLineStyle } from '../shared/domain/lineStyle';
 import { createDefaultLineGeometry } from './features/lines/defaultLineGeometry';
 import { findClearCanvasPosition } from './features/boards/itemPlacement';
 import { matchesDrawingTargetSnapshot, translateDrawingStrokes } from './tools/draw/drawingTargetSnapshot';
-import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteBackgroundColor, isItemAccentColor } from '../shared/domain/itemColor';
-import { canBeColumnCard, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
+import { getItemAccentColor, getNoteBackgroundColor } from '../shared/domain/itemColor';
+import { canBeColumnCard, isArrowItem, isContainerItem, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
 import { api } from './lib/api';
 import { onDemandDialog } from './components/onDemandDialog';
 import ModalShell from './components/ModalShell';
@@ -133,7 +133,7 @@ import {
   getSettingsTabFromPath,
   settingsTabToPath
 } from './lib/routes';
-import { cardMenus, toolRegistry, resolveDropSpec, isSupportedUnsortedToolbarDrop, defaultToolbarVisibleItems } from './tools/registry';
+import { cardMenus, cardPresentations, cardSidebars, toolRegistry, createToolbarSession, resolveToolbarType, toolbarAcceptsCommentDrop, toolbarDataForDestination, toolbarUsesPalette, type ToolbarCreationSession, isSupportedUnsortedToolbarDrop, defaultToolbarVisibleItems } from './tools/registry';
 import { createId } from '../shared/id';
 import { createCommentContent } from '../shared/domain/commentContent';
 import type { TouchPoint } from './features/canvas/useCanvasTouchNavigation';
@@ -244,33 +244,22 @@ const updateItemDataInList = (items: any, id: any, newData: any, boardStyleConte
 };
 
 const colorTargetsKey = (targets: any) => targets.map((target: any) => `${target.type}:${target.type === 'nested' ? target.columnId : ''}:${target.itemId}`).join('|');
-const getLinkTargetData = (items: any, target: any) => !target ? null : target.type === 'nested'
-  ? items.find((item: any) => item.id === target.columnId && item.type === 'column')?.data?.cards?.find((card: any) => card?.id === target.itemId && card.type === 'link')?.data
-  : items.find((item: any) => item.id === target.itemId && item.type === 'link')?.data;
-const getLabelTargetData = (items: any, target: any) => !target ? null : target.type === 'nested'
-  ? items.find((item: any) => item.id === target.columnId && item.type === 'column')?.data?.cards?.find((card: any) => card?.id === target.itemId && isLabelableItemType(card))?.data
-  : items.find((item: any) => item.id === target.itemId && isLabelableItemType(item))?.data;
+const getLinkTargetData = (items: any, target: any) => placementData(items, target, card => card.type === 'link');
+const getLabelTargetData = (items: any, target: any) => placementData(items, target, isLabelableItemType);
 const isSelectedCommentHost = (item: any) => supportsAttachedComments(item)
-  && (item.type === 'link' || item.type === 'note' || item.type === 'file' || item.type === 'table' || item.type === 'color' || item.type === 'draw' || item.type === 'todo'
-    || (item.type === 'document' && isDocumentDetailView(item.data)));
+  && !isContainerItem(item) && (cardPresentations[item.type]?.canComment?.(item.data) ?? true);
 const getSelectedCommentTargets = (items: any, selectedIds: any, nestedSelection: any) => {
   if (nestedSelection) {
     if (getNestedCardIds(nestedSelection).length !== 1) return [];
-    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
-    const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
-      .find((entry: any) => entry?.id === nestedSelection.cardId && isSelectedCommentHost(entry));
-    return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
+    const { columnId, cardId } = nestedSelection;
+    return resolveCardPlacement(items, { columnId, itemId: cardId }, isSelectedCommentHost)
+      ? [{ type: 'nested', columnId, itemId: cardId }] : [];
   }
   if (selectedIds.length !== 1) return [];
   const item = items.find((entry: any) => entry.id === selectedIds[0] && isSelectedCommentHost(entry));
   return item ? [{ type: 'top-level', itemId: item.id }] : [];
 };
-const getCommentTargetData = (items: any, target: any) => {
-  const item = target?.type === 'nested'
-    ? items.find((entry: any) => entry.id === target.columnId && entry.type === 'column')?.data?.cards?.find((card: any) => card?.id === target.itemId)
-    : items.find((entry: any) => entry.id === target?.itemId);
-  return isSelectedCommentHost(item) ? item.data : null;
-};
+const getCommentTargetData = (items: any, target: any) => placementData(items, target, isSelectedCommentHost);
 const findAttachedThread = (items: any, target: any) => {
   if (!target?.rootItemId || !target?.hostItemId || !target?.threadId) return null;
   const root = items.find((item: any) => item?.id === target.rootItemId);
@@ -283,7 +272,7 @@ const findAttachedThread = (items: any, target: any) => {
 };
 const getLinkTargetWidthGU = (items: any, target: any, data: any, interfaceScale = 1) => {
   if (target?.type === 'nested') {
-    const column = items.find((item: any) => item.id === target.columnId && item.type === 'column');
+    const column = resolveCardPlacement(items, target, card => card.type === 'link')?.parent;
     const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
     const width = getSavedItemDimensions(column || { type: 'column', data: {} }, 120, scale).width;
     return (width * scale + 2) / (10 * scale);
@@ -299,8 +288,7 @@ const isLinkCaptionAvailable = (data: any, widthGU: any) => {
 const isLinkDetailsVisible = (data: any, widthGU: any) => {
   return !shouldShowLinkMediaOnly(data, widthGU);
 };
-const isLinkCaptionVisible = (data: any) => data?.showCaption === true
-  || (data?.showCaption !== false && Boolean(getLinkCaptionText(data)));
+const isLinkCaptionVisible = (data: any) => cardSidebars.link.captionVisible?.(data) ?? false;
 const canToggleRichLinkInfo = (items: any, target: any, interfaceScale: any) => {
   const data = getLinkTargetData(items, target);
   return isLinkMediaVisible(data)
@@ -308,16 +296,13 @@ const canToggleRichLinkInfo = (items: any, target: any, interfaceScale: any) => 
 };
 const makeColorPickerScopeKey = (actor: any, boardKey: any, loaded: any, readOnly: any, selectionKey: any) =>
   `${actor || ''}\u0000${boardKey}\u0000${loaded ? 'loaded' : 'loading'}\u0000${readOnly ? 'readonly' : 'writable'}\u0000${selectionKey}`;
-const getColorTargetData = (items: any, target: any) => !target ? null : target.type === 'nested'
-  ? items.find((item: any) => item.id === target.columnId && item.type === 'column')?.data?.cards?.find((card: any) => card?.id === target.itemId && card.type === 'color')?.data
-  : items.find((item: any) => item.id === target.itemId && item.type === 'color')?.data;
-const readColorSwatchDragData = (event: any, session: any) => {
+const getColorTargetData = (items: any, target: any) => placementData(items, target, card => card.type === 'color');
+function readToolbarDragData(event: DragEvent) {
   try {
-    const serialized = event?.dataTransfer?.getData?.(COLOR_SWATCH_DRAG_MIME);
-    const data = serialized ? JSON.parse(serialized) : session?.type === 'color' ? session.creationData : null;
-    return isValidColorSwatchData(data) ? data : null;
+    const serialized = event.dataTransfer?.getData(COLOR_SWATCH_DRAG_MIME);
+    return serialized ? JSON.parse(serialized) : null;
   } catch {
-    return session?.type === 'color' && isValidColorSwatchData(session.creationData) ? session.creationData : null;
+    return null;
   }
 };
 
@@ -386,29 +371,13 @@ function useWorkspaceUploads({
       return { ...next, width, height: width / ratio, imageAspectRatio,
         ...(imageFrameAspectRatio === undefined ? {} : { imageFrameAspectRatio }) };
     };
-    const findTarget = (items: any) => Boolean(placement?.targetId) && items.some((item: any) => (
-      item.id === placement.targetId && item.type === 'file' && item.data?.attachmentId === placement.expectedAttachmentId
-    ) || (item.type === 'column' && (item.data?.cards || []).some((card: any) => (
-      card.id === placement.targetId && card.type === 'file' && card.data?.attachmentId === placement.expectedAttachmentId
-    ))));
+    const target = { itemId: placement?.targetId, columnId: placement?.targetColumnId };
+    const matchesAttachment = (card: ToolItem) => card.type === 'file'
+      && card.data?.attachmentId === placement.expectedAttachmentId;
+    const findTarget = (items: any) => Boolean(target.itemId) && Boolean(resolveCardPlacement(items, target, matchesAttachment));
     function replaceFileAttachment() {
-      return setAllItems((previous: any) => {
-        let changed = false;
-        const replace = (card: any) => {
-          if (card.id !== placement.targetId || card.type !== 'file' || card.data?.locked
-              || card.data?.attachmentId !== placement.expectedAttachmentId) return card;
-          changed = true;
-          return { ...card, data: withImageLayout({ ...card.data, attachmentId: attachment.id }, false) };
-        };
-        const next = previous.map((item: any) => {
-          if (item.type !== 'column' || !Array.isArray(item.data?.cards)) return replace(item);
-          if (item.data.locked) return item;
-          const cards = item.data.cards.map(replace);
-          return cards.some((card: any, index: any) => card !== item.data.cards[index])
-            ? { ...item, data: { ...item.data, cards } } : item;
-        });
-        return changed ? next : previous;
-      });
+      return setAllItems((previous: any) => updateCardPlacements(previous, [target], matchesAttachment,
+        data => withImageLayout({ ...data, attachmentId: attachment.id }, false)));
     }
     if (placement?.targetId) {
       const current: any = stateRef.current;
@@ -460,19 +429,19 @@ function useWorkspaceUploads({
   const uploadToFileCard = useCallback((targetId: any, expectedAttachmentId: any, files: any, rasterOnly = false) => {
     const current: any = stateRef.current;
     if (!isEditableUploadScope(current, coordinatorBoardKey, itemPresentationActorIdentity)) return;
-    const container = current.allItems.find((item: any) => item.id === targetId || (item.type === 'column'
-      && (item.data?.cards || []).some((card: any) => card.id === targetId && card.type === 'file')));
-    const target = container?.id === targetId ? container : container?.data?.cards?.find((card: any) => card.id === targetId);
-    if (!target || target.type !== 'file' || container.data?.locked || target.data?.locked
-        || target.data?.attachmentId !== expectedAttachmentId) return;
+    const placement = findCardPlacement(current.allItems, targetId, card => card.type === 'file');
+    if (!placement || placement.parent?.data?.locked || placement.card.data?.locked
+        || placement.card.data?.attachmentId !== expectedAttachmentId) return;
+    const container = placement.parent ?? placement.card;
     const dimensions = getItemDimensions(container);
     uploadFiles(files, {
       targetId,
+      targetColumnId: placement.parent?.id,
       expectedAttachmentId,
       rasterOnly,
       section: itemSection(container),
-      x: container.x + dimensions.width / 2,
-      y: container.y + dimensions.height / 2
+      x: (container.x ?? 0) + dimensions.width / 2,
+      y: (container.y ?? 0) + dimensions.height / 2
     });
   }, [coordinatorBoardKey, getItemDimensions, itemPresentationActorIdentity, stateRef, uploadFiles]);
   // Images from the Add image menu go to the board's Unsorted panel.
@@ -762,10 +731,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const clearToolbarDrag = useCallback(() => {
     stopToolbarDragPreview();
     const session: any = toolbarDragStateRef.current;
-    if (session?.type === 'color' && session.colorCycleAdvanced !== true) {
-      const cycle = colorPaletteCycleRef.current;
-      if (cycle.boardKey === session.colorCycleKey) colorPaletteCycleRef.current = { ...cycle, index: cycle.index + 1 };
-    }
     toolbarDwellCancelRef.current?.({ clearNavigationHistory: true });
     toolbarDragStateRef.current = null;
     setToolbarDragState(null);
@@ -1100,7 +1065,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }
 
   const { activeToolbarDragType, activeToolbarDragToken, nativeToolbarDragToken, preserveToolbarDragSource } = getToolbarDragScope();
-  const activeToolbarDropType = activeToolbarDragType ? resolveDropSpec(activeToolbarDragType).type : null;
+  const activeToolbarDropType = activeToolbarDragType ? toolbarDragState?.creation?.type ?? resolveToolbarType(activeToolbarDragType) : null;
   const toolbarEdgeScroll = useToolbarDragEdgeScroll(
     nativeToolbarDragToken && !isReadOnly ? `${coordinatorBoardKey}:${nativeToolbarDragToken}` : null, boardRef, panByDragEdge
   );
@@ -1183,17 +1148,27 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       clearBoardDropHover();
       boardReferenceToolbarDrop.clearPermissionCache();
     };
+    let dropCleanup: ReturnType<typeof setTimeout> | undefined;
+    const clearAfterDrop = () => {
+      const token = toolbarDragState.token;
+      clearTimeout(dropCleanup);
+      // The drop handler still needs the session during event propagation.
+      dropCleanup = setTimeout(() => {
+        if (toolbarDragStateRef.current?.token === token) clear();
+      }, 0);
+    };
     const clearOnEscape = (event: any) => {
       if (event.key === 'Escape') clear();
     };
     window.addEventListener('dragend', clear, true);
-    window.addEventListener('drop', clear, true);
+    window.addEventListener('drop', clearAfterDrop, true);
     window.addEventListener('blur', clear);
     document.addEventListener('visibilitychange', clear);
     window.addEventListener('keydown', clearOnEscape, true);
     return () => {
       window.removeEventListener('dragend', clear, true);
-      window.removeEventListener('drop', clear, true);
+      window.removeEventListener('drop', clearAfterDrop, true);
+      clearTimeout(dropCleanup);
       window.removeEventListener('blur', clear);
       document.removeEventListener('visibilitychange', clear);
       window.removeEventListener('keydown', clearOnEscape, true);
@@ -1911,47 +1886,57 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const selectedColorSelectionKey = colorTargetsKey(selectedColorTargets);
   const colorPickerScopeKey = makeColorPickerScopeKey(itemPresentationActorIdentity, coordinatorBoardKey,
     currentBoardLoaded, isReadOnly, selectedColorSelectionKey);
-  const handleSelectedLinkAccentChange = useCallback(async (value: any) => {
-    if (isReadOnly || !selectedLinkColorTarget || value !== null && !isItemAccentColor(value)) return;
-    const expectedBoardKey = coordinatorBoardKey;
-    const expectedActor = itemPresentationActorIdentity;
-    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
-    const target = selectedLinkColorTarget;
-    const initial: any = stateRef.current;
-    if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
-        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey) return;
-    const initialData = getLinkTargetData(initial.allItems, target);
-    if (!initialData || areItemColorsEqual(initialData.color, value)) return;
-    if (await finishActiveEditor(boardIdentity) === false) return;
-    const live: any = stateRef.current;
-    if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
-    const currentData = getLinkTargetData(live.allItems, target);
-    if (!currentData || !areItemColorsEqual(currentData.color, initialData.color)) return;
+  const editSidebarAppearance = useCallback(async ({
+    type, field, selectionKey, getValue, scopeKey, validate, originalHex
+  }: {
+    type: 'color' | 'link';
+    field: string;
+    selectionKey: string;
+    getValue: (original: any) => unknown;
+    scopeKey?: string;
+    validate?: (items: ToolItem[], target: any) => boolean;
+    originalHex?: string;
+  }) => {
+    const appearance = cardSidebars[type].appearance?.[field];
+    if (!appearance || isReadOnly) return;
+    const getTargets = (current: any) => (type === 'color' ? getSelectedColorTargets : getSelectedLinkTargets)(
+      current.allItems, current.selectedItemIds, current.nestedSelection);
+    const isCurrent = (current: any) => isCurrentCardBoard(current, coordinatorBoardKey, itemPresentationActorIdentity)
+      && colorTargetsKey(getTargets(current)) === selectionKey
+      && (type !== 'link' || !scopeKey || (linkCaptionEdit.getCurrentContext().scopeKey === scopeKey
+        && linkCaptionEdit.getCurrentContext().selectionKey === selectionKey));
+    const matches = (card: ToolItem) => card.type === type;
+    const initial = stateRef.current;
+    if (!isCurrent(initial)) return;
+    const targets = getTargets(initial);
+    const first = targets[0];
+    const original = placementData(initial.allItems, first, matches);
+    if (!original || (validate && !targets.every(target => validate(initial.allItems, target)))) return;
+    const initialValue = appearance.read(original);
+    if (originalHex !== undefined && String(initialValue).toUpperCase() !== originalHex.toUpperCase()) return;
+    const value = getValue(initialValue);
+    if (field !== 'swatch' && field !== 'display' && await finishActiveEditor(boardIdentity) === false) return;
     const modifiedAt = Date.now();
-    setAllItems((previous: any) => {
-      const current: any = stateRef.current;
-      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
-      return previous.map((item: any) => {
-        if (target.type === 'top-level' && item.type === 'link' && item.id === target.itemId) {
-          if (!areItemColorsEqual(item.data?.color, initialData.color)) return item;
-          return { ...item, data: { ...item.data, color: value, modifiedAt } };
-        }
-        if (target.type !== 'nested' || item.type !== 'column' || item.id !== target.columnId) return item;
-        let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
-          if (card?.id !== target.itemId || card.type !== 'link' || !areItemColorsEqual(card.data?.color, initialData.color)) return card;
-          changed = true;
-          return { ...card, data: { ...card.data, color: value, modifiedAt } };
-        });
-        return changed ? { ...item, data: { ...item.data, cards } } : item;
+    const accepted = setAllItems((previous: ToolItem[]) => {
+      if (!isCurrent(stateRef.current)) return previous;
+      if (targets.some(target => {
+        const before = placementData(initial.allItems, target, matches);
+        const live = placementData(previous, target, matches);
+        return !before || !live || !Object.is(appearance.read(before), appearance.read(live));
+      })
+          || (validate && !targets.every(target => validate(previous, target)))) return previous;
+      return updateCardPlacements(previous, targets, matches, data => {
+        const next = appearance.write(data, value);
+        return next === data ? data : { ...next, modifiedAt };
       });
     });
-  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, selectedLinkCaptionSelectionKey, selectedLinkColorTarget, setAllItems, stateRef]);
+    if (accepted && isCurrent(stateRef.current)) return { first, original, value, targets };
+  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, setAllItems, stateRef]);
+
+  const handleSelectedLinkAccentChange = useCallback((value: unknown) => {
+    if (!selectedLinkColorTarget) return;
+    void editSidebarAppearance({ type: 'link', field: 'accent', selectionKey: selectedLinkCaptionSelectionKey, getValue: () => value });
+  }, [editSidebarAppearance, selectedLinkCaptionSelectionKey, selectedLinkColorTarget]);
   const prepareLabelChange = useCallback(() => {
     const [target] = selectedItemLabelTargets;
     if (activeEditorMode === 'todo' && selectedItemLabelTargets.length === 1 && target) {
@@ -1977,49 +1962,28 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       && colorTargetsKey(getCurrentSelectedLabelTargets(current)) === expectedSelectionKey);
     const initial: any = stateRef.current;
     if (!isCurrent(initial)) return false;
-    const initialData = getCurrentSelectedLabelTargets(initial)
-      .map((target: any) => getLabelTargetData(initial.allItems, target)).filter(Boolean);
+    const targets = getCurrentSelectedLabelTargets(initial).map(target => ({
+      ...target, expectedType: resolveCardPlacement(initial.allItems, target, isLabelableItemType)?.card.type
+    }));
+    const initialData = targets.map(target => getLabelTargetData(initial.allItems, target)).filter(Boolean);
     if (!initialData.length) return false;
     const removeFromAll = !addOnly && initialData.every((data: any) => Array.isArray(data.labels) && data.labels.includes(label.id));
     if (await prepareLabelChange() === false) return false;
     const live = stateRef.current;
     if (!isCurrent(live)) return false;
-    const targets = getCurrentSelectedLabelTargets(live);
     const modifiedAt = Date.now();
     setAllItems((previous: any) => {
       const current = stateRef.current;
       if (!isCurrent(current)) return previous;
-      if (getNestedCardIds(current.nestedSelection).length > 1
-          && colorTargetsKey(getCurrentSelectedLabelTargets({ ...current, allItems: previous })) !== expectedSelectionKey) return previous;
-      const targetIds = new Map<any, any>(targets.map((target: any) => [`${target.type}:${target.type === 'nested' ? target.columnId : ''}:${target.itemId}`, target]));
-      return previous.map((item: any) => {
-        if (isLabelableItemType(item)) {
-          const target = targetIds.get(`top-level::${item.id}`);
-          if (!target) return item;
-          const currentLabels = Array.isArray(item.data?.labels) ? item.data.labels : [];
-          const nextLabels = removeFromAll ? currentLabels.filter((id: any) => id !== label.id)
-            : currentLabels.includes(label.id) ? currentLabels : [...currentLabels, label.id];
-          if (nextLabels.length === currentLabels.length && nextLabels.every((id: any, index: any) => id === currentLabels[index])) return item;
-          const nextData = { ...item.data, modifiedAt };
-          if (nextLabels.length) nextData.labels = nextLabels;
-          else delete nextData.labels;
-          return { ...item, data: nextData };
-        }
-        if (item.type !== 'column') return item;
-        let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
-          if (!isLabelableItemType(card) || !targetIds.has(`nested:${item.id}:${card.id}`)) return card;
-          const currentLabels = Array.isArray(card.data?.labels) ? card.data.labels : [];
-          const nextLabels = removeFromAll ? currentLabels.filter((id: any) => id !== label.id)
-            : currentLabels.includes(label.id) ? currentLabels : [...currentLabels, label.id];
-          if (nextLabels.length === currentLabels.length && nextLabels.every((id: any, index: any) => id === currentLabels[index])) return card;
-          changed = true;
-          const nextData = { ...card.data, modifiedAt };
-          if (nextLabels.length) nextData.labels = nextLabels;
-          else delete nextData.labels;
-          return { ...card, data: nextData };
-        });
-        return changed ? { ...item, data: { ...item.data, cards } } : item;
+      if (colorTargetsKey(getCurrentSelectedLabelTargets({ ...current, allItems: previous })) !== expectedSelectionKey) return previous;
+      return updateCardPlacements(previous, targets, isLabelableItemType, data => {
+        const labels = Array.isArray(data.labels) ? data.labels : [];
+        if (labels.includes(label.id) !== removeFromAll) return data;
+        const nextLabels = removeFromAll ? labels.filter(id => id !== label.id) : [...labels, label.id];
+        const nextData: ToolItem['data'] = { ...data, modifiedAt };
+        if (nextLabels.length) nextData.labels = nextLabels;
+        else delete nextData.labels;
+        return nextData;
       });
     });
     return true;
@@ -2082,15 +2046,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     await renameCatalogLabel(label.id, name);
     return true;
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, labelCatalogCanWrite, renameCatalogLabel, stableBoardId, stateRef]);
-  const isPresentableCard = (card: any) => ['todo', 'note', 'comment', 'table', 'document', 'file'].includes(card?.type);
   const selectedItemPresentationKey = (() => {
     function getNestedPresentationKey() {
       if (!nestedSelection || getNestedCardIds(nestedSelection).length !== 1) return null;
       const { columnId, cardId } = nestedSelection;
-      const column: any = allItems.find((item: any) => item.id === columnId && item.type === 'column');
-      const cards = Array.isArray(column?.data?.cards) ? column.data.cards : [];
-      const card = cards.find((entry: any) => entry?.id === cardId);
-      if (isPresentableCard(card)) return nestedItemPresentationKey(boardIdentity, column.id, card.id);
+      const placement = resolveCardPlacement(allItems, { columnId, itemId: cardId });
+      if (placement && cardPresentations[placement.card.type]?.selection === 'any') {
+        return nestedItemPresentationKey(boardIdentity, columnId, cardId);
+      }
       return null;
     }
 
@@ -2111,7 +2074,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (selectedItemIds.length > 0) {
       if (selectedItemIds.length !== 1) return null;
       const selected: any = allItems.find((item: any) => item.id === selectedItemIds[0]);
-      return isPresentableCard(selected) || selected?.type === 'column' ? itemPresentationKey(boardIdentity, selected.id) : null;
+      return cardPresentations[selected?.type]?.selection ? itemPresentationKey(boardIdentity, selected.id) : null;
     }
     return null;
   })();
@@ -2129,14 +2092,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         ...(selectedLinkColorTarget.type === 'nested' ? { containerId: selectedLinkColorTarget.columnId } : {})
       } : null)
     : null)();
-  const selectedItemPresentationData = (() => selectedItemPresentation
-    ? selectedItemPresentation.containerId
-      ? (() => {
-        const cards = allItems.find((item: any) => item.id === selectedItemPresentation.containerId)?.data?.cards;
-        return Array.isArray(cards) ? cards.find(card => card?.id === selectedItemPresentation.itemId)?.data : null;
-      })()
-      : allItems.find((item: any) => item.id === selectedItemPresentation.itemId && item.type === selectedItemPresentation.type)?.data
-    : null)();
+  const selectedPresentationDefinition = cardPresentations[selectedItemPresentation?.type];
+  const selectedItemPresentationData = selectedItemPresentation && placementData(allItems, {
+    itemId: selectedItemPresentation.itemId, columnId: selectedItemPresentation.containerId
+  }, card => card.type === selectedItemPresentation.type);
   const selectedItemSupportsGit = (() => supportsGitAttachments(selectedItemPresentation?.type) && Boolean(selectedItemPresentationData))();
   const githubCanEdit = (() => !isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey
     && (accessRole === 'owner' || accessRole === 'editor'))();
@@ -2148,21 +2107,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const title = typeof data?.title === 'string' ? data.title.trim() : '';
     return { title: (title || body.trim().split(/\r?\n/, 1)[0]).slice(0, 256), body: body.trim().slice(0, 2048) };
   };
-  function getSelectedColorPresentation() {
-    const selectedColorDisplay = selectedItemPresentation?.type === 'color'
-      ? selectedItemPresentationData?.showColorValue === false
-        ? 'Off'
-        : ['HEX', 'RGB', 'HSL'].includes(selectedItemPresentationData?.color?.space)
-          ? selectedItemPresentationData.color.space
-          : 'HEX'
-      : userSettings.preferredColorDisplay;
-    const selectedColorCaptionVisible = selectedItemPresentation?.type === 'color'
-      ? selectedItemPresentationData?.showCaption !== false
-      : true;
-    return { selectedColorDisplay, selectedColorCaptionVisible };
-  }
+  const selectedColorDisplay = selectedItemPresentation?.type === 'color'
+    ? cardSidebars.color.appearance?.display.read(selectedItemPresentationData || {})
+    : userSettings.preferredColorDisplay;
+  const selectedColorCaptionVisible = selectedItemPresentation?.type === 'color'
+    ? cardSidebars.color.captionVisible?.(selectedItemPresentationData) ?? true : true;
 
-  const { selectedColorDisplay, selectedColorCaptionVisible } = getSelectedColorPresentation();
   function getSelectedLinkPresentation() {
     const firstSelectedLinkCaptionData = getLinkTargetData(allItems, selectedLinkCaptionTargets[0]);
     const selectedLinkCaptionVisible = isLinkCaptionVisible(firstSelectedLinkCaptionData);
@@ -2440,7 +2390,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const current: any = stateRef.current;
     if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
       || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return;
-    const moved = current.allItems.filter((i: any) => idSet.has(i.id) && i.type !== 'arrow'
+    const moved = current.allItems.filter((i: any) => idSet.has(i.id) && !isArrowItem(i)
       && !i.data?.locked && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(i)));
     if (!preserveGroup && moved.length === 0) return;
     const movedIds = preserveGroup ? idSet : new Set<any>(moved.map((i: any) => i.id));
@@ -2448,7 +2398,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       const live: any = stateRef.current;
       if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded) return prev;
-      const liveMoved = prev.filter((item: any) => movedIds.has(item.id) && item.type !== 'arrow'
+      const liveMoved = prev.filter((item: any) => movedIds.has(item.id) && !isArrowItem(item)
         && !item.data?.locked && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item)));
       if (liveMoved.length !== movedIds.size) return prev;
       if (beforeId === undefined) {
@@ -2489,31 +2439,22 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (!target || !selectedItemSupportsGit || !githubCanEdit || !current?.canWriteBoardItems
       || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
       || current.actorIdentity !== itemPresentationActorIdentity) return false;
-    const container = current.allItems.find((item: any) => item.id === (target.containerId || target.itemId));
-    const item = target.containerId ? container?.data?.cards?.find((card: any) => card.id === target.itemId) : container;
-    if (item?.type !== target.type || item.data?.locked || container?.data?.locked) return false;
-
-    const change = (data: any) => {
-      if (data.locked) return data;
-      const previous = isValidGitAttachments(data.gitAttachments) ? data.gitAttachments : [];
-      const next = update(previous);
-      return next === previous ? data : { ...data, gitAttachments: next };
-    };
-    return updateItemData(target.containerId || target.itemId, (data: any) => {
-      if (!target.containerId) return change(data);
-      if (data.locked || !Array.isArray(data.cards)) return data;
-      let changed = false;
-      const cards = data.cards.map((card: any) => {
-        if (card.id !== target.itemId || card.type !== target.type) return card;
-        const next = change(card.data);
-        if (next === card.data) return card;
-        changed = true;
-        return { ...card, data: { ...next, modifiedAt: Date.now() } };
+    const placement = { itemId: target.itemId, columnId: target.containerId };
+    const matches = (item: ToolItem) => item.type === target.type && supportsGitAttachments(item);
+    const resolved = resolveCardPlacement(current.allItems, placement, matches);
+    if (!resolved || resolved.card.data?.locked || resolved.parent?.data?.locked) return false;
+    return setAllItems((previous: ToolItem[]) => {
+      const live = stateRef.current;
+      if (!live?.canWriteBoardItems || !isCurrentCardBoard(live, coordinatorBoardKey, itemPresentationActorIdentity)) return previous;
+      return updateCardPlacements(previous, [placement], matches, (data, _card, parent) => {
+        const previousAttachments = isValidGitAttachments(data.gitAttachments) ? data.gitAttachments : [];
+        const next = update(previousAttachments);
+        if (next === previousAttachments) return data;
+        return { ...data, gitAttachments: next, ...(parent ? { modifiedAt: Date.now() } : {}) };
       });
-      return changed ? { ...data, cards } : data;
     });
   };
-  const selectedLines = useMemo(() => inspectorSelectedItems.every(item => item?.type === 'arrow')
+  const selectedLines = useMemo(() => inspectorSelectedItems.every(isArrowItem)
     ? inspectorSelectedItems : [], [inspectorSelectedItems]);
   const handleLineChange = useCallback((patch: any) => {
     const ids = new Set(selectedLines.map((item: any) => item.id));
@@ -2526,7 +2467,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           || current.selectedItemIds.length !== selectedLines.length) return previous;
       const currentIds = new Set(current.selectedItemIds);
       for (const id of ids) if (!currentIds.has(id)) return previous;
-      return previous.map((item: any) => ids.has(item.id) && item.type === 'arrow'
+      return previous.map((item: any) => ids.has(item.id) && isArrowItem(item)
         ? { ...item, data: { ...item.data, ...patch, modifiedAt: Date.now() } } : item);
     });
   }, [coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, selectedLines, setAllItems, stateRef]);
@@ -2539,316 +2480,62 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     } else setEditingItemId(line.id);
   }, [editingItemId, handleLineChange, isReadOnly, selectedLines]);
 
-  const handleColorDisplayChange = useCallback((preferredColorDisplay: any) => {
-    if (selectedColorTargets.length === 0 || !['HEX', 'RGB', 'HSL', 'Off'].includes(preferredColorDisplay) || isReadOnly) return;
-    const current: any = stateRef.current;
-    if (!current || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
-        || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return;
-    setPreferredColorDisplay(preferredColorDisplay);
-    const expectedBoardKey = coordinatorBoardKey;
-    const expectedActor = itemPresentationActorIdentity;
-    setAllItems((previous: any) => {
-      const current: any = stateRef.current;
-      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return previous;
-      const updateData = (data: any) => {
-        const color = preferredColorDisplay === 'Off'
-          ? data?.color
-          : normalizeColorSwatchColor(data?.color, preferredColorDisplay);
-        if (!color) return data;
-        const showColorValue = preferredColorDisplay !== 'Off';
-        if (JSON.stringify(color) === JSON.stringify(data.color) && data.showColorValue === showColorValue) return data;
-        return { ...data, color, showColorValue, modifiedAt: Date.now() };
-      };
-      const topLevelTargets = new Set<any>(selectedColorTargets.filter(target => target.type === 'top-level').map(target => target.itemId));
-      const nestedTargets = new Map<any, any>(selectedColorTargets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
-      return previous.map((item: any) => {
-        if (item.type === 'color' && topLevelTargets.has(item.id)) {
-          const data = updateData(item.data || {});
-          return data === item.data ? item : { ...item, data };
-        }
-        const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
-        if (!nestedItemId) return item;
-        let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
-          if (card?.id !== nestedItemId || card.type !== 'color') return card;
-          const data = updateData(card.data || {});
-          if (data === card.data) return card;
-          changed = true;
-          return { ...card, data };
-        });
-        return changed ? { ...item, data: { ...item.data, cards } } : item;
-      });
-    });
-  }, [coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, selectedColorTargets, setAllItems, setPreferredColorDisplay, stateRef]);
-  const handleSelectedColorPickerCommit = useCallback((hex: any, expectedScopeKey: any, expectedSelectionKey: any) => {
-    if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex) || isReadOnly
-        || expectedSelectionKey !== selectedColorSelectionKey || expectedScopeKey !== colorPickerScopeKey) return;
-    const live: any = stateRef.current;
-    if (!live || live.boardKey !== coordinatorBoardKey || live.loadedBoardKey !== coordinatorBoardKey
-        || live.actorIdentity !== itemPresentationActorIdentity || live.isReadOnly || !live.boardLoaded
-        || colorTargetsKey(getSelectedColorTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
-    const expectedBoardKey = coordinatorBoardKey;
-    const expectedActor = itemPresentationActorIdentity;
-    const parsed = parseColorSwatchValue(hex, 'HEX');
-    if (!parsed || selectedColorTargets.length === 0) return;
-    setAllItems((previous: any) => {
-      const current: any = stateRef.current;
-      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-          || colorTargetsKey(getSelectedColorTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey
-          || makeColorPickerScopeKey(current.actorIdentity, current.boardKey,
-            current.boardLoaded && current.loadedBoardKey === current.boardKey, current.isReadOnly, expectedSelectionKey) !== expectedScopeKey) return previous;
-      const updateData = (data: any) => {
-        const color = normalizeColorSwatchColor(parsed, data?.color?.space || 'HEX');
-        if (!color) return data;
-        const next = { ...data, color, ...(!data.captionModified ? { caption: createColorSwatchCaption(color) } : {}) };
-        if (JSON.stringify(next.color) === JSON.stringify(data.color)
-            && JSON.stringify(next.caption) === JSON.stringify(data.caption)) return data;
-        next.modifiedAt = Date.now();
-        return next;
-      };
-      const topLevelTargets = new Set<any>(selectedColorTargets.filter(target => target.type === 'top-level').map(target => target.itemId));
-      const nestedTargets = new Map<any, any>(selectedColorTargets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
-      return previous.map((item: any) => {
-        if (item.type === 'color' && topLevelTargets.has(item.id)) {
-          const data = updateData(item.data || {});
-          return data === item.data ? item : { ...item, data };
-        }
-        const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
-        if (!nestedItemId) return item;
-        let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
-          if (card?.id !== nestedItemId || card.type !== 'color') return card;
-          const data = updateData(card.data || {});
-          if (data === card.data) return card;
-          changed = true;
-          return { ...card, data };
-        });
-        return changed ? { ...item, data: { ...item.data, cards } } : item;
-      });
-    });
-  }, [colorPickerScopeKey, coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, selectedColorSelectionKey, selectedColorTargets, setAllItems, stateRef]);
+  const handleColorDisplayChange = useCallback((display: string) => {
+    if (!selectedColorTargets.length || !['HEX', 'RGB', 'HSL', 'Off'].includes(display) || isReadOnly
+        || !isCurrentCardBoard(stateRef.current, coordinatorBoardKey, itemPresentationActorIdentity)) return;
+    setPreferredColorDisplay(display);
+    void editSidebarAppearance({ type: 'color', field: 'display', selectionKey: selectedColorSelectionKey, getValue: () => display });
+  }, [coordinatorBoardKey, editSidebarAppearance, isReadOnly, itemPresentationActorIdentity, selectedColorSelectionKey, selectedColorTargets, setPreferredColorDisplay, stateRef]);
+
+  const handleSelectedColorPickerCommit = useCallback((hex: string, scopeKey: string, selectionKey: string, originalHex?: string) => {
+    if (scopeKey !== colorPickerScopeKey || selectionKey !== selectedColorSelectionKey) return;
+    void editSidebarAppearance({ type: 'color', field: 'swatch', selectionKey, getValue: () => hex, originalHex });
+  }, [colorPickerScopeKey, editSidebarAppearance, selectedColorSelectionKey]);
+
   const handleToggleColorCaption = useCallback(async () => {
-    const expectedBoardKey = coordinatorBoardKey;
-    const expectedActor = itemPresentationActorIdentity;
-    const initial: any = stateRef.current;
-    if (isReadOnly || !initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
-        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded) return;
-    const targets = getSelectedColorTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection);
-    if (targets.length === 0) return;
-    const expectedSelectionKey = colorTargetsKey(targets);
-    const firstData = getColorTargetData(initial.allItems, targets[0]);
-    if (!firstData) return;
-    const showCaption = firstData.showCaption === false;
-
-    if ((await finishActiveEditor(boardIdentity)) === false) return;
-
-    const live: any = stateRef.current;
-    if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-        || colorTargetsKey(getSelectedColorTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
-    const currentFirstData = getColorTargetData(live.allItems, targets[0]);
-    if (!currentFirstData || (currentFirstData.showCaption !== false) === showCaption) return;
-
-    const topLevelTargets = new Set<any>(targets.filter((target: any) => target.type === 'top-level').map((target: any) => target.itemId));
-    const nestedTargets = new Map<any, any>(targets.filter((target: any) => target.type === 'nested').map((target: any) => [target.columnId, target.itemId]));
-    const modifiedAt = Date.now();
-    setAllItems((previous: any) => {
-      const current: any = stateRef.current;
-      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-          || colorTargetsKey(getSelectedColorTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
-      const previousFirstData = getColorTargetData(previous, targets[0]);
-      if (!previousFirstData || (previousFirstData.showCaption !== false) === showCaption) return previous;
-      return previous.map((item: any) => {
-        if (item.type === 'color' && topLevelTargets.has(item.id)) {
-          if ((item.data?.showCaption !== false) === showCaption) return item;
-          return { ...item, data: { ...item.data, showCaption, modifiedAt } };
-        }
-        const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
-        if (!nestedItemId) return item;
-        let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
-          if (card?.id !== nestedItemId || card.type !== 'color' || (card.data?.showCaption !== false) === showCaption) return card;
-          changed = true;
-          return { ...card, data: { ...card.data, showCaption, modifiedAt } };
-        });
-        return changed ? { ...item, data: { ...item.data, cards } } : item;
-      });
+    const edit = await editSidebarAppearance({
+      type: 'color', field: 'caption', selectionKey: selectedColorSelectionKey, getValue: visible => !visible
     });
-
-    if (showCaption && targets.length === 1 && !getColorSwatchCaptionText(currentFirstData)) {
-      const latest: any = stateRef.current;
-      if (latest && latest.boardKey === expectedBoardKey && latest.loadedBoardKey === expectedBoardKey
-          && latest.actorIdentity === expectedActor && !latest.isReadOnly && latest.boardLoaded
-          && colorTargetsKey(getSelectedColorTargets(latest.allItems, latest.selectedItemIds, latest.nestedSelection)) === expectedSelectionKey) {
-        setEditingItemId(targets[0].itemId);
-      }
-    } else if (!showCaption) {
-      const selectedIds = new Set<any>(targets.map((target: any) => target.itemId));
-      setEditingItemId((editing: any) => selectedIds.has(editing) ? null : editing);
+    if (!edit) return;
+    if (edit.value && edit.targets.length === 1 && !getColorSwatchCaptionText(edit.original)) {
+      setEditingItemId(edit.first.itemId);
+    } else if (!edit.value) {
+      const ids = new Set(edit.targets.map(target => target.itemId));
+      setEditingItemId((editing: string) => ids.has(editing) ? null : editing);
     }
-  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, setAllItems, setEditingItemId, stateRef]);
+  }, [editSidebarAppearance, selectedColorSelectionKey, setEditingItemId]);
+
   const handleToggleLinkCaption = useCallback(async () => {
-    if (!selectedLinkCaptionAvailable || selectedLinkCaptionTargets.length === 0 || isReadOnly) return;
-    const expectedBoardKey = coordinatorBoardKey;
-    const expectedActor = itemPresentationActorIdentity;
-    const expectedScopeKey = linkCaptionScopeKey;
-    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
-    const initialState: any = stateRef.current;
-    if (!initialState || initialState.boardKey !== expectedBoardKey || initialState.loadedBoardKey !== expectedBoardKey
-        || initialState.actorIdentity !== expectedActor || initialState.isReadOnly || !initialState.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(initialState.allItems, initialState.selectedItemIds, initialState.nestedSelection)) !== expectedSelectionKey) return;
-    const targets = selectedLinkCaptionTargets;
-    const firstData = getLinkTargetData(initialState.allItems, targets[0]);
-    if (!firstData) return;
-    const showCaption = !isLinkCaptionVisible(firstData);
-    const finished = await finishActiveEditor(boardIdentity);
-    if (finished === false) return;
-    const live: any = stateRef.current;
-    if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
-        || linkCaptionEdit.getCurrentContext().scopeKey !== expectedScopeKey
-        || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey) return;
-    const currentFirstData = getLinkTargetData(live.allItems, targets[0]);
-    if (!currentFirstData || isLinkCaptionVisible(currentFirstData) === showCaption) return;
-    const topLevelTargets = new Set<any>(targets.filter((target: any) => target.type === 'top-level').map((target: any) => target.itemId));
-    const nestedTargets = new Map<any, any>(targets.filter((target: any) => target.type === 'nested').map((target: any) => [target.columnId, target.itemId]));
-    const modifiedAt = Date.now();
-    setAllItems((previous: any) => {
-      const current: any = stateRef.current;
-      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
-      return previous.map((item: any) => {
-        if (item.type === 'link' && topLevelTargets.has(item.id)) {
-          if (isLinkCaptionVisible(item.data) === showCaption) return item;
-          return { ...item, data: { ...item.data, showCaption, modifiedAt } };
-        }
-        const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
-        if (!nestedItemId) return item;
-        let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
-          if (card?.id !== nestedItemId || card.type !== 'link' || isLinkCaptionVisible(card.data) === showCaption) return card;
-          changed = true;
-          return { ...card, data: { ...card.data, showCaption, modifiedAt } };
-        });
-        return changed ? { ...item, data: { ...item.data, cards } } : item;
-      });
+    if (!selectedLinkCaptionAvailable) return;
+    const edit = await editSidebarAppearance({
+      type: 'link', field: 'caption', scopeKey: linkCaptionScopeKey,
+      selectionKey: selectedLinkCaptionSelectionKey, getValue: visible => !visible
     });
-    const target = targets[0];
-    const presentationKey = target.type === 'nested'
-      ? nestedItemPresentationKey(boardIdentity, target.columnId, target.itemId)
-      : itemPresentationKey(boardIdentity, target.itemId);
-    if (!showCaption) {
-      linkCaptionEdit.requestEdit({ scopeKey: expectedScopeKey, selectionKey: expectedSelectionKey, presentationKey, action: 'finish' });
-    } else if (targets.length === 1 && !getLinkCaptionText(currentFirstData)) {
-      linkCaptionEdit.requestEdit({ scopeKey: expectedScopeKey, selectionKey: expectedSelectionKey, presentationKey, action: 'edit' });
-    }
-  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionAvailable, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, setAllItems, stateRef]);
-  const handleToggleLinkDisplayInfo = useCallback(async () => {
-    if (!selectedLinkDisplayInfoAvailable || selectedLinkCaptionTargets.length === 0 || isReadOnly) return;
-    const expectedBoardKey = coordinatorBoardKey;
-    const expectedActor = itemPresentationActorIdentity;
-    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
-    const initial: any = stateRef.current;
-    if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
-        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
-        || !selectedLinkCaptionTargets.every((target: any) => canToggleRichLinkInfo(initial.allItems, target, interfaceScale))) return;
-    const targets = selectedLinkCaptionTargets;
-    const firstData = getLinkTargetData(initial.allItems, targets[0]);
-    const mediaOnlyDisplay = isLinkMediaOnlyPreferred(firstData) ? 'showAll' : 'mediaOnly-preference';
-    const finished = await finishActiveEditor(boardIdentity);
-    if (finished === false) return;
-    const live: any = stateRef.current;
-    if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
-        || linkCaptionEdit.getCurrentContext().scopeKey !== linkCaptionScopeKey
-        || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey
-        || !targets.every((target: any) => canToggleRichLinkInfo(live.allItems, target, interfaceScale))) return;
-    const liveFirst = getLinkTargetData(live.allItems, targets[0]);
-    if (!liveFirst || isLinkMediaOnlyPreferred(liveFirst) !== isLinkMediaOnlyPreferred(firstData)) return;
-    const topLevelTargets = new Set<any>(targets.filter((target: any) => target.type === 'top-level').map((target: any) => target.itemId));
-    const nestedTargets = new Map<any, any>(targets.filter((target: any) => target.type === 'nested').map((target: any) => [target.columnId, target.itemId]));
-    const modifiedAt = Date.now();
-    setAllItems((previous: any) => {
-      const current: any = stateRef.current;
-      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey
-          || !targets.every((target: any) => canToggleRichLinkInfo(current.allItems, target, interfaceScale))) return previous;
-      return previous.map((item: any) => {
-        if (item.type === 'link' && topLevelTargets.has(item.id)) {
-          const data = item.data || {};
-          if (!canToggleRichLinkInfo(current.allItems, { type: 'top-level', itemId: item.id }, interfaceScale)) return item;
-          return { ...item, data: { ...data, mediaOnlyDisplay, modifiedAt } };
-        }
-        const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
-        if (!nestedItemId) return item;
-        let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
-          if (card?.id !== nestedItemId || card.type !== 'link') return card;
-          const data = card.data || {};
-          if (!canToggleRichLinkInfo(current.allItems, { type: 'nested', columnId: item.id, itemId: nestedItemId }, interfaceScale)) return card;
-          changed = true;
-          return { ...card, data: { ...data, mediaOnlyDisplay, modifiedAt } };
-        });
-        return changed ? { ...item, data: { ...item.data, cards } } : item;
-      });
+    if (!edit || (edit.value && (edit.targets.length !== 1 || getLinkCaptionText(edit.original)))) return;
+    linkCaptionEdit.requestEdit({
+      scopeKey: linkCaptionScopeKey, selectionKey: selectedLinkCaptionSelectionKey,
+      presentationKey: getColorTargetPresentationKey(boardIdentity, edit.first),
+      action: edit.value ? 'edit' : 'finish'
     });
-  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, interfaceScale, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, selectedLinkDisplayInfoAvailable, setAllItems, stateRef]);
-  const handleToggleLinkPreview = useCallback(async () => {
-    if (!selectedLinkPreviewAvailable || selectedLinkCaptionTargets.length !== 1 || isReadOnly) return;
-    const expectedBoardKey = coordinatorBoardKey;
-    const expectedActor = itemPresentationActorIdentity;
-    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
-    const targets = selectedLinkCaptionTargets;
-    const initial: any = stateRef.current;
-    if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
-        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
-        || !canToggleLinkPreview(getLinkTargetData(initial.allItems, targets[0]))) return;
-    const firstData = getLinkTargetData(initial.allItems, targets[0]);
-    const showMedia = firstData.showMedia === false;
-    const finished = await finishActiveEditor(boardIdentity);
-    if (finished === false) return;
-    const live: any = stateRef.current;
-    if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
-        || linkCaptionEdit.getCurrentContext().scopeKey !== linkCaptionScopeKey
-        || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey) return;
-    const currentData = getLinkTargetData(live.allItems, targets[0]);
-    if (!currentData || !canToggleLinkPreview(currentData)
-        || currentData.showMedia !== firstData.showMedia) return;
-    const target = targets[0];
-    const modifiedAt = Date.now();
-    setAllItems((previous: any) => {
-      const current: any = stateRef.current;
-      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
-      return previous.map((item: any) => {
-        if (target.type === 'top-level' && item.type === 'link' && item.id === target.itemId) {
-          if (!canToggleLinkPreview(item.data) || item.data.showMedia !== firstData.showMedia) return item;
-          return { ...item, data: { ...item.data, showMedia, mediaOnlyDisplay: 'showAll', modifiedAt } };
-        }
-        if (target.type !== 'nested' || item.type !== 'column' || item.id !== target.columnId) return item;
-        let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
-          if (card?.id !== target.itemId || card.type !== 'link'
-              || !canToggleLinkPreview(card.data) || card.data.showMedia !== firstData.showMedia) return card;
-          changed = true;
-          return { ...card, data: { ...card.data, showMedia, mediaOnlyDisplay: 'showAll', modifiedAt } };
-        });
-        return changed ? { ...item, data: { ...item.data, cards } } : item;
-      });
+  }, [boardIdentity, editSidebarAppearance, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionAvailable, selectedLinkCaptionSelectionKey]);
+
+  const handleToggleLinkDisplayInfo = useCallback(() => {
+    if (!selectedLinkDisplayInfoAvailable) return;
+    void editSidebarAppearance({
+      type: 'link', field: 'info', scopeKey: linkCaptionScopeKey,
+      selectionKey: selectedLinkCaptionSelectionKey, getValue: mediaOnly => !mediaOnly,
+      validate: (items, target) => canToggleRichLinkInfo(items, target, interfaceScale)
     });
-  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, selectedLinkPreviewAvailable, setAllItems, stateRef]);
+  }, [editSidebarAppearance, interfaceScale, linkCaptionScopeKey, selectedLinkCaptionSelectionKey, selectedLinkDisplayInfoAvailable]);
+
+  const handleToggleLinkPreview = useCallback(() => {
+    if (!selectedLinkPreviewAvailable) return;
+    void editSidebarAppearance({
+      type: 'link', field: 'preview', scopeKey: linkCaptionScopeKey,
+      selectionKey: selectedLinkCaptionSelectionKey, getValue: showMedia => showMedia === false,
+      validate: (items, target) => canToggleLinkPreview(getLinkTargetData(items, target))
+    });
+  }, [editSidebarAppearance, linkCaptionScopeKey, selectedLinkCaptionSelectionKey, selectedLinkPreviewAvailable]);
   const updateAnyItemData = updateItemData;
   const updateDocumentData = useCallback((id: any, dataPatch: any) => {
     if (isReadOnly || !boardLoaded || typeof id !== 'string' || !id) return;
@@ -3032,8 +2719,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         const afterEditor = stateRef.current;
         if (afterEditor?.boardIdentity !== source.boardIdentity || afterEditor.actorIdentity !== source.actorIdentity
             || afterEditor.loadedBoardKey !== source.boardKey) return false;
-        if (selectedItemPresentation?.type === 'table' && unsortedIds.has(selectedItemPresentation.itemId)
-            && await selectedItemPresentation.finishEditing?.() === false) return false;
+        if (selectedItemPresentation && unsortedIds.has(selectedItemPresentation.itemId)
+            && await selectedPresentationDefinition?.finishEditing?.(selectedItemPresentation) === false) return false;
       } catch {
         if (stateRef.current?.boardIdentity === source.boardIdentity) setItemActionNotice('Finish editing before closing Unsorted.');
         return false;
@@ -3446,10 +3133,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     // A missing todo or task is terminal only after this board's data has loaded.
     // Until then, keep the request pending so the next committed board snapshot can retry it.
     handledTaskNotificationRef.current = target.requestId;
-    const topLevelTodo = allItems.find((item: any) => item?.id === target.itemId && item.type === 'todo');
-    const containingColumn: any = topLevelTodo ? null : allItems.find((item: any) => item?.type === 'column'
-      && item.data?.cards?.some((card: any) => card?.id === target.itemId && card.type === 'todo'));
-    const todo = topLevelTodo || containingColumn?.data?.cards?.find((card: any) => card?.id === target.itemId && card.type === 'todo');
+    const placement = findCardPlacement(allItems, target.itemId, card => card.type === 'todo');
+    const todo = placement?.card;
+    const containingColumn = placement?.parent;
     const task = todo?.data?.tasks?.find((entry: any) => entry?.id === target.taskId);
     if (!todo || !task) return;
     const section = containingColumn?.section || todo.section;
@@ -4232,7 +3918,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const isDraggingItems = useMemo(() => {
     if (crossBoardDrag && !crossBoardDrag.landing) return true;
     if (!draggedIds || draggedIds.size === 0 || isReadOnly) return false;
-    const arrowIds = new Set(allItems.filter((candidate: any) => candidate.type === 'arrow').map((candidate: any) => candidate.id));
+    const arrowIds = new Set(allItems.filter((candidate: any) => isArrowItem(candidate)).map((candidate: any) => candidate.id));
     for (const id of draggedIds) if (arrowIds.has(id)) return false;
     return true;
   }, [allItems, crossBoardDrag, draggedIds, isReadOnly]);
@@ -4621,10 +4307,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return added === false ? 0 : cards.length;
   };
 
+  type ToolbarCreation = ToolbarCreationSession & { onCreated?: () => void };
+  const getDropCreation = useCallback((rawType: string, suppliedData: unknown, captured?: ToolbarCreation): ToolbarCreation | null => {
+    const session = toolbarDragStateRef.current;
+    return captured ?? (session?.type === rawType ? session.creation as ToolbarCreation : createToolbarSession(rawType, suppliedData));
+  }, []);
+
+  function getToolbarDestination(current: any) {
+    return { locale: current.locale, createdAt: current.createdAt, palette: current.defaultColorPalette,
+      items: current.allItems || current.items };
+  }
+
   const createUnsortedItemFromToolbar = useCallback((
     rawType: string, beforeId: any = null, suppliedColorData: any = null,
-    { dataOverrides, selectOnCreate, reveal = true, focusEditor = true }: {
-      dataOverrides?: Record<string, unknown>; selectOnCreate?: boolean; reveal?: boolean; focusEditor?: boolean;
+    { dataOverrides, selectOnCreate, reveal = true, focusEditor = true, creation: captured }: {
+      dataOverrides?: Record<string, unknown>; selectOnCreate?: boolean; reveal?: boolean; focusEditor?: boolean; creation?: ToolbarCreation;
     } = {}
   ) => {
     if (!isSupportedUnsortedToolbarDrop(rawType)) return false;
@@ -4632,31 +4329,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const source: any = stateRef.current;
     if (!source || source.isReadOnly || isReadOnly || !boardLoaded || !source.boardLoaded
         || source.loadedBoardKey !== source.boardKey) return false;
-    const dragSession: any = toolbarDragStateRef.current;
-    const colorData = rawType === 'color' && isValidColorSwatchData(suppliedColorData)
-      ? suppliedColorData
-      : rawType === 'color' && dragSession?.type === 'color' && isValidColorSwatchData(dragSession.creationData)
-        ? dragSession.creationData
-        : null;
+    const creation = getDropCreation(rawType, suppliedColorData, captured);
+    if (!creation) return false;
     clearToolbarDrag();
-
-    const spec = resolveDropSpec(rawType);
-    const tool = toolRegistry[spec.type];
-    if (!tool) return false;
+    const { tool, type } = creation;
 
     const { actorIdentity, boardKey } = source;
     const id = createId();
     const item = {
       id,
-      type: spec.type,
+      type,
       section: SECTION_UNSORTED,
       x: 0,
       y: 0,
-      data: { ...tool.getInitialData(), ...spec.dataOverrides, ...colorData, ...dataOverrides, createdAt: Date.now() }
+      data: { ...toolbarDataForDestination(creation, getToolbarDestination(source), dataOverrides), createdAt: Date.now() }
     };
-    if (spec.type === 'board' && item.data.label?.trim()) Object.assign(item.data, selectBoardAutoColor({ title: item.data.label,
-      locale: source.locale, createdAt: source.createdAt, palette: source.defaultColorPalette,
-      items: source.allItems || source.items }));
 
     const added = setAllItems((previous: any) => {
       const current: any = stateRef.current;
@@ -4675,6 +4362,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       return [...previous.slice(0, insertAt), item, ...previous.slice(insertAt)];
     });
     if (added === false) return false;
+    creation.onCreated?.();
     const select = selectOnCreate ?? tool.selectOnCreate;
     setIsUnsortedOpen(true);
     setNestedSelection(null);
@@ -4682,48 +4370,42 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setEditingItemId(select && tool.editOnCreate && focusEditor ? id : null);
     if (reveal) setUnsortedReveal({ boardKey, actor: actorIdentity, id });
     return true;
-  }, [boardLoaded, clearToolbarDrag, isReadOnly, setAllItems, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, stateRef]);
+  }, [boardLoaded, clearToolbarDrag, getDropCreation, isReadOnly, setAllItems, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, stateRef]);
 
   type UnsortedToolbarColumn = { id: string; slot: ColumnDropSlot; createdAt: number };
 
-  function createUnsortedColumnToolbarItem(rawType: string, target: UnsortedToolbarColumn, suppliedColorData: unknown) {
+  function createUnsortedColumnToolbarItem(rawType: string, target: UnsortedToolbarColumn, suppliedColorData: unknown, captured?: ToolbarCreation) {
     const current: any = stateRef.current;
     if (!canPlaceToolbarItem(current) || !isSupportedUnsortedToolbarDrop(rawType)) return;
-    const { type, dataOverrides } = resolveDropSpec(rawType);
-    if (!canBeColumnCard({ type })) return;
-    const destination = current.allItems.find((item: any) => item.id === target.id && item.type === 'column'
+    const creation = getDropCreation(rawType, suppliedColorData, captured);
+    if (!creation || !canBeColumnCard(creation)) return;
+    const destination = current.allItems.find((item: any) => item.id === target.id && isContainerItem(item)
       && itemSection(item) === SECTION_UNSORTED && !item.data?.locked);
     if (!destination) return;
-    const colorData = rawType === 'color' && typeof suppliedColorData === 'object'
-      && isValidColorSwatchData(suppliedColorData) ? suppliedColorData : null;
-    const data = { ...toolRegistry[type].getInitialData(), ...dataOverrides, ...colorData };
-    if (type === 'board' && data.label?.trim()) Object.assign(data, selectBoardAutoColor({ title: data.label,
-      locale: current.locale, createdAt: current.createdAt, palette: current.defaultColorPalette,
-      items: current.allItems }));
-    insertToolbarCardIntoColumn(destination, target.slot, type, data, target.createdAt);
+    const data = toolbarDataForDestination(creation, getToolbarDestination(current));
+    if (insertToolbarCardIntoColumn(destination, target.slot, creation.type, data, target.createdAt)) creation.onCreated?.();
   }
 
   const handleUnsortedBoardToolbarDrop = (itemId: any, rawType: any, beforeId: any = null, containerId: any = null,
     suppliedColorData: any = null, columnTarget: UnsortedToolbarColumn | null = null) => {
     const initial: any = stateRef.current;
-    const creationData = rawType === 'color' && isValidColorSwatchData(suppliedColorData)
-      ? suppliedColorData
-      : rawType === 'color' ? readColorSwatchDragData(null, toolbarDragStateRef.current) : null;
+    const creation = getDropCreation(rawType, suppliedColorData);
+    if (!creation) return;
     const scope = captureDropSourceScope(initial);
     const reference = findWorkspaceItem(initial?.allItems, itemId);
     const targetId = getBoardReferenceId(reference);
     clearBoardDropHover();
     const fallback = () => {
       if (!isDropSourceScopeCurrent(stateRef.current, scope)) return;
-      if (columnTarget) createUnsortedColumnToolbarItem(rawType, columnTarget, creationData);
-      else createUnsortedItemFromToolbar(rawType, beforeId, creationData);
+      if (columnTarget) createUnsortedColumnToolbarItem(rawType, columnTarget, null, creation);
+      else createUnsortedItemFromToolbar(rawType, beforeId, null, { creation });
     };
     void (async () => {
       const result = await boardReferenceToolbarDrop.prepareDrop({ itemId, boardId: targetId, rawType, containerId });
       if (!isDropSourceScopeCurrent(stateRef.current, scope)) return;
       if (result === 'ineligible') { fallback(); return; }
       if (result !== 'eligible') return;
-      await boardReferenceToolbarDrop.createOnBoard({ itemId, boardId: targetId, rawType, containerId, creationData });
+      if (await boardReferenceToolbarDrop.createOnBoard({ itemId, boardId: targetId, rawType, containerId, creation })) creation.onCreated?.();
     })();
   };
 
@@ -4734,7 +4416,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   function findToolbarDropColumn(type: string | null, worldX: number, worldY: number) {
     if (!type || !toolRegistry[type] || !canBeColumnCard({ type })) return null;
-    return findItemAt(worldX, worldY, (item: any) => item.type === 'column' && !item.data?.locked);
+    return findItemAt(worldX, worldY, (item: any) => isContainerItem(item) && !item.data?.locked);
   }
 
   function insertToolbarCardIntoColumn(targetColumn: any, slot: ColumnDropSlot, type: string, initialData: Record<string, unknown>, createdAt: number) {
@@ -4757,6 +4439,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setSelectedItemIds([]);
     setNestedSelection(selectCard ? { columnId: targetColumn.id, cardId: newCard.id } : null);
     setEditingItemId(selectCard && tool.editOnCreate ? newCard.id : null);
+    return true;
   }
   type ToolbarViewport = { minX: number; minY: number; maxX: number; maxY: number };
 
@@ -4827,37 +4510,22 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     }]);
     setSelectedItemIds([arrowId]);
   }
-  const placeCanvasToolbarItem = (dragType: any, worldX: any, worldY: any, clientY: number | null, createdAt: any, suppliedColorData: any = null, viewport?: ToolbarViewport, hotspot?: { x: number; y: number }) => {
+  const placeCanvasToolbarItem = (creation: ToolbarCreation, worldX: number, worldY: number, clientY: number | null,
+    createdAt: number, viewport?: ToolbarViewport, hotspot?: { x: number; y: number }) => {
     const current: any = stateRef.current;
     if (!canPlaceToolbarItem(current)) return;
-    const dropSpec = resolveDropSpec(dragType);
-    const type = dropSpec.type;
-    if (!toolRegistry[type]) return;
-    const tool = toolRegistry[type];
-    function resolveColorData() {
-      const dragSession: any = toolbarDragStateRef.current;
-      return dragType === 'color' && isValidColorSwatchData(suppliedColorData)
-        ? suppliedColorData
-        : dragType === 'color' && dragSession?.type === 'color' && isValidColorSwatchData(dragSession.creationData)
-          ? dragSession.creationData
-          : null;
-    }
-
-    const colorData = resolveColorData();
-    const initialData = { ...tool.getInitialData(), ...dropSpec.dataOverrides, ...colorData };
-    if (type === 'board' && initialData.label?.trim()) Object.assign(initialData, selectBoardAutoColor({ title: initialData.label,
-      locale: current.locale, createdAt: current.createdAt, palette: current.defaultColorPalette,
-      items: current.allItems || current.items }));
+    const { type, tool } = creation;
+    const initialData = toolbarDataForDestination(creation, getToolbarDestination(current));
     const { w: itemWidth, h: itemHeight } = getItemSize({ type, data: initialData });
 
-    if (type === 'arrow') {
+    if (isArrowItem(creation)) {
       placeDefaultArrow(worldX, worldY, viewport);
       return;
     }
 
     const targetColumn = clientY === null ? null : findToolbarDropColumn(type, worldX, worldY);
     if (targetColumn && clientY !== null) {
-      insertToolbarCardIntoColumn(targetColumn, getColumnDropSlot(boardRef.current, targetColumn.id, clientY), type, initialData, createdAt);
+      if (insertToolbarCardIntoColumn(targetColumn, getColumnDropSlot(boardRef.current, targetColumn.id, clientY), type, initialData, createdAt)) creation.onCreated?.();
       return;
     }
 
@@ -4869,17 +4537,29 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       : { x: snapToGrid(origin.x), y: snapToGrid(origin.y) };
     const newItem = { id: createId(), type, ...position, data: { ...initialData, createdAt } };
     if (!setItems((prev: any) => [...prev, newItem])) return;
+    creation.onCreated?.();
     setNestedSelection(null);
     setSelectedItemIds(tool.selectOnCreate ? [newItem.id] : []);
     setEditingItemId(tool.selectOnCreate && tool.editOnCreate ? newItem.id : null);
   };
 
-  const getToolbarColor = () => {
+  const startToolbarCreation = (id: string): ToolbarCreation | null => {
+    if (!toolbarUsesPalette(id)) return createToolbarSession(id);
     const cycleKey = `${stateRef.current?.actorIdentity || ''}\u0000${coordinatorBoardKey || ''}`;
     if (colorPaletteCycleRef.current.boardKey !== cycleKey) colorPaletteCycleRef.current = { boardKey: cycleKey, index: 0 };
     const palette = getDrawingPalette(coordinatorBoard?.payload?.createdAt, coordinatorBoard?.payload?.defaultColorPalette);
     const hex = palette[colorPaletteCycleRef.current.index % palette.length] || DEFAULT_COLOR_SWATCH_HEX;
-    return { cycleKey, data: createColorSwatchData(hex, userSettings.preferredColorDisplay) };
+    const creation = createToolbarSession(id, null, { hex, display: userSettings.preferredColorDisplay });
+    if (!creation) return null;
+    let advanced = false;
+    return {
+      ...creation,
+      onCreated: () => {
+        if (advanced || colorPaletteCycleRef.current.boardKey !== cycleKey) return;
+        advanced = true;
+        colorPaletteCycleRef.current.index += 1;
+      }
+    };
   };
 
   const createCardFromSidebar = (type: string, createdAt: number) => {
@@ -4891,10 +4571,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const start = toWorld({ clientX: bounds.left + padding, clientY: bounds.top + padding });
     const end = toWorld({ clientX: bounds.right - padding, clientY: bounds.bottom - padding });
     const viewport = { minX: start.x, minY: start.y, maxX: end.x, maxY: end.y };
-    const color = type === 'color' ? getToolbarColor() : null;
+    const creation = startToolbarCreation(type);
+    if (!creation) return;
     if (isUnsortedOpen) setIsUnsortedOpen(false);
-    placeCanvasToolbarItem(type, x, y, null, createdAt, color?.data, viewport);
-    if (color) colorPaletteCycleRef.current.index += 1;
+    placeCanvasToolbarItem(creation, x, y, null, createdAt, viewport);
   };
 
   // --- DRAG & DROP FROM SIDEBAR ---
@@ -4908,21 +4588,22 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     e.dataTransfer.setData('application/board-item', type);
     e.dataTransfer.effectAllowed = 'copy';
     const sourceBoardKey = coordinatorBoardKey;
-    const color = type === 'color' ? getToolbarColor() : null;
-    const creationData = color?.data ?? null;
-    if (creationData) e.dataTransfer.setData(COLOR_SWATCH_DRAG_MIME, JSON.stringify(creationData));
-    const spec = resolveDropSpec(type);
-    const tool = toolRegistry[spec.type];
+    const creation = startToolbarCreation(type);
+    if (!creation) {
+      e.preventDefault();
+      return;
+    }
+    const { dragData, previewSize } = creation;
+    if (dragData) e.dataTransfer.setData(COLOR_SWATCH_DRAG_MIME, JSON.stringify(dragData));
     const scale = latestTransformRef.current.scale;
-    const dimensions = spec.type === 'arrow' ? TOOLBAR_LINE_PREVIEW_SIZE : (() => {
-      const { w, h } = getItemSize({ type: spec.type, data: { ...tool?.getInitialData(), ...spec.dataOverrides, ...creationData } });
-      return { width: w, height: h };
-    })();
-    const hotspot = getToolbarDragHotspot(spec.type, dimensions.width, dimensions.height, scale);
-    setToolbarDragSession(tool
-      ? { type, boardKey: sourceBoardKey, sourceBoardKey, colorCycleKey: color?.cycleKey, token: createId(), actorIdentity: stateRef.current?.actorIdentity, authUserId: authState?.userId || null, hasNavigated: false, creationData, hotspot }
-      : null);
-    if (tool) startToolbarDragPreview({ event: e.nativeEvent, type, fallbackType: spec.type, scale, hotspot, creationData });
+    const { w, h } = getItemSize(creation);
+    const { width, height } = previewSize ?? { width: w, height: h };
+    const hotspot = getToolbarDragHotspot(creation.type, width, height, scale);
+    setToolbarDragSession({
+      type, boardKey: sourceBoardKey, sourceBoardKey, token: createId(), actorIdentity: stateRef.current?.actorIdentity,
+      authUserId: authState?.userId || null, hasNavigated: false, creation, hotspot
+    });
+    startToolbarDragPreview({ event: e.nativeEvent, type, fallbackType: creation.type, scale, hotspot, creationData: dragData });
   };
   const handleToolbarDragEnd = () => {
     commentToolbarDrop.clear();
@@ -4950,11 +4631,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
     const dragType = e.dataTransfer.getData('application/board-item');
     if (!dragType) return;
-    if (dragType === 'comment' && commentToolbarDrop.drop(e, activeToolbarDragToken)) return;
+    if (toolbarAcceptsCommentDrop(dragType) && commentToolbarDrop.drop(e, activeToolbarDragToken)) return;
     commentToolbarDrop.clear();
     const session = toolbarDragStateRef.current;
     const hotspot = session?.type === dragType ? session.hotspot : undefined;
-    const creationData = dragType === 'color' ? readColorSwatchDragData(e, session) : null;
+    const creation = getDropCreation(dragType, readToolbarDragData(e.nativeEvent));
+    if (!creation) return;
     const { x: worldX, y: worldY } = toWorld(e);
     const createdAt = performance.timeOrigin + e.timeStamp;
     const { clientY } = e;
@@ -4964,18 +4646,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       const targetId = getBoardReferenceId(targetReference.item);
       const scope = captureDropSourceScope(stateRef.current);
       const fallback = () => {
-        if (isDropSourceScopeCurrent(stateRef.current, scope)) placeCanvasToolbarItem(dragType, worldX, worldY, clientY, createdAt, creationData, undefined, hotspot);
+        if (isDropSourceScopeCurrent(stateRef.current, scope)) placeCanvasToolbarItem(creation, worldX, worldY, clientY, createdAt, undefined, hotspot);
       };
       void (async () => {
         const result = await boardReferenceToolbarDrop.prepareDrop({ itemId, boardId: targetId, rawType: dragType, containerId });
         if (!isDropSourceScopeCurrent(stateRef.current, scope)) return;
         if (result === 'ineligible') { fallback(); return; }
         if (result !== 'eligible') return;
-        await boardReferenceToolbarDrop.createOnBoard({ itemId, boardId: targetId, rawType: dragType, containerId, creationData });
+        if (await boardReferenceToolbarDrop.createOnBoard({ itemId, boardId: targetId, rawType: dragType, containerId, creation })) creation.onCreated?.();
       })();
       return;
     }
-    placeCanvasToolbarItem(dragType, worldX, worldY, clientY, createdAt, creationData, undefined, hotspot);
+    placeCanvasToolbarItem(creation, worldX, worldY, clientY, createdAt, undefined, hotspot);
   };
 
   const handleTrashRestoreDrop = async (event: any, section: any) => {
@@ -4996,7 +4678,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       && isTrashOpen && canAccessTrash);
     if (!matchesScope(initial)) return false;
     const initialEntry: any = trashPanel.entries.find((entry: any) => entry?.id === gesture.entryId && entry.canDragRestore === true);
-    if (!initialEntry || initialEntry.item?.type === 'arrow' || typeof trashPanel.onRestoreAt !== 'function') return false;
+    if (!initialEntry || isArrowItem(initialEntry.item) || typeof trashPanel.onRestoreAt !== 'function') return false;
 
     const pointerWorld = toWorld(event);
     const scale = Math.max(0.01, initial.transform?.scale || 1);
@@ -5015,7 +4697,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const ticket = await prepareEditorNavigationTicket();
     if (!ticket || !isEditorNavigationCurrent(ticket) || !matchesScope(stateRef.current)) return false;
     const selectedEntry: any = trashPanel.entries.find((entry: any) => entry?.id === gesture.entryId && entry.canDragRestore === true);
-    if (!selectedEntry || selectedEntry.item?.type === 'arrow') return false;
+    if (!selectedEntry || isArrowItem(selectedEntry.item)) return false;
     return trashPanel.onRestoreAt(selectedEntry.id, target);
   };
 
@@ -5031,12 +4713,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const current = stateRef.current;
     const session = toolbarDragStateRef.current;
     if (!session || session.token !== activeToolbarDragToken || !canPlaceToolbarItem(current)) return;
-    if (session.type === 'comment' && commentToolbarDrop.hover(event, session.token)) {
+    if (session.creation?.attachComment && commentToolbarDrop.hover(event, session.token)) {
       setDropTargetColumnId(null);
       clearBoardDropHover();
       return;
     }
-    if (session.type !== 'comment') commentToolbarDrop.clear();
+    if (!session.creation?.attachComment) commentToolbarDrop.clear();
 
     const { x, y } = toWorld(event);
     const hoverColumn = findToolbarDropColumn(activeToolbarDropType, x, y);
@@ -5109,7 +4791,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
     const noteTool = toolRegistry['note'];
     if (!noteTool) return;
-    if (!canPlaceToolbarItem(stateRef.current) || findItemAt(worldX, worldY, (item: any) => item.type !== 'arrow')) return;
+    if (!canPlaceToolbarItem(stateRef.current) || findItemAt(worldX, worldY, (item: any) => !isArrowItem(item))) return;
     const initialData = noteTool.getInitialData();
 
     const newNoteId = createId();
@@ -5592,7 +5274,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (contextMenu.unsorted) {
       if (!contextMenu.visible || !canOpenUnsortedMenu || contextMenu.boardKey !== coordinatorBoardKey
           || contextMenu.actor !== itemPresentationActorIdentity) return null;
-      const canSelectUnsorted = visibleUnsortedItems.some((item: any) => item.type !== 'arrow');
+      const canSelectUnsorted = visibleUnsortedItems.some((item: any) => !isArrowItem(item));
       return <BoardContextMenu contextMenu={contextMenu} onClose={closeContextMenu}
         canUndo={canUndo && !historyReadOnly} onUndo={() => runUnsortedAction(handleUndo)}
         canRedo={canRedo && !historyReadOnly} onRedo={() => runUnsortedAction(handleRedo)}
@@ -5600,7 +5282,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           clearAttachedThreadSelection();
           setNestedSelection(null);
           setSelectedItemIds(selectSectionItems(stateRef.current.allItems, SECTION_UNSORTED)
-            .filter(item => item.type !== 'arrow').map(item => item.id));
+            .filter(item => !isArrowItem(item)).map(item => item.id));
         }) : undefined}
         onCreateItem={(type: string, dataOverrides?: Record<string, unknown>, options?: { selectOnCreate?: boolean }) => {
           const initialFocus = document.activeElement;
@@ -5624,6 +5306,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           }
         }} />;
     }
+    const matchesSidebarCard = contextMenu.sidebarCardAnchor && contextItem?.id === selectedItemPresentation?.itemId;
+    const sidebarMenu = matchesSidebarCard ? cardMenus[contextItem?.type] : undefined;
+    const taskActions = sidebarMenu?.sidebarTask && selectedItemPresentation
+      ? selectedPresentationDefinition?.taskActions?.(selectedItemPresentation) : undefined;
     return (
       contextMenu.visible && !presentationActive && (!isReadOnly || hasMenuInReadOnlyBoard(contextItem?.type)) && (
               <BoardContextMenu
@@ -5641,22 +5327,17 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 gridSize={gridSize}
                 boardImages={boardImages}
                 contextContainer={contextMenu.columnId && allItems.find((item: any) => item.id === contextMenu.columnId)}
-                sidebarCardGitHub={contextMenu.sidebarCardAnchor && (contextItem?.type === 'note' || contextItem?.type === 'todo' || contextItem?.type === 'link') && contextItem.id === selectedItemPresentation?.itemId
+                sidebarCardGitHub={sidebarMenu?.sidebarGitHub
                   ? getSidebarGitHubProps() : undefined}
-                sidebarLinkActions={contextMenu.sidebarCardAnchor && contextItem?.type === 'link'
-                  && contextItem.id === selectedItemPresentation?.itemId ? {
+                sidebarLinkActions={sidebarMenu?.sidebarLink ? {
                     previewActive: Boolean(selectedLinkPreviewActive),
                     onPreview: selectedLinkPreviewAvailable ? () => { void handleToggleLinkPreview(); } : undefined,
                     infoVisible: !selectedLinkMediaOnlyPreferred,
                     onDisplayInfo: selectedLinkDisplayInfoAvailable ? () => { void handleToggleLinkDisplayInfo(); } : undefined
                   } : undefined}
-                sidebarTodoTaskActions={contextMenu.sidebarCardAnchor && contextItem?.type === 'todo'
-                  && contextItem.id === selectedItemPresentation?.itemId && selectedItemPresentation.selectedTaskId
-                  ? { dueVisible: selectedItemPresentation.selectedTaskShowDueDate,
-                      onToggleDueDate: selectedItemPresentation.toggleTaskDueDate,
-                      onAssign: selectedItemPresentation.openAssignments,
-                      disabled: !commentActions.canWriteItems || commentActions.hasPending }
-                  : undefined}
+                sidebarTodoTaskActions={taskActions ? {
+                  ...taskActions, disabled: !commentActions.canWriteItems || commentActions.hasPending
+                } : undefined}
                 allowTrashShortcut={!drawingMode && !boardTemplates.open && !getBoardKeyboardShortcutsDisabled(true)}
                 onClose={closeContextMenu}
                 onUndo={() => { handleUndo(); closeContextMenu(); }}
@@ -5812,34 +5493,28 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       gitAttachmentsReadOnly: selectedItemPresentationData.locked === true || Boolean(selectedItemPresentation.containerId
         && allItems.find((item: any) => item.id === selectedItemPresentation.containerId)?.data?.locked),
       titleVisible: selectedItemPresentationData.showTitle === true,
-      backgroundColor: selectedItemPresentation.type === 'column'
-        ? getColumnBackgroundColor(selectedItemPresentationData.backgroundColor)
-        : getNoteBackgroundColor(selectedItemPresentationData.backgroundColor),
+      backgroundColor: (selectedPresentationDefinition?.background ?? (data => getNoteBackgroundColor(data.backgroundColor)))(selectedItemPresentationData),
       accentColor: getItemAccentColor(selectedItemPresentationData.color),
       collapsed: selectedItemPresentationData.collapsed === true,
       toggleTitle: selectedItemPresentation.toggleTitle,
       setBackground: selectedItemPresentation.setBackground,
       setAccent: selectedItemPresentation.setAccent,
-      setCollapsed: selectedItemPresentation.type === 'comment' && !selectedItemPresentation.containerId
+      setCollapsed: selectedPresentationDefinition?.canCollapse?.(selectedItemPresentation)
         ? selectedItemPresentation.setCollapsed
         : undefined
     } : null;
   }
 
+  function getSidebarTaskComment() {
+    return selectedItemPresentation && selectedPresentationDefinition?.taskComment?.(selectedItemPresentation, activeEditorMode);
+  }
+
   function canCommentFromSidebar() {
-    return selectedCommentAvailable || Boolean(selectedItemPresentation?.type === 'todo' && canEditLoadedBoard
-      && commentActions.canWrite && (activeEditorMode === 'todo'
-        ? selectedItemPresentation.commentOnEditingTask : selectedItemPresentation.selectedTaskId));
+    return selectedCommentAvailable || Boolean(canEditLoadedBoard && commentActions.canWrite && getSidebarTaskComment());
   }
 
   function getSidebarCommentAction() {
-    if (selectedItemPresentation?.type === 'todo') {
-      if (activeEditorMode === 'todo' && selectedItemPresentation.commentOnEditingTask) {
-        return selectedItemPresentation.commentOnEditingTask;
-      }
-      if (selectedItemPresentation.selectedTaskId) return selectedItemPresentation.commentOnTask;
-    }
-    return handleCommentSelectedItem;
+    return getSidebarTaskComment() || handleCommentSelectedItem;
   }
 
   function getSidebarLabelScopeKey() {
@@ -5884,7 +5559,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     };
     try {
       if (await finishActiveEditor(source.boardIdentity) === false || !isCurrentSelection()) return;
-      if (selectedItemPresentation?.type === 'table' && await selectedItemPresentation.finishEditing?.() === false) return;
+      if (selectedItemPresentation && await selectedPresentationDefinition?.finishEditing?.(selectedItemPresentation) === false) return;
     } catch {
       if (isCurrentSelection()) setItemActionNotice('Finish the open editor before returning to tools.');
       return;
@@ -5914,13 +5589,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onRenameSelectedBoard={() => selectedBoard && setEditingItemId(selectedBoard.id)}
                 onBackToTools={returnToSidebarTools}
                 onRenameSelectedItem={() => {
-                  if (selectedItemPresentation?.type === 'column' && !selectedItemPresentation.containerId) setEditingItemId(selectedItemPresentation.itemId);
+                  if (selectedPresentationDefinition?.sidebarRename && !selectedItemPresentation.containerId) setEditingItemId(selectedItemPresentation.itemId);
                 }}
                 onMoreSelectedItem={(event: React.MouseEvent<HTMLElement>, fromSelectedCard = false) => {
                   if (!selectedItemPresentation || isReadOnly) return;
                   const { itemId, containerId, type } = selectedItemPresentation;
-                  if (type !== 'note' && type !== 'column' && type !== 'table' && type !== 'todo' && type !== 'link') return;
-                  if (containerId && ((type !== 'table' && type !== 'todo' && type !== 'link') || nestedSelection?.columnId !== containerId || nestedSelection?.cardId !== itemId)) return;
+                  const menu = cardMenus[type];
+                  if (!menu?.sidebar) return;
+                  if (containerId && (menu.sidebar !== 'any' || nestedSelection?.columnId !== containerId || nestedSelection?.cardId !== itemId)) return;
                   if (fromSelectedCard && !containerId && (selectedItemIds.length !== 1 || selectedItemIds[0] !== itemId)) return;
                   const rect = event.currentTarget.getBoundingClientRect();
                   setContextMenu({
@@ -5929,7 +5605,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                     y: rect.top,
                     itemId,
                     columnId: containerId || null,
-                    sidebarColumnMenu: type === 'column',
+                    sidebarColumnMenu: isContainerItem(selectedItemPresentation),
                     sidebarCardAnchor: fromSelectedCard ? event.currentTarget : undefined
                   });
                 }}

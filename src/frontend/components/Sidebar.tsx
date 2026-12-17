@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, MessageSquare, Trash2 } from 'lucide-react';
-import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, type ResponsiveToolbarEntry } from '../tools/registry';
+import { cardPresentations, cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, type ResponsiveToolbarEntry } from '../tools/registry';
 import { getBundledToolbarAction, type ToolbarActionContext } from '../tools/actions/bundledActions';
 import { useNoteEditing } from '../features/notes/useNoteEditing';
 import NoteFormattingToolbar, { TableEditorFormatMenu } from '../features/notes/NoteFormattingToolbar';
@@ -71,27 +71,29 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
   const colorInputRef = useRef(null);
   const pendingHexRef = useRef(null);
   const initialHexRef = useRef(initialColorHex);
+  const [previewOwner] = useState(() => Symbol());
   const previewFrameRef = useRef<any>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [pickerValue, setPickerValue] = useState(initialColorHex || '#000000');
   const { setPreviewHex, scopeKey } = useColorSwatchPreview();
   useAnchoredPopupPosition(isOpen, formatTriggerRef, popupRef, 8, 0);
 
-  const finishColorInput = useCallback(() => {
-    const nextHex: any = pendingHexRef.current;
-    if (!nextHex) return;
+  const finishColorInput = useCallback((commit = true) => {
+    const nextHex = pendingHexRef.current;
     pendingHexRef.current = null;
     if (previewFrameRef.current !== null) {
       cancelAnimationFrame(previewFrameRef.current);
       previewFrameRef.current = null;
     }
-    setPreviewHex(null);
-    setPickerValue(initialHexRef.current || '#000000');
-    if (nextHex && nextHex.toUpperCase() !== (initialHexRef.current || '').toUpperCase()) {
-      onColorCommit?.(nextHex, scopeKey, selectionKey);
+    setPreviewHex(previewOwner, null);
+    if (!nextHex) return;
+    const originalHex = initialHexRef.current || '#000000';
+    setPickerValue(originalHex);
+    if (commit && String(nextHex).toUpperCase() !== originalHex.toUpperCase()) {
+      onColorCommit?.(nextHex, scopeKey, selectionKey, originalHex);
     }
     initialHexRef.current = initialColorHex;
-  }, [initialColorHex, onColorCommit, scopeKey, selectionKey, setPreviewHex]);
+  }, [initialColorHex, onColorCommit, previewOwner, scopeKey, selectionKey, setPreviewHex]);
 
   const handleColorInput = (event: any) => {
     const value = event.currentTarget.value;
@@ -101,14 +103,14 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
     if (previewFrameRef.current !== null) cancelAnimationFrame(previewFrameRef.current);
     previewFrameRef.current = requestAnimationFrame(() => {
       previewFrameRef.current = null;
-      setPreviewHex(pendingHexRef.current);
+      setPreviewHex(previewOwner, pendingHexRef.current);
     });
   };
 
   useEffect(() => () => {
     if (previewFrameRef.current !== null) cancelAnimationFrame(previewFrameRef.current);
-    setPreviewHex(null);
-  }, [setPreviewHex]);
+    setPreviewHex(previewOwner, null);
+  }, [previewOwner, setPreviewHex]);
 
   useEffect(() => {
     const input = colorInputRef.current;
@@ -117,7 +119,7 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
       if (event.target === input) return;
       finishColorInput();
     };
-    const finishKey = () => finishColorInput();
+    const finishKey = (event: KeyboardEvent) => finishColorInput(event.key !== 'Escape');
     document.addEventListener('pointerdown', finishPointer, true);
     document.addEventListener('mousedown', finishPointer, true);
     document.addEventListener('keydown', finishKey, true);
@@ -176,7 +178,7 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
       value={pickerValue}
       onInput={handleColorInput}
       onChange={handleColorInput}
-      onBlur={finishColorInput}
+      onBlur={() => finishColorInput()}
       tabIndex={-1}
       style={{ position: 'fixed', width: 1, height: 1, opacity: 0, pointerEvents: 'none', top: 0, left: 0 }}
     />
@@ -509,7 +511,7 @@ export default function Sidebar({
   const githubAttachmentsControl = renderGitHubAttachments();
   const renderSharedControls = () => {
     const selectedItemSupportsReactions = !multiSelectionActive && supportsItemReactions(selectedItemPresentation?.type)
-      && (selectedItemPresentation?.type !== 'document' || selectedItemPresentation.detailView === true);
+      && (cardPresentations[selectedItemPresentation?.type]?.canReact?.(selectedItemPresentation) ?? true);
     const selectedItemReactionControl = selectedItemSupportsReactions
       ? <ItemReactionControl key={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`} mode="toolbar"
         itemId={selectedItemPresentation.itemId} containerId={selectedItemPresentation.containerId}
@@ -530,21 +532,21 @@ export default function Sidebar({
         <LinkSidebarControls disabled={disabled} hasPreview={hasSelectedLinkPreview} previewActive={selectedLinkPreviewActive} onPreview={onToggleLinkPreview} hasDisplayInfo={hasSelectedLinkDisplayInfo} mediaOnlyPreferred={selectedLinkMediaOnlyPreferred} onDisplayInfo={onToggleLinkDisplayInfo} hasRename={hasSelectedLinkRename} onRename={onRenameSelectedLink} hasCaption={hasSelectedLinkCaption} captionVisible={selectedLinkCaptionVisible} onCaption={onToggleLinkCaption} />
       </div>
       : null;
-    return { selectedItemReactionControl, linkToolbarControls, noteActions: { labels: renderLabels('Labels', selectedItemPresentation?.type === 'todo' && activeEditorMode === 'todo'), comment: hasSelectedComment ? <NoteSidebarComment disabled={disabled} onComment={onCommentSelectedItem} /> : null, github: githubAttachmentsControl } };
+    return { selectedItemReactionControl, linkToolbarControls, noteActions: { labels: renderLabels('Labels', cardSidebars[selectedItemPresentation?.type]?.labelEditorMode === activeEditorMode), comment: hasSelectedComment ? <NoteSidebarComment disabled={disabled} onComment={onCommentSelectedItem} /> : null, github: githubAttachmentsControl } };
   };
   const { selectedItemReactionControl, linkToolbarControls, noteActions } = renderSharedControls();
   const presentation = selectedItemPresentation;
   const cardSidebar = presentation ? cardSidebars[presentation.type] : null;
   const getCardSlots = () => {
     // A link card with an open text editor also has no background color.
-    const hideCardBackground = cardSidebar?.hidesBackground === true || (Boolean(activeEditor) && presentation?.type === 'link');
+    const hideCardBackground = cardSidebar?.hidesBackground === true || (Boolean(activeEditor) && cardSidebar?.hideBackgroundWhileEditing);
     const cardColorControl = !presentation || cardSidebar?.colorControl === 'none' ? null
       : cardSidebar?.colorControl === 'swatch' ? colorControls
       : <ItemColorControl key={presentation.key} type={presentation.type}
         supportsBackground={cardSidebar?.supportsBackground === true}
         backgroundColor={hideCardBackground ? undefined : presentation.backgroundColor} accentColor={presentation.accentColor}
         suggestedColors={itemColorSuggestedColors} onBackgroundChange={hideCardBackground ? undefined : presentation.setBackground}
-        onAccentChange={presentation.type === 'link' ? selectedLinkAccentChange : presentation.setAccent} />;
+        onAccentChange={cardSidebar?.appearance?.accent ? selectedLinkAccentChange : presentation.setAccent} />;
     const cardSlots = {
       presentation,
       mode: activeEditorMode,

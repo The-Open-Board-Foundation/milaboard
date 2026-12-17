@@ -1,3 +1,4 @@
+import { TOOLBAR_LINE_PREVIEW_SIZE } from '../toolbarDragHotspot';
 import { createElement } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { BoardTool } from '../BoardTool';
@@ -5,7 +6,7 @@ import { ICON_SIZE } from '../../lib/uiScale';
 import type { CardDefinition, CardSidebarDefinition } from '../cardConfiguration';
 import { ArrowCard } from './arrowViews';
 
-export const arrowToolbar = { id: 'arrow', label: 'Line', icon: ArrowUpRight, bareIcon: true } as const;
+export const arrowToolbar = { previewSize: TOOLBAR_LINE_PREVIEW_SIZE, id: 'arrow', label: 'Line', icon: ArrowUpRight, bareIcon: true } as const;
 
 export const arrowSidebar: CardSidebarDefinition = { selected: slots => slots.extra, editing: slots => slots.extra };
 

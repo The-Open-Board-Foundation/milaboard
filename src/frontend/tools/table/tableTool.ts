@@ -27,4 +27,4 @@ export class TableTool extends BoardTool {
 
 }
 
-export const tableCard: CardDefinition = { type: 'table', component: TableCardView, sidebar: tableSidebar, createTool: () => new TableTool(), editOnCreate: true, toolbar: [tableToolbar] };
+export const tableCard: CardDefinition = { type: 'table', presentation: { selection: 'any', finishEditing: entry => entry.finishEditing?.() }, component: TableCardView, sidebar: tableSidebar, menu: { sidebar: 'any' }, createTool: () => new TableTool(), editOnCreate: true, toolbar: [tableToolbar] };

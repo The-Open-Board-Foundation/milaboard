@@ -1,3 +1,4 @@
+import { resolveCardPlacement } from '../boards/cardPlacements';
 import { resolveNestedCommandSelection } from '../boards/nestedSelectionCommands';
 import { getNestedCardIds } from '../boards/nestedSelection';
 import { useMemo } from 'react';
@@ -20,10 +21,9 @@ const getSelectedTypeTargets = (type: 'color' | 'link', items: any[], selectedId
   selectedItems?: any[]) => {
   if (nestedSelection) {
     if (getNestedCardIds(nestedSelection).length !== 1) return [];
-    const column = items.find(item => item.id === nestedSelection.columnId && item.type === 'column');
-    const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
-      .find((entry: any) => entry?.id === nestedSelection.cardId && entry.type === type);
-    return card ? [{ type: 'nested' as const, columnId: column.id, itemId: card.id }] : [];
+    const { columnId, cardId } = nestedSelection;
+    const placement = resolveCardPlacement(items, { columnId, itemId: cardId }, card => card.type === type);
+    return placement ? [{ type: 'nested' as const, columnId, itemId: cardId }] : [];
   }
   const selection = selectedItems ?? getSelectedItems(items, selectedIds);
   if (selection.some(item => item?.type !== type)) return [];
@@ -53,15 +53,11 @@ const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: 
         ? { type: 'top-level', itemId: item.id } : { type: 'nested', columnId: containerId, itemId: item.id }) : [];
   }
   if (selectedIds.length === 0 && activePresentation) {
-    if (activePresentation.containerId) {
-      const column = items.find((item: any) => item.id === activePresentation.containerId && item.type === 'column');
-      const card = column?.data?.cards?.find((entry: any) => entry?.id === activePresentation.itemId
-        && entry.type === activePresentation.type && canLabel(entry));
-      return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
-    }
-    const item = items.find((entry: any) => entry.id === activePresentation.itemId
-      && entry.type === activePresentation.type && canLabel(entry));
-    return item ? [{ type: 'top-level', itemId: item.id }] : [];
+    const { containerId, itemId, type } = activePresentation;
+    const placement = resolveCardPlacement(items, { columnId: containerId, itemId },
+      card => card.type === type && canLabel(card));
+    if (!placement) return [];
+    return containerId ? [{ type: 'nested', columnId: containerId, itemId }] : [{ type: 'top-level', itemId }];
   }
   if (selectedIds.length === 0) return [];
   const selection = selectedItems ?? getSelectedItems(items, selectedIds);

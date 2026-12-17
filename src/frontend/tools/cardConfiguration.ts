@@ -1,6 +1,7 @@
 import type { CardToolbarId } from '../../shared/domain/toolbar';
 import type { BoardItemType } from '../../shared/domain/itemTypes';
 import type { ComponentType, ElementType, MouseEvent, ReactNode } from 'react';
+import type { ItemPresentationEntry } from '../features/items/ItemPresentationActionsContext';
 import type { Editor } from '@tiptap/core';
 
 /** Presentation state for the selected item. Fields depend on the card type. */
@@ -40,11 +41,35 @@ export interface CardSidebarSlots {
   onRename?: () => void;
 }
 
+export interface CardPresentationDefinition {
+  selection?: 'root' | 'any';
+  background?: (data: ItemData) => string | null;
+  sidebarRename?: boolean;
+  canCollapse?: (entry: ItemPresentationEntry) => boolean;
+  canComment?: (data: ItemData) => boolean;
+  canReact?: (entry: ItemPresentationEntry) => boolean;
+  taskActions?: (entry: ItemPresentationEntry) => {
+    dueVisible: boolean;
+    onToggleDueDate?: (show: boolean) => unknown;
+    onAssign?: () => unknown;
+  } | undefined;
+  taskComment?: (entry: ItemPresentationEntry, editorMode: string) => (() => unknown) | undefined;
+  finishEditing?: (entry: ItemPresentationEntry) => boolean | Promise<boolean> | undefined;
+}
+
 export interface CardSidebarDefinition {
+  captionVisible?: (data: ItemData | null | undefined) => boolean;
+  appearance?: Readonly<Record<string, {
+    read: (data: ItemData) => unknown;
+    write: (data: ItemData, value: any) => ItemData;
+  }>>;
+
   /** The color control offers a card background. */
   supportsBackground?: boolean;
   /** The card has no background color, so the control hides it. */
   hidesBackground?: boolean;
+  hideBackgroundWhileEditing?: boolean;
+  labelEditorMode?: string;
   /** 'none' hides the color control. 'swatch' uses the color card's own control. */
   colorControl?: 'none' | 'swatch';
   selected: (slots: CardSidebarSlots) => ReactNode;
@@ -52,6 +77,10 @@ export interface CardSidebarDefinition {
 }
 
 export interface CardMenuDefinition {
+  sidebar?: 'root' | 'any';
+  sidebarGitHub?: boolean;
+  sidebarLink?: boolean;
+  sidebarTask?: boolean;
   syncedCopy?: boolean;
   copyLinkAddress?: boolean;
   rename?: boolean;
@@ -73,11 +102,23 @@ export interface CardToolbarActivation {
   createDocument?: () => void;
 }
 
+export interface ToolbarDestination {
+  locale?: string;
+  createdAt?: string | number;
+  palette?: string[];
+  items?: ToolItem[];
+}
+
 export interface ToolbarDefinition extends ToolbarAppearance {
   id: CardToolbarId;
   available?: boolean;
   /** Return fresh overrides for this creation variant. */
   createData?: () => ItemData;
+  previewSize?: Size;
+  paletteDefaults?: (hex: string, display: string) => ItemData | null;
+  acceptsDragData?: (data: unknown) => boolean;
+  destinationDefaults?: (data: ItemData, destination: ToolbarDestination) => ItemData;
+  attachComment?: boolean;
   /** Override a toolbar click. Drag and context menu placement still use the card type. */
   activate?: (context: CardToolbarActivation) => void;
 }
@@ -87,6 +128,7 @@ export interface CardDefinition {
   type: BoardItemType;
   sidebar: CardSidebarDefinition;
   menu?: CardMenuDefinition;
+  presentation?: CardPresentationDefinition;
   /** Draws the card. The tool's render() only creates this component. */
   component: ComponentType<CardProps>;
   /** Optional compact preview for the Unsorted panel. */
@@ -99,7 +141,7 @@ export interface CardDefinition {
 }
 
 export type { Attachment, CanvasTransform, CardPointerEvent, CommentActions, DrawingMode, DrawPoint, DrawStroke, ItemData, ResizeContext, Size, ToolContext, ToolItem, UpdateItemData } from './toolContext';
-import type { ItemData, ToolContext, ToolItem } from './toolContext';
+import type { ItemData, Size, ToolContext, ToolItem } from './toolContext';
 
 /** Props of the component that draws a card. */
 export interface CardProps {

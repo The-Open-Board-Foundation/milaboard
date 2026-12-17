@@ -4,9 +4,7 @@ import { SECTION_UNSORTED, itemSection } from '../../../shared/domain/itemSectio
 import { createId } from '../../../shared/id';
 import { api } from '../../lib/api';
 import { getBoardReferenceId } from '../../lib/boardReferences';
-import { resolveDropSpec, toolRegistry, isSupportedUnsortedToolbarDrop } from '../../tools/registry';
-import { isValidColorSwatchData } from '../../../shared/domain/colorSwatch';
-import { selectBoardAutoColor } from '../../../shared/domain/boardAutoColor';
+import { createToolbarSession, toolbarDataForDestination, isSupportedUnsortedToolbarDrop, type ToolbarCreationSession } from '../../tools/registry';
 import { sharedBoardPath } from '../../../shared/api/routes';
 import { isBoardReferenceType } from '../../tools/cardCapabilities';
 
@@ -85,25 +83,12 @@ function isTargetBoardReady(target: any, boardId: any) {
     && target.payload?.sharedBoardId === boardId && canEditPayload(target.payload, boardId);
 }
 
-function createToolbarItem(spec: any, tool: any, creationData: any, target: any, locale: any) {
-  const item = {
-    id: createId(),
-    type: spec.type,
-    section: SECTION_UNSORTED,
-    x: 0,
-    y: 0,
-    data: {
-      ...tool.getInitialData(),
-      ...spec.dataOverrides,
-      ...(spec.type === 'color' && isValidColorSwatchData(creationData) ? creationData : {}),
-      createdAt: Date.now()
-    }
-  };
-  if (spec.type === 'board' && item.data.label?.trim()) Object.assign(item.data, selectBoardAutoColor({
-    title: item.data.label, locale,
-    createdAt: target.payload?.createdAt, palette: target.payload?.defaultColorPalette, items: target.items
-  }));
-  return item;
+function createToolbarItem(session: ToolbarCreationSession, target: any, locale: string) {
+  const data = toolbarDataForDestination(session, {
+    locale, createdAt: target.payload?.createdAt, palette: target.payload?.defaultColorPalette, items: target.items
+  });
+  return { id: createId(), type: session.type, section: SECTION_UNSORTED, x: 0, y: 0,
+    data: { ...data, createdAt: Date.now() } };
 }
 
 export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, onNotice }: any) {
@@ -187,12 +172,12 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
 
   const prepareNavigation = useCallback((input: any) => prepareDropTarget(input), [prepareDropTarget]);
 
-  const createOnBoard = useCallback(async ({ itemId, boardId, rawType, containerId = null, creationData = null }: any) => {
+  const createOnBoard = useCallback(async ({ itemId, boardId, rawType, containerId = null, creationData = null, creation: captured }: any) => {
     const source = stateRef.current;
-    const spec = resolveDropSpec(rawType);
-    const tool = toolRegistry[spec.type];
+    const session = (captured?.id === rawType ? captured : createToolbarSession(rawType, creationData)) as ToolbarCreationSession | null;
+    const tool = session?.tool;
     const blocker = toolbarDropBlocker(source, { itemId, boardId, rawType, containerId }, tool);
-    if (blocker) {
+    if (blocker || !session) {
       onNotice?.(blocker);
       return false;
     }
@@ -230,7 +215,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
       const saved = operationCoordinator.getBoard(targetKey);
       const created = saved?.payload?.items?.find((candidate: any) => candidate?.id === itemId);
       assertCoordinatorSaved(operationCoordinator, 'The item was not saved to the target board.');
-      if (created?.type !== spec.type) throw new Error(operationCoordinator.error || 'The item was not saved to the target board.');
+      if (created?.type !== session.type) throw new Error(operationCoordinator.error || 'The item was not saved to the target board.');
     };
 
     const assertTargetReady = (target: any) => {
@@ -261,7 +246,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
       const target = operationCoordinator.getBoard(targetKey);
       assertTargetReady(target);
 
-      const item = createToolbarItem(spec, tool, creationData, target, stateRef.current?.locale);
+      const item = createToolbarItem(session, target, stateRef.current?.locale);
       operationCoordinator.observeBoard(targetKey, prependUnsorted(cloneItems(target.items), item));
       await operationCoordinator.flush();
       if (!isSourceCurrent()) return false;

@@ -22,4 +22,4 @@ export class FileTool extends BoardTool {
 
 }
 
-export const fileCard: CardDefinition = { type: 'file', component: FileCardView, sidebar: fileSidebar, createTool: () => new FileTool() };
+export const fileCard: CardDefinition = { type: 'file', presentation: { selection: 'any' }, component: FileCardView, sidebar: fileSidebar, createTool: () => new FileTool() };

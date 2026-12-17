@@ -1,3 +1,5 @@
+import { selectBoardAutoColor } from '../../../shared/domain/boardAutoColor';
+import type { ItemData, ToolbarDestination } from '../cardConfiguration';
 import { createElement } from 'react';
 import { LayoutTemplate } from 'lucide-react';
 import { createBoardData } from '../../../shared/domain/containerContent';
@@ -10,7 +12,8 @@ import UnsortedBoardCard from '../../components/UnsortedBoardCard';
 import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 import { BoardNodeCard, ShortcutCard } from './boardViews';
 
-export const boardToolbar = { id: 'board', label: 'Board', icon: BoardToolbarIcon, accent: 'bg-tool-blue text-white' } as const;
+export const boardToolbar = { destinationDefaults: (data: ItemData, destination: ToolbarDestination) =>
+  data.label?.trim() ? selectBoardAutoColor({ ...destination, title: data.label }) : {}, id: 'board', label: 'Board', icon: BoardToolbarIcon, accent: 'bg-tool-blue text-white' } as const;
 
 export const boardMenu: CardMenuDefinition = { boardReference: true, template: true };
 

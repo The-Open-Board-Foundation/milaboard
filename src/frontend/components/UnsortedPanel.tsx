@@ -7,7 +7,7 @@ import { getItemDisplayText } from '../../shared/domain/itemText';
 import { itemPresentationKey } from '../features/items/itemPresentationKeys';
 import ItemRenderBoundary from './ItemRenderBoundary';
 import { getItemDimensions } from '../../shared/domain/itemGeometry';
-import { isSupportedUnsortedToolbarDrop, resolveDropSpec, toolRegistry } from '../tools/registry';
+import { isSupportedUnsortedToolbarDrop, resolveToolbarType, toolbarAcceptsCommentDrop, toolRegistry } from '../tools/registry';
 import { canBeColumnCard } from '../../shared/domain/itemTypes';
 import { getColumnDropSlot } from '../features/canvas/interactions/geometry';
 import { getPresentationFocusSourceId, getPresentationHiddenItemIds } from '../features/presentation/presentationVisibility';
@@ -606,11 +606,11 @@ export default function UnsortedPanel({
     event.stopPropagation();
     const type = event.dataTransfer.getData('application/board-item');
     onColumnToolHover?.(null);
-    if (!readOnly && type === 'comment' && onCommentToolbarDrop?.(event, activeToolbarDragToken)) return;
+    if (!readOnly && toolbarAcceptsCommentDrop(type) && onCommentToolbarDrop?.(event, activeToolbarDragToken)) return;
     onClearCommentToolbarDragHover?.();
     const creationData = type === 'color' ? readColorSwatchDragData(event.dataTransfer) : null;
     const columnTarget = !readOnly && isSupportedUnsortedToolbarDrop(type)
-      ? getToolbarColumnTarget(event, resolveDropSpec(type).type) : null;
+      ? getToolbarColumnTarget(event, resolveToolbarType(type)) : null;
     const targetReference = getBoardReferenceDropTarget(items, event.target);
     const beforeId = getUnsortedDropPosition(event.currentTarget, event.clientY)?.beforeId || null;
     if (targetReference) {
