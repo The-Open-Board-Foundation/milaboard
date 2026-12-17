@@ -472,6 +472,8 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       return;
     }
     if (!isMultiSelection || !selectedIds.has(card.id)) setNestedSelection?.({ columnId: item.id, cardId: card.id });
+    // Drag pickup prevents native focus on pointer down.
+    if (!isControl && !editingCardId) e.currentTarget.focus({ preventScroll: true });
     if (readOnly) e.stopPropagation();
     if (!isControl) beginPresentationClick(e, card.id);
     if (!readOnly) onCardDragStart?.(e, item, card);
