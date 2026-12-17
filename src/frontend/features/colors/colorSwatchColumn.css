@@ -27,3 +27,9 @@
   overflow-wrap: anywhere;
   user-select: none;
 }
+
+button.color-swatch-card__value {
+  inset-inline-end: auto;
+  width: fit-content;
+  max-width: calc(100% - 48px);
+}
