@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { cloneBoardItems, walkBoardItemTree } from '../../../shared/domain/boardItems';
-import { MAX_BOARD_BACKUP_BYTES, parseBoardImport } from '../../components/boardBackup';
+import { MAX_BOARD_REQUEST_BYTES } from '../../../shared/domain/limits';
 import { BOARD_OPERATION_PROTOCOL_HEADER, BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol';
 import { boardAttachmentsPath, boardOperationsPath, boardPath } from '../../../shared/api/routes';
 import { uploadAttachment } from '../files/attachmentTransport';
@@ -97,6 +97,8 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
   }, [boardId, isOpen, isReadOnly]);
 
   const restoreArchive = async (archiveText: string, capturedBoardId: string, attachmentIdByAssetId: Record<string, string>) => {
+    const { parseBoardImport } = await import('../../components/boardBackup');
+    if (activeImportRef.current?.controller.signal.aborted) return;
     const parsed = parseBoardImport(archiveText, {
       authorId: accountEmail || 'imported',
       authorName: accountName || 'Imported',
@@ -174,7 +176,7 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
     }
     const isZip = file.name.toLowerCase().endsWith('.zip')
       || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
-    const maxBytes = isZip ? 200 * 1024 * 1024 : MAX_BOARD_BACKUP_BYTES;
+    const maxBytes = isZip ? 200 * 1024 * 1024 : MAX_BOARD_REQUEST_BYTES;
     if (file.size > maxBytes) {
       setImportError(isZip ? 'ZIP archive must be 200 MB or smaller.' : 'Backup file must be 10 MB or smaller.');
       input.value = '';
