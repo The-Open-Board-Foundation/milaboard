@@ -35,8 +35,8 @@ const findTaskRow = (root: HTMLElement | null, taskId: string) =>
 function TaskCheckbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <button type="button" aria-label={checked ? 'Mark task incomplete' : 'Mark task complete'} aria-pressed={checked}
-      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border transition-colors"
-      style={{ borderColor: checked ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: checked ? 'var(--mila-card-text)' : 'transparent' }}
+      className="flex size-[16px] shrink-0 items-center justify-center rounded-[2px] border transition-colors"
+      style={{ borderColor: checked ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: checked ? 'var(--mila-card-text)' : 'var(--mila-card-bg)' }}
       onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onChange(!checked); }}>
       {checked && <svg width="11" height="9" viewBox="0 0 11 9" fill="none" aria-hidden="true"><path d="M1.5 4.5 4.2 7 9.5 1.5" stroke="var(--mila-card-bg)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
     </button>
@@ -851,8 +851,8 @@ export function TodoCard({ item, ctx }: CardProps) {
   };
 
   const renderTaskCheckbox = (task: TodoTask, taskReadOnly: boolean) => (
-    <div className={ctx.isColumnCard ? undefined : 'mt-0.5'}>
-      {taskReadOnly ? <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'transparent', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
+    <div className="mt-px grid size-[18px] shrink-0 place-items-center">
+      {taskReadOnly ? <span className="flex size-[16px] shrink-0 items-center justify-center rounded-[2px] border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-bg)', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
         : <TaskCheckbox checked={task.completed} onChange={(completed: boolean) => handleTaskCompletionChange(task, completed)} />}
     </div>
   );
@@ -906,9 +906,6 @@ export function TodoCard({ item, ctx }: CardProps) {
   );
 
   const classes = getTodoCardClass(isBeingDragged, isOverValidDropTarget, isSelected);
-  const taskListPadding = ctx.isColumnCard
-    ? (todoData.showTitle ? 'px-6 pb-5' : 'px-6 py-5')
-    : (todoData.showTitle ? 'px-5.75 pb-4.5' : 'px-5.75 py-4.5');
 
   return (
     <div ref={todoRootRef} className={`${classes} ${ctx.isColumnCard ? 'mila-card-inset' : 'mila-card-framed'}`} data-item-presentation-owner-id={item.id}
@@ -920,7 +917,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       {renderTitle()}
 
       <div data-todo-drop-list={ctx.isPreview || ctx.isTrashPreview ? undefined : item.id}
-        className={`${taskListPadding} flex flex-col`}>
+        data-titled={todoData.showTitle || undefined} className="todo-editor flex flex-col">
         {layoutTasks.map(renderTask)}
 
         {taskDeleteError && <p role="alert" className="mt-2 text-xs text-danger-text">{taskDeleteError}</p>}
@@ -931,7 +928,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       </div>
 
       <GitAttachmentBadges item={item} />
-      {item.data.labels?.length > 0 && <LinkLabelChips item={item} className="px-5.75 pb-3" searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />}
+      {item.data.labels?.length > 0 && <LinkLabelChips item={item} className="px-6 pb-3" searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />}
 
       {renderDueDatePicker()}
 

@@ -301,11 +301,11 @@ export function CommentMessage({
   );
 
   return (
-    <article data-comment-thread-id={threadId} data-comment-message-id={message.id} className="group/comment relative flex min-w-0 items-start pb-2 pl-6 pt-4">
-      <CommentAvatar name={message.authorName} />
-      <div className="min-w-0 flex-1 px-4">
-        <header className="mb-1 flex min-w-0 items-baseline gap-1 text-ui-2xs leading-4" style={{ color: 'var(--mila-sidebar-label)' }}>
-          <span className="min-w-0 truncate font-medium text-comment-text">{message.authorName || 'Member'}</span>
+    <article data-comment-thread-id={threadId} data-comment-message-id={message.id} className="group/comment relative flex min-w-0 items-start pr-4">
+      <div className="shrink-0 px-6 py-4"><CommentAvatar name={message.authorName} /></div>
+      <div className="min-w-0 flex-1 pb-[7px] pt-[17px]">
+        <header className="flex min-w-0 items-baseline gap-1 text-ui-2xs leading-[18px]" style={{ color: 'var(--mila-sidebar-label)' }}>
+          <span className="min-w-0 truncate text-ui-sm font-semibold text-comment-text">{message.authorName || 'Member'}</span>
           {created && <time className="shrink-0" dateTime={typeof message.createdAt === 'string' ? message.createdAt : undefined}>{created}</time>}
           {canWrite && isOwn && (editing ? (
             <Button type="button" variant="ghost" size="small" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSave} disabled={pending || Boolean(validationError)}>Save</Button>

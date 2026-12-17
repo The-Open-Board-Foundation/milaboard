@@ -322,8 +322,8 @@ export default function BoardContextMenu({
   return (
     <>
       <div className="fixed inset-0 z-panel" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
-      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={contextMenu.nestedGroup ? 'Selected card actions' : sidebarCardAnchor ? contextItem?.type === 'table' ? 'Table actions' : contextItem?.type === 'todo' ? 'To-do actions' : contextItem?.type === 'link' ? 'Link actions' : 'Note actions' : isUnsortedMenu ? 'Unsorted actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
-        {renderMenuRows()}
+      <ContextMenuSurface ref={menuRef} className="fixed z-float" aria-label={contextMenu.nestedGroup ? 'Selected card actions' : sidebarCardAnchor ? contextItem?.type === 'table' ? 'Table actions' : contextItem?.type === 'todo' ? 'To-do actions' : contextItem?.type === 'link' ? 'Link actions' : 'Note actions' : isUnsortedMenu ? 'Unsorted actions' : getMenuAriaLabel(isNestedMenu, isItemMenu)} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
+        <div className="mila-menu-collection">{renderMenuRows()}</div>
       </ContextMenuSurface>
     </>
   );

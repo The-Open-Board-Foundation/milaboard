@@ -143,6 +143,7 @@
   text-align: center;
   border-radius: 6px;
   background: var(--mila-table-axis-bg);
+  outline: 1px solid var(--mila-table-rule);
   box-shadow: 0 1px 3px color-mix(in srgb, var(--mila-c-950) 14%, transparent);
 }
 
@@ -263,7 +264,7 @@
   overflow: hidden;
   border-right: 1px solid var(--mila-table-rule);
   border-bottom: 1px solid var(--mila-table-rule);
-  padding: 3px 6px;
+  padding: 3.5px 6px;
   font: inherit;
   color: inherit;
   cursor: cell;
@@ -315,7 +316,6 @@
 }
 
 .table-cell-editing {
-  padding: 1px 4px;
   background: var(--mila-card-bg, var(--mila-white)) !important;
 }
 

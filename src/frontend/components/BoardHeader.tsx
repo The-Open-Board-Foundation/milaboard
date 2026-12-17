@@ -250,7 +250,7 @@ export default function BoardHeader({
   return (
     <header
       className="mila-board-header relative z-sticky grid w-full shrink-0 items-center gap-2 px-3"
-      style={{ height: uiPx(46), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
+      style={{ height: uiPx(46), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: 'var(--mila-canvas-elevation)' }}
     >
       <div className="mila-board-header-save text-ui-sm" style={{ lineHeight: uiPx(14) }}>
         <span role="status" className="sr-only">{saveVisible ? saveLabel : ''}</span>

@@ -291,7 +291,7 @@ export default function TopBar({
       style={{
         backgroundColor: 'var(--mila-topbar-bg)',
         color: 'var(--mila-topbar-text)',
-        boxShadow: showBottomBorder ? '0 1px 0 var(--mila-topbar-shadow)' : 'none'
+        boxShadow: showBottomBorder ? 'var(--mila-canvas-elevation)' : 'none'
       }}
     >
       <div className="mila-topbar-row flex h-11 min-w-0 items-center pl-[5px] pr-[8px] min-[601px]:pr-[14px]">

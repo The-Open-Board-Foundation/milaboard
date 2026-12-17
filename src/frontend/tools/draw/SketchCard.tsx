@@ -135,7 +135,7 @@ export default function SketchCard({ item, ctx }: CardProps) {
   };
 
   return <div
-    className={`relative rounded border border-edge ${ctx.isPreview ? 'pointer-events-none' : 'pointer-events-auto'} bg-[var(--mila-card-bg)] text-[var(--mila-card-text)] ${ctx.isSelected ? 'mila-card-selected' : ''}`}
+    className={`relative ${ctx.isColumnCard ? 'mila-card-inset' : 'mila-card-raised'} ${ctx.isPreview ? 'pointer-events-none' : 'pointer-events-auto'} bg-[var(--mila-card-bg)] text-[var(--mila-card-text)] ${ctx.isSelected ? 'mila-card-selected' : ''}`}
     style={columnDimensions
       ? { ...columnDimensions, maxWidth: '100%', paddingBlock: COLUMN_SKETCH_PADDING }
       : { width: dimensions.width, maxWidth: '100%', aspectRatio: `${dimensions.width} / ${dimensions.height}` }}
@@ -152,7 +152,7 @@ export default function SketchCard({ item, ctx }: CardProps) {
       }
     }}>
     <svg ref={viewRef} viewBox={`0 0 ${originalWidth} ${originalHeight}`} preserveAspectRatio={columnDimensions ? 'xMidYMid meet' : 'none'}
-      className={`block h-full w-full overflow-hidden rounded ${editing ? 'touch-none cursor-crosshair' : ''}`}
+      className={`block h-full w-full overflow-hidden ${editing ? 'touch-none cursor-crosshair' : ''}`}
       tabIndex={editing ? 0 : -1} aria-label="Sketch drawing area"
       onPointerDown={startStroke} onPointerMove={moveStroke}
       onPointerUp={event => finishStroke(event, true)}
@@ -161,7 +161,7 @@ export default function SketchCard({ item, ctx }: CardProps) {
       {strokes.map((stroke, index) => <DrawingStroke key={stroke.id || index} stroke={stroke} />)}
       {editing && preview && <DrawingStroke stroke={preview} />}
     </svg>
-    {strokes.length === 0 && !editing && <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm opacity-60">Double click to start drawing</div>}
+    {strokes.length === 0 && !editing && <div className="pointer-events-none absolute inset-0 grid place-items-center p-[5px] text-sm opacity-60">Double click to start drawing</div>}
     {!ctx.readOnly && !item.data.locked && ctx.isSelected && !editing && <button ref={editTriggerRef} type="button" aria-label="Edit sketch" title="Edit sketch"
       className="absolute left-2 top-2 rounded bg-[var(--mila-card-bg)] p-1.5 hover:bg-hover-soft"
       onPointerDown={event => event.stopPropagation()}

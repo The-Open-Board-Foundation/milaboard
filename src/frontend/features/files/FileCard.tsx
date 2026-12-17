@@ -123,8 +123,8 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
     const showDownloadLinks = ctx.showDownloadLinks !== false;
     return (
       <>
-        <div className={`group/file relative flex min-h-[96px] flex-col justify-center border px-4 py-3 shadow-sm ${isSelected ? 'mila-card-selected' : ''}`}
-          style={{ width: displayWidth, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
+        <div className={`group/file relative flex min-h-[96px] flex-col justify-center px-4 py-3 ${ctx.isUnsorted && !ctx.isColumnCard ? 'mila-column-inset' : 'border shadow-sm bg-[var(--mila-card-bg)]'} ${isSelected ? 'mila-card-selected' : ''}`}
+          style={{ width: displayWidth, minHeight: dimensions.height, borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
           onDoubleClick={openPreview}
           onContextMenu={event => {
             if (!ctx.isUnsorted || ctx.isColumnCard || !ctx.onShowContextMenu) return;
@@ -133,16 +133,16 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
             ctx.onShowContextMenu(event, item, isSelected);
           }}>
           <div className="flex min-w-0 items-center gap-3">
-            <FileText size={27} className="shrink-0" style={{ color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
+            <FileText width={50} height={60} className="shrink-0" style={{ color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
             <div className="min-w-0 flex-1">
               {editing ? (
                 <ItemTitleEditor value={fileData.title} defaultTitle={attachment?.name || 'File'} ariaLabel="File name"
-                  className="w-full border-b border-current/30 bg-transparent text-sm font-semibold outline-none select-text"
+                  className="w-full border-b border-current/30 bg-transparent mila-icon-title outline-none select-text"
                   maxLength={MAX_FILE_CARD_TITLE_LENGTH}
                   onCommit={commitTitle}
                   onFinish={() => setEditing?.(false)} />
               ) : (
-                <button type="button" disabled={attachment?.pendingUpload} className="block max-w-full truncate text-left text-sm font-semibold" title={ctx.publicFileDetailNavigation ? `Select ${title}. Double-click to open.` : `Preview ${title}`}
+                <button type="button" disabled={attachment?.pendingUpload} className="mila-icon-title line-clamp-2 max-w-full break-words text-left" title={ctx.publicFileDetailNavigation ? `Select ${title}. Double-click to open.` : `Preview ${title}`}
                   onPointerDown={event => event.stopPropagation()}
                   onKeyDown={event => {
                     if (!ctx.publicFileDetailNavigation || (event.key !== 'Enter' && event.key !== ' ')) return;
