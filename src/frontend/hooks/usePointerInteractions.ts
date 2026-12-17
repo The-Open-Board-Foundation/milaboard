@@ -776,7 +776,8 @@ export function usePointerInteractions({
         pointerType: 'touch',
         clientX: touch.clientX,
         clientY: touch.clientY,
-        altKey: false
+        altKey: false,
+        shiftKey: Boolean(touchEvent.shiftKey)
       });
     };
     candidate.onTouchCancel = (touchEvent: any) => {
@@ -1994,7 +1995,7 @@ export function usePointerInteractions({
           && hasCurrentInteractionScope(latest.current, drag);
       },
       panBy: panByDragEdge,
-      onScroll: point => processPointerMoveRef.current?.(point)
+      onScroll: point => processPointerMoveRef.current?.({ ...point, shiftKey: dragStateRef.current?.shiftKey })
     });
     dragEdgeScrollRef.current = edgeScroll;
     return () => {
@@ -3105,7 +3106,7 @@ export function usePointerInteractions({
   useLayoutEffect(() => {
     const drag = dragStateRef.current;
     if (isUnsortedOpen && drag?.type === 'drag' && drag.lastOverUnsorted) {
-      processPointerMoveRef.current?.({ clientX: drag.pointerClientX, clientY: drag.pointerClientY });
+      processPointerMoveRef.current?.({ clientX: drag.pointerClientX, clientY: drag.pointerClientY, shiftKey: drag.shiftKey });
     }
   }, [dragStateRef, isUnsortedOpen]);
 
@@ -3117,7 +3118,7 @@ export function usePointerInteractions({
       const rect = root.getBoundingClientRect();
       const { pointerClientX: clientX, pointerClientY: clientY } = activeDrag;
       if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
-      processPointerMoveRef.current?.({ clientX, clientY });
+      processPointerMoveRef.current?.({ clientX, clientY, shiftKey: activeDrag.shiftKey });
     };
     window.addEventListener('scroll', refreshPreviewAfterScroll, true);
     return () => window.removeEventListener('scroll', refreshPreviewAfterScroll, true);
