@@ -4440,7 +4440,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       setNestedSelection(null);
     }, [])
   });
-  const convertNoteOrDocument = useCallback(async (item: any, { openDocument = true } = {}) => {
+  const convertNoteOrDocument = useCallback(async (item: any) => {
     const source: any = stateRef.current;
     if (!source || source.isReadOnly || !['note', 'document'].includes(item?.type) || !item.id) return false;
     const { actorIdentity, boardKey } = source;
@@ -4454,11 +4454,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (!isCurrent()) return false;
     try {
       await operationCoordinator.convertNote(boardKey, item.id, targetType, { isCurrent });
-      if (openDocument && isCurrent() && targetType === 'document') {
-        const liveItems = operationCoordinator.getBoard(boardKey)?.items || stateRef.current?.allItems || [];
-        const converted = findWorkspaceItem(liveItems, item.id);
-        if (converted?.type === 'document') void filePreviewNavigationRef.current?.openFile(converted);
-      }
       return true;
     } catch (error: any) {
       if (isCurrent()) setItemActionNotice(error.message || 'The item could not be converted.');
@@ -6518,7 +6513,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       <FileCardActionsContext.Provider value={fileCardActions}>
       <LongNoteSuggestionProvider enabled={userSettings.convertLongNotes && !isReadOnly && !drawingMode && !presentationActive
         && (selectedItemIds.length === 1 || getNestedCardIds(nestedSelection).length === 1)}
-        scope={boardIdentity} onConvert={item => convertNoteOrDocument(item, { openDocument: false })}>
+        scope={boardIdentity} onConvert={convertNoteOrDocument}>
       <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${serverReadOnly ? 'readonly' : accessRole}`} value={labelContext}>
       {logoutPending && <ModalShell portal ariaLabel="Logging out" onClose={() => {}} closeDisabled>
         <p role="status" className="p-5">Saving changes before logging out…</p>
