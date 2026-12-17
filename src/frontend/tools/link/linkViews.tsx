@@ -1091,7 +1091,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
       onResizeReset={handleMediaReset}
       containerAttributes={linkContainerAttributes}
       headerStyle={{ padding: `${physicalCssPx(layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}
-      headerLinkStyle={{ color: 'var(--mila-table-axis-text)', fontSize: 12, lineHeight: '12px' }}
+      headerLinkStyle={{ color: 'var(--mila-link-url, var(--mila-table-axis-text))', fontSize: 12, lineHeight: '12px' }}
       captionStyle={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}
       bottomSpacer={!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       colorBar={colorBar}
@@ -1160,7 +1160,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
             {showFavicon && !git
               ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} onError={() => setFailedIconUrl(iconUrl)} />
               : <LinkIcon size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
-            <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate" style={{ color: 'var(--mila-table-axis-text)', fontSize: 12, lineHeight: '12px' }} onClick={handleOpenLink}>
+            <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate" style={{ color: 'var(--mila-link-url, var(--mila-table-axis-text))', fontSize: 12, lineHeight: '12px' }} onClick={handleOpenLink}>
               {git ? (git.kind === 'repository' ? `GitHub · ${git.owner}` : `${git.owner}/${git.repo}${git.number ? ` #${git.number}` : ''}`) : displayUrl}
             </a>
           </div>
@@ -1226,7 +1226,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
           {showFavicon
             ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} onError={() => setFailedIconUrl(iconUrl)} />
             : <Link2 size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
-          <a className="min-w-0 truncate" href={safeUrl || undefined} target="_blank" rel="noreferrer" aria-label="Open link" onClick={handleOpenLink} style={{ color: 'var(--mila-table-axis-text)', fontSize: 12, lineHeight: '12px' }}>{displayUrl}</a>
+          <a className="min-w-0 truncate" href={safeUrl || undefined} target="_blank" rel="noreferrer" aria-label="Open link" onClick={handleOpenLink} style={{ color: 'var(--mila-link-url, var(--mila-table-axis-text))', fontSize: 12, lineHeight: '12px' }}>{displayUrl}</a>
         </div>
         {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
           ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-link-title)', fontSize: 15, lineHeight: '20px' })

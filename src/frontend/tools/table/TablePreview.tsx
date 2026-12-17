@@ -1,3 +1,4 @@
+import { tableCellBackground } from '../../features/tables/tableCellBackground';
 import type { ToolContext, ToolItem } from '../cardConfiguration';
 import type { TableColumn, TableRow } from '../../features/tables/tableTypes';
 import { lazy, Suspense } from 'react';
@@ -24,13 +25,13 @@ function TableShapePreview({ item, ctx, ghost }: { item: ToolItem; ctx: ToolCont
       gridTemplateColumns: columns.map((column: TableColumn) => `${column.width * columnScale}px`).join(' '),
       gridTemplateRows: rows.map((row: TableRow) => `${row.height}px`).join(' ')
     }}>
-      {rows.map((row: TableRow) => <div className="table-grid-row" key={row.id}>
+      {rows.map((row: TableRow, rowIndex: number) => <div className="table-grid-row" key={row.id}>
         {columns.map((column: TableColumn) => {
           const cell = data.cells?.[row.id]?.[column.id] || {};
           return <div key={column.id} className="table-cell table-preview-cell" style={{
             width: column.width * columnScale,
             minHeight: row.height,
-            ...(cell.backgroundColor ? { backgroundColor: cell.backgroundColor } : {})
+            backgroundColor: tableCellBackground(cell, rowIndex) || undefined
           }} />;
         })}
       </div>)}

@@ -32,13 +32,17 @@ import { dismissTaskPopups } from './useTaskPopupDismiss';
 const findTaskRow = (root: HTMLElement | null, taskId: string) =>
   root?.querySelector<HTMLElement>(`[data-todo-task-id="${CSS.escape(taskId)}"]:not([data-todo-task-ghost])`);
 
+function TaskCheckmark() {
+  return <svg width="11" height="9" viewBox="0 0 11 9" fill="none" aria-hidden="true"><path d="M1.5 4.5 4.2 7 9.5 1.5" stroke="var(--mila-card-bg)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
 function TaskCheckbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <button type="button" aria-label={checked ? 'Mark task incomplete' : 'Mark task complete'} aria-pressed={checked}
-      className="flex size-[16px] shrink-0 items-center justify-center rounded-[2px] border transition-colors"
-      style={{ borderColor: checked ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: checked ? 'var(--mila-card-text)' : 'var(--mila-card-bg)' }}
+      className="todo-checkbox flex size-[16px] shrink-0 items-center justify-center border transition-colors"
+      data-checked={checked || undefined}
       onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onChange(!checked); }}>
-      {checked && <svg width="11" height="9" viewBox="0 0 11 9" fill="none" aria-hidden="true"><path d="M1.5 4.5 4.2 7 9.5 1.5" stroke="var(--mila-card-bg)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+      {checked && <TaskCheckmark />}
     </button>
   );
 }
@@ -845,7 +849,7 @@ export function TodoCard({ item, ctx }: CardProps) {
       onSetDueDate={anchor => openDueDatePicker(task.id, anchor, 'editor')}
       onAssignTask={isTaskAssigningAvailable(ctx) && !taskCutPending ? () => { openAssignments(task.id); } : undefined}
       onTodoTaskCutFailure={(taskId, message) => setTaskCutError({ taskId, message })} /> : <div role={taskReadOnly ? undefined : 'button'} tabIndex={taskReadOnly ? undefined : 0} className={`block min-h-5 w-full bg-transparent text-left text-sm leading-5 ${taskReadOnly ? '' : 'cursor-text'}`}
-      style={{ color: task.completed || !text ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}
+      style={{ color: task.completed ? 'var(--mila-content-muted, var(--mila-card-placeholder))' : !text ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}
       aria-label={text || 'Empty task'}
       onKeyDown={event => { if (!taskReadOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); focusTask(task.id); } }}>
       {text ? <TodoTaskReadText content={task.content} searchQuery={searchQuery} /> : <span>Add a task...</span>}
@@ -854,7 +858,10 @@ export function TodoCard({ item, ctx }: CardProps) {
 
   const renderTaskCheckbox = (task: TodoTask, taskReadOnly: boolean) => (
     <div className="mt-px grid size-[18px] shrink-0 place-items-center">
-      {taskReadOnly ? <span className="flex size-[16px] shrink-0 items-center justify-center rounded-[2px] border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-bg)', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
+      {taskReadOnly ? <span className="todo-checkbox flex size-[16px] shrink-0 items-center justify-center border"
+        data-checked={task.completed || undefined} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>
+        {task.completed && <><span aria-hidden="true" className="dark:hidden">✓</span><span className="hidden dark:block"><TaskCheckmark /></span></>}
+      </span>
         : <TaskCheckbox checked={task.completed} onChange={(completed: boolean) => handleTaskCompletionChange(task, completed)} />}
     </div>
   );
@@ -870,7 +877,7 @@ export function TodoCard({ item, ctx }: CardProps) {
     };
     return (
       <div key={task.id} data-todo-task-id={task.id} data-todo-owner-id={item.id}
-        data-todo-task-ghost={ghostAttribute} inert={ghostAttribute}
+        data-completed={task.completed || undefined} data-todo-task-ghost={ghostAttribute} inert={ghostAttribute}
         className={`group/task todo-task-row relative flex min-h-7.5 items-start gap-2.5 rounded-ui-xs py-1.25 transition-all ${ghost ? 'pointer-events-none select-none [&>*]:opacity-40' : ''}`}
         style={style}>
         {renderTaskCheckbox(task, taskReadOnly)}

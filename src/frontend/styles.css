@@ -243,14 +243,9 @@
 }
 
 .mila-selection-marquee {
-  background: rgba(0, 0, 0, 0.05);
-  border: 1px solid rgb(141, 146, 154);
+  background: var(--mila-marquee-fill);
+  border: 1px solid var(--mila-marquee-edge);
   box-shadow: none;
-}
-
-.dark .mila-selection-marquee {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgb(174, 180, 190);
 }
 
 .mila-drawing-selection-marquee {
@@ -484,6 +479,8 @@
   --mila-comment-bg: #f4f7fe;
   --mila-comment-text: var(--mila-ink);
   --mila-comment-input-bg: var(--mila-white);
+  --mila-marquee-fill: color-mix(in srgb, var(--mila-black) 5%, transparent);
+  --mila-marquee-edge: #8d929a;
   --mila-table-axis-text: #8d929a;
   --mila-table-axis-bg: #fdfdfd;
   --mila-canvas-elevation: 0 1px 2px var(--mila-canvas-shadow-color);
@@ -1193,9 +1190,18 @@
   --mila-danger-text: #ff8f75;
   /* --- Shell / Chrome --- */
   --mila-page-bg: var(--mila-n-850);
+  --mila-content-text: #f2f2f2;
+  --mila-content-muted: #808080;
+  --mila-sidebar-shadow: 1px 0 0 var(--mila-sidebar-border);
+  --mila-marquee-fill: var(--mila-inset-edge);
+  --mila-marquee-edge: #a3a3a3;
+  --mila-table-header-bg: #414141;
+  --mila-task-box: #4e4e4e;
+  --mila-trigger-shadow: color-mix(in srgb, var(--mila-black) 8%, transparent);
+  --mila-link-url: var(--mila-content-muted);
   --mila-topbar-bg: var(--mila-shell-raised-dark);
   --mila-topbar-text: var(--mila-n-400);
-  --mila-topbar-crumb: var(--mila-n-200);
+  --mila-topbar-crumb: var(--mila-content-text);
   --mila-topbar-home-bg: var(--mila-n-150);
   --mila-topbar-home-text: var(--mila-n-800);
   --mila-topbar-icon: var(--mila-topbar-icon-dark);
@@ -1206,7 +1212,7 @@
   --mila-sidebar-border: color-mix(in srgb, var(--mila-white) 8%, transparent);
   --mila-sidebar-icon-bg: var(--mila-tool-tile-dark);
   --mila-sidebar-icon-text: var(--mila-tool-ink-dark);
-  --mila-sidebar-label: color-mix(in srgb, var(--mila-white) 60%, transparent);
+  --mila-sidebar-label: color-mix(in srgb, var(--mila-white) 50%, transparent);
   --mila-sidebar-divider: var(--mila-n-800);
   --mila-sidebar-hover: var(--mila-n-700);
   --mila-sidebar-trash: var(--mila-n-500);
@@ -1214,22 +1220,22 @@
 
   /* --- Board Canvas --- */
   --mila-board-bg: var(--mila-shell-dark);
-  --mila-board-unsorted-bg: var(--mila-n-850);
-  --mila-board-unsorted-border: color-mix(in srgb, var(--mila-black) 35%, transparent);
-  --mila-board-unsorted-text: var(--mila-unsorted-button-text);
-  --mila-unsorted-button-bg: var(--mila-n-850);
+  --mila-board-unsorted-bg: var(--mila-sidebar-bg);
+  --mila-board-unsorted-border: var(--mila-sidebar-border);
+  --mila-board-unsorted-text: var(--mila-sidebar-label);
+  --mila-unsorted-button-bg: var(--mila-sidebar-bg);
   --mila-unsorted-button-text: #bcbcbc;
   --mila-comment-bg: var(--mila-ink);
-  --mila-comment-text: #f2f2f2;
+  --mila-comment-text: var(--mila-content-text);
   --mila-comment-input-bg: #1b2536;
   --mila-table-axis-text: #a3a3a3;
   --mila-table-axis-bg: var(--mila-card-bg);
-  --mila-canvas-elevation: 0 1px 2px color-mix(in srgb, var(--mila-black) 35%, transparent);
-  --mila-canvas-frame: var(--mila-canvas-elevation), 0 0 0 1px var(--mila-card-border);
-  --mila-inset-edge: color-mix(in srgb, var(--mila-white) 14%, transparent);
-  --mila-comment-edge: #536786;
+  --mila-canvas-elevation: 0 1px 2px color-mix(in srgb, var(--mila-black) 24%, transparent);
+  --mila-canvas-frame: var(--mila-canvas-elevation), 0 0 0 1px var(--mila-board-bg);
+  --mila-inset-edge: color-mix(in srgb, var(--mila-white) 10%, transparent);
+  --mila-comment-edge: #48505e;
   --mila-canvas-shadow-color: color-mix(in srgb, var(--mila-black) 25%, transparent);
-  --mila-table-rule: color-mix(in srgb, var(--mila-white) 22%, transparent);
+  --mila-table-rule: var(--mila-inset-edge);
   --mila-table-selection: var(--mila-selection-ring);
   --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 12.16%, transparent);
   --mila-unsorted-drop-color: var(--mila-n-100);
@@ -1237,8 +1243,8 @@
 
   /* --- Cards / Items --- */
   --mila-card-bg: var(--mila-shell-raised-dark);
-  --mila-note-bg: var(--mila-shell-raised-dark);
-  --mila-note-text: var(--mila-n-100);
+  --mila-note-bg: var(--mila-card-bg);
+  --mila-note-text: var(--mila-content-text);
   --mila-note-secondary: var(--mila-n-400);
   --mila-note-code-bg: color-mix(in oklch, var(--mila-note-bg) 90%, black 10%);
   --mila-card-border: var(--mila-n-700);
@@ -1268,13 +1274,15 @@
 
   /* --- Context Menu (canvas background) --- */
   --mila-ctx-bg: var(--mila-shell-raised-dark);
-  --mila-ctx-shadow: 0 8px 22px -6px color-mix(in srgb, var(--mila-black) 32%, transparent), 0 14px 32px -4px color-mix(in srgb, var(--mila-black) 34%, transparent), 0 2px 20px 4px color-mix(in srgb, var(--mila-black) 16%, transparent);
+  --mila-ctx-shadow: 0 8px 22px -6px color-mix(in srgb, var(--mila-black) 20%, transparent),
+    0 14px 32px -4px color-mix(in srgb, var(--mila-black) 24%, transparent),
+    0 2px 20px 4px color-mix(in srgb, var(--mila-black) 34%, transparent);
   --mila-ctx-border: var(--mila-n-800);
   --mila-ctx-text: var(--mila-unsorted-button-text);
   --mila-ctx-hover: var(--mila-n-800);
   --mila-ctx-text-hover: #cccccc;
-  --mila-ctx-kbd-bg: var(--mila-n-600);
-  --mila-ctx-divider: var(--mila-n-600);
+  --mila-ctx-kbd-bg: color-mix(in srgb, var(--mila-black) 14%, transparent);
+  --mila-ctx-divider: var(--mila-inset-edge);
   --mila-ctx-submenu-bg: var(--mila-ctx-bg);
 
   /* --- More Toolbar Panel --- */
@@ -1864,6 +1872,38 @@ body {
   text-underline-offset: 2px;
 }
 
+.dark .todo-editor {
+  --mila-card-text: var(--mila-content-text);
+}
+
+.dark .todo-task-row[data-completed] {
+  --mila-card-text: var(--mila-content-muted);
+}
+
+.todo-checkbox {
+  border-radius: 2px;
+  border-color: var(--mila-card-border);
+  background-color: var(--mila-card-bg);
+}
+
+span.todo-checkbox {
+  color: var(--mila-card-bg);
+}
+
+.todo-checkbox[data-checked] {
+  border-color: var(--mila-card-text);
+  background-color: var(--mila-task-box, var(--mila-card-text));
+}
+
+.dark .todo-checkbox {
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--mila-task-box);
+}
+
+.dark .todo-checkbox path {
+  stroke-width: 2;
+}
+
 .todo-editor {
   --mila-todo-editor-padding: 19px 24px;
   padding: var(--mila-todo-editor-padding);
@@ -1944,6 +1984,11 @@ body {
   height: auto;
   min-height: calc(28px * var(--mila-ui-scale));
   padding-block: calc(4px * var(--mila-ui-scale));
+}
+
+.dark .mila-context-key {
+  color: var(--mila-content-muted);
+  border-radius: 4px;
 }
 
 .mila-context-key {
@@ -3062,6 +3107,29 @@ body {
   font-size: calc(12px * var(--mila-ui-scale));
   cursor: pointer;
   white-space: nowrap;
+}
+
+.dark .mila-unsorted-trigger {
+  position: relative;
+  border-radius: 3px;
+}
+
+.dark .mila-unsorted-trigger::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border: 1px solid var(--mila-sidebar-border);
+  border-radius: 4px;
+  box-shadow: 0 2px 2px var(--mila-trigger-shadow), 0 1px 0 var(--mila-trigger-shadow);
+}
+
+.dark .mila-unsorted-header {
+  box-shadow: inset 0 -1px 0 var(--mila-board-unsorted-border);
+}
+
+.dark .mila-unsorted-panel .mila-note-card-typography.mila-card-framed:not(.mila-card-selected) {
+  box-shadow: var(--mila-canvas-elevation);
 }
 
 .mila-unsorted-header {

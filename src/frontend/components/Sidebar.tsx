@@ -791,7 +791,7 @@ export default function Sidebar({
       ref={sidebarRef}
       data-toolbar-size={toolbarSize}
       className="mila-responsive-sidebar z-sticky select-none overflow-visible flex h-full min-h-0 flex-col shrink-0"
-      style={{ width: `${sidebarWidth}px`, backgroundColor: 'var(--mila-sidebar-bg)', boxShadow: 'inset -1px 0 0 var(--mila-sidebar-border)' }}
+      style={{ width: `${sidebarWidth}px`, backgroundColor: 'var(--mila-sidebar-bg)', boxShadow: 'var(--mila-sidebar-shadow, inset -1px 0 0 var(--mila-sidebar-border))' }}
       onPointerDown={onPointerDown}
     >
       <div className="mila-toolbar-shell flex h-full min-h-0 flex-col items-center overflow-visible" style={{ width: `${sidebarWidth}px` }}>

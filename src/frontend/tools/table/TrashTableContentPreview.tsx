@@ -1,3 +1,4 @@
+import { tableCellBackground } from '../../features/tables/tableCellBackground';
 import type { ToolContext, ToolItem } from '../cardConfiguration';
 import type { TableColumn, TableData, TableRow } from '../../features/tables/tableTypes';
 import { formatTableCellValue } from '../../features/tables/tableCellFormatting';
@@ -40,7 +41,7 @@ export default function TrashTableContentPreview({ item, ctx }: { item: ToolItem
       gridTemplateColumns: columns.map((column: TableColumn) => `${column.width}px`).join(' '),
       gridTemplateRows: rows.map((row: TableRow) => `${row.height || TABLE_DEFAULT_ROW_HEIGHT}px`).join(' ')
     }}>
-      {rows.map((row: TableRow) => <div className="table-grid-row" role="row" key={row.id}>
+      {rows.map((row: TableRow, rowIndex: number) => <div className="table-grid-row" role="row" key={row.id}>
         {columns.map((column: TableColumn) => {
           const cell = data.cells?.[row.id]?.[column.id] || {};
           const { value, hasScalarValue, textStyleCss, formulaPending } = getTableCellPresentation(
@@ -51,7 +52,7 @@ export default function TrashTableContentPreview({ item, ctx }: { item: ToolItem
           const checked = Boolean(value.value);
           return <div key={column.id} role="cell" className={`table-cell table-preview-cell table-cell-align-${cell.textAlign || 'left'}`}
             style={{ width: column.width, minHeight: row.height || TABLE_DEFAULT_ROW_HEIGHT,
-              backgroundColor: cell.backgroundColor || 'var(--mila-card-bg)', justifyContent }}>
+              backgroundColor: tableCellBackground(cell, rowIndex) || 'var(--mila-card-bg)', justifyContent }}>
             {(cell.type || 'auto') === 'checkbox'
               ? <span className="table-checkbox" aria-label={checked ? 'Checked' : 'Not checked'}><span aria-hidden="true" className={checked ? 'table-checkbox-checked' : ''}>{checked ? '✓' : ''}</span></span>
               : <div className={`table-cell-value ${value.error ? 'table-cell-error' : ''}`}>
