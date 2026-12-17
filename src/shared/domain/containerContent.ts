@@ -3,8 +3,7 @@ export { MAX_BOARD_COVER_IMAGE_URL_LENGTH, isValidBoardCoverImageUrl } from './b
 import { getDefaultItemDimensions } from './itemGeometry';
 import { BOARD_TITLE_COLOR_VALUES } from './labelColor';
 
-export const DEFAULT_BOARD_TITLE = 'New Board';
-export const DEFAULT_COLUMN_TITLE = 'New Column';
+export * from './containerTitles';
 export const DEFAULT_BOARD_COLOR = '#808080';
 export const DEFAULT_BOARD_ICON = 'pen';
 
@@ -31,12 +30,6 @@ export const BOARD_ICON_OPTIONS = Object.freeze([
   Object.freeze({ value: 'camera', label: 'Photography' }),
   Object.freeze({ value: 'music', label: 'Music' })
 ]);
-
-// Store only entered text. A visible default is not a saved title or search text.
-// An explicit title such as "New Column" remains ordinary user content.
-export const storedContainerTitle = (value: unknown) => typeof value === 'string' ? value : '';
-export const getBoardTitle = (value: unknown) => storedContainerTitle(value).trim() ? storedContainerTitle(value) : DEFAULT_BOARD_TITLE;
-export const getColumnTitle = (value: unknown) => storedContainerTitle(value).trim() ? storedContainerTitle(value) : DEFAULT_COLUMN_TITLE;
 
 export const createBoardData = (): { label: string; color: string; icon: string; width: number; height: number; autoColorIndex?: number; secondaryColor?: string; [key: string]: unknown } => ({
   label: '', color: DEFAULT_BOARD_COLOR, icon: DEFAULT_BOARD_ICON,

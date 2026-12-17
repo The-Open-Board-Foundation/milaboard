@@ -1,3 +1,6 @@
+import { clean, heading, markdownHeading, joinWithinLimit } from '../../shared/domain/linearExport';
+import { getColumnTitle } from '../../shared/domain/containerTitles';
+import { boundedLabel } from '../../shared/domain/searchFields';
 import { isColumnBackgroundColor } from '../../shared/domain/itemColor';
 import { validOptionalString, validOptionalBoolean, validAccentColor } from '../../shared/domain/cardValidation';
 import { COLUMN_COLLAPSED_HEIGHT, getSafeItemDimension } from '../../shared/domain/cardDimensions';
@@ -21,6 +24,17 @@ const validateColumnData = (item: ItemRecord, data: ItemRecord, { validateChild 
 };
 
 const card = {
+  searchLabel: data => boundedLabel(getColumnTitle(data.title)),
+  indexText: (data, collect) => collect({ title: data.title, attachedComments: data.attachedComments }),
+  toLinearExport: (data, { format, renderChild }) => {
+    const title = clean(getColumnTitle(data.title));
+    const children = Array.isArray(data.cards) ? data.cards.map(renderChild).filter(Boolean) : [];
+    return joinWithinLimit([format === 'markdown' ? markdownHeading(title, 2) : title, ...children]);
+  },
+  toWordBlocks: (data, { renderChild }) => [
+    heading(getColumnTitle(data.title), 2),
+    ...(Array.isArray(data.cards) ? data.cards.flatMap(renderChild) : [])
+  ],
   type: 'column',
   surface: 'framed',
   dragShadow: true,

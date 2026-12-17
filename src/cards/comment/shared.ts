@@ -1,4 +1,5 @@
-import { isValidCommentCreatorId, validateCommentMessages } from '../../shared/domain/commentContent';
+import { boundedLabel } from '../../shared/domain/searchFields';
+import { isValidCommentCreatorId, validateCommentMessages, getCommentText } from '../../shared/domain/commentContent';
 import { validOptionalBoolean, validAccentColor } from '../../shared/domain/cardValidation';
 import { COMMENT_COLLAPSED_DIMENSIONS } from '../../shared/domain/cardDimensions';
 import type { ItemRecord, SharedCardDefinition } from '../../shared/cards/types';
@@ -17,6 +18,9 @@ const validateCommentData = (item: ItemRecord, data: ItemRecord): string | null 
 };
 
 const card = {
+  searchLabel: data => boundedLabel(getCommentText(data)) || 'Comment',
+  searchParts: data => [data.label, data.title, data.text, getCommentText(data)],
+  indexText: data => getCommentText(data),
   type: 'comment',
   surface: 'comment',
   dragShadow: true,

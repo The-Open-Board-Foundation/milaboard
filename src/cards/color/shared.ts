@@ -1,8 +1,21 @@
-import { isValidColorSwatchData, COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU } from '../../shared/domain/colorSwatch';
+import { paragraph, wordCaption, explicitCaption } from '../../shared/domain/linearExport';
+import { getColorSwatchCaptionText, getColorSwatchValueText } from '../../shared/domain/itemTextFields';
+import { boundedLabel } from '../../shared/domain/searchFields';
+import { isValidColorSwatchData, COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU, getColorSwatchName, getColorSwatchHex } from '../../shared/domain/colorSwatch';
 import { COLUMN_CARD_FRAME, COLUMN_SWATCH_CAPTION_HEIGHT, COLUMN_SWATCH_PADDING, getColumnSwatchGeometry, getSafeItemDimension } from '../../shared/domain/cardDimensions';
 import type { SharedCardDefinition } from '../../shared/cards/types';
 
 const card = {
+  searchLabel: (_data, display) => boundedLabel(display()) || 'Untitled item',
+  searchParts: data => [data.label, data.title, data.text, getColorSwatchCaptionText(data),
+    getColorSwatchName(data.color as Parameters<typeof getColorSwatchName>[0]),
+    getColorSwatchHex(data.color as Parameters<typeof getColorSwatchHex>[0]),
+    getColorSwatchValueText(data)],
+  toLinearExport: (data, { format }) => [explicitCaption(data, format), getColorSwatchValueText(data)].filter(Boolean).join('\n\n'),
+  toWordBlocks: data => {
+    const value = getColorSwatchValueText(data);
+    return [...wordCaption(data), ...(value ? [paragraph(value)] : [])];
+  },
   type: 'color',
   surface: 'swatch',
   unsortedFrame: 'card',

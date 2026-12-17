@@ -1,4 +1,5 @@
-import { LINE_WEIGHTS, MAX_LINE_LABEL_LENGTH } from '../../shared/domain/lineStyle';
+import { boundedLabel } from '../../shared/domain/searchFields';
+import { LINE_WEIGHTS, MAX_LINE_LABEL_LENGTH, getLineStyle } from '../../shared/domain/lineStyle';
 import { isValidLineCurve } from '../../shared/domain/lineCurve';
 import { isValidLineAnchor } from '../../shared/domain/lineEndpoints';
 import { isFinitePoint, validOptionalBoolean, validAccentColor } from '../../shared/domain/cardValidation';
@@ -37,6 +38,8 @@ const validateArrowData = (item: ItemRecord, data: ItemRecord): string | null =>
 };
 
 const card = {
+  searchLabel: (_data, display) => boundedLabel(display()) || 'Line',
+  searchParts: data => [data.label, data.title, data.text, getLineStyle(data).labelVisible ? data.lineLabel : null],
   type: 'arrow',
   surface: 'line',
   order: 130,

@@ -40,7 +40,28 @@ interface ColumnContext {
 
 export type CardSurfaceKind = 'framed' | 'raised' | 'elevated' | 'icon' | 'comment' | 'line' | 'swatch';
 
+export type SearchAttachments = Map<string, { name?: unknown }> | Record<string, { name?: unknown }>;
+export interface LinearData extends ItemRecord {
+  title?: string;
+  label?: string;
+  url?: string;
+  description?: string;
+}
+
 export interface SharedCardDefinition {
+  searchParts?: (data: ItemRecord, attachments?: SearchAttachments) => unknown[];
+  searchLabel?: (data: ItemRecord, display: () => string, attachments?: SearchAttachments) => string;
+  indexText?: (data: ItemRecord, collect: (fields: ItemRecord) => string) => string;
+  toLinearExport?: (data: LinearData, context: {
+    format: 'text' | 'markdown';
+    renderChild: (child: unknown) => string;
+    renderBoard: (label?: string) => string | undefined;
+    evaluateFormulas: typeof import('../../cards/table/tableFormulaEngine').evaluateTableFormulas;
+  }) => string;
+  toWordBlocks?: (data: LinearData, context: {
+    renderChild: (child: unknown) => unknown[];
+    renderBoard: (label?: string) => unknown[];
+  }) => unknown[];
   surface: CardSurfaceKind | ((data: GeometryData, attachments?: GeometryAttachments) => CardSurfaceKind);
   dragShadow?: boolean;
   unsortedFrame?: 'card' | 'panel' | 'panelWithCardSelection';

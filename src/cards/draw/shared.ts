@@ -43,6 +43,7 @@ const validateDrawingData = (item: ItemRecord, data: ItemRecord): string | null 
 };
 
 const card = {
+  searchLabel: () => 'Drawing',
   type: 'draw',
   surface: 'raised',
   order: 120,

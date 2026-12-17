@@ -1,4 +1,8 @@
-import { validateNoteContent } from '../../shared/domain/noteContent';
+import { clean, paragraph, wordCaption, explicitCaption } from '../../shared/domain/linearExport';
+import { escapeMarkdownText } from '../../shared/domain/noteTextExport';
+import { attachmentOf } from '../../shared/domain/itemTextFields';
+import { boundedLabel } from '../../shared/domain/searchFields';
+import { validateNoteContent, getNoteText } from '../../shared/domain/noteContent';
 import { isValidImageAspectRatio, getFileImageFrameRatio } from '../../shared/domain/fileImageFrame';
 import { isRasterImageMime } from '../../shared/domain/rasterImageMime';
 import { MAX_FILE_CARD_TITLE_LENGTH, ATTACHMENT_ID_PATTERN, validOptionalBoolean, validDimension } from '../../shared/domain/cardValidation';
@@ -50,6 +54,17 @@ const validateFileData = (item: ItemRecord, data: ItemRecord): string | null => 
 };
 
 const card = {
+  searchLabel: (data, _display, attachments) => boundedLabel(data.title) || boundedLabel(attachments instanceof Map ? attachments.get(data.attachmentId as string)?.name : typeof data.attachmentId === 'string' ? attachments?.[data.attachmentId]?.name : undefined) || 'Untitled file',
+  searchParts: (data, attachments) => [data.label, data.title, attachmentOf(attachments, data.attachmentId)?.name, data.text, getNoteText({ content: data.caption })],
+  toLinearExport: (data, { format }) => {
+    const title = clean(data.title) || clean(data.label) || 'File';
+    const label = format === 'markdown' ? `File: ${escapeMarkdownText(title)}` : `File: ${title}`;
+    return [label, explicitCaption(data, format)].filter(Boolean).join('\n\n');
+  },
+  toWordBlocks: data => {
+    const title = data.title?.trim() || data.label?.trim() || 'File';
+    return [paragraph(`File: ${title}`), ...wordCaption(data)];
+  },
   type: 'file',
   surface: (data, attachments) => typeof data.attachmentId === 'string' && isRasterImageMime(attachments?.[data.attachmentId]?.mimeType ?? data.mimeType)
     ? 'elevated' : 'icon',

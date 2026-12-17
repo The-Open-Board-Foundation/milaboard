@@ -1,11 +1,14 @@
+import { clean, paragraph, noteBlocks } from '../../shared/domain/linearExport';
+import { noteToPlainText, noteToMarkdown, markdownLink, escapeMarkdownText } from '../../shared/domain/noteTextExport';
+import { boundedLabel } from '../../shared/domain/searchFields';
 import { isValidGitCardData } from '../../shared/domain/gitCard';
-import { isPlainTextNoteWithinLimits, validateNoteContent } from '../../shared/domain/noteContent';
-import { isValidMapLocation } from '../../shared/domain/linkContent';
+import { isPlainTextNoteWithinLimits, validateNoteContent, isSafeNoteLink } from '../../shared/domain/noteContent';
+import { isValidMapLocation, getLinkCaptionText, getLinkCaptionContent, hasLinkCaption } from '../../shared/domain/linkContent';
 import { isValidLinkMedia } from '../../shared/domain/linkMedia';
 import { isValidLinkImageSize } from '../../shared/domain/linkImage';
 import { validOptionalString, validOptionalBoolean, isPositiveDimension, validDimension, validAccentColor } from '../../shared/domain/cardValidation';
 import { LINK_DEFAULT_MIN_HEIGHT_GU, getSafeItemDimension, positiveDimension } from '../../shared/domain/cardDimensions';
-import type { ItemRecord, SharedCardDefinition } from '../../shared/cards/types';
+import type { ItemRecord, SharedCardDefinition, LinearData } from '../../shared/cards/types';
 
 const isMediaLinkType = (value: unknown) => value === 'audio' || value === 'video';
 
@@ -68,7 +71,48 @@ const validateLinkData = (item: ItemRecord, data: ItemRecord): string | null => 
   return validateLinkMediaData(item, data) ?? validateLinkDisplay(item, data);
 };
 
+function linkBody(data: LinearData, format: string) {
+  const title = clean(data.title) || clean(data.label) || clean(data.url);
+  const description = clean(data.description);
+  const captionContent = data.showCaption === false ? null : getLinkCaptionContent(data);
+  const hasCaption = hasLinkCaption(data);
+  if (format === 'markdown') {
+    const linked = data.url ? markdownLink(title || data.url, data.url) : escapeMarkdownText(title);
+    const caption = hasCaption
+      ? (captionContent ? noteToMarkdown({ content: captionContent }) : '')
+      : (data.showCaption === false ? '' : (description ? escapeMarkdownText(description) : ''));
+    return [linked, caption].filter(Boolean).join('\n\n');
+  }
+  const caption = hasCaption
+    ? (captionContent ? noteToPlainText({ content: captionContent }) : '')
+    : (data.showCaption === false ? '' : description);
+  return [title, caption].filter(Boolean).join('\n');
+}
+
+function appendWordLinkCaption(data: LinearData, blocks: unknown[]) {
+  if (data?.showCaption === false) return;
+  if (hasLinkCaption(data)) {
+    const caption = getLinkCaptionContent(data);
+    if (caption) blocks.push(...noteBlocks({ content: caption }));
+  } else if (data?.description?.trim()) blocks.push(paragraph(data.description.trim()));
+}
+
+function appendWordLink(data: LinearData, blocks: unknown[]) {
+  const title = data?.title?.trim() || data?.label?.trim() || data?.url?.trim() || '';
+  const url = data?.url;
+  blocks.push(paragraph(title, url && isSafeNoteLink(url) ? [{ type: 'link', attrs: { href: url } }] : undefined));
+  appendWordLinkCaption(data, blocks);
+}
+
 const card = {
+  searchLabel: data => boundedLabel(data.title) || boundedLabel(data.siteName) || boundedLabel(getLinkCaptionText(data)) || boundedLabel(data.url) || 'Untitled link',
+  searchParts: data => [data.label, data.title, data.text, getLinkCaptionText(data)],
+  toLinearExport: (data, { format }) => linkBody(data, format),
+  toWordBlocks: data => {
+    const blocks: unknown[] = [];
+    appendWordLink(data, blocks);
+    return blocks;
+  },
   type: 'link',
   surface: 'elevated',
   dragShadow: true,

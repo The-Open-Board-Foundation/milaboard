@@ -1,10 +1,14 @@
+import type { SearchAttachments as Attachments } from '../cards/types';
+import { attachmentOf, getColorSwatchValueText, getColorSwatchCaptionText } from './itemTextFields';
+export { getColorSwatchValueText, getColorSwatchCaptionText } from './itemTextFields';
+import { cardsByType } from '../cards';
 import { getBoardTitle, getColumnTitle } from './containerContent';
 import { MAX_BOARD_ITEMS } from './limits';
 import { getNoteText } from './noteContent';
 import { getTodoTaskText } from './todoContent';
-import { getCommentMessageText, getCommentText } from './commentContent';
+import { getCommentMessageText } from './commentContent';
 import { getTableText } from './tableContent';
-import { getColorSwatchHex, getColorSwatchName } from './colorSwatch';
+import { getColorSwatchName } from './colorSwatch';
 import { getLinkCaptionText } from './linkContent';
 import { getLineStyle } from './lineStyle';
 
@@ -12,44 +16,14 @@ const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
 const dataOf = (item: { data?: unknown } | null | undefined) => item && typeof item === 'object' && item.data && typeof item.data === 'object' && !Array.isArray(item.data)
   ? item.data as Record<string, unknown>
   : {};
-type Attachments = Map<string, { name?: unknown }> | Record<string, { name?: unknown }>;
-const attachmentOf = (attachments: Attachments | undefined, attachmentId: unknown) => {
-  if (typeof attachmentId !== 'string' || !attachmentId || !attachments) return null;
-  return attachments instanceof Map ? attachments.get(attachmentId) : attachments[attachmentId] || null;
-};
-
-export const getColorSwatchCaptionText = (data: Record<string, unknown>) => getNoteText({ content: data?.caption });
-
-export const getColorSwatchValueText = (data: Record<string, unknown>) => {
-  if (!data || data.showColorValue === false || !data.color || typeof data.color !== 'object') return '';
-  const color = data.color as Record<string, unknown>;
-  if (color.space === 'HEX' && typeof color.value === 'string') return color.value.toUpperCase();
-  if (color.space === 'RGB') return `${color.r},${color.g},${color.b}`;
-  if (color.space === 'HSL') return `${color.h},${color.s}%,${color.l}%`;
-  return getColorSwatchHex(data.color as Parameters<typeof getColorSwatchHex>[0]) || '';
-};
-
 export const getColorSwatchDisplayText = (data: Record<string, unknown>) => [
   data?.showCaption === false ? '' : getColorSwatchCaptionText(data),
   getColorSwatchValueText(data)
 ].filter(Boolean).join(' · ');
 
 const searchTextParts = (type: unknown, data: Record<string, unknown>, attachments: Attachments | undefined) => {
-  const noteText = type === 'note' || type === 'document' ? getNoteText(data) : data.text;
-  const attachment = type === 'file' ? attachmentOf(attachments, data.attachmentId) : null;
-  const commentText = type === 'comment' ? getCommentText(data) : null;
-  const tableText = type === 'table' ? getTableText(data) : null;
-  const colorParts = type === 'color' ? [
-    getColorSwatchCaptionText(data),
-    getColorSwatchName(data.color as Parameters<typeof getColorSwatchName>[0]),
-    getColorSwatchHex(data.color as Parameters<typeof getColorSwatchHex>[0]),
-    getColorSwatchValueText(data),
-  ] : [];
-  const linkCaption = type === 'link' ? getLinkCaptionText(data) : null;
-  const lineLabel = type === 'arrow' && getLineStyle(data).labelVisible ? data.lineLabel : null;
-  const fileCaption = type === 'file' ? getNoteText({ content: data.caption }) : null;
-  const label = type === 'board' || type === 'shortcut' ? getBoardTitle(data.label) : data.label;
-  const parts = [label, type === 'table' ? null : data.title, type === 'file' ? attachment?.name : null, noteText, commentText, tableText, ...colorParts, linkCaption, fileCaption, lineLabel, data.url, data.description, data.siteName]
+  const fields = typeof type === 'string' ? cardsByType.get(type)?.searchParts?.(data, attachments) : undefined;
+  const parts = [...(fields ?? [data.label, data.title, data.text]), data.url, data.description, data.siteName]
     .map(text).filter(Boolean).filter((part, index, all) => all.indexOf(part) === index);
   return parts;
 };

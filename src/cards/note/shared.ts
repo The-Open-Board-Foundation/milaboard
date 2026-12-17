@@ -1,4 +1,7 @@
-import { normalizeNoteData } from '../../shared/domain/noteContent';
+import { noteBlocks } from '../../shared/domain/linearExport';
+import { noteToPlainText, noteToMarkdown } from '../../shared/domain/noteTextExport';
+import { boundedLabel } from '../../shared/domain/searchFields';
+import { normalizeNoteData, getNoteText } from '../../shared/domain/noteContent';
 import { validOptionalBoolean, validDimension, validateTextCardStyle } from '../../shared/domain/cardValidation';
 import { NOTE_DEFAULT_DIMENSIONS, getNoteHeightConstraints, getNoteWidthFromGridUnits, getSafeItemDimension, positiveDimension } from '../../shared/domain/cardDimensions';
 import type { GeometryData, ItemRecord, SharedCardDefinition } from '../../shared/cards/types';
@@ -31,6 +34,10 @@ const noteDimensions = (data: GeometryData, fallback: { width: number; height: n
 };
 
 const card = {
+  searchLabel: data => boundedLabel(getNoteText(data)) || 'Empty note',
+  searchParts: data => [data.label, data.title, getNoteText(data)],
+  toLinearExport: (data, { format }) => format === 'markdown' ? noteToMarkdown(data) : noteToPlainText(data),
+  toWordBlocks: data => noteBlocks(data),
   type: 'note',
   surface: 'framed',
   dragShadow: true,

@@ -1,7 +1,19 @@
+import { clean, markdownHeading } from '../../shared/domain/linearExport';
+import { getBoardTitle } from '../../shared/domain/containerTitles';
+import { boundedLabel } from '../../shared/domain/searchFields';
 import { validateBoardReferenceData } from '../../shared/domain/boardReferenceValidation';
 import type { SharedCardDefinition } from '../../shared/cards/types';
 
 const card = {
+  searchLabel: data => boundedLabel(getBoardTitle(data.label)),
+  searchParts: data => [getBoardTitle(data.label), data.title, data.text],
+  toLinearExport: (data, { format, renderBoard }) => {
+    const child = renderBoard(data.label);
+    if (child !== undefined) return child;
+    const title = clean(getBoardTitle(data.label));
+    return format === 'markdown' ? markdownHeading(title, 1) : title;
+  },
+  toWordBlocks: (data, { renderBoard }) => renderBoard(clean(data.label) ? data.label : undefined),
   type: 'board',
   surface: 'icon',
   order: 90,

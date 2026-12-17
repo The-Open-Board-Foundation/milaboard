@@ -5,7 +5,7 @@ export const MAX_EXPORT_BOARDS = 100;
 export const MAX_EXPORT_ITEMS = 10_000;
 export const MAX_EXPORT_DATA_BYTES = 8 * 1024 * 1024;
 export const MAX_EXPORT_DEPTH = 64;
-export const MAX_EXPORT_OUTPUT_BYTES = 10 * 1024 * 1024;
+export { MAX_EXPORT_OUTPUT_BYTES } from '../../../shared/domain/linearExport';
 
 const exportError = (message: any) => new RangeError(message);
 const assertCurrent = (isCurrent: any) => {
