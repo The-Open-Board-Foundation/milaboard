@@ -19,7 +19,7 @@ function TableShapePreview({ item, ctx, ghost }: { item: ToolItem; ctx: ToolCont
   const columns = ghost && Array.isArray(data.columns) ? data.columns : [];
 
   return <div aria-hidden={ghost ? 'true' : undefined} role={ghost ? undefined : 'status'} aria-label={ghost ? undefined : 'Loading table'} aria-busy={ghost ? undefined : true}
-    className={`table-card table-preview ${frameInset ? 'table-card-column' : ''}`} style={{ width: displayWidth, minHeight: dimensions.height + 2 * frameInset, pointerEvents: 'none' }}>
+    className={`table-card table-preview ${frameInset ? 'table-card-column mila-card-inset' : 'mila-card-framed'}`} style={{ width: displayWidth, minHeight: dimensions.height + 2 * frameInset, pointerEvents: 'none' }}>
     {ghost && rows.length > 0 && columns.length > 0 && <div className="table-grid" style={{
       gridTemplateColumns: columns.map((column: TableColumn) => `${column.width * columnScale}px`).join(' '),
       gridTemplateRows: rows.map((row: TableRow) => `${row.height}px`).join(' ')

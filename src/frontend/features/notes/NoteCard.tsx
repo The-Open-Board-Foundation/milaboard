@@ -94,7 +94,7 @@ function getNoteForegroundVars(foreground: string | null | undefined, background
 }
 
 function buildNoteCardStyle(options: any) {
-  const { dimensions, isUnsorted, isNewHeightModel, heightConstraints, data, isEditing, background, foreground, transparent, isColumnCard, isSelected } = options;
+  const { dimensions, isUnsorted, isNewHeightModel, heightConstraints, data, isEditing, background, foreground, transparent } = options;
   const hideMaxHeight = isUnsorted || !isNewHeightModel || data.autoHeight !== false || isEditing;
   return {
     ...(isUnsorted ? { width: '100%' } : dimensions),
@@ -102,8 +102,6 @@ function buildNoteCardStyle(options: any) {
     minHeight: getNoteMinHeight(options),
     maxHeight: hideMaxHeight ? undefined : heightConstraints.maxHeight,
     backgroundColor: transparent ? 'transparent' : background || 'var(--mila-note-bg)',
-    borderColor: transparent && !isColumnCard ? 'transparent' : 'var(--mila-card-border)',
-    ...(transparent && !isSelected ? { boxShadow: 'none' } : {}),
     '--mila-card-text': 'var(--mila-note-text)',
     ...getNoteForegroundVars(foreground, background)
   };
@@ -351,7 +349,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
   const canEditLayout = !readOnly && !isUnsorted;
   const heightConstraints = getNoteHeightConstraints(item.data);
   const isNewHeightModel = heightConstraints.isModelNote;
-  const style = buildNoteCardStyle({ dimensions, isUnsorted, isColumnNote, isNewHeightModel, heightConstraints, data: item.data, isEditing, background, foreground, transparent, isColumnCard, isSelected });
+  const style = buildNoteCardStyle({ dimensions, isUnsorted, isColumnNote, isNewHeightModel, heightConstraints, data: item.data, isEditing, background, foreground, transparent });
 
   return (
     <>
@@ -361,7 +359,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
         itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
       }
     }}
-      className={`relative box-border overflow-hidden shadow-sm mila-note-card-typography ${isCanvasNote ? 'mila-canvas-note' : ''} ${isColumnNote ? 'border mila-column-note' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
+      className={`relative box-border overflow-hidden mila-note-card-typography ${isCanvasNote ? 'mila-canvas-note' : ''} ${isColumnNote ? 'mila-card-inset mila-column-note' : transparent ? '' : 'mila-card-framed'} ${isSelected ? 'mila-card-selected' : ''}`}
       style={style}>
       <NoteCardDecorations accent={accent} background={background} interfaceScale={interfaceScale} showHeightOverflow={showHeightOverflow}
         showOverflowFade={!isEditing && !isUnsorted && hasHeightLimit(item.data.autoHeight, item.data.maxHeightGU)} />

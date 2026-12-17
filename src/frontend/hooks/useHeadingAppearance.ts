@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
 
 const HEADING_FONT_PROPERTY = '--mila-heading-font';
-const STYLIZED_HEADING_FONT = "Georgia, 'Times New Roman', serif";
+const STYLIZED_HEADING_FONT = "Tiempos, Georgia, 'Times New Roman', times, serif";
 const SANS_HEADING_FONT = 'var(--font-sans)';
 
 export function useHeadingAppearance(stylizedHeadings = true) {

@@ -14,7 +14,7 @@ export const DEFAULT_ITEM_DIMENSIONS: Record<string, { width: number; height: nu
   comment: Object.freeze({ width: 338, height: 68 }),
   color: Object.freeze({ width: 168, height: 118 }),
   draw: Object.freeze({ width: 100, height: 100 }),
-  document: Object.freeze({ width: 98, height: 159 }),
+  document: Object.freeze({ width: 98, height: 137 }),
   file: Object.freeze({ width: 288, height: 96 }),
   link: Object.freeze({ width: 338, widthGU: 34, height: 68, minHeight: 58 }),
   note: Object.freeze({ width: 337.5, height: 67.5 }),

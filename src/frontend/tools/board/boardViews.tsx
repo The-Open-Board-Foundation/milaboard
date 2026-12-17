@@ -26,10 +26,8 @@ import type { CardProps, ItemMenuProps, ToolItem, ItemData } from '../cardConfig
 export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?: ReactNode }) {
   const renderBoardCover = () => (
     <div
-      className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-board transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'mila-card-selected' : 'shadow-sm'}`}
+      className={`mila-board-node-icon relative flex shrink-0 items-center justify-center transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
       style={{
-        width: isColumnCard ? 60 : 72,
-        height: isColumnCard ? 60 : 72,
         backgroundColor: item.data.color || DEFAULT_BOARD_COLOR
       }}
     >
@@ -39,7 +37,7 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
           alt=""
           draggable={false}
           referrerPolicy="no-referrer"
-          className="h-full w-full rounded-board object-cover"
+          className="h-full w-full rounded-[inherit] object-cover"
           onError={() => setFailedCoverUrl(coverUrl)}
         />
       ) : (item.type !== 'board' || Boolean(item.data.label?.trim())) && <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
@@ -68,15 +66,15 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
           containerId={ctx.columnId ?? undefined}
           multiline
           autoGrowBox
-          className={`min-w-0 select-text whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
-          style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
+          className={`min-w-0 select-text whitespace-pre-wrap mila-icon-title ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
+          style={{ wordBreak: 'break-word' }}
           onCommit={label => updateItemData?.(item.id, (data: ItemData) => ({ ...data, label }))}
           onFinish={() => setEditing?.(false)}
         />
       ) : (
         <h3
-          className={`min-w-0 whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`}
-          style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
+          className={`min-w-0 whitespace-pre-wrap mila-icon-title ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`}
+          style={{ wordBreak: 'break-word' }}
           onPointerDown={event => {
             if (!isSelected || readOnly || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.stopPropagation();
@@ -104,7 +102,7 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
             }}
           >Template</span>
         ) : (
-          <p className={`${isColumnCard ? 'mila-board-node-column-count text-left' : 'mila-board-node-canvas-count text-center'} whitespace-nowrap text-xs leading-[12px]`} style={{ color: 'var(--mila-board-node-count)' }}>{ctx.referenceUnavailable ? 'Board unavailable' : formatContentCounts(childCount)}</p>
+          <p className={`${isColumnCard ? 'mila-board-node-column-count text-left' : 'mila-board-node-canvas-count text-center'} whitespace-nowrap mila-icon-count`} style={{ color: 'var(--mila-board-node-count)' }}>{ctx.referenceUnavailable ? 'Board unavailable' : formatContentCounts(childCount)}</p>
         )
       )}
     </div>

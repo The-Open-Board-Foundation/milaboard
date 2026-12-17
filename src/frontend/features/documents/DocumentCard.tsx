@@ -115,7 +115,7 @@ function getCaptionTarget(state: LatestState | null) {
 }
 
 function getDocumentCardClass(ctx: CardProps['ctx'], detailView: boolean) {
-  return `mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${ctx.isSelected ? 'mila-card-selected' : ''}`;
+  return `mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column mila-column-inset' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${ctx.isSelected ? 'mila-card-selected' : ''}`;
 }
 
 function matchesCaptionTarget(state: LatestState | null, target: ScopedTarget): state is LatestState {
@@ -374,7 +374,7 @@ export default function DocumentCard({ item, ctx }: CardProps) {
       ) : <div className={`mila-document-icon${accentColor ? ` mila-document-icon-colored ${accentIsLight ? 'mila-document-icon-background-light' : 'mila-document-icon-background-dark'}` : ''}`} aria-hidden="true">
         {accentColor
           ? <span className="mila-document-paper" style={{ backgroundColor: accentColor, color: accentColor }}><FileText size={44} strokeWidth={1.5} aria-hidden="true" /></span>
-          : <FileText size={48} strokeWidth={1.5} aria-hidden="true" />}
+          : <span className="mila-document-paper"><FileText size={48} strokeWidth={1.5} aria-hidden="true" /></span>}
       </div>
   );
   const renderDetails = () => (
@@ -384,17 +384,17 @@ export default function DocumentCard({ item, ctx }: CardProps) {
         <div className="mila-document-title">
         {canEdit && isEditing ? (
           <ItemTitleEditor value={documentData.title} defaultTitle={DEFAULT_TITLE} ariaLabel="Document title"
-            className={`w-full min-w-0 border-b border-current/30 bg-transparent ${detailView ? 'text-left' : 'text-center'} text-sm font-semibold outline-none select-text`}
+            className={`w-full min-w-0 border-b border-current/30 bg-transparent ${detailView ? 'text-left' : 'text-center'} mila-icon-title outline-none select-text`}
             onCommit={commitTitle} onFinish={() => setEditing?.(false)} />
         ) : (
-          <button type="button" className="mila-document-title-button" title={title}
+          <button type="button" className="mila-document-title-button mila-icon-title" title={title}
             onDoubleClick={openDocument}
             onClick={event => { event.stopPropagation(); if (canEdit) { if (ctx.itemPresentationKey) itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); setEditing?.(true); } }}>
             <SearchHighlightText value={title} query={titleSearchQuery} mode="phrase" />
           </button>
         )}
         </div>
-        <div className="mila-document-word-count">{words} {words === 1 ? 'word' : 'words'}</div>
+        <div className="mila-document-word-count mila-icon-count">{words} {words === 1 ? 'word' : 'words'}</div>
         </div>
       </div>
   );

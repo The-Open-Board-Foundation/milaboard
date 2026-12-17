@@ -3,32 +3,10 @@
   position: relative;
   color: var(--mila-card-text, var(--mila-ink));
   background: var(--mila-card-bg, var(--mila-white));
-  border: 0;
   border-radius: 0;
-  box-shadow: 0 1px 2px var(--mila-table-shadow);
   font-family: inherit;
   font-size: var(--mila-text-lg);
   line-height: 20px;
-}
-
-.table-card::after {
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--mila-table-frame);
-  content: '';
-  pointer-events: none;
-}
-
-.table-card-column {
-  border: 1px solid var(--mila-table-frame);
-}
-
-.table-card-column::after {
-  content: none;
-}
-
-.table-card.mila-card-selected {
-  outline-color: var(--mila-table-selection);
 }
 
 .table-viewport-shell {

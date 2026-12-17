@@ -1514,7 +1514,7 @@ export default function CommentCard({ item, ctx }: CardProps) {
   );
 
   const getThreadStyle = () => collapsed ? { width: COMMENT_COLLAPSED_DIMENSIONS.width, height: COMMENT_COLLAPSED_DIMENSIONS.height, minHeight: COMMENT_COLLAPSED_DIMENSIONS.height, background: 'transparent', border: 0, boxShadow: 'none' }
-    : { ...(isUnsorted ? { width: '100%' } : { width: dimensions.width }), height: 'auto', minHeight: Math.max(getDefaultItemDimensions('comment').height, dimensions.height), background: 'var(--mila-comment-bg)', borderColor: 'var(--mila-card-border)' };
+    : { ...(isUnsorted ? { width: '100%' } : { width: dimensions.width }), height: 'auto', minHeight: Math.max(getDefaultItemDimensions('comment').height, dimensions.height), background: 'var(--mila-comment-bg)' };
 
   const renderOwnerPreviewReply = () => canOwnerPreviewReply && <OwnerPreviewReplyControl key={`${ctx?.ownerPreviewReply?.actorId}:${ctx?.ownerPreviewReply?.rootId}:${ctx?.ownerPreviewReply?.boardId}:${previewCommentTargetKey}:${item.id}`}
     {...ctx.ownerPreviewReply} target={previewCommentTarget} item={item} />;
@@ -1607,7 +1607,7 @@ export default function CommentCard({ item, ctx }: CardProps) {
   );
 
   const renderBody = () => collapsed ? renderPin() : renderInlineThread();
-  const threadClassName = () => `relative box-border ${isSelected && !collapsed ? 'mila-card-selected' : ''}`;
+  const threadClassName = () => `relative box-border ${collapsed ? '' : isColumnCard ? 'mila-card-inset' : 'mila-card-raised'} ${isSelected && !collapsed ? 'mila-card-selected' : ''}`;
   return (
     <div data-comment-thread data-comment-thread-id={item.id} data-item-presentation-owner-id={item.id} className={threadClassName()}
       style={getThreadStyle()} onFocusCapture={() => { if (canWrite) itemActions?.setActiveItemPresentation(presentationKey); }}>

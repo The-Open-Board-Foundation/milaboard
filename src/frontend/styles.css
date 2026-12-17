@@ -393,7 +393,7 @@
   --mila-text-sm: calc(12px * var(--mila-ui-scale));
   --mila-text-md: calc(13px * var(--mila-ui-scale));
   --mila-text-lg: calc(14px * var(--mila-ui-scale));
-  --mila-text-board-title: calc(15px * var(--mila-ui-scale));
+  --mila-text-board-title: 15px;
   --mila-text-header-title: calc(22px * var(--mila-ui-scale));
   --mila-text-xl: calc(16px * var(--mila-ui-scale));
   --mila-text-auth-heading: calc(24px * var(--mila-ui-scale));
@@ -476,9 +476,12 @@
   --mila-comment-input-bg: var(--mila-white);
   --mila-table-axis-text: #8d929a;
   --mila-table-axis-bg: #fdfdfd;
-  --mila-table-frame: #ebedee;
-  --mila-table-shadow-ink: #1b2536;
-  --mila-table-shadow: color-mix(in srgb, var(--mila-table-shadow-ink) 10%, transparent);
+  --mila-canvas-elevation: 0 1px 2px var(--mila-canvas-shadow-color);
+  --mila-canvas-frame: var(--mila-canvas-elevation), 0 0 0 1px var(--mila-shell-light);
+  --mila-inset-edge: color-mix(in srgb, var(--mila-black) 10%, transparent);
+  --mila-comment-edge: #d9e2fe;
+  --mila-canvas-shadow-ink: #1b2536;
+  --mila-canvas-shadow-color: color-mix(in srgb, var(--mila-canvas-shadow-ink) 10%, transparent);
   --mila-table-rule: color-mix(in srgb, var(--mila-black) 10%, transparent);
   --mila-table-selection: var(--mila-ink);
   --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 3.92%, transparent);
@@ -505,7 +508,6 @@
   --mila-column-card-bg: var(--mila-white);
   --mila-column-card-border: var(--mila-n-200);
   --mila-column-card-text: var(--mila-n-800);
-  --mila-column-shadow: color-mix(in srgb, var(--mila-black) 8%, transparent);
 
   /* --- Board Nodes --- */
   --mila-board-node-label: var(--mila-ink);
@@ -673,10 +675,10 @@
   height: 26px;
   right: 0;
   bottom: 0;
-  padding: 0 2px 2px 0;
+  padding: 10px 0 0 10px;
   transform-origin: bottom right;
   color: color-mix(in srgb, var(--mila-column-title) 50%, transparent);
-  opacity: 0.55;
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -684,7 +686,8 @@
   filter: none;
 }
 
-[data-column-render-id]:is(:hover, [data-column-selected='true']) > .mila-column-resize-grabber {
+[data-column-render-id]:hover > .mila-column-resize-grabber,
+.mila-resize-grabber.mila-column-resize-grabber:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }
@@ -1214,8 +1217,11 @@
   --mila-comment-input-bg: #1b2536;
   --mila-table-axis-text: #a3a3a3;
   --mila-table-axis-bg: var(--mila-card-bg);
-  --mila-table-frame: var(--mila-card-border);
-  --mila-table-shadow: color-mix(in srgb, var(--mila-black) 25%, transparent);
+  --mila-canvas-elevation: 0 1px 2px color-mix(in srgb, var(--mila-black) 35%, transparent);
+  --mila-canvas-frame: var(--mila-canvas-elevation), 0 0 0 1px var(--mila-card-border);
+  --mila-inset-edge: color-mix(in srgb, var(--mila-white) 14%, transparent);
+  --mila-comment-edge: #536786;
+  --mila-canvas-shadow-color: color-mix(in srgb, var(--mila-black) 25%, transparent);
   --mila-table-rule: color-mix(in srgb, var(--mila-white) 22%, transparent);
   --mila-table-selection: var(--mila-selection-ring);
   --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 12.16%, transparent);
@@ -1242,7 +1248,6 @@
   --mila-column-card-bg: color-mix(in srgb, var(--mila-white) 4%, var(--mila-shell-raised-dark));
   --mila-column-card-border: var(--mila-n-700);
   --mila-column-card-text: var(--mila-n-200);
-  --mila-column-shadow: color-mix(in srgb, var(--mila-black) 35%, transparent);
 
   /* --- Board Nodes --- */
   --mila-board-node-label: #f2f2f2;
@@ -2231,7 +2236,7 @@ body {
   inset: 0 auto auto 0;
   transform-origin: top left;
   opacity: 1;
-  filter: drop-shadow(0 1px 2px var(--mila-table-shadow));
+  filter: drop-shadow(0 1px 2px var(--mila-canvas-shadow-color));
 }
 
 .mila-toolbar-drag-preview[data-live][data-drag-lift] {
@@ -2393,8 +2398,6 @@ body {
   box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
-  font-size: var(--mila-text-board-title);
-  line-height: 20px;
   letter-spacing: -0.2px;
   margin: 0 0 calc(1px / var(--mila-interface-scale, 1));
   padding: calc(3px / var(--mila-interface-scale, 1)) calc(3px / var(--mila-interface-scale, 1)) calc(2px / var(--mila-interface-scale, 1));
@@ -2523,19 +2526,66 @@ body {
   min-height: calc(11px / var(--mila-interface-scale));
 }
 
-/* Frame the card surface at its own size and leave existing borders in place. */
-.mila-column-card-content > :first-child:not(.border, .table-card, .mila-column-inset)::after {
+.mila-card-framed {
+  box-shadow: var(--mila-canvas-frame);
+}
+
+.mila-card-raised,
+[data-link-caption-container],
+.mila-image-surface {
+  box-shadow: var(--mila-canvas-elevation);
+}
+
+.mila-column-card-content :is([data-link-caption-container], .mila-image-surface) {
+  box-shadow: none;
+}
+
+.mila-card-inset {
+  border: 1px solid var(--mila-card-bg);
+}
+
+[data-comment-thread].mila-card-inset {
+  --mila-inset-edge: var(--mila-comment-edge);
+}
+
+/* Keep the edge inside the padding box so clipped cards show all four sides. */
+.mila-card-inset::after,
+.mila-column-card-content > :first-child:not(.border, .table-card, .mila-column-inset, .mila-card-inset)::after {
   position: absolute;
   inset: 0;
-  border: 1px solid var(--mila-card-border);
+  border: 1px solid var(--mila-inset-edge);
   border-radius: inherit;
   pointer-events: none;
   content: '';
 }
 
+.mila-icon-title {
+  color: var(--mila-board-node-label);
+  font-size: var(--mila-text-board-title);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.mila-icon-count {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 12px;
+}
+
+.mila-board-node-icon {
+  --icon-size: 72px;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  border-radius: calc(var(--icon-size) * 2 / 9);
+}
+
+.mila-board-node-column-card .mila-board-node-icon {
+  --icon-size: 60px;
+}
+
 .mila-column-inset {
   background-color: var(--mila-column-inner-bg);
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 .mila-board-node-column-card {
@@ -2543,8 +2593,7 @@ body {
 }
 
 .mila-board-node-column-details {
-  padding-top: 8px;
-  padding-bottom: 11px;
+  padding: 8px 0 7px;
 }
 
 .mila-link-entry-row {
@@ -2564,11 +2613,9 @@ body {
 .mila-board-node-column-title,
 .mila-board-node-column-title-input {
   box-sizing: border-box;
-  font-weight: 650;
   letter-spacing: -0.2px;
   width: fit-content;
   max-width: calc(100% - 2px);
-  line-height: 20px;
   margin-top: -5px;
   margin-bottom: calc(3px / var(--mila-interface-scale, 1));
   margin-left: 2px;
@@ -2598,8 +2645,10 @@ body {
   width: 100%;
   padding: 0 24px 4px;
   margin: 0;
-  font-size: 18px;
-  font-weight: 650;
+  color: var(--mila-column-title);
+  font-family: var(--mila-heading-font, Tiempos, Georgia, "Times New Roman", times, serif);
+  font-size: 17px;
+  font-weight: 600;
   line-height: 25px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -2622,14 +2671,13 @@ body {
 }
 
 .mila-column-collapse-button {
-  opacity: 0.65;
+  opacity: 0;
   transition: opacity var(--mila-duration-fast) linear;
   background-color: transparent;
 }
 
 [data-column-render-id]:hover .mila-column-collapse-button,
 [data-column-render-id][data-column-selected='true'] .mila-column-collapse-button,
-[data-column-render-id][data-column-collapsed='true'] .mila-column-collapse-button,
 [data-column-render-id] .mila-column-collapse-button:focus-visible {
   opacity: 1;
 }
@@ -2755,9 +2803,15 @@ body {
 /* A paused line endpoint can be attached at a specific point on the card. */
 .mila-line-attachment-ready { outline: 2px solid var(--mila-c-500); outline-offset: 1px; }
 
+[data-card-surface].mila-card-selected > :is(.mila-card-framed, .mila-card-raised, [data-link-caption-container], .mila-image-surface),
+.table-card-selected {
+  box-shadow: none;
+}
+
 /* One frame for every selected card type: 2px, drawn outside the card edge. */
 .mila-card-selected,
 [data-link-selected='true'] {
+  box-shadow: none;
   outline: 2px solid var(--mila-selection-ring);
   outline-offset: 0;
 }

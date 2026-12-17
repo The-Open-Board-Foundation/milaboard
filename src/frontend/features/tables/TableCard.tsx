@@ -1016,7 +1016,7 @@ export function TableCard({ item, ctx }: CardProps) {
       }}
       data-item-presentation-owner-id={item.id} onFocusCapture={() => {
       if (!readOnly) itemPresentationActions?.setActiveItemPresentation(itemPresentationKey);
-    }} className={`table-card ${frameInset ? 'table-card-column' : ''} ${isSelected ? 'table-card-selected' : ''} ${isSelected && !selectedBounds ? 'mila-card-selected' : ''}`} data-table-owner-id={item.id} style={{ width: displayWidth + 2 * frameInset, minHeight: layoutDimensions.height + 2 * frameInset }}>
+    }} className={`table-card ${frameInset ? 'table-card-column mila-card-inset' : 'mila-card-framed'} ${isSelected ? 'table-card-selected' : ''} ${isSelected && !selectedBounds ? 'mila-card-selected' : ''}`} data-table-owner-id={item.id} style={{ width: displayWidth + 2 * frameInset, minHeight: layoutDimensions.height + 2 * frameInset }}>
       <TableMetadata key={`${item.id}:title`} field="title" searchQuery={searchQuery} item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
         setItemEditing={setItemEditing} updateItemData={updateItemData} onEditingChange={setEditingMetadata}
         onBeginEditReady={onMetadataBeginEditReady} />

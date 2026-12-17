@@ -92,7 +92,6 @@ const getColumnStyle = (width: number, backgroundColorValue: unknown) => {
   const columnStyle: CSSProperties & Record<string, string | number | undefined> = {
     width,
     backgroundColor: backgroundColor || 'var(--mila-column-bg)',
-    boxShadow: `0 1px 2px var(--mila-column-shadow)`,
     ...(backgroundColor ? { '--mila-column-bg': backgroundColor } : {}),
     ...(foregroundColor ? {
       '--mila-column-title': foregroundColor,
@@ -552,7 +551,6 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           itemId={item.id}
           multiline
           className="mila-column-header-title-input bg-transparent outline-none select-text text-center"
-          style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}
           onCommit={title => {
             if (getColumnTitle(item.data.title) === title) return;
             updateItemData(item.id, data => getColumnTitle(data.title) === title ? data : { ...data, title });
@@ -560,7 +558,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           onFinish={() => setEditing(false)}
         />
       ) : (
-        <h3 className="mila-column-header-title select-none text-center" style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}>
+        <h3 className="mila-column-header-title select-none text-center">
           <span ref={titleRef} className={canClickRename ? 'cursor-pointer' : undefined} onClick={onTitleClick}>
             {getColumnTitle(item.data.title)}
           </span>
@@ -682,7 +680,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         data-column-render-id={item.id}
         data-column-selected={isSelected ? 'true' : undefined}
         data-column-collapsed={isCollapsed ? 'true' : undefined}
-        className={`relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
+        className={`mila-card-framed relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
         style={columnStyle}
       >
         {accentColor && (

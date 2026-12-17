@@ -140,7 +140,7 @@ function getCompletedTaskSuggestion(state: { itemId: string; tasks: TodoTask[] |
 }
 
 function getTodoCardClass(dragging: unknown, overDropTarget: unknown, selected: unknown) {
-  const shadow = dragging && overDropTarget ? 'shadow-xl' : selected ? 'mila-card-selected' : 'shadow-sm';
+  const shadow = selected ? 'mila-card-selected' : dragging && overDropTarget ? 'shadow-xl' : '';
   return `relative transition-[border-color,box-shadow] ${shadow}`;
 }
 
@@ -911,7 +911,7 @@ export function TodoCard({ item, ctx }: CardProps) {
     : (todoData.showTitle ? 'px-5.75 pb-4.5' : 'px-5.75 py-4.5');
 
   return (
-    <div ref={todoRootRef} className={`${classes}${ctx.isColumnCard ? ' border border-[var(--mila-card-border)]' : ''}`} data-item-presentation-owner-id={item.id}
+    <div ref={todoRootRef} className={`${classes} ${ctx.isColumnCard ? 'mila-card-inset' : 'mila-card-framed'}`} data-item-presentation-owner-id={item.id}
       onPointerDown={event => {
         if (event.target instanceof Element && !event.target.closest('[data-todo-task-id]')) setActiveTaskId(null);
       }}
