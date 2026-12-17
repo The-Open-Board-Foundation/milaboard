@@ -909,6 +909,11 @@ export function usePointerInteractions({
       return;
     }
 
+    const target = e.target;
+    if (target instanceof Element && (!e.currentTarget.contains(target)
+        || isCanvasNavigationTargetExcluded(target)
+        || target.closest('[data-selectable-text], .pdf-preview-text-layer, audio, video'))) return;
+
     const clearSelection = () => {
       if (selectedItemIds.length > 0) setSelectedItemIds([]);
       setEditingItemId(null);
@@ -923,6 +928,16 @@ export function usePointerInteractions({
     if (!latest.current.canInteract || e.pointerType === 'touch') {
       setSelectionBox(null);
       return;
+    }
+
+    e.preventDefault();
+    const selection = e.currentTarget.ownerDocument.getSelection();
+    const isBoardNode = (node: Node | null) => {
+      const element = node instanceof Element ? node : node?.parentElement;
+      return Boolean(element?.closest('[data-board-surface], [data-card-surface]'));
+    };
+    if (selection && !selection.isCollapsed && isBoardNode(selection.anchorNode) && isBoardNode(selection.focusNode)) {
+      selection.removeAllRanges();
     }
 
     setSelectionBox({ startX: worldX, startY: worldY, endX: worldX, endY: worldY });

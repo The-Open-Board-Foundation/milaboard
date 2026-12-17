@@ -5,6 +5,20 @@
 @source "../../index.html";
 @source "../../src/**/*.{js,jsx,ts,tsx}";
 
+[data-board-surface],
+[data-card-surface] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:is([data-board-surface], [data-card-surface]) :is(
+  [contenteditable="true"], [contenteditable="plaintext-only"],
+  input:not(:disabled), textarea:not(:disabled), [data-selectable-text], .pdf-preview-text-layer
+) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 [data-comment-drop-ready="true"],
 [data-image-replacement-ready="true"] {
   outline: 2px solid var(--mila-accent);

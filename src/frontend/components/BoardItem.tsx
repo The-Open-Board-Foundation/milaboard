@@ -348,6 +348,7 @@ function renderFullItem({
       inert: isPreview || measurementOnly || undefined,
       className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isMixedSelected ? 'mila-card-selected' : ''} ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
       style: getPositionedItemStyle(),
+      'data-card-surface': '',
       'data-board-item-id': isTrashPreview ? undefined : item.id,
       'data-trash-preview-item-id': isTrashPreview ? item.id : undefined,
       tabIndex: isPresentationFocus ? -1 : (canEnterNote && !isEditing) || canSelectFromKeyboard ? 0 : undefined,

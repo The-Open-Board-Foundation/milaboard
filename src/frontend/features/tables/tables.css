@@ -182,6 +182,8 @@
 
 .table-column-labels button,
 .table-row-labels button {
+  -webkit-user-select: none;
+  user-select: none;
   width: 100%;
   height: 100%;
   padding: 0;

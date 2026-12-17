@@ -902,6 +902,7 @@ export default function UnsortedPanel({
               width={itemWidth}
               initialHeight={getItemDimensions(item).height}
               itemProps={{
+                'data-card-surface': '',
                 'data-unsorted-item-id': item?.id,
                 tabIndex: canEnterNote ? 0 : -1,
                 'aria-keyshortcuts': canEnterNote ? 'Enter' : undefined,

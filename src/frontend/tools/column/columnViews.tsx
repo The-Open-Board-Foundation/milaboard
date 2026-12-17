@@ -502,6 +502,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     return (
       <div
         key={card.id}
+        data-card-surface
         data-column-card-id={ctx.isPreview ? undefined : card.id}
         tabIndex={-1}
         data-search-match={isSearchMatch ? '' : undefined}

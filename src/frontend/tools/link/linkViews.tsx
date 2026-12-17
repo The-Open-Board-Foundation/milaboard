@@ -839,7 +839,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
           disabled={isEmptyColumnLink ? !isColumnUrlEditing : isMediaLink && !isEditing}
           readOnly={isLoading}
           aria-busy={isLoading || undefined}
-          className={`mila-link-entry-value bg-transparent outline-none select-text placeholder:text-[var(--mila-card-placeholder)] ${isEmptyColumnLink && !isColumnUrlEditing ? 'pointer-events-none' : ''}`}
+          className={`mila-link-entry-value bg-transparent outline-none placeholder:text-[var(--mila-card-placeholder)] ${isEmptyColumnLink && !isColumnUrlEditing ? 'pointer-events-none' : ''}`}
           style={{ color: 'var(--mila-note-text)' }}
           onFocus={() => {
             skipUrlBlurRef.current = null;
