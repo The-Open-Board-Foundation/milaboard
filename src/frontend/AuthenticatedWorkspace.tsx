@@ -1262,7 +1262,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, []);
   const exportScopeKey = (() => `${itemPresentationActorIdentity || ''}\u0000${coordinatorBoardKey}\u0000${stableBoardId}\u0000${boardNamespace}`)();
   const boardExport = useBoardExport({ getSnapshot: getExportSnapshot, getScope: getExportScope, finishActiveEditor, isCurrent: isExportCurrent, scopeKey: exportScopeKey });
-  const exportAttachmentCount = useMemo(() => collectFileAttachmentIds([...items, ...unsortedItems]).size, [items, unsortedItems]);
   function getTrashAccess() {
     const fileUploadScopeKey = `${authState?.homeBoardId || authState?.email || authState?.username || ''}\u0000${sharedBoardMode ? 'shared' : 'owner'}\u0000${stableBoardId}`;
     const trashIdentity = `${authState?.homeBoardId || authState?.email || authState?.username}:${boardIdentity}`;
@@ -2594,6 +2593,16 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     authState, stableBoardId, sharedBoardMode, maxAttachmentBytes, coordinatorBoard,
     uploadFilesRef, getItemDimensions
   });
+  const exportAttachmentIds = useMemo(() => collectFileAttachmentIds([...items, ...unsortedItems]), [items, unsortedItems]);
+  const exportAttachmentBytes = useMemo(() => {
+    let total = 0;
+    for (const id of exportAttachmentIds) {
+      const size = boardAttachments[id]?.size;
+      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) return undefined;
+      total += size;
+    }
+    return total;
+  }, [boardAttachments, exportAttachmentIds]);
   const filePreviewNavigation = useFilePreviewNavigation({
     authState,
     currentBoardId,
@@ -4988,7 +4997,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return <BoardExportMenu key={boardIdentity} compact={compact} className={compact ? 'mila-compact-export-action' : undefined}
       onExport={boardExport.exportBoard} busy={boardExport.busy} error={boardExport.error}
       onDismissError={boardExport.dismissError} disabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
-      attachmentCount={exportAttachmentCount} />;
+      attachmentCount={exportAttachmentIds.size} attachmentBytes={exportAttachmentBytes} />;
   }
 
   function renderTopBar() {
@@ -5116,7 +5125,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
               onZoomIn={() => zoomByStep(1, items, gridSize)}
               onZoomOut={() => zoomByStep(-1, items, gridSize)}
               onSetZoomPercent={(percent: any) => setZoomPercent(percent, items, gridSize)}
-              onFitContent={() => (viewMode === 'fit' ? toggleFitContent : fitContent)(items, gridSize)}
+              onFitContent={() => fitContent(items, gridSize)}
+              onResetZoom={resetZoomTo100}
               onShare={canShareBoard && !presentationActive ? (event: React.MouseEvent<HTMLButtonElement>) => {
                 sharingTriggerRef.current = event.currentTarget;
                 setSharingModalMode('share');

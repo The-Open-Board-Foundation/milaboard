@@ -32,6 +32,7 @@ export default function BoardHeader({
   onZoomOut,
   onSetZoomPercent,
   onFitContent,
+  onResetZoom,
   onShare,
   exportAction,
   presentationActive = false,
@@ -156,10 +157,15 @@ export default function BoardHeader({
               <Plus size={ICON_SIZE.md} />
             </ContextMenuRow>
           </div>
-          <ContextMenuRow className="mila-board-view-primary mila-board-view-fit" disabled={disabled || !onFitContent} onClick={fitToContent}>
-            {!isFitView && <Maximize size={ICON_SIZE.md} aria-hidden="true" />}
-            {isFitView ? 'Reset to 100%' : 'Scale to fit'}
-          </ContextMenuRow>
+          <div className="mila-board-view-zoom-actions">
+            <ContextMenuRow className="mila-board-view-primary" disabled={disabled || !onResetZoom || (!isFitView && zoomPercent === '100%')} onClick={onResetZoom}>
+              Reset to 100%
+            </ContextMenuRow>
+            <ContextMenuRow className="mila-board-view-primary" disabled={disabled || !onFitContent || isFitView} onClick={fitToContent}>
+              <Maximize size={ICON_SIZE.md} aria-hidden="true" />
+              Scale to fit
+            </ContextMenuRow>
+          </div>
         </section>
         <ContextMenuDivider margin={0} />
         <section className="mila-board-view-section mila-board-view-presentation" aria-label="Presentation mode">

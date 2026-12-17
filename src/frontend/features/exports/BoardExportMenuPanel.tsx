@@ -9,10 +9,17 @@ const LAYOUT_EXPORTS = [
   { label: 'PDF standard', detail: 'Small file size', format: 'layout-pdf', quality: 'normal' },
   { label: 'PDF high quality', detail: 'Large file size', format: 'layout-pdf', quality: 'high' },
   { label: 'PNG image', format: 'layout-png', quality: 'normal' },
-  { label: 'PNG image high quality', format: 'layout-png', quality: 'high' }
+  { label: 'PNG image (high quality)', format: 'layout-png', quality: 'high' }
 ] as const;
 
-export default function BoardExportMenuPanel({ id, onExport, busy = false, error = '', notice = '', onDismissError, disabled = false, attachmentCount = 0, includeSubboards, onIncludeSubboardsChange, triggerRef, anchorRef, onClose }: any) {
+function formatAttachmentSize(bytes: number) {
+  if (bytes >= 1024 ** 3) return `${Math.round(bytes / 1024 ** 3)} GB`;
+  if (bytes >= 1024 ** 2) return `${Math.round(bytes / 1024 ** 2)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
+export default function BoardExportMenuPanel({ id, onExport, busy = false, error = '', notice = '', onDismissError, disabled = false, attachmentCount = 0, attachmentBytes, includeSubboards, onIncludeSubboardsChange, triggerRef, anchorRef, onClose }: any) {
   const menuRef = useRef<any>(null);
   usePopupPosition({ popupRef: menuRef, anchorRef, placement: 'bottom-end', gap: 4 });
 
@@ -61,14 +68,17 @@ export default function BoardExportMenuPanel({ id, onExport, busy = false, error
       </ContextMenuRow>)}
       <ContextMenuDivider margin={4} />
       <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold opacity-70">Convert to a linear document</div>
+      <Checkbox checked={includeSubboards} disabled={disabled || busy} onCheckedChange={onIncludeSubboardsChange}
+        label="Include sub-boards" className="mx-3 my-2" />
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'pdf', includeSubboards }); }}>Text PDF</ContextMenuRow>
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'docx', includeSubboards }); }}>Word document</ContextMenuRow>
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'markdown', includeSubboards }); }}>Markdown</ContextMenuRow>
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'text', includeSubboards }); }}>Plain text</ContextMenuRow>
-      <Checkbox checked={includeSubboards} disabled={disabled || busy} onCheckedChange={onIncludeSubboardsChange}
-        label="Include sub-boards" className="mx-3 my-2" />
       <ContextMenuDivider margin={4} />
-      <ContextMenuRow disabled={disabled || busy || attachmentCount === 0} onClick={() => { void onExport?.({ format: 'attachments' }); }}>Download all images and files</ContextMenuRow>
+      <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold opacity-70">Download all images and files</div>
+      <ContextMenuRow disabled={disabled || busy || attachmentCount === 0} onClick={() => { void onExport?.({ format: 'attachments' }); }}>
+        Generate ZIP file{attachmentCount > 0 && typeof attachmentBytes === 'number' && ` (${formatAttachmentSize(attachmentBytes)})`}
+      </ContextMenuRow>
       {attachmentCount === 0 && <ContextMenuRow disabled>No files found on this board</ContextMenuRow>}
       {notice && <p className="px-4 py-2 text-xs" role="status">{notice}</p>}
       {error && <>

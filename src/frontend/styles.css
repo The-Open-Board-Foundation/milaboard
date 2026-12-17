@@ -2190,9 +2190,14 @@ body {
   font-size: calc(12px * var(--mila-ui-scale));
 }
 
-.mila-board-view-fit.mila-context-menu-row {
-  min-height: calc(30px * var(--mila-ui-scale));
+.mila-board-view-zoom-actions {
+  display: grid;
+  gap: calc(4px * var(--mila-ui-scale));
   margin-top: calc(24px * var(--mila-ui-scale));
+}
+
+.mila-board-view-zoom-actions > .mila-context-menu-row {
+  min-height: calc(30px * var(--mila-ui-scale));
 }
 
 .mila-board-view-presentation {

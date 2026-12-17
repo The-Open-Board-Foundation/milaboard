@@ -8,7 +8,7 @@ const BoardExportMenuPanel = onDemandDialog(
   <span className="sr-only" role="status" aria-live="polite">Loading export options…</span>
 );
 
-export default function BoardExportMenu({ onExport, busy = false, error = '', onDismissError, disabled = false, attachmentCount = 0, className = '', compact = false }: any) {
+export default function BoardExportMenu({ onExport, busy = false, error = '', onDismissError, disabled = false, attachmentCount = 0, attachmentBytes, className = '', compact = false }: any) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLElement>(null);
   const menuId = useId();
@@ -70,6 +70,7 @@ export default function BoardExportMenu({ onExport, busy = false, error = '', on
         onDismissError={onDismissError}
         disabled={disabled}
         attachmentCount={attachmentCount}
+        attachmentBytes={attachmentBytes}
         includeSubboards={includeSubboards}
         onIncludeSubboardsChange={setIncludeSubboards}
         triggerRef={triggerRef}
