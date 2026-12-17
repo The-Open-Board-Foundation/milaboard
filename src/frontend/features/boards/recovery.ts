@@ -208,8 +208,9 @@ const validSavedTodoSharedCloneSources = (value: any) => {
 };
 const validBoard = (value: any) => hasOnlyKeys(value,
   ['baseline', 'desired', 'revision', 'shared', 'stableId', 'requestId', 'payload', 'cloneSources'],
-  ['commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'syncedNoteCopies',
+  ['archiveImportPending', 'commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'syncedNoteCopies',
    'taskAssignmentCloneSources', 'todoSharedCloneSources', 'epoch', 'accessRole', 'remotePayload', 'accessGeneration', 'remoteAccessGeneration', 'rejectedBaseRevision'])
+  && (value.archiveImportPending === undefined || value.archiveImportPending === true)
   && validBoardState(value)
   && validBoardCloneSources(value)
   && validBoardCommentCloneSources(value)
@@ -424,7 +425,8 @@ const isPositionPatchOperation = (operation: any) => operation.type === 'item.pa
   && isObject(operation.changes) && Object.keys(operation.changes).length > 0
   && Object.keys(operation.changes).every((key): boolean => key === 'x' || key === 'y')
   && Object.values<any>(operation.changes).every(Number.isFinite);
-const validFlightBody = (value: any, boards: any) => hasOnlyKeys(value.body, ['mutationId', 'baseRevision', 'boardRevisions', 'operations'])
+const validFlightBody = (value: any, boards: any) => hasOnlyKeys(value.body, ['mutationId', 'baseRevision', 'boardRevisions', 'operations'], ['source'])
+  && (value.body.source === undefined || value.body.source === 'board-archive-import')
   && typeof value.body.mutationId === 'string' && value.body.mutationId.length > 0
   && Number.isSafeInteger(value.body.baseRevision) && value.body.baseRevision >= 0
   && isObject(value.body.boardRevisions) && Object.values<any>(value.body.boardRevisions).every((revision: any) => Number.isSafeInteger(revision) && revision >= 0)
@@ -1061,8 +1063,11 @@ function canReadOlderProtocol(value: any) {
     && value.status === 'saved'
     && value.error === ''
     && value.protocolBlocked !== true
-    && value.flight === null
-    && value.boards.every(([, board]: any) => JSON.stringify(board.baseline) === JSON.stringify(board.desired)
+    && !hasPendingRecoveryEdits(value);
+}
+
+export function hasPendingRecoveryEdits(value: any) {
+  return Boolean(value.flight) || !value.boards.every(([, board]: any) => JSON.stringify(board.baseline) === JSON.stringify(board.desired)
       && Object.keys(board.cloneSources || {}).length === 0
       && Object.keys(board.commentCloneSources || {}).length === 0
       && Object.keys(board.labelCloneSources || {}).length === 0
@@ -1113,6 +1118,8 @@ export const parseRecoveryEnvelope = (raw: any) => {
   if (raw === null || raw === undefined) return { envelope: null, error: null };
   let value;
   try { value = JSON.parse(raw); } catch { return { envelope: null as any, error: 'Saved recovery data is not valid JSON.' }; }
+  // Older saves included the transport cache. Always use the validated body.
+  if (isObject(value?.flight)) delete value.flight.serializedBody;
   const shapeError = validateRecoveryShape(value);
   if (shapeError) return { envelope: null, error: shapeError };
 

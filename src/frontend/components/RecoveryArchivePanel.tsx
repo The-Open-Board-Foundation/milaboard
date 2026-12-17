@@ -247,7 +247,7 @@ const fetchFreshRestoreBoard = async (initialContext: any, expectedScope: any, g
 const getArchiveRecordSummary = (record: any) => {
   const parsed = typeof record.raw === 'string' ? parseRecoveryEnvelope(record.raw) : { envelope: null, error: 'Archive data is missing.' };
   const valid = !parsed.error && Boolean(parsed.envelope);
-  if (!valid) return { valid, details: 'Format could not be verified. You can download this archive.' };
+  if (!valid) return { valid, details: 'Milaboard cannot read this copy. You can download it before you delete it.' };
   const envelope: any = parsed.envelope;
   const boardCount = envelope?.boards?.length || 0;
   return { valid, details: `${boardCount} board${boardCount === 1 ? '' : 's'}${envelope.flight ? '. A save may still be pending.' : ''}` };
@@ -409,7 +409,6 @@ export default function RecoveryArchivePanel({ actorId, showUnavailable = false,
 
   const records = archiveState.actorId === actorId ? archiveState.records : [];
   const loadError = archiveState.actorId === actorId ? archiveState.loadError : '';
-  const hasUnverifiedArchive = records.some(({ valid }: { valid: boolean }) => !valid);
 
   const currentRestoreContext = typeof getRestoreContext === 'function' ? getRestoreContext() : null;
 
@@ -609,7 +608,6 @@ export default function RecoveryArchivePanel({ actorId, showUnavailable = false,
       </div>
       {visibleLoadError && <p role="alert" className="text-xs">{visibleLoadError}</p>}
       {archiveError && <p role="alert" className="text-xs">{archiveError}</p>}
-      {hasUnverifiedArchive && <p className="text-xs">Some archives could not be verified. You can download them.</p>}
       {message && <p role="status" className="text-xs">{message}</p>}
       {records.length > 0 && (
         <div id={reviewId} hidden={!reviewOpen} role="region" aria-label="Archive list" tabIndex={0}
@@ -651,7 +649,7 @@ export default function RecoveryArchivePanel({ actorId, showUnavailable = false,
                       <span className="min-w-0 flex-1">{archiveDate(record.updatedAt)}. {details}</span>
                       {valid && <Button variant="link" size="small" type="button" onClick={() => toggleInspection(record, isInspected)} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</Button>}
                       {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Download copy</Button>}
-                      {valid && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</Button>}
+                      <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</Button>
                     </div>
                     {renderInspection()}
                   </li>

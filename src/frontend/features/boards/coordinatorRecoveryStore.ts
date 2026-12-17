@@ -79,6 +79,13 @@ function createArchiveClient() {
   return { run, close };
 }
 
+export async function pruneRecoveryArchives(actor: string, savedMutations: string[]) {
+  // Use a separate worker so cleanup cannot delay a pending save.
+  const client = createArchiveClient();
+  try { await client.run({ pruneActor: actor, savedMutations }); }
+  finally { client.close(); }
+}
+
 export function createCoordinatorRecoveryWriter({
   actor, storageKey, runtimeId, emit
 }: { actor: string; storageKey: string; runtimeId: string; emit: () => void }) {
@@ -97,7 +104,7 @@ export function createCoordinatorRecoveryWriter({
       const { raw, generation, sessionSaved, unresolved } = pendingArchive;
       pendingArchive = null;
       try {
-        if (!sessionSaved || unresolved) {
+        if (unresolved) {
           const record = { actorId: actor, runtimeId, generation, updatedAt: new Date().toISOString(), raw };
           const listChanged = !recoveryArchiveRecord;
           await archive.run({ record });
@@ -114,9 +121,9 @@ export function createCoordinatorRecoveryWriter({
         if (generation === recoveryArchiveGeneration) recoveryArchiveError = '';
       } catch (cause: any) {
         if (generation === recoveryArchiveGeneration) {
-          recoveryArchiveError = cause?.message || (sessionSaved && !unresolved
+          recoveryArchiveError = cause?.message || (!unresolved
             ? 'The old recovery archive could not be removed.' : 'The browser recovery archive could not be saved.');
-          if (!sessionSaved) {
+          if (!sessionSaved && unresolved) {
             storageWriteWarning = 'Session storage could not keep the latest recovery state, and the browser archive could not be saved. Download a manual recovery copy before you leave.';
           }
         }
@@ -152,9 +159,15 @@ export function createCoordinatorRecoveryWriter({
       durableGeneration = generation;
       storageWriteWarning = '';
     } catch {
-      storageWriteWarning = 'Session storage could not keep the latest recovery state. Pending edits may be lost if you close or reload this tab. Download is manual, and the file may include a save already sent to the server.';
+      if (!unresolved) {
+        durableGeneration = generation;
+        storageWriteWarning = '';
+        try { sessionStorage.removeItem(storageKey); } catch { /* Storage is unavailable. */ }
+      } else {
+        storageWriteWarning = 'Session storage could not keep the latest recovery state. Pending edits may be lost if you close or reload this tab. Download is manual, and the file may include a save already sent to the server.';
+      }
     }
-    if (!sessionSaved || unresolved || recoveryArchiveWrite || recoveryArchiveRecord) {
+    if (unresolved || recoveryArchiveWrite || recoveryArchiveRecord) {
       pendingArchive = { raw, generation, sessionSaved, unresolved };
       recoveryArchiveWrite ??= Promise.resolve().then(drainArchive);
     }

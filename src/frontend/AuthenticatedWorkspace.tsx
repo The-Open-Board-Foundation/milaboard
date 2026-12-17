@@ -5507,6 +5507,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onSaveCanvasSettings={saveCanvasSettings}
           setItems={setAllItems}
           boardArchiveImport={boardArchiveImport}
+          recoveryPanel={<Suspense fallback={null}><RecoveryArchivePanel
+              actorId={homeBoardId || authEmail || ''}
+              showUnavailable={Boolean(operationCoordinator.storageWriteWarning)}
+              archiveError={operationCoordinator.recoveryArchiveError}
+              currentRuntimeId={operationCoordinator.recoveryRuntimeId}
+              getRestoreContext={getRecoveryArchiveRestoreContext}
+            /></Suspense>}
           boardId={boardIdentity}
           isReadOnly={isReadOnly || !boardLoaded}
           onExportJSON={() => boardExport.exportBoard({ format: 'json' })}
@@ -6289,13 +6296,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         />}
 
         {renderSaveRecovery()}
-        <Suspense fallback={null}><RecoveryArchivePanel
-          actorId={homeBoardId || authEmail || ''}
-          showUnavailable={Boolean(operationCoordinator.storageWriteWarning)}
-          archiveError={operationCoordinator.recoveryArchiveError}
-          currentRuntimeId={operationCoordinator.recoveryRuntimeId}
-          getRestoreContext={getRecoveryArchiveRestoreContext}
-        /></Suspense>
         <Suspense fallback={null}><OwnerPreviewFeedbackArchivePanel
           previewActorId={authUserId || ''}
         /></Suspense>

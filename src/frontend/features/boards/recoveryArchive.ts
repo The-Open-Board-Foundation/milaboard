@@ -1,5 +1,5 @@
 import { createDurableDatabase, createStorageSync } from '../../lib/durableClientStorage';
-import { parseRecoveryEnvelope } from './recovery';
+import { hasPendingRecoveryEdits, parseRecoveryEnvelope } from './recovery';
 
 const DATABASE_NAME = 'milaboard-recovery-archive';
 const DATABASE_VERSION = 1;
@@ -57,7 +57,7 @@ export const writeRecoveryArchive = async ({ actorId, runtimeId, generation, raw
   });
 };
 
-/** Delete only the exact record shown to the user. Corrupt or changed records stay. */
+/** Delete only the exact record shown to the user. Changed records stay. */
 export const deleteRecoveryArchive = async (record: any) => {
   if (!record || typeof record.actorId !== 'string' || typeof record.runtimeId !== 'string'
       || !Number.isSafeInteger(record.generation) || typeof record.raw !== 'string') return false;
@@ -102,9 +102,33 @@ export interface RecoveryArchiveRecord {
   raw: string;
 }
 
-export type ArchiveWork = { record: RecoveryArchiveRecord; cleanRaw?: string };
+export type ArchiveWork = { record: RecoveryArchiveRecord; cleanRaw?: string } | { pruneActor: string; savedMutations: string[] };
 
-export async function runRecoveryArchiveWork({ record, cleanRaw }: ArchiveWork) {
+function isObsoleteArchive(raw: string, savedMutations: Set<string>) {
+  if (!raw.trim() || /^\s*(?:null|\{\s*\}|\[\s*\])\s*$/.test(raw)) return true;
+  const { envelope, error } = parseRecoveryEnvelope(raw);
+  // A clean older protocol returns neither an envelope nor an error.
+  // Keep unreadable content for manual download.
+  if (error) return false;
+  if (!envelope || !hasPendingRecoveryEdits(envelope)) return true;
+  const { flight } = envelope;
+  // A later edit may have arrived while this request was in progress.
+  return Boolean(flight && savedMutations.has(flight.body.mutationId)
+    && !flight.deferredPositionFollowup && !flight.cloneManifestPending
+    && envelope.boards.every(([key, board]: any) =>
+      JSON.stringify(board.desired) === JSON.stringify(flight.captured[key] ?? board.baseline)));
+}
+
+export async function runRecoveryArchiveWork(work: ArchiveWork) {
+  if ('pruneActor' in work) {
+    const records = await listRecoveryArchives(work.pruneActor);
+    const savedMutations = new Set(work.savedMutations);
+    for (const record of records) {
+      if (typeof record.raw === 'string' && isObsoleteArchive(record.raw, savedMutations)) await deleteRecoveryArchive(record);
+    }
+    return true;
+  }
+  const { record, cleanRaw } = work;
   if (cleanRaw === undefined) {
     await writeRecoveryArchive(record);
     return true;

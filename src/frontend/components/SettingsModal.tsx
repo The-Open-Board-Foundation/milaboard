@@ -145,6 +145,7 @@ export default function SettingsModal({
   onChangeActiveTab,
   setItems,
   boardArchiveImport,
+  recoveryPanel,
   boardId,
   isReadOnly = false,
   settingsSaveStatus,
@@ -568,6 +569,7 @@ export default function SettingsModal({
                 {activeTab === 'preferences' && <PreferencesTab preferences={preferences} canvasSettings={canvasSettings} updateUserSetting={updateUserSetting} updateCanvasSetting={updateCanvasSetting} />}
                 {activeTab === 'localization' && <LocalizationTab localization={localization} updateLocalization={updateLocalization} />}
                 {activeTab === 'toolbar' && <ToolbarTab visibleToolbarItems={visibleToolbarItems} toggleToolbarItem={toggleToolbarItem} updateToolbarItems={updateToolbarItems} />}
+                {activeTab === 'privacy' && recoveryPanel}
                 {activeTab === 'privacy' && <PrivacyTab handleExportJSON={handleExportJSON} exportBusy={exportBusy} exportDisabled={exportDisabled} exportError={exportError} onDismissExportError={onDismissExportError} fileInputRef={fileInputRef} handleImportJSON={handleImportJSON} isReadOnly={isReadOnly} importBusy={importBusy} importStatus={importStatus} importError={importError} boardId={boardId} clearConfirmBoardId={clearConfirmBoardId} setClearConfirmBoardId={setClearConfirmBoardId} clearBoard={clearBoard} />}
               </div>
             </div>

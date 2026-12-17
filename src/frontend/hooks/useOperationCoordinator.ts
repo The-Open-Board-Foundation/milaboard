@@ -1,6 +1,6 @@
 import { MAX_BOARD_DELTA_REPLACEMENTS, type BoardDeltaMessage } from '../../shared/domain/boardDelta';
 import { createId } from '../../shared/id';
-import { createCoordinatorRecoveryWriter, readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
+import { createCoordinatorRecoveryWriter, pruneRecoveryArchives, readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
 import { createCoordinatorUndoHistory } from '../features/boards/coordinatorUndoHistory';
 import { cloneSourceKey, findClonePlacement, findTodoPlacement } from '../features/boards/coordinatorCloneSources';
 import { collectSyncedNoteChanges, deepEqual, diffBoard, notePlacements, overlay, rebaseItems, stageDisjointNoteEdits } from '../features/boards/coordinatorState';
@@ -415,8 +415,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   };
   for (const [id, board] of boards) refreshDirty(id, board);
   const dirty = () => dirtyBoardIds.size > 0;
-  const hasUnresolvedRecovery = () => dirty() || Boolean(flight) || status !== 'saved' || Boolean(error)
-    || protocolBlocked;
+  const hasUnresolvedRecovery = () => dirty() || Boolean(flight);
   const persist: any = (force = false) => {
     if (!actor || discardingForReload) return;
     if (recoveryInvalid || !storageReadable) return;
@@ -486,7 +485,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const keep = requiredBoardKeys();
     return {
       version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
-      boards: [...boards].filter(([key]) => keep.has(key)), flight, status, error, past, future
+      boards: [...boards].filter(([key]) => keep.has(key)),
+      flight: flight ? { ...flight, serializedBody: undefined } : null, status, error, past, future
     };
   };
   const update = () => { itemRecovery = null; persist(); emit(); };
@@ -4068,6 +4068,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     start() {
       if (!startupHistoryResetActors.has(actor)) {
         startupHistoryResetActors.add(actor);
+        if (actor) void pruneRecoveryArchives(actor, (saved?.past || []).map((entry: any) => entry.mutationId)).catch(() => { /* Retry on the next page load. */ });
         const cleanSavedRecovery = Boolean(saved && status === 'saved' && saved.status === 'saved'
           && saved.error === '' && !flight && !protocolBlocked && !recoveryInvalid
           && storageReadable && !dirty());
