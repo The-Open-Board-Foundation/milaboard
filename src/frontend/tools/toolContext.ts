@@ -176,6 +176,7 @@ export interface ToolContext {
   isUnsorted?: boolean;
   isColumnCard?: boolean;
   isDropTarget?: boolean;
+  columnDropCard?: Pick<ToolItem, 'type' | 'data'> | null;
   columnDropIndex?: number | null;
   draggedTodoTask?: DraggedTodoTask | null;
   draggedColumnCard?: DraggedColumnCard | null;

@@ -1,3 +1,5 @@
+import { getCardSurface } from '../../shared/cards';
+import { getEmptyColumnSlotHeight } from '../../shared/domain/columnCardGeometry';
 import SidebarActionControl from '../../frontend/components/SidebarActionControl';
 import SidebarMoreIcon from '../../frontend/components/SidebarMoreIcon';
 import { DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../shared/domain/containerContent';
@@ -234,6 +236,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   const displayItem = getCollapsedDisplayItem(item, isCollapsed);
   const dimensions = ctx.getItemDimensions?.(displayItem) || getItemDimensions(displayItem);
   const interfaceScale = getPositiveInterfaceScale(ctx.interfaceScale);
+  const attachments = useMemo(() => ctx.attachments instanceof Map ? Object.fromEntries(ctx.attachments) : ctx.attachments, [ctx.attachments]);
   const parentWidthGU = (dimensions.width * interfaceScale + 2) / (10 * interfaceScale);
   const beginPresentationClick = usePresentationClick({
     enabled: ctx.presentationActive && ctx.presentationFocusEnabled,
@@ -494,9 +497,10 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       )
     );
 
+    const surfaceProps = { 'data-card-surface': getCardSurface(card, attachments), 'data-card-placement': 'column' };
     const slot = slotsById.get(card.id);
     if (slot) {
-      return <div key={card.id} aria-hidden="true" className="mila-drag-placeholder shrink-0" style={{ height: slot.height }} inert>
+      return <div key={card.id} {...surfaceProps} aria-hidden="true" className="mila-drag-placeholder shrink-0" style={{ height: slot.height }} inert>
         {renderCardContent(card)}
       </div>;
     }
@@ -507,7 +511,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     return (
       <div
         key={card.id}
-        data-card-surface
+        {...surfaceProps}
         data-column-card-id={ctx.isPreview ? undefined : card.id}
         tabIndex={-1}
         data-search-match={isSearchMatch ? '' : undefined}
@@ -584,6 +588,9 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       data-column-comment-drop-area={item.id}
       className={`ListContainer flex flex-col ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : ''}`}
       style={{
+        height: !layoutCards.length && isDropTarget && ctx.columnDropCard
+          ? getEmptyColumnSlotHeight(ctx.columnDropCard, getColumnCardContentWidth(dimensions.width), interfaceScale, attachments)
+          : undefined,
         backgroundColor: layoutCards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent',
         marginInline: COLUMN_CARD_INSET,
         marginBottom: COLUMN_CARD_INSET,
@@ -667,7 +674,9 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   const renderFocusedCard = () => {
     const focusCard = cards.find((card: ToolItem) => card.id === ctx.presentationFocusCardId);
     if (!focusCard || (ctx.presentationHideComments && focusCard.type === 'comment')) return null;
-    return <div className="relative">{renderCardContent(focusCard)}</div>;
+    return <div className="relative" data-card-placement="column" data-card-surface={getCardSurface(focusCard, attachments)}>
+      {renderCardContent(focusCard)}
+    </div>;
   };
 
   if (ctx.presentationFocusCardId) return renderFocusedCard();
@@ -684,7 +693,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         data-column-render-id={item.id}
         data-column-selected={isSelected ? 'true' : undefined}
         data-column-collapsed={isCollapsed ? 'true' : undefined}
-        className={`mila-card-framed relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'mila-drop-outline' : ''}`}
+        className={`mila-card-face relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'mila-drop-outline' : ''}`}
         style={columnStyle}
       >
         {accentColor && (

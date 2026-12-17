@@ -18,6 +18,8 @@ const validateCommentData = (item: ItemRecord, data: ItemRecord): string | null 
 
 const card = {
   type: 'comment',
+  surface: 'comment',
+  dragShadow: true,
   order: 40,
   domainOrder: 50,
   capabilities: { unsorted: true },

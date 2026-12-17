@@ -33,6 +33,16 @@ export function getColumnRowGeometry(card: ColumnChild, rowWidth: number, interf
     ?? { width: rowWidth, height: saved.height };
 }
 
+export function getEmptyColumnSlotHeight(card: ColumnChild, rowWidth: number, interfaceScale = 1, attachments?: GeometryAttachments) {
+  const size = cardsByType.get(card.type ?? '')?.geometry.emptyColumnSlotHeight;
+  if (size) {
+    const saved = getItemDimensions(card, 120, interfaceScale, attachments);
+    const height = size({ data: card.data ?? {}, saved, rowWidth, interfaceScale, attachments, getColumnSketchDimensions });
+    if (height && Number.isFinite(height) && height > 0) return height;
+  }
+  return getColumnRowGeometry(card, rowWidth, interfaceScale, attachments).height;
+}
+
 /** Offset of a row after the given preceding rows and their gaps. */
 export const getColumnRowOffset = (precedingRowsHeight: number, index: number) =>
   COLUMN_HEADER_HEIGHT + precedingRowsHeight + index * COLUMN_CARD_GAP;

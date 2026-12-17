@@ -40,7 +40,7 @@ interface LinkVideoMediaProps {
   item: ToolItem;
   onResizeStart?: ToolContext['onResizeStart'];
   onResizeReset?: (event: ReactMouseEvent<HTMLElement>) => void;
-  containerAttributes?: HTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>; 'data-link-selected'?: string };
+  containerAttributes?: HTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>; 'data-card-selected'?: string; 'data-card-face'?: string };
   headerStyle?: CSSProperties;
   headerLinkStyle?: CSSProperties;
   captionStyle?: CSSProperties;

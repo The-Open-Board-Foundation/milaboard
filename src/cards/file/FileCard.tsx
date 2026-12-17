@@ -126,7 +126,7 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
     const editing = Boolean(canEdit && isEditing);
     const showDownloadLinks = ctx.showDownloadLinks !== false;
     return (
-      <div className={`relative flex items-center ${row ? `mila-column-inset gap-3 px-4 ${isSelected ? 'mila-card-selected' : ''}` : 'mila-file-icon-card'}`}
+      <div className={`relative flex items-center ${row ? `mila-card-recess gap-3 px-4 ${isSelected ? 'mila-card-selected' : ''}` : 'mila-file-icon-card'}`}
         style={{ ...size, color: 'var(--mila-card-text)' }}
         onDoubleClick={openPreview}
         onContextMenu={event => {

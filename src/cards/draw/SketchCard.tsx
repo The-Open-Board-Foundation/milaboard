@@ -135,7 +135,7 @@ export default function SketchCard({ item, ctx }: CardProps) {
   };
 
   return <div
-    className={`relative ${ctx.isColumnCard ? 'mila-card-inset' : 'mila-card-raised'} ${ctx.isPreview ? 'pointer-events-none' : 'pointer-events-auto'} bg-[var(--mila-card-bg)] text-[var(--mila-card-text)] ${ctx.isSelected ? 'mila-card-selected' : ''}`}
+    className={`relative mila-card-face ${ctx.isPreview ? 'pointer-events-none' : 'pointer-events-auto'} bg-[var(--mila-card-bg)] text-[var(--mila-card-text)] ${ctx.isSelected ? 'mila-card-selected' : ''}`}
     style={columnDimensions
       ? { ...columnDimensions, maxWidth: '100%', paddingBlock: COLUMN_SKETCH_PADDING }
       : { width: dimensions.width, maxWidth: '100%', aspectRatio: `${dimensions.width} / ${dimensions.height}` }}

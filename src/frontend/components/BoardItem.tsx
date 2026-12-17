@@ -1,3 +1,4 @@
+import { cardsByType, getCardSurface } from '../../shared/cards';
 import { preloadNoteRichEditor } from '../features/notes/loadNoteRichEditor';
 import React from 'react';
 import { useLayoutEffect, useRef } from 'react';
@@ -12,7 +13,6 @@ import { getOverviewAppearance } from '../features/canvas/overviewCardAppearance
 
 const isReferenceControlTarget = (target: any) => target instanceof Element
   && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
-const DRAG_SHADOW_CARD_TYPES = new Set<any>(['note', 'todo', 'comment', 'link', 'file', 'table', 'column']);
 
 function ItemToolRender({ tool, item, renderProps }: any) {
   return tool.render(item, renderProps);
@@ -160,6 +160,7 @@ function renderFullItem({
     allowSelectedNoteClick = false,
     measurementOnly = false,
     onSelectOverviewItem,
+    columnDropCard,
     columnDropIndex = null,
     draggedColumnCard,
     draggedTodoTask,
@@ -234,7 +235,7 @@ function renderFullItem({
       const isThreeDimensionalDrag = dragEffects3d && draggedItemCount === 1 && dragMotionMode === '3d';
       return isThreeDimensionalDrag ? 'mila-drag-visual mila-drag-visual-3d' : 'mila-drag-visual ';
     };
-    const dragShadowClass = isBeingDragged && DRAG_SHADOW_CARD_TYPES.has(item.type)
+    const dragShadowClass = isBeingDragged && cardsByType.get(item.type)?.dragShadow
       ? 'mila-drag-preview-shadow'
       : '';
     const tool = toolRegistry[item.type];
@@ -282,6 +283,7 @@ function renderFullItem({
           isSelected: isPreview ? false : isSelected,
           isEditing: isPreview ? false : isEditing,
           allowSelectedNoteClick,
+          columnDropCard,
           columnDropIndex,
           draggedColumnCard,
           draggedTodoTask,
@@ -349,7 +351,8 @@ function renderFullItem({
       inert: isPreview || measurementOnly || undefined,
       className: `${isPresentationFocus ? 'relative block' : 'absolute group'} ${isMixedSelected ? 'mila-card-selected' : ''} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
       style: getPositionedItemStyle(),
-      'data-card-surface': '',
+      'data-card-surface': getCardSurface(item, attachments),
+      'data-card-placement': 'canvas',
       'data-board-item-id': isTrashPreview ? undefined : item.id,
       'data-trash-preview-item-id': isTrashPreview ? item.id : undefined,
       tabIndex: isPresentationFocus ? -1 : (canEnterNote && !isEditing) || canSelectFromKeyboard ? 0 : undefined,

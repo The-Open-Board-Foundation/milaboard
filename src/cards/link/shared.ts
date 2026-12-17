@@ -70,6 +70,8 @@ const validateLinkData = (item: ItemRecord, data: ItemRecord): string | null => 
 
 const card = {
   type: 'link',
+  surface: 'elevated',
+  dragShadow: true,
   order: 20,
   domainOrder: 90,
   capabilities: { readOnlyMenu: true, attachedComments: true, reactions: true, unsorted: true },

@@ -1,3 +1,4 @@
+import { getCardSurface } from '../../shared/cards';
 import { memo, type RefObject } from 'react';
 import { getCardTool, resolveDropSpec, tools, toolbarVariantPreviews } from './registry';
 import type { CardTool, ItemData } from './cardConfiguration';
@@ -6,7 +7,7 @@ import { TOOLBAR_LINE_PREVIEW_SIZE } from './toolbarDragHotspot';
 function renderPreview(id: string, tool: CardTool, dataOverrides: ItemData) {
   const ghostId = `ghost-${id}`;
   const item = { id: ghostId, type: tool.type, x: 0, y: 0, data: { ...tool.getInitialData(), ...dataOverrides } };
-  return <div data-toolbar-preview={id} key={ghostId} className="mila-toolbar-drag-preview">
+  return <div data-toolbar-preview={id} data-card-placement="canvas" data-card-surface={getCardSurface(item)} key={ghostId} className="mila-toolbar-drag-preview">
     {tool.render(item, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}
   </div>;
 }

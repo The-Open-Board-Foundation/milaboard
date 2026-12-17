@@ -666,7 +666,8 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     ref: linkContainerRef,
     tabIndex: canEdit ? -1 : undefined,
     'data-link-caption-container': '',
-    'data-link-selected': isSelected ? 'true' : undefined,
+    'data-card-face': '',
+    'data-card-selected': isSelected ? 'true' : undefined,
     onKeyDown: handleLinkContainerKeyDown,
     onClick: handleLinkContainerClick
   };

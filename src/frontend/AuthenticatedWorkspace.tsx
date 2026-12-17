@@ -4907,6 +4907,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     onDocumentCopied: () => setIsUnsortedOpen(true)
   });
 
+  const columnDropCard = !dropTargetColumnId ? null : activeToolbarDropType
+    ? toolbarDragState?.creation ?? { type: activeToolbarDropType }
+    : draggedColumnCard?.slots[0]?.card ?? allItems.find((item: { id: string }) => draggedIds?.has(item.id));
+
   function getDragVisualPosition() {
     const dragPointerType = dragVisualInput?.pointerType || null;
     const dragMovementX = dragVisualInput
@@ -5864,6 +5868,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 selectedIdSet={selectedIdSet}
                 nestedSelection={nestedSelection}
                 editingItemId={editingItemId}
+                columnDropCard={columnDropCard}
                 dropTargetColumnId={dropTargetColumnId}
                 dropTargetColumnIndex={dropTargetColumnIndex}
                 dropTargetBoardItemId={dropTargetBoardItemId}
@@ -5983,6 +5988,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 onToolDrop={isReadOnly ? undefined : createUnsortedItemFromToolbar}
                 onColumnToolDrop={isReadOnly ? undefined : createUnsortedColumnToolbarItem}
                 onColumnToolHover={setDropTargetColumnId}
+                columnDropCard={columnDropCard}
                 dropTargetColumnId={dropTargetColumnId}
                 dropTargetColumnIndex={dropTargetColumnIndex}
                 onBoardToolbarDrop={isReadOnly ? undefined : handleUnsortedBoardToolbarDrop}

@@ -10,6 +10,9 @@ const validateTableData = (item: ItemRecord, data: ItemRecord): string | null =>
 
 const card = {
   type: 'table',
+  surface: 'framed',
+  dragShadow: true,
+  unsortedFrame: 'card',
   order: 80,
   domainOrder: 120,
   capabilities: { attachedComments: true, reactions: true, unsorted: true },

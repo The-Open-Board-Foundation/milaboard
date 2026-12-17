@@ -1,3 +1,4 @@
+import { cardsByType, getCardSurface } from '../../shared/cards';
 import type { ToolbarDropHover } from '../tools/useToolbarDragEdgeScroll';
 import { preloadNoteRichEditor } from '../features/notes/loadNoteRichEditor';
 import { trackCardPress } from '../features/notes/useSelectedNoteClick';
@@ -217,7 +218,7 @@ function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, e
   return NOT_HANDLED;
 }
 
-function renderUnsortedColumn({ item, isSelected, allowSelectedNoteClick, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, searchContext, attachments, attachmentBasePath, getFileDownloadUrl, onShowCardContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, onCardDragStart, columnDisplay, draggedColumnCard, draggedTodoTask, nestedSelection, setNestedSelection, drawingMode, deleteCompletedTasks = true, doubleClickNotes = true, isSpacePressed, setDrawingMode, boardRef, transform, commentActions, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationActive, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null, columnDropIndex = null, availableWidth }: any, unsortedResizeContext: any) {
+function renderUnsortedColumn({ item, isSelected, allowSelectedNoteClick, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, searchContext, attachments, attachmentBasePath, getFileDownloadUrl, onShowCardContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, onCardDragStart, columnDisplay, draggedColumnCard, draggedTodoTask, nestedSelection, setNestedSelection, drawingMode, deleteCompletedTasks = true, doubleClickNotes = true, isSpacePressed, setDrawingMode, boardRef, transform, commentActions, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationActive, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null, columnDropCard, columnDropIndex = null, availableWidth }: any, unsortedResizeContext: any) {
   const editingCardId = editingItemId && (Array.isArray(item.data?.cards) ? item.data.cards : []).some((card: any) => card.id === editingItemId)
     ? editingItemId
     : null;
@@ -231,6 +232,7 @@ function renderUnsortedColumn({ item, isSelected, allowSelectedNoteClick, childC
     editingCardId,
     setEditingItem: readOnly ? undefined : onSetEditingItem,
     isDropTarget: typeof columnDropIndex === 'number',
+    columnDropCard,
     columnDropIndex,
     dropTargetBoardItemId: toolbarDropTargetItemId,
     setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
@@ -440,6 +442,7 @@ export default function UnsortedPanel({
   onToolDrop,
   onColumnToolDrop,
   onColumnToolHover,
+  columnDropCard,
   dropTargetColumnId,
   dropTargetColumnIndex,
   onBoardToolbarDrop,
@@ -889,7 +892,8 @@ export default function UnsortedPanel({
           className="mila-unsorted-list relative flex min-h-0 flex-1 flex-col overflow-y-auto"
         >
           {visibleItems.map((item: any, index: any) => {
-            const surfaceOwnedByTool = item?.type === 'note' || item?.type === 'column' || item?.type === 'table' || item?.type === 'color';
+            const definition = cardsByType.get(item.type);
+            const surfaceOwnedByTool = definition?.unsortedFrame === 'card';
             const isSelected = selectedIdSet.has(item.id);
             const isMixedSelected = mixedTopIds.has(item.id);
             const columnDrag = getDraggedColumnCard(draggedColumnCard, item.id);
@@ -933,7 +937,9 @@ export default function UnsortedPanel({
               width={itemWidth}
               initialHeight={getItemDimensions(item).height}
               itemProps={{
-                'data-card-surface': '',
+                'data-card-surface': getCardSurface(item, attachments),
+                'data-card-placement': 'unsorted',
+                'data-dark-elevation': definition?.unsortedDarkElevation,
                 'data-unsorted-item-id': item?.id,
                 className: dragSlots?.some((slot: any) => slot.item.id === item.id) ? 'mila-drag-placeholder' : undefined,
                 tabIndex: canEnterNote ? 0 : -1,
@@ -957,11 +963,11 @@ export default function UnsortedPanel({
                 },
                 onContextMenu: (event: any) => { if (!presentationActive) onShowContextMenu?.(event, item, isSelected); }
               }}
-              innerClassName={`${readOnly ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} rounded-ui-sm ${surfaceOwnedByTool ? '' : 'shadow-sm'} ${isMixedSelected ? 'mila-card-selected' : ''} ${isSelected && !['note', 'todo', 'file', 'column', 'table', 'color'].includes(item?.type) ? 'outline outline-2 outline-white shadow-lg' : ''}`}
+              innerClassName={`${readOnly ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} rounded-ui-sm ${surfaceOwnedByTool ? '' : 'shadow-sm'} ${isMixedSelected ? 'mila-card-selected' : ''} ${isSelected && (definition?.unsortedFrame ?? 'panel') === 'panel' ? 'outline outline-2 outline-white shadow-lg' : ''}`}
               innerStyle={surfaceOwnedByTool ? { backgroundColor: 'transparent', borderWidth: 0, borderStyle: 'none', boxShadow: 'none' } : { backgroundColor: 'var(--mila-column-card-bg)', borderColor: 'var(--mila-column-card-border)', borderWidth: 1, borderStyle: 'solid' }}
             >
                 <ItemRenderBoundary resetType={item?.type} resetKey={item?.data}>
-                <UnsortedItemPreview item={item} allowSelectedNoteClick={allowSelectedNoteClick} availableWidth={itemWidth} isSelected={isSelected} childCounts={childCounts} openBoard={openBoard} onBoardReferenceGesture={onBoardReferenceGesture} theme={theme} readOnly={readOnly} editingItemId={editingItemId} onSetEditingItem={onSetEditingItem} onUpdateItemData={onUpdateItemData} onDeleteItem={onDeleteItem} searchContext={searchContext} attachments={attachments} attachmentBasePath={attachmentBasePath} getFileDownloadUrl={getFileDownloadUrl} showDownloadLinks={showDownloadLinks} publicFileDetailNavigation={publicFileDetailNavigation} onShowContextMenu={onShowContextMenu} onShowCardContextMenu={onShowCardContextMenu} onOpenFilePreview={onOpenFilePreview} itemPresentationScope={itemPresentationScope} taskAssignmentCopySource={taskAssignmentCopySource} onCardDragStart={onCardDragStart} columnDisplay={columnDisplay} draggedTodoTask={draggedTodoTask?.containerId === item.id ? draggedTodoTask : null} draggedColumnCard={columnDrag} nestedSelection={nestedSelection} setNestedSelection={setNestedSelection} drawingMode={drawingMode} deleteCompletedTasks={deleteCompletedTasks} doubleClickNotes={doubleClickNotes} isSpacePressed={isSpacePressed} setDrawingMode={setDrawingMode} boardRef={boardRef} transform={transform} commentActions={commentActions} resizeContext={resizeContext} interfaceScale={interfaceScale} use24HourTime={use24HourTime} tableLocale={tableLocale} currencyDefault={currencyDefault} titleTodoLists={titleTodoLists} beginContentInteraction={beginContentInteraction} endContentInteraction={endContentInteraction} presentationActive={presentationActive} presentationFocusEnabled={presentationFocusEnabled} presentationHideComments={presentationHideComments} onFocusPresentationItem={onFocusPresentationItem} toolbarDropTargetItemId={toolbarDropTargetItemId} columnDropIndex={dropTargetColumnId === item.id ? dropTargetColumnIndex : null} />
+                <UnsortedItemPreview item={item} allowSelectedNoteClick={allowSelectedNoteClick} availableWidth={itemWidth} isSelected={isSelected} childCounts={childCounts} openBoard={openBoard} onBoardReferenceGesture={onBoardReferenceGesture} theme={theme} readOnly={readOnly} editingItemId={editingItemId} onSetEditingItem={onSetEditingItem} onUpdateItemData={onUpdateItemData} onDeleteItem={onDeleteItem} searchContext={searchContext} attachments={attachments} attachmentBasePath={attachmentBasePath} getFileDownloadUrl={getFileDownloadUrl} showDownloadLinks={showDownloadLinks} publicFileDetailNavigation={publicFileDetailNavigation} onShowContextMenu={onShowContextMenu} onShowCardContextMenu={onShowCardContextMenu} onOpenFilePreview={onOpenFilePreview} itemPresentationScope={itemPresentationScope} taskAssignmentCopySource={taskAssignmentCopySource} onCardDragStart={onCardDragStart} columnDisplay={columnDisplay} draggedTodoTask={draggedTodoTask?.containerId === item.id ? draggedTodoTask : null} draggedColumnCard={columnDrag} nestedSelection={nestedSelection} setNestedSelection={setNestedSelection} drawingMode={drawingMode} deleteCompletedTasks={deleteCompletedTasks} doubleClickNotes={doubleClickNotes} isSpacePressed={isSpacePressed} setDrawingMode={setDrawingMode} boardRef={boardRef} transform={transform} commentActions={commentActions} resizeContext={resizeContext} interfaceScale={interfaceScale} use24HourTime={use24HourTime} tableLocale={tableLocale} currencyDefault={currencyDefault} titleTodoLists={titleTodoLists} beginContentInteraction={beginContentInteraction} endContentInteraction={endContentInteraction} presentationActive={presentationActive} presentationFocusEnabled={presentationFocusEnabled} presentationHideComments={presentationHideComments} onFocusPresentationItem={onFocusPresentationItem} toolbarDropTargetItemId={toolbarDropTargetItemId} columnDropCard={columnDropCard} columnDropIndex={dropTargetColumnId === item.id ? dropTargetColumnIndex : null} />
               </ItemRenderBoundary>
             </ScaledUnsortedItem>
             );

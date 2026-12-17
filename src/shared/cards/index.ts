@@ -1,4 +1,4 @@
-import type { CardType, SharedCardDefinition } from './types';
+import type { GeometryAttachments, GeometryData, CardType, SharedCardDefinition } from './types';
 
 type CardModule = { default: SharedCardDefinition & { type: CardType } };
 
@@ -27,4 +27,10 @@ for (const card of sharedCards) {
     throw new Error(`Invalid or duplicate shared card: ${card.type}.`);
   }
   cardsByType.set(card.type, card);
+}
+
+export function getCardSurface(card: { type?: string; data?: GeometryData }, attachments?: GeometryAttachments | Map<string, { mimeType?: unknown }>) {
+  const surface = cardsByType.get(card.type ?? '')?.surface;
+  if (typeof surface !== 'function') return surface;
+  return surface(card.data ?? {}, attachments instanceof Map ? Object.fromEntries(attachments) : attachments);
 }

@@ -2292,23 +2292,23 @@ span.todo-checkbox {
   transform: scale(.8);
 }
 
-.mila-drag-placeholder,
-.mila-drag-placeholder * {
+[data-card-placement].mila-drag-placeholder,
+[data-card-placement].mila-drag-placeholder * {
   pointer-events: none;
 }
 
-.mila-drag-placeholder {
+[data-card-placement].mila-drag-placeholder {
   outline: none;
   background: var(--mila-column-inner-bg);
   box-shadow: inset 0 0 0 1px var(--mila-column-card-bg);
 }
 
-.mila-drag-placeholder > * {
+[data-card-placement].mila-drag-placeholder > * {
   opacity: .18;
   filter: grayscale(1);
 }
 
-.dark .mila-drag-placeholder > * {
+.dark [data-card-placement].mila-drag-placeholder > * {
   filter: brightness(0);
 }
 
@@ -2621,31 +2621,39 @@ span.todo-checkbox {
   min-height: calc(11px / var(--mila-interface-scale));
 }
 
-.mila-card-framed {
-  box-shadow: var(--mila-canvas-frame);
+[data-card-surface] {
+  --card-shadow: none;
 }
 
-.mila-card-raised,
-[data-link-caption-container],
-.mila-image-surface {
-  box-shadow: var(--mila-canvas-elevation);
+:is([data-card-placement='canvas'], [data-card-placement='unsorted'])[data-card-surface='framed'] {
+  --card-shadow: var(--mila-canvas-frame);
 }
 
-.mila-column-card-content :is([data-link-caption-container], .mila-image-surface) {
-  box-shadow: none;
+:is([data-card-placement='canvas'], [data-card-placement='unsorted']):is([data-card-surface='raised'], [data-card-surface='elevated'], [data-card-surface='comment']),
+.dark [data-card-placement='unsorted'][data-dark-elevation='true'] {
+  --card-shadow: var(--mila-canvas-elevation);
 }
 
-.mila-card-inset {
+:is(.mila-card-face, [data-card-face]) {
+  box-shadow: var(--card-shadow, var(--mila-canvas-elevation));
+}
+
+[data-card-placement='column'][data-card-surface='icon'] .mila-card-recess,
+[data-card-placement='unsorted'][data-card-surface='icon'] .mila-card-recess {
+  background-color: var(--mila-column-inner-bg);
+  border-radius: 0;
+}
+
+[data-card-placement='column']:is([data-card-surface='framed'], [data-card-surface='raised'], [data-card-surface='comment']) > .mila-column-card-content > .mila-card-face {
   border: 1px solid var(--mila-card-bg);
 }
 
-[data-comment-thread].mila-card-inset {
+[data-card-placement='column'][data-card-surface='comment'] {
   --mila-inset-edge: var(--mila-comment-edge);
 }
 
 /* Keep the edge inside the padding box so clipped cards show all four sides. */
-.mila-card-inset::after,
-.mila-column-card-content > :first-child:not(.border, .table-card, .mila-column-inset, .mila-card-inset)::after {
+[data-card-placement='column']:not([data-card-surface='icon'], [data-card-surface='line']) > .mila-column-card-content > :first-child:not(.border)::after {
   position: absolute;
   inset: 0;
   border: 1px solid var(--mila-inset-edge);
@@ -2697,11 +2705,6 @@ span.todo-checkbox {
 .mila-board-node-column-card .mila-board-node-icon {
   transition: transform 200ms cubic-bezier(.595, .235, .085, 1.245), filter 200ms linear, box-shadow 200ms linear, background-color 200ms linear;
   --icon-size: 60px;
-}
-
-.mila-column-inset {
-  background-color: var(--mila-column-inner-bg);
-  border-radius: 0;
 }
 
 .mila-board-node-column-card {
@@ -2927,14 +2930,17 @@ span.todo-checkbox {
   pointer-events: none;
 }
 
-[data-card-surface].mila-card-selected > :is(.mila-card-framed, .mila-card-raised, [data-link-caption-container], .mila-image-surface),
+[data-card-placement][data-card-surface].mila-card-selected {
+  --card-shadow: none;
+}
+
 .table-card-selected {
   box-shadow: none;
 }
 
 /* One frame for every selected card type: 2px, drawn outside the card edge. */
 .mila-card-selected,
-[data-link-selected='true'] {
+[data-card-selected='true'] {
   box-shadow: none;
   outline: 2px solid var(--mila-selection-ring);
   outline-offset: 0;
@@ -3155,10 +3161,6 @@ span.todo-checkbox {
 
 .dark .mila-unsorted-header {
   box-shadow: inset 0 -1px 0 var(--mila-board-unsorted-border);
-}
-
-.dark .mila-unsorted-panel .mila-note-card-typography.mila-card-framed:not(.mila-card-selected) {
-  box-shadow: var(--mila-canvas-elevation);
 }
 
 .mila-unsorted-header {

@@ -917,7 +917,7 @@ export function TodoCard({ item, ctx }: CardProps) {
   const classes = getTodoCardClass(isBeingDragged, isOverValidDropTarget, isSelected);
 
   return (
-    <div ref={todoRootRef} className={`${classes} ${ctx.isColumnCard ? 'mila-card-inset' : 'mila-card-framed'}`} data-item-presentation-owner-id={item.id}
+    <div ref={todoRootRef} className={`${classes} mila-card-face`} data-item-presentation-owner-id={item.id}
       onPointerDown={event => {
         if (event.target instanceof Element && !event.target.closest('[data-todo-task-id]')) setTargetTaskId(null);
       }}

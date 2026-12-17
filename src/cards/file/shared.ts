@@ -51,12 +51,20 @@ const validateFileData = (item: ItemRecord, data: ItemRecord): string | null => 
 
 const card = {
   type: 'file',
+  surface: (data, attachments) => typeof data.attachmentId === 'string' && isRasterImageMime(attachments?.[data.attachmentId]?.mimeType ?? data.mimeType)
+    ? 'elevated' : 'icon',
+  dragShadow: true,
+  unsortedFrame: 'panelWithCardSelection',
   order: 60,
   domainOrder: 80,
   capabilities: { readOnlyOpen: true, readOnlyMenu: true, attachedComments: true, reactions: true, unsorted: true },
   validateData: validateFileData,
   geometry: {
     column: ({ data, attachments, rowWidth }) => isOrdinaryFile(data, attachments) ? { width: rowWidth, height: FILE_ROW_DIMENSIONS.height } : null,
+    emptyColumnSlotHeight: ({ data, attachments, rowWidth }) => {
+      const ratio = getFileImageFrameRatio(data);
+      return ratio && !isOrdinaryFile(data, attachments) ? rowWidth / ratio : undefined;
+    },
     defaults,
     isOrdinaryFile,
     measure: (data, fallback, _scale, attachments, unsorted) => {

@@ -3,6 +3,7 @@ import type { SharedCardDefinition } from '../../shared/cards/types';
 
 const card = {
   type: 'shortcut',
+  surface: 'icon',
   order: 100,
   domainOrder: 110,
   capabilities: { boardReference: true, readOnlyOpen: true, readOnlyMenu: true },

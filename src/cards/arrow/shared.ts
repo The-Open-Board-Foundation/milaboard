@@ -38,6 +38,7 @@ const validateArrowData = (item: ItemRecord, data: ItemRecord): string | null =>
 
 const card = {
   type: 'arrow',
+  surface: 'line',
   order: 130,
   domainOrder: 10,
   capabilities: { line: true },

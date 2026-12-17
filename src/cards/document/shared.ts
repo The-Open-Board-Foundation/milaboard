@@ -11,6 +11,7 @@ const validateDocumentData = (item: ItemRecord, data: ItemRecord): string | null
 
 const card = {
   type: 'document',
+  surface: 'icon',
   order: 50,
   domainOrder: 70,
   capabilities: { attachedComments: true, reactions: true, gitAttachments: true, unsorted: true },

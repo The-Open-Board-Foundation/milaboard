@@ -115,7 +115,7 @@ function getCaptionTarget(state: LatestState | null) {
 }
 
 function getDocumentCardClass(ctx: CardProps['ctx'], detailView: boolean) {
-  return `mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column mila-column-inset' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${ctx.isSelected ? 'mila-card-selected' : ''}`;
+  return `mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column mila-card-recess' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${ctx.isSelected ? 'mila-card-selected' : ''}`;
 }
 
 function matchesCaptionTarget(state: LatestState | null, target: ScopedTarget): state is LatestState {

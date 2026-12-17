@@ -4,6 +4,8 @@ import type { SharedCardDefinition } from '../../shared/cards/types';
 
 const card = {
   type: 'color',
+  surface: 'swatch',
+  unsortedFrame: 'card',
   order: 70,
   domainOrder: 30,
   capabilities: { attachedComments: true, reactions: true, unsorted: true },

@@ -120,7 +120,7 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
 
   return (
     <div
-      className={`flex select-none ${isColumnCard ? 'mila-column-inset mila-board-node-column-card box-border w-full min-w-0 flex-row items-stretch' : 'flex-col items-center'}`}
+      className={`flex select-none ${isColumnCard ? 'mila-card-recess mila-board-node-column-card box-border w-full min-w-0 flex-row items-stretch' : 'flex-col items-center'}`}
       style={isColumnCard
         ? undefined
         : { width: dimensions.width, padding: '9px 10px 10px' }}

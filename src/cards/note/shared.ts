@@ -32,6 +32,10 @@ const noteDimensions = (data: GeometryData, fallback: { width: number; height: n
 
 const card = {
   type: 'note',
+  surface: 'framed',
+  dragShadow: true,
+  unsortedFrame: 'card',
+  unsortedDarkElevation: true,
   order: 10,
   domainOrder: 100,
   capabilities: { attachedComments: true, reactions: true, gitAttachments: true, unsorted: true },

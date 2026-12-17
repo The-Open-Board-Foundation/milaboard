@@ -44,6 +44,7 @@ const validateDrawingData = (item: ItemRecord, data: ItemRecord): string | null 
 
 const card = {
   type: 'draw',
+  surface: 'raised',
   order: 120,
   domainOrder: 60,
   capabilities: { attachedComments: true },

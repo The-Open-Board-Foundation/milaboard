@@ -359,7 +359,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
         itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
       }
     }}
-      className={`relative box-border overflow-hidden mila-note-card-typography ${isCanvasNote ? 'mila-canvas-note' : ''} ${isColumnNote ? 'mila-card-inset mila-column-note' : transparent ? '' : 'mila-card-framed'} ${isSelected ? 'mila-card-selected' : ''}`}
+      className={`relative box-border overflow-hidden mila-note-card-typography ${isCanvasNote ? 'mila-canvas-note' : ''} ${isColumnNote ? 'mila-card-face mila-column-note' : transparent ? '' : 'mila-card-face'} ${isSelected ? 'mila-card-selected' : ''}`}
       style={style}>
       <NoteCardDecorations accent={accent} background={background} interfaceScale={interfaceScale} showHeightOverflow={showHeightOverflow}
         showOverflowFade={!isEditing && !isUnsorted && hasHeightLimit(item.data.autoHeight, item.data.maxHeightGU)} />

@@ -3,6 +3,7 @@ import type { SharedCardDefinition } from '../../shared/cards/types';
 
 const card = {
   type: 'board',
+  surface: 'icon',
   order: 90,
   domainOrder: 20,
   capabilities: { boardReference: true, readOnlyOpen: true, readOnlyMenu: true, unsorted: true },

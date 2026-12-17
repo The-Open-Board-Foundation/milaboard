@@ -38,7 +38,13 @@ interface ColumnContext {
   getColumnSketchDimensions: typeof import('../domain/columnCardGeometry').getColumnSketchDimensions;
 }
 
+export type CardSurfaceKind = 'framed' | 'raised' | 'elevated' | 'icon' | 'comment' | 'line' | 'swatch';
+
 export interface SharedCardDefinition {
+  surface: CardSurfaceKind | ((data: GeometryData, attachments?: GeometryAttachments) => CardSurfaceKind);
+  dragShadow?: boolean;
+  unsortedFrame?: 'card' | 'panel' | 'panelWithCardSelection';
+  unsortedDarkElevation?: boolean;
   type: string;
   order: number;
   domainOrder?: number;
@@ -49,6 +55,7 @@ export interface SharedCardDefinition {
   acceptsDuplicatePrompt?: boolean;
   geometry: {
     defaults: Dimensions & { widthGU?: number; minHeight?: number };
+    emptyColumnSlotHeight?: (context: ColumnContext) => number | undefined;
     column?: (context: ColumnContext) => import('../domain/columnCardGeometry').ColumnRowGeometry | null;
     isOrdinaryFile?: (data: GeometryData, attachments?: GeometryAttachments) => boolean;
     measure?: (data: GeometryData, fallback: Dimensions, scale: number, attachments?: GeometryAttachments, unsorted?: boolean) => Dimensions | null;

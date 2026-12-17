@@ -303,7 +303,7 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
     finish(active.id);
   };
 
-  return <div ref={cardRef} data-image-replacement-target={item.id} tabIndex={getCardTabIndex(ctx, canEdit)} data-item-presentation-owner-id={item.id} className={`mila-image-surface group/file relative ${ctx.isSelected ? 'mila-card-selected' : ''}`}
+  return <div ref={cardRef} data-image-replacement-target={item.id} tabIndex={getCardTabIndex(ctx, canEdit)} data-item-presentation-owner-id={item.id} className={`mila-card-face group/file relative ${ctx.isSelected ? 'mila-card-selected' : ''}`}
     style={{ width: dimensions.width }} onDoubleClick={onOpenPreview}
     {...replaceDrop.handlers}
     onKeyDown={onCardKeyDown}

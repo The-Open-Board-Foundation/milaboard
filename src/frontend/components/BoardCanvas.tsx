@@ -76,6 +76,7 @@ export default function BoardCanvas({
   nestedSelection,
   columnDisplay,
   editingItemId,
+  columnDropCard,
   dropTargetColumnId,
   dropTargetColumnIndex,
   draggedColumnCard,
@@ -498,6 +499,7 @@ export default function BoardCanvas({
       ...getDropProps()
     });
     const getDropProps = () => ({
+      columnDropCard: isLive && dropTargetColumnId === item.id ? columnDropCard : null,
       columnDropIndex: isLive && dropTargetColumnId === item.id ? dropTargetColumnIndex : null,
       isDropTarget: interactive && (dropTargetColumnId === item.id || dropTargetBoardItemId === item.id),
       dropTargetBoardItemId: interactive && dropTargetColumn?.id === item.id ? dropTargetBoardItemId : null,
@@ -606,7 +608,7 @@ export default function BoardCanvas({
     );
   }, [attachments, attachmentBasePath, beginContentInteraction, boardRef, childCounts, columnDisplay,
     commentActions, currencyDefault, deleteCompletedTasks, doubleClickNotes, dragEffects3d, draggedColumnCard,
-    draggedIds, draggedTodoTask, dragMotionMode, drawingMode, dropTargetBoardItemId, dropTargetColumnId,
+    columnDropCard, draggedIds, draggedTodoTask, dragMotionMode, drawingMode, dropTargetBoardItemId, dropTargetColumnId,
     dropTargetColumnIndex, dropTargetColumn, editingItemId, endContentInteraction, expandedSearchColumns, geometryVersion,
     getEditingCardId, getFileDownloadUrl, getRenderItemDimensions, interfaceScale, isLive, isOverBoardDropTarget, isOverUnsorted, dragOrigins,
     isPreview, itemById, itemPresentationScope, liveDrawingTargetCardKeys, mixedTopIds, nestedSelection, onArrowAnchorStart,

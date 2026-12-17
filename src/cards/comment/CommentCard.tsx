@@ -1607,7 +1607,7 @@ export default function CommentCard({ item, ctx }: CardProps) {
   );
 
   const renderBody = () => collapsed ? renderPin() : renderInlineThread();
-  const threadClassName = () => `relative box-border ${collapsed ? '' : isColumnCard ? 'mila-card-inset' : 'mila-card-raised'} ${isSelected && !collapsed ? 'mila-card-selected' : ''}`;
+  const threadClassName = () => `relative box-border ${collapsed ? '' : 'mila-card-face'} ${isSelected && !collapsed ? 'mila-card-selected' : ''}`;
   return (
     <div data-comment-thread data-comment-thread-id={item.id} data-item-presentation-owner-id={item.id} className={threadClassName()}
       style={getThreadStyle()} onFocusCapture={() => { if (canWrite) itemActions?.setActiveItemPresentation(presentationKey); }}>

@@ -22,6 +22,9 @@ const validateColumnData = (item: ItemRecord, data: ItemRecord, { validateChild 
 
 const card = {
   type: 'column',
+  surface: 'framed',
+  dragShadow: true,
+  unsortedFrame: 'card',
   order: 110,
   domainOrder: 40,
   capabilities: { container: true, attachedComments: true, unsorted: true },
