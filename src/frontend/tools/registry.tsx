@@ -1,29 +1,17 @@
 import { registerBundledCards } from './bundledCardRegistry';
 import { fitResponsiveToolbar, type ToolbarSize } from './responsiveToolbar';
 export type { ResponsiveToolbarEntry } from './responsiveToolbar';
-import { arrowCard } from './arrow/arrowTool';
-import { boardCard, shortcutCard } from './board/boardTool';
-import { columnCard } from './column/columnTool';
-import { commentCard } from './comment/commentTool';
-import { colorCard } from './color/colorTool';
-import { drawCard } from './draw/drawTool';
-import { documentCard } from './document/documentTool';
-import { fileCard } from './file/fileTool';
-import { linkCard } from './link/linkTool';
-import { noteCard } from './note/noteTool';
-import { todoCard } from './todo/todoTool';
-import { tableCard } from './table/tableTool';
+import { sharedCards } from '../../shared/cards';
 import { hasItemCapability } from '../../shared/domain/itemTypes';
 import { validateItemData } from '../../shared/domain/itemValidation';
 import { DEFAULT_TOOLBAR_VISIBLE_ITEMS } from '../../shared/domain/settings';
 import type { CardDefinition, CardMenuDefinition, CardPresentationDefinition, CardSidebarDefinition, CardTool, ItemData, ToolbarDestination } from './cardConfiguration';
 
-// Each card type exports one CardDefinition from its tool file. Everything
-// below is derived from this list.
-const cardDefinitions: CardDefinition[] = [
-  noteCard, linkCard, todoCard, commentCard, documentCard, fileCard, colorCard, tableCard,
-  boardCard, shortcutCard, columnCard, drawCard, arrowCard
-];
+const modules = import.meta.glob<Record<string, unknown>>('./*/*Tool.{ts,tsx}', { eager: true });
+const order = new Map(sharedCards.map((card, index) => [card.type, index]));
+const cardDefinitions = Object.values(modules).flatMap(module => Object.values(module))
+  .filter((value): value is CardDefinition => typeof value === 'object' && value !== null && 'createTool' in value)
+  .sort((a, b) => order.get(a.type)! - order.get(b.type)!);
 
 export const cardSidebars: Record<string, CardSidebarDefinition> = Object.fromEntries(cardDefinitions.map(card => [card.type, card.sidebar]));
 export const cardPresentations: Partial<Record<string, CardPresentationDefinition>> = Object.fromEntries(

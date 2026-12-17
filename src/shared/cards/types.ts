@@ -1,0 +1,62 @@
+export interface CardCapabilities {
+  boardReference?: boolean;
+  readOnlyOpen?: boolean;
+  readOnlyMenu?: boolean;
+  line?: boolean;
+  container?: boolean;
+  unsorted?: boolean;
+  attachedComments?: boolean;
+  reactions?: boolean;
+  gitAttachments?: boolean;
+}
+
+export interface GeometryData { [key: string]: unknown; type?: string; width?: number; height?: number; widthGU?: number; minHeight?: number; minHeightGU?: number; maxHeightGU?: number; autoHeight?: boolean; imageAspectRatio?: number; imageFrameAspectRatio?: number; originalWidth?: number; originalHeight?: number; scaleStrokes?: boolean; collapsed?: boolean; media?: { width?: number; height?: number }; displayMode?: string }
+export type GeometryAttachments = Record<string, { mimeType?: unknown }>;
+export interface CardPlacement {
+  id: string;
+  section: 'cards' | 'more';
+  order: number;
+  defaultVisible?: boolean;
+  keepVisible?: boolean;
+  iconShape?: 'medium' | 'document';
+  moreBefore?: string;
+}
+
+export type ItemRecord = Record<string, unknown>;
+export interface ValidationContext {
+  allowRedactedShortcut: boolean;
+  validateChild: (card: unknown) => string | null;
+}
+
+type Dimensions = { width: number; height: number };
+interface ColumnContext {
+  data: GeometryData;
+  saved: Dimensions;
+  rowWidth: number;
+  interfaceScale: number;
+  attachments?: GeometryAttachments;
+  getColumnSketchDimensions: typeof import('../domain/columnCardGeometry').getColumnSketchDimensions;
+}
+
+export interface SharedCardDefinition {
+  type: string;
+  order: number;
+  domainOrder?: number;
+  capabilities: CardCapabilities;
+  validateData: (item: ItemRecord, data: ItemRecord, context: ValidationContext) => string | null;
+  validationPhase?: 'beforeFields' | 'beforeComments';
+  labelErrorName?: string;
+  acceptsDuplicatePrompt?: boolean;
+  geometry: {
+    defaults: Dimensions & { widthGU?: number; minHeight?: number };
+    column?: (context: ColumnContext) => import('../domain/columnCardGeometry').ColumnRowGeometry | null;
+    isOrdinaryFile?: (data: GeometryData, attachments?: GeometryAttachments) => boolean;
+    measure?: (data: GeometryData, fallback: Dimensions, scale: number, attachments?: GeometryAttachments, unsorted?: boolean) => Dimensions | null;
+  };
+  toolbar: readonly CardPlacement[];
+}
+
+// Card modules extend this interface to preserve literal types without a central list.
+export interface CardModules {}
+export type CardType = keyof CardModules;
+export type ToolbarId = CardModules[CardType]['toolbar'][number]['id'];

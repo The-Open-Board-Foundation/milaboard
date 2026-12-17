@@ -108,31 +108,6 @@ for (const placement of TOOLBAR_PLACEMENTS) {
   }
 }
 
-const registryFile = join(toolsDir, 'registry.tsx');
-const registry = ts.createSourceFile(registryFile, readFileSync(registryFile, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const registered = new Set<string>();
-for (const statement of registry.statements) {
-  collectConstants(statement);
-  if (!ts.isVariableStatement(statement)) continue;
-  for (const declaration of statement.declarationList.declarations) {
-    if (!ts.isIdentifier(declaration.name) || declaration.name.text !== 'cardDefinitions') continue;
-    if (!declaration.initializer || !ts.isArrayLiteralExpression(declaration.initializer)) {
-      problems.push('cardDefinitions must be an array literal.');
-      continue;
-    }
-    for (const entry of declaration.initializer.elements) {
-      if (ts.isIdentifier(entry)) {
-        if (registered.has(entry.text)) problems.push(`${entry.text} is listed more than once in the registry.`);
-        registered.add(entry.text);
-      }
-      else problems.push('cardDefinitions contains an entry that cannot be checked.');
-    }
-  }
-}
-for (const definition of definitions) {
-  if (!registered.has(definition.name)) problems.push(`${definition.name} is not in the registry list.`);
-}
-
 const actionPlacementIds = new Set<string>(BUNDLED_ACTION_PLACEMENTS.map(placement => placement.id));
 for (const [id, plugin] of Object.entries(bundledToolbarActions)) {
   if (!actionPlacementIds.delete(id)) problems.push(`Bundled action "${id}" has no action placement.`);

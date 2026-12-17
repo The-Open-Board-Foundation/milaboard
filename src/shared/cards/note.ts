@@ -1,0 +1,57 @@
+import { normalizeNoteData } from '../domain/noteContent';
+import { validOptionalBoolean, validDimension, validateTextCardStyle } from '../domain/cardValidation';
+import { NOTE_DEFAULT_DIMENSIONS, getNoteHeightConstraints, getNoteWidthFromGridUnits, getSafeItemDimension, positiveDimension } from '../domain/cardDimensions';
+import type { GeometryData, ItemRecord, SharedCardDefinition } from './types';
+
+const validateNoteData = (item: ItemRecord, data: ItemRecord): string | null => {
+  const normalized = normalizeNoteData(data);
+  if (!normalized) return `Note ${item.id || ''} has invalid content.`;
+  if (!validDimension(data, 'minHeight')) return `Note ${item.id || ''} has invalid minHeight.`;
+  if (data.widthGU !== undefined && !validDimension(data, 'widthGU')) return `Note ${item.id || ''} has invalid widthGU.`;
+  if (!validOptionalBoolean(data, 'autoHeight')) return `Note ${item.id || ''} has invalid autoHeight.`;
+  for (const field of ['minHeightGU', 'maxHeightGU']) {
+    if (data[field] !== undefined && !validDimension(data, field)) return `Note ${item.id || ''} has invalid ${field}.`;
+  }
+  return validateTextCardStyle(item, data, 'Note');
+};
+
+const noteDimensions = (data: GeometryData, fallback: { width: number; height: number }, interfaceScale: number) => {
+  const hasGridWidth = positiveDimension(data.widthGU);
+  if (!hasGridWidth && data.autoHeight !== false) return null;
+  const width = hasGridWidth
+    ? getNoteWidthFromGridUnits(data.widthGU, interfaceScale)
+    : getSafeItemDimension(data.width, fallback.width);
+  let height = getSafeItemDimension(data.height, fallback.height);
+  if (data.autoHeight === false) {
+    const constraints = getNoteHeightConstraints(data);
+    if (constraints.minHeight !== undefined) height = Math.max(height, constraints.minHeight);
+    if (constraints.maxHeight !== undefined) height = Math.min(height, constraints.maxHeight);
+  }
+  return { width: Math.max(2.01, width), height };
+};
+
+const card = {
+  type: 'note',
+  order: 10,
+  domainOrder: 100,
+  capabilities: { attachedComments: true, reactions: true, gitAttachments: true, unsorted: true },
+  labelErrorName: 'Note',
+  validateData: validateNoteData,
+  validationPhase: 'beforeComments',
+  acceptsDuplicatePrompt: true,
+  geometry: {
+    column: ({ rowWidth, saved }) => ({ width: rowWidth, height: Math.max(72, saved.height) }),
+    defaults: NOTE_DEFAULT_DIMENSIONS,
+    measure: noteDimensions
+  },
+  toolbar: [
+    { id: 'note', section: 'cards', order: 10, iconShape: 'medium' },
+    { id: 'heading', section: 'more', order: 150, iconShape: 'medium' }
+  ]
+} as const satisfies SharedCardDefinition;
+
+declare module './types' {
+  interface CardModules { note: typeof card }
+}
+
+export default card;

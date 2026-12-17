@@ -1,3 +1,5 @@
+import { isValidBoardCoverImageUrl } from './boardCover';
+export { MAX_BOARD_COVER_IMAGE_URL_LENGTH, isValidBoardCoverImageUrl } from './boardCover';
 import { getDefaultItemDimensions } from './itemGeometry';
 import { BOARD_TITLE_COLOR_VALUES } from './labelColor';
 
@@ -44,20 +46,6 @@ export const createBoardData = (): { label: string; color: string; icon: string;
 export const createColumnData = () => ({
   title: '', cards: [], collapsed: false, ...getDefaultItemDimensions('column')
 });
-
-export const MAX_BOARD_COVER_IMAGE_URL_LENGTH = 2048;
-
-export const isValidBoardCoverImageUrl = (value: unknown): value is string => {
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  if (!trimmed || trimmed.length > MAX_BOARD_COVER_IMAGE_URL_LENGTH) return false;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
 
 export const resolveBoardCoverImageUrl = (
   data: { coverAttachmentId?: unknown; coverImage?: unknown } | null | undefined,

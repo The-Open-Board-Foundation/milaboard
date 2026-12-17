@@ -1,51 +1,21 @@
-export const ITEM_TYPES = Object.freeze({
-  ARROW: 'arrow',
-  BOARD: 'board',
-  COLOR: 'color',
-  COLUMN: 'column',
-  COMMENT: 'comment',
-  DRAW: 'draw',
-  DOCUMENT: 'document',
-  FILE: 'file',
-  LINK: 'link',
-  NOTE: 'note',
-  SHORTCUT: 'shortcut',
-  TABLE: 'table',
-  TODO: 'todo'
-});
+import { sharedCards } from '../cards';
+import type { CardCapabilities, CardType } from '../cards/types';
+export type { CardCapabilities } from '../cards/types';
 
+export type BoardItemType = CardType;
+type ItemTypes = { readonly [T in CardType as Uppercase<T>]: T };
+
+// The public type list predates the frontend tool order.
+const domainCards = [...sharedCards].sort((a, b) => (a.domainOrder ?? Infinity) - (b.domainOrder ?? Infinity));
+
+export const ITEM_TYPES = Object.freeze(Object.fromEntries(
+  domainCards.map(({ type }) => [type.toUpperCase(), type])
+)) as ItemTypes;
 export const BOARD_ITEM_TYPES = Object.freeze(Object.values(ITEM_TYPES));
 export const BOARD_ITEM_TYPE_SET = new Set<unknown>(BOARD_ITEM_TYPES);
-
-export type BoardItemType = typeof BOARD_ITEM_TYPES[number];
-
-export interface CardCapabilities {
-  boardReference?: boolean;
-  readOnlyOpen?: boolean;
-  readOnlyMenu?: boolean;
-  line?: boolean;
-  container?: boolean;
-  unsorted?: boolean;
-  attachedComments?: boolean;
-  reactions?: boolean;
-  gitAttachments?: boolean;
-}
-
-export const ITEM_CAPABILITIES: Readonly<Record<BoardItemType, CardCapabilities>> = {
-  arrow: { line: true },
-  board: { boardReference: true, readOnlyOpen: true, readOnlyMenu: true, unsorted: true },
-  color: { attachedComments: true, reactions: true, unsorted: true },
-  column: { container: true, attachedComments: true, unsorted: true },
-  comment: { unsorted: true },
-  draw: { attachedComments: true },
-  document: { attachedComments: true, reactions: true, gitAttachments: true, unsorted: true },
-  file: { readOnlyOpen: true, readOnlyMenu: true, attachedComments: true, reactions: true, unsorted: true },
-  link: { readOnlyMenu: true, attachedComments: true, reactions: true, unsorted: true },
-  note: { attachedComments: true, reactions: true, gitAttachments: true, unsorted: true },
-  shortcut: { boardReference: true, readOnlyOpen: true, readOnlyMenu: true },
-  table: { attachedComments: true, reactions: true, unsorted: true },
-  todo: { attachedComments: true, reactions: true, gitAttachments: true, unsorted: true }
-};
+export const ITEM_CAPABILITIES = Object.fromEntries(
+  domainCards.map(card => [card.type, card.capabilities])
+) as Readonly<Record<BoardItemType, CardCapabilities>>;
 
 const itemType = (value: unknown) => (
   typeof value === 'string' ? value : value !== null && typeof value === 'object' && 'type' in value ? value.type : undefined
