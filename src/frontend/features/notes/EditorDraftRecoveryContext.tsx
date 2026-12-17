@@ -65,8 +65,9 @@ function persistEditorDraft(actor: any, record: any) {
     if (!validRecord(stored)) throw new Error('Invalid draft record.');
     const key = recordKey(stored);
     if (readSessionStorage(key) !== null) continue;
-    writeSessionStorage(key, JSON.stringify(stored));
-    return;
+    const raw = JSON.stringify(stored);
+    if (!writeSessionStorage(key, raw)) throw new Error('Editor draft storage is unavailable.');
+    return { key, raw };
   }
   throw new Error('Could not allocate a unique editor draft key.');
 }
@@ -587,20 +588,21 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
     if (!actor || !record?.boardScope || !record?.itemId) {
       setWriteError('A composing editor draft could not be stored because its account scope is unavailable.');
       refresh();
-      return false;
+      return null;
     }
     try {
-      persistEditorDraft(actor, record);
+      const stored = persistEditorDraft(actor, record);
       refresh();
-      return true;
+      return stored;
     } catch {
-      const next = [...(volatileDraftsByActor.get(actor) || []), createVolatileEditorDraft(actor, record)];
+      const draft = createVolatileEditorDraft(actor, record);
+      const next = [...(volatileDraftsByActor.get(actor) || []), draft];
       volatileDraftsByActor.set(actor, next);
       protectVolatileDrafts();
       setVolatileDrafts(next);
       setWriteError('A composing editor draft could not be stored in this tab. It was not sent to the server.');
       refresh();
-      return false;
+      return { key: draft.key, raw: null };
     }
   }, [actor, refresh]);
 
@@ -905,7 +907,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         refresh();
         return false;
       }
-      removeSessionStorage(key);
+      if (!removeSessionStorage(key)) throw new Error('Editor draft storage is unavailable.');
       refresh();
       return true;
     } catch {

@@ -23,6 +23,7 @@ interface DocumentEditorProps {
   onUpdateData?: (patch: ItemData) => void;
   onClose?: () => void;
   scopeKey?: string;
+  recoveryKey?: string;
   status?: string;
   error?: string;
   onRetry?: () => void;
@@ -52,7 +53,7 @@ function trapDocumentFocus(event: KeyboardEvent<HTMLDivElement>, dialog: HTMLEle
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 
-export default function DocumentEditor({ item, readOnly = false, onUpdateData, onClose, scopeKey = '', status = 'open', error = '', onRetry, returnFocusRef }: DocumentEditorProps) {
+export default function DocumentEditor({ item, readOnly = false, onUpdateData, onClose, scopeKey = '', recoveryKey, status = 'open', error = '', onRetry, returnFocusRef }: DocumentEditorProps) {
   const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor } = useNoteEditing();
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -122,8 +123,8 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
           <NoteFormattingToolbar editor={activeEditor} mode="note" portalZIndex={110} shortcutPriority />
         </aside>}
         <div className="mila-document-editor-page">
-          <NoteRichEditor mode="note" key={editorKey} itemPresentationKey={editorKey}
-            data={{ content }} editable={canEdit} onChange={updateBody} onFinish={() => {}} placeholder="Start writing…" />
+          <NoteRichEditor mode="note" key={editorKey} itemPresentationKey={editorKey} recoveryPresentationKey={recoveryKey}
+            data={{ content }} recoverySourceData={data} editable={canEdit} onChange={updateBody} onFinish={() => {}} placeholder="Start writing…" />
         </div>
       </div>
     );

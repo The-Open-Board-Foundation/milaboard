@@ -5220,9 +5220,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, [filePreviewNavigation.isOpen, handleUnauthorized, operationCoordinator, refreshBoard, setAllItems]);
 
   function renderDocumentEditor() {
+    const document = filePreviewNavigation.document;
+    const containerId = filePreviewNavigation.containerId;
+    const recoveryKey = document && (containerId
+      ? nestedItemPresentationKey(boardIdentity, containerId, document.id)
+      : itemPresentationKey(boardIdentity, document.id));
     return (
       filePreviewNavigation.isOpen && filePreviewNavigation.isDocument && <DocumentEditor
-              item={filePreviewNavigation.document}
+              item={document}
+              recoveryKey={recoveryKey || undefined}
               readOnly={isReadOnly}
               onUpdateData={(dataPatch: any) => updateDocumentData(filePreviewNavigation.document?.id, dataPatch)}
               onClose={() => {
