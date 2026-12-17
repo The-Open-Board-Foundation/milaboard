@@ -48,7 +48,12 @@ const TaskListTitleEditor: import('react').ForwardRefExoticComponent<TaskListTit
         onKeyDown={event => {
           event.stopPropagation();
           const composing = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
-          if (event.key === 'Enter' && !event.shiftKey && !readOnly && !composing) {
+          if (readOnly || composing) return;
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+          if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
             onEnter?.();
           }

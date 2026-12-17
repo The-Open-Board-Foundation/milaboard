@@ -1,7 +1,7 @@
 import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
 import { useLinkLabelContext } from '../labels/LabelContext';
 import { getCardTextSearchQuery } from '../search/canvasSearchQuery';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getAvailableWidth, getInterfaceScale, getUpdateItemData } from '../../tools/toolContext';
 import { COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU, createColorSwatchCaption, getColorSwatchDisplayValue, getColorSwatchHex, normalizeColorSwatchColor, parseColorSwatchValue } from '../../../shared/domain/colorSwatch';
@@ -65,15 +65,6 @@ const getSwatchRender = (renderColor: any, globalPreview: any, data: ItemData) =
   displayValue: getColorSwatchDisplayValue(renderColor) || '',
   contrastColor: getContrastColor(parseColorSwatchValue(renderColor, 'RGB'))
 });
-
-const handleValueEditorKey = (event: KeyboardEvent<HTMLInputElement>, cancelValueRef: { current: boolean }) => {
-  if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    cancelValueRef.current = true;
-    event.currentTarget.blur();
-  }
-};
 
 const hasSwatchShadow = (ctx: CardProps['ctx']) => ctx.isUnsorted
   || (!ctx.isColumnCard && !ctx.isPreview && !ctx.presentationActive && !ctx.isBeingDragged);
@@ -173,10 +164,11 @@ export default function ColorSwatchCard({ item, ctx }: CardProps) {
   const [pickerPreview, setPickerPreview] = useState<SwatchColor | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const cancelValueRef = useRef(false);
+  const valueLabelRef = useRef<HTMLButtonElement>(null);
   const valueInputRef = useRef<HTMLInputElement | null>(null);
   const pickerInputRef = useRef<HTMLInputElement | null>(null);
   const pickerPreviewRef = useRef<SwatchColor | null>(null);
-  const readOnly = Boolean(ctx.readOnly);
+  const readOnly = Boolean(ctx.readOnly || ctx.isPreview || ctx.isTrashPreview || data.locked);
   const updateItemData = getUpdateItemData(ctx);
   const { renderCaption, hex, displayValue, contrastColor } = getSwatchRender(pickerPreview || globalPreview || color, globalPreview, data);
   const valueVisible = data.showColorValue !== false && Number(data.width) >= 15;
@@ -274,21 +266,22 @@ export default function ColorSwatchCard({ item, ctx }: CardProps) {
         style={mediaStyle}
         onDoubleClick={openPicker}
       >
-        {valueLabelVisible && (
-          <span
-            className="color-swatch-card__value"
+        {valueLabelVisible && (readOnly ? (
+          <span className="color-swatch-card__value" style={{ color: contrastColor }}>{displayValue}</span>
+        ) : (
+          <button type="button" ref={valueLabelRef} aria-label={`Edit color value, ${displayValue}`}
+            className="color-swatch-card__value cursor-text border-0 bg-transparent p-0 text-left"
+            style={{ color: contrastColor }}
+            onPointerDown={stopPointer}
             onClick={event => {
-              if (readOnly) return;
               event.stopPropagation();
               setDraftValue(displayValue);
               setEditingValue(true);
             }}
-            onDoubleClick={event => event.stopPropagation()}
-            style={{ position: 'absolute', top: 20, left: 24, color: contrastColor, fontSize: 14, lineHeight: 1.25, fontWeight: 600, userSelect: 'none', cursor: readOnly ? 'default' : 'text' }}
-          >
+            onDoubleClick={stopPointer}>
             {displayValue}
-          </span>
-        )}
+          </button>
+        ))}
         {valueEditorVisible && (
           <input
             ref={valueInputRef}
@@ -298,11 +291,19 @@ export default function ColorSwatchCard({ item, ctx }: CardProps) {
             onPointerDown={stopPointer}
             onChange={event => setDraftValue(event.target.value)}
             onBlur={commitValue}
-            onKeyDown={event => handleValueEditorKey(event, cancelValueRef)}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+              if (event.key !== 'Enter' && event.key !== 'Escape') return;
+              event.preventDefault();
+              event.stopPropagation();
+              cancelValueRef.current = event.key === 'Escape';
+              event.currentTarget.blur();
+              requestAnimationFrame(() => valueLabelRef.current?.focus({ preventScroll: true }));
+            }}
             style={{ position: 'absolute', top: 20, left: 24, width: 'calc(100% - 48px)', padding: 0, border: 0, outline: 0, background: 'transparent', color: contrastColor, fontSize: 14, lineHeight: 1.25, fontWeight: 600, fontFamily: 'inherit' }}
           />
         )}
-        <input
+        {!readOnly && <input
           ref={pickerInputRef}
           aria-label="Choose color"
           type="color"
@@ -312,7 +313,7 @@ export default function ColorSwatchCard({ item, ctx }: CardProps) {
           onBlur={commitPickerPreview}
           tabIndex={-1}
           style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none', top: 0, left: 0 }}
-        />
+        />}
       </div>
       {captionVisible && (
         <SwatchCaption

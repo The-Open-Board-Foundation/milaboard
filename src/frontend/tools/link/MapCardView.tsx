@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ExternalLink, MapPin } from 'lucide-react';
 import { Button, Input } from '@the-open-board-foundation/milaboard-design/react';
-import { getMapSearchUrl, isValidMapLocation, MAX_MAP_LOCATION_LENGTH } from '../../../shared/domain/linkContent';
+import { getMapSearchUrl, isValidMapLocation } from '../../../shared/domain/linkContent';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { ICON_SIZE } from '../../lib/uiScale';
 import type { CardProps } from '../cardConfiguration';
@@ -11,6 +11,7 @@ import { LinkCardView } from './linkViews';
 import { ResizeGrabber } from '../shared';
 import AttachedComments from '../../features/comments/AttachedComments';
 
+const MAX_MAP_INPUT_LENGTH = 2048;
 const COLUMN_MAP_PROMPT = 'Paste a link from Google Maps';
 
 function getLocationFromInput(input: string) {
@@ -52,10 +53,9 @@ function MapLocationEditor({ item, ctx, compact = false, onCancel }: CardProps &
     onSubmit={async event => {
       event.preventDefault();
       event.stopPropagation();
-      const value = compact ? getLocationFromInput(location) : location.trim();
+      const value = getLocationFromInput(location);
       if (!isValidMapLocation(value) || !value) {
-        setError(compact ? 'Enter a place, address, coordinates, or a full Maps link with a location.'
-          : 'Enter a place, address, or coordinates.');
+        setError('Enter a place, address, coordinates, or a full Maps link with a location.');
         return;
       }
       if (saving) return;
@@ -80,13 +80,13 @@ function MapLocationEditor({ item, ctx, compact = false, onCancel }: CardProps &
       <input className="mila-link-entry-value bg-transparent outline-none placeholder:text-[var(--mila-card-placeholder)]"
         aria-label="Map location" aria-describedby={error ? `map-location-error-${item.id}` : undefined}
         value={location} onChange={event => { setLocation(event.currentTarget.value); setError(''); }}
-        placeholder={COLUMN_MAP_PROMPT} maxLength={2048} autoFocus={ctx.isEditing} readOnly={saving} />
+        placeholder={COLUMN_MAP_PROMPT} maxLength={MAX_MAP_INPUT_LENGTH} autoFocus={ctx.isEditing} readOnly={saving} />
       {error && <span id={`map-location-error-${item.id}`} role="alert" className="absolute left-4 top-full z-raised mt-1 text-xs text-danger-text">{error}</span>}
     </> : <>
       <label className="grid gap-1 text-sm font-medium">
         Map location
         <Input value={location} onChange={event => setLocation(event.currentTarget.value)}
-          placeholder="Place, address, or coordinates" maxLength={MAX_MAP_LOCATION_LENGTH} autoFocus disabled={saving} />
+          placeholder="Place, address, coordinates, or Maps link" maxLength={MAX_MAP_INPUT_LENGTH} autoFocus disabled={saving} />
       </label>
       {error && <span role="alert" className="text-xs text-danger-text">{error}</span>}
       <div className="flex justify-end gap-2">

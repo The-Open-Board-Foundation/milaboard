@@ -16,3 +16,14 @@
 .color-swatch-column-slot .color-swatch-card__caption :is(.note-rich-content, .note-rich-editor) p {
   min-height: 20px;
 }
+
+.color-swatch-card__value {
+  position: absolute;
+  top: 20px;
+  inset-inline: 24px;
+  font-size: 14px;
+  line-height: 1.25;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
