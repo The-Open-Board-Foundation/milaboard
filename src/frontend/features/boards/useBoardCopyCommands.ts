@@ -163,6 +163,12 @@ function shouldPromptForSyncedCopy(entries: any[], forceSync: boolean, enabled: 
   return !forceSync && enabled === true && entries.length === 1 && isNoteType(entries[0].item?.type);
 }
 
+function markPendingSyncCopy(copy: any, source: any, sourceBoardId: string) {
+  return { ...copy, data: { ...copy.data, syncDuplicatePrompt: {
+    state: 'pending', sourceBoardId, sourceItemId: source.id
+  } } };
+}
+
 function selectedDuplicateEntries(before: any) {
   if (before.nestedSelection) return topItemsWithNested(getAllItems(before), before.nestedSelection);
   return getAllItems(before).filter((item: any) => before.selectedItemIds.includes(item.id))
@@ -1300,10 +1306,8 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     if (hasRedactedShortcut(sourceEntries.map((entry: any) => entry.item))) throw new Error('This shortcut target is hidden. It cannot be copied.');
     const eligibleSyncPrompt = shouldPromptForSyncedCopy(sourceEntries, forceSync, syncDuplicateNotes);
     if (eligibleSyncPrompt && getPendingSyncPrompts(current).length > 0) throw new Error('Finish the open sync prompt before duplicating another item.');
-    const addSyncPromptMarker = (copy: any, source: any) => eligibleSyncPrompt && isNoteType(source?.type)
-      ? { ...copy, data: { ...copy.data, syncDuplicatePrompt: {
-        state: 'pending', sourceBoardId: current.stableBoardId, sourceItemId: source.id
-      } } }
+    const addSyncPromptMarker = (copy: any, source: any) => eligibleSyncPrompt
+      ? markPendingSyncCopy(copy, source, current.stableBoardId)
       : copy;
     const duplicateNested = () => {
       if (forceSync && sourceEntries.length !== 1) throw new Error('Select one item to make a synced copy.');
@@ -1708,7 +1712,16 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         return { sources, copies };
       }
 
-      const { sources, copies } = clonePasteItems();
+      const { sources, copies: cloned } = clonePasteItems();
+      const source = packet.entries[0].item;
+      const canPrompt = (targetColumnId || explicitUnsorted)
+        && shouldPromptForSyncedCopy(packet.entries, false, syncDuplicateNotes)
+        && packet.source.boardKey === current.boardKey && packet.source.ownerUserId === current.ownerUserId
+        && packet.source.stableBoardId === current.stableBoardId && packet.source.namespace === current.namespace;
+      const liveSource = canPrompt ? findNotePlacement(getAllItems(current), source.id)?.item : null;
+      const copies = liveSource && liveSource.type === source.type
+        && liveSource.data?.syncDuplicatePrompt?.state !== 'pending' && same(liveSource.data, source.data)
+        ? [markPendingSyncCopy(cloned[0], source, current.stableBoardId)] : cloned;
       function getBoardCommentAndMentionSources() {
         const clonePairs = pairBoardCards(sources, copies);
         if (clonePairs.some(([source]) => !packet.boardSources?.[source.id])) throw new Error('A copied board is missing its source. Copy it again before pasting.');
@@ -1856,7 +1869,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     }
 
     pasteCopies();
-  }, [clipboardRef, closeContextMenu, commentMoveIsSafe, getItemDimensions, makeClipboard, operationCoordinator, readOnly, setAllItems, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, snapshot]);
+  }, [clipboardRef, closeContextMenu, commentMoveIsSafe, getItemDimensions, makeClipboard, operationCoordinator, readOnly, setAllItems, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, snapshot, syncDuplicateNotes]);
 
   const run = useCallback((promise: any) => Promise.resolve(promise).catch(fail), [fail]);
   return {
