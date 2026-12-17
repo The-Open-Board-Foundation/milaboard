@@ -67,15 +67,18 @@ const getArrowFocusCenter = (item: any, allItems: any, gridSize: any, revealColu
   return bounds ? { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 } : null;
 };
 
-const focusColumnCard = (itemId: any, boardRef: any, setTransform: any) => {
-  const card = [...document.querySelectorAll('[data-column-card-id]')]
-    .find(element => element.getAttribute('data-column-card-id') === itemId);
+const focusCanvasCard = (itemId: string, attribute: 'data-board-item-id' | 'data-column-card-id', boardRef: any) => {
+  const board: HTMLElement | null = boardRef.current;
+  const card = board?.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(itemId)}"]`);
+  if (!card || card.closest('[inert]')) return null;
+  if (!card.hasAttribute('tabindex')) card.tabIndex = -1;
+  card.focus({ preventScroll: true });
+  return card;
+};
+
+const centerColumnCard = (card: HTMLElement | null, boardRef: any, setTransform: any) => {
   const viewport = boardRef.current?.getBoundingClientRect();
   const cardRect = card?.getBoundingClientRect();
-  if (card instanceof HTMLElement) {
-    card.tabIndex = -1;
-    card.focus({ preventScroll: true });
-  }
   if (viewport && cardRect) {
     const dx = viewport.left + viewport.width / 2 - (cardRect.left + cardRect.width / 2);
     const dy = viewport.top + viewport.height / 2 - (cardRect.top + cardRect.height / 2);
@@ -287,6 +290,7 @@ export function useSearchNavigation({
       ...(isValidLabelId(labelId) ? { labelId } : {})
     };
     setSearchContext(context);
+    setIsSearchOpen(false);
     setNavigationMessage('');
     if (focusFrameRef.current != null) cancelAnimationFrame(focusFrameRef.current);
     const focusUnsortedRow = (rowId: any, attemptsRemaining: any) => {
@@ -312,11 +316,14 @@ export function useSearchNavigation({
         const rowId = match.containerId || match.itemId;
         focusUnsortedRow(rowId, 3);
       } else if (match.containerId) {
-        focusColumnCard(match.itemId, boardRef, setTransform);
+        centerColumnCard(focusCanvasCard(match.itemId, 'data-column-card-id', boardRef), boardRef, setTransform);
+      } else {
+        const card = focusCanvasCard(match.itemId, 'data-board-item-id', boardRef);
+        if (!card) boardRef.current?.focus({ preventScroll: true });
       }
     });
     return true;
-  }, [boardRef, centerOnItem, gridSize, revealColumn, setEditingItemId, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, setTransform]);
+  }, [boardRef, centerOnItem, gridSize, revealColumn, setEditingItemId, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, setIsSearchOpen, setTransform]);
 
   const finishPending = useCallback(() => {
     const pending: any = pendingRef.current;
