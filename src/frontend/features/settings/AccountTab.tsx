@@ -3,7 +3,7 @@ import { AccountProviderLink, EmailFlowInput } from './SettingsPanelParts';
 import { accentLink } from './settingsPanelStyles';
 import { Button, Input, PasswordInput, Banner, Divider } from '@the-open-board-foundation/milaboard-design/react';
 
-export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFlowError, handlePasswordKeyDown, emailFlowError, verifyPasswordForEmail, isVerifyingPassword, cancelEmailFlow, emailDraft, setEmailDraft, handleEmailKeyDown, saveEmail, passwordResetDraft, setPasswordResetDraft, setPasswordResetError, resetPassword, cancelPasswordReset, passwordResetError, isResettingPassword, passwordResetSuccess, isEditingName, nameDraft, setNameDraft, handleNameKeyDown, saveName, displayName, updateName, displayEmail, updateEmail, openPasswordReset, googleConfigured, googleLinked, googleAccountLoaded, showGoogleLink, googleLinkPassword, googleLinkError, googleLinkStatus, isLinkingGoogle, setShowGoogleLink, setGoogleLinkError, setGoogleLinkPassword, startGoogleLink, appleConfigured, appleLinked, appleAccountLoaded, showAppleLink, appleLinkPassword, appleLinkError, appleLinkStatus, isLinkingApple, setShowAppleLink, setAppleLinkError, setAppleLinkPassword, startAppleLink, onChangeActiveTab, emailFlowStep }: any) {
+export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFlowError, handlePasswordKeyDown, emailFlowError, verifyPasswordForEmail, isVerifyingPassword, cancelEmailFlow, emailDraft, setEmailDraft, handleEmailKeyDown, saveEmail, passwordResetDraft, setPasswordResetDraft, setPasswordResetError, resetPassword, cancelPasswordReset, passwordResetError, isResettingPassword, passwordResetSuccess, isEditingName, nameError, nameDraft, setNameDraft, handleNameKeyDown, saveName, displayName, updateName, displayEmail, updateEmail, openPasswordReset, googleConfigured, googleLinked, googleAccountLoaded, showGoogleLink, googleLinkPassword, googleLinkError, googleLinkStatus, isLinkingGoogle, setShowGoogleLink, setGoogleLinkError, setGoogleLinkPassword, startGoogleLink, appleConfigured, appleLinked, appleAccountLoaded, showAppleLink, appleLinkPassword, appleLinkError, appleLinkStatus, isLinkingApple, setShowAppleLink, setAppleLinkError, setAppleLinkPassword, startAppleLink, onChangeActiveTab, emailFlowStep }: any) {
     const renderEmailPasswordScreen = () => (
       <div style={{ maxWidth: uiPx(532) }}>
         <h2 className="mila-settings-heading" style={{ marginBottom: uiPx(32) }}>
@@ -161,6 +161,7 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
                   />
                 </div>
                 <Button type="button" variant="link" size="small" className="mila-settings-account-action" onClick={saveName}>Done</Button>
+                {nameError && <p role="alert" className="col-start-2 col-end-4 text-ui-md text-danger">{nameError}</p>}
               </>
             ) : (
               <>

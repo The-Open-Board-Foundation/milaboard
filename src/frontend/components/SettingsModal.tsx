@@ -163,6 +163,7 @@ export default function SettingsModal({
   const [googleCallback] = useState(() => readProviderLinkCallback('Google', 'googleError', 'googleLinkResult'));
   const [appleCallback] = useState(() => readProviderLinkCallback('Apple', 'appleError', 'appleLinkResult'));
   const [isEditingName, setIsEditingName] = useState(false);
+  const [nameError, setNameError] = useState('');
   const [nameDraft, setNameDraft] = useState(savedNameParts);
   const [emailFlowStep, setEmailFlowStep] = useState('account');
   const [passwordDraft, setPasswordDraft] = useState('');
@@ -300,25 +301,22 @@ export default function SettingsModal({
 
   // ── Name / email flows ────────────────────────────────────────────────────
   const updateName = () => {
+    setNameError('');
     setNameDraft(splitName(displayName));
     setIsEditingName(true);
   };
 
   const saveName = async () => {
-    const nextName = [nameDraft.firstName, nameDraft.lastName]
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .join(' ');
-    if (!nextName) {
-      setNameDraft(splitName(displayName));
-      setIsEditingName(false);
+    if (!nameDraft.firstName.trim()) {
+      setNameError('First name is required.');
       return;
     }
+    setNameError('');
     try {
       await onUpdateAccount?.({ firstName: nameDraft.firstName.trim(), lastName: nameDraft.lastName.trim() });
       setIsEditingName(false);
     } catch (error: any) {
-      setEmailFlowError(error.message || 'Could not update your name.');
+      setNameError(error.message || 'Could not update your name.');
     }
   };
 
@@ -564,7 +562,7 @@ export default function SettingsModal({
               </p>
               {settingsSaveStatus === 'error' && <Banner variant="err" className="mb-4 flex items-center justify-between gap-3 text-sm" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><Button type="button" variant="link" size="small" className="font-bold underline" onClick={onRetrySettingsSave}>Retry</Button></Banner>}
               <div key={activeTab} className="mila-tab-enter">
-                {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}
+                {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameError={nameError} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}
                 {activeTab === 'delete' && <DeleteAccountTab deleteEmail={deleteEmail} displayEmail={displayEmail} setDeleteEmail={setDeleteEmail} setDeleteError={setDeleteError} deleteAccount={deleteAccount} cancelDeleteAccount={cancelDeleteAccount} deletePassword={deletePassword} setDeletePassword={setDeletePassword} deleteError={deleteError} isDeletingAccount={isDeletingAccount} />}
                 {activeTab === 'integrations' && <IntegrationsTab callbackResult={githubResult} />}
                 {activeTab === 'emails' && <EmailsTab key={notificationAccountKey} notifications={userSettings?.notifications} onSaveUserSettings={onSaveUserSettings} />}

@@ -3541,6 +3541,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     recordCommittedLocation();
     setIsSettingsOpen(false);
     setRefreshMessage('');
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        const opener = settingsTriggerRef.current;
+        (opener?.isConnected ? opener : accountTriggerRef.current)?.focus({ preventScroll: true });
+      }
+    });
     return true;
   }, [currentBoardId, homeBoardId, isEditorNavigationCurrent, prepareEditorNavigationTicket, recordCommittedLocation, setRefreshMessage]);
 

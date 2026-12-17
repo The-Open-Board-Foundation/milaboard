@@ -100,6 +100,11 @@ export default function BoardHeader({
   const fitToContent = () => {
     if (disabled || !onFitContent) return;
     onFitContent();
+    focusFirstMenuControl(menuRef.current);
+  };
+  const resetZoom = () => {
+    onResetZoom?.();
+    focusFirstMenuControl(menuRef.current);
   };
 
   const closeView = (restoreFocus = false) => {
@@ -158,7 +163,7 @@ export default function BoardHeader({
             </ContextMenuRow>
           </div>
           <div className="mila-board-view-zoom-actions">
-            <ContextMenuRow className="mila-board-view-primary" disabled={disabled || !onResetZoom || (!isFitView && zoomPercent === '100%')} onClick={onResetZoom}>
+            <ContextMenuRow className="mila-board-view-primary" disabled={disabled || !onResetZoom || (!isFitView && zoomPercent === '100%')} onClick={resetZoom}>
               Reset to 100%
             </ContextMenuRow>
             <ContextMenuRow className="mila-board-view-primary" disabled={disabled || !onFitContent || isFitView} onClick={fitToContent}>

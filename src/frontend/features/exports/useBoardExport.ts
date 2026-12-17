@@ -189,9 +189,15 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
 
       // Read the committed desired items after the editor saves the current edit.
       const snapshot = getSnapshot(scope);
+      if (format === 'attachments') {
+        if (!snapshotMatchesScope(snapshot, scope)) throw new Error('This board is still loading. Try the export again.');
+        await snapshot.coordinator.flush();
+        if (!current()) return false;
+        const root = readExportRoot(getSnapshot(scope), scope);
+        return await exportAttachmentsArchive(root, snapshot, abortRef, current);
+      }
       const root = readExportRoot(snapshot, scope);
       if (format === 'json') return await exportBackupJson(root, current);
-      if (format === 'attachments') return await exportAttachmentsArchive(root, snapshot, abortRef, current);
       if (format === 'layout-png' || format === 'layout-pdf') {
         const controller = new AbortController();
         abortRef.current = controller;

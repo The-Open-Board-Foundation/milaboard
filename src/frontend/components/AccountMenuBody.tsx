@@ -1,5 +1,5 @@
 import { usePopupPosition } from '../hooks/usePopupPosition';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { AccountMenu as DesignAccountMenu } from '@the-open-board-foundation/milaboard-design/react';
 import { useProfilePhoto } from '../features/profile/useProfilePhoto';
 
@@ -20,17 +20,6 @@ export default function AccountMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   usePopupPosition({ anchorRef: triggerRef, popupRef: menuRef, placement: 'bottom-end', gap: 3, stayBelowAnchor: true, viewportEndOffset: 8, y: 47 });
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose({ restoreFocus: true });
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [onClose]);
 
   return (
     <>
