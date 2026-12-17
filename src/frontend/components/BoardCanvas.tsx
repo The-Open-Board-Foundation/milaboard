@@ -44,7 +44,8 @@ function PositionedBoardItem(props: Record<string, any>) {
 
 function ScaledBoardItem(props: Record<string, any>) {
   const { scale, resizeContext } = useContext(ViewportScaleContext);
-  return <BoardItem {...props} transform={{ scale }} resizeContext={resizeContext} />;
+  const transform = useMemo(() => ({ scale }), [scale]);
+  return <BoardItem {...props} transform={transform} resizeContext={resizeContext} />;
 }
 
 // The pannable/zoomable board surface: grid background, the item layer (with
@@ -187,12 +188,13 @@ export default function BoardCanvas({
     formulaValuesByTableId: canvasSearchFormulaValues,
     tableLocale
   }), [attachments, canvasSearchFormulaValues, isPreview, labels, searchLabelId, searchQuery, tableLocale]);
-  const expandedSearchColumns = useMemo(() => new Map<any, any>(
-    !isPreview
-      ? sourceItems.filter(matchesColumnSearch)
-        .map((item: any) => [item.id, { ...item, data: { ...item.data, collapsed: false } }])
-      : []
-  ), [isPreview, matchesColumnSearch, sourceItems]);
+  const expandedSearchColumns = useMemo(() => {
+    if (isPreview || (!searchLabelId && !searchQuery)) return EMPTY_ITEM_MAP;
+    const matches = sourceItems.filter(matchesColumnSearch);
+    return matches.length ? new Map<any, any>(matches.map((item: any) => [
+      item.id, { ...item, data: { ...item.data, collapsed: false } }
+    ])) : EMPTY_ITEM_MAP;
+  }, [isPreview, matchesColumnSearch, searchLabelId, searchQuery, sourceItems]);
   const getRenderItemDimensions = useCallback((item: any, fallbackSize: any) => {
     const dimensionsItem = expandedSearchColumns.get(item?.id) || item;
     return item?.connectionDimensions || getItemDimensions(dimensionsItem, fallbackSize);

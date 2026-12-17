@@ -49,9 +49,11 @@ export function saveBoardViewport(boardKey: string, viewport: SavedBoardViewport
   if (!boardKey || !isValidViewport(viewport)) return;
   try {
     const store = readStore();
+    const previous = store[boardKey];
+    if (previous?.x === viewport.x && previous.y === viewport.y && previous.scale === viewport.scale) return;
     store[boardKey] = {
-      x: Math.round(viewport.x * 100) / 100,
-      y: Math.round(viewport.y * 100) / 100,
+      x: viewport.x,
+      y: viewport.y,
       scale: viewport.scale,
       updatedAt: Date.now()
     };

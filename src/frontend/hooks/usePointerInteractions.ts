@@ -1053,6 +1053,9 @@ export function usePointerInteractions({
     handleCardPointerDownRef.current = handleCardPointerDown;
   }, [handleItemPointerDown, handleCardPointerDown]);
 
+  const dispatchItemPointerDown = useCallback((event: any, item: any, sourceSection?: string) =>
+    handleItemPointerDownRef.current?.(event, item, sourceSection), []);
+
   const handleResizePointerDown = useResizeGesture({
     getItemSize, toWorld, setCursorMode, beginInteraction, latest, nonMediaResizeHistoryRef
   });
@@ -3188,7 +3191,7 @@ export function usePointerInteractions({
     isSpacePressed,
     suppressSpacePanClick,
     suppressSpacePanDoubleClick,
-    handleItemPointerDown,
+    handleItemPointerDown: dispatchItemPointerDown,
     handleUnsortedItemPointerDown,
     handleCardPointerDown,
     handleResizePointerDown,

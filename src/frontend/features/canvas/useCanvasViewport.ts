@@ -241,12 +241,26 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     setTransform({ x: 0, y: 0, scale: interfaceScaleRef.current }, 'default');
   }, [setTransform]);
 
+  const contentBoundsRef = useRef<{
+    items: any[];
+    gridSize: number;
+    bounds: ReturnType<typeof getCanvasContentBounds>;
+  } | null>(null);
+  const invalidateContentBounds = useCallback(() => { contentBoundsRef.current = null; }, []);
+  const readContentBounds = useCallback((items: any[], gridSize: number) => {
+    const cached = contentBoundsRef.current;
+    if (fitPolicy === 'authenticated' && cached?.items === items && cached.gridSize === gridSize) return cached.bounds;
+    const bounds = getCanvasContentBounds(items, gridSize, resolveDimensions);
+    if (fitPolicy === 'authenticated') contentBoundsRef.current = { items, gridSize, bounds };
+    return bounds;
+  }, [fitPolicy, resolveDimensions]);
+
   const updateCanvasDocumentSize = useCallback((items: any[] = [], gridSize = 0) => {
     if (fitPolicy !== 'authenticated') return null;
     const rect = boardRef.current?.getBoundingClientRect();
     if (!rect || !Number.isFinite(rect.width) || rect.width <= 0
       || !Number.isFinite(rect.height) || rect.height <= 0) return null;
-    const bounds = getCanvasContentBounds(items, gridSize, resolveDimensions);
+    const bounds = readContentBounds(items, gridSize);
     const documentSize = getAuthenticatedCanvasDocumentSize(
       bounds,
       rect,
@@ -267,16 +281,17 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
       ? current
       : documentSize);
     return documentSize;
-  }, [effectiveInterfaceScale, fitPolicy, resolveDimensions]);
+  }, [effectiveInterfaceScale, fitPolicy, readContentBounds]);
 
   const getManualMinScale = useCallback((items: any[] = [], gridSize = 0, viewportRect: any = null, dimensionsResolver = resolveDimensions) => {
     if (fitPolicy !== 'authenticated') return minZoom;
     const rect = viewportRect || boardRef.current?.getBoundingClientRect();
     if (!rect || !Number.isFinite(rect.width) || rect.width <= 0
       || !Number.isFinite(rect.height) || rect.height <= 0) return minZoom;
-    const bounds = getCanvasContentBounds(items, gridSize, dimensionsResolver);
+    const bounds = dimensionsResolver === resolveDimensions
+      ? readContentBounds(items, gridSize) : getCanvasContentBounds(items, gridSize, dimensionsResolver);
     return getAuthenticatedManualMinScale(bounds, rect, effectiveInterfaceScale);
-  }, [effectiveInterfaceScale, fitPolicy, minZoom, resolveDimensions]);
+  }, [effectiveInterfaceScale, fitPolicy, minZoom, readContentBounds, resolveDimensions]);
 
   const zoomAt = useCallback((clientX: any, clientY: any, factor: any, items: any, gridSize: any, cachedMinimum?: CachedZoomMinimum, wheelRect?: DOMRect) => {
     cancelWheel();
@@ -512,7 +527,7 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     cancelWheel();
     const rect = boardRef.current?.getBoundingClientRect();
     if (!rect || !Number.isFinite(rect.width) || rect.width <= 0 || !Number.isFinite(rect.height) || rect.height <= 0) return;
-    const bounds = getCanvasContentBounds(items, gridSize, resolveDimensions);
+    const bounds = readContentBounds(items, gridSize);
     if (fitPolicy === 'authenticated') {
       applyAuthenticatedFit(items, gridSize, toggle, bounds, rect);
       return;
@@ -537,7 +552,7 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
       x: left + (availableWidth - contentWidth * scale) / 2 - bounds.minX * scale,
       y: top + (availableHeight - contentHeight * scale) / 2 - bounds.minY * scale
     }, 'fit');
-  }, [cancelWheel, applyAuthenticatedFit, effectiveInterfaceScale, fitPolicy, maxZoom, minZoom, resolveDimensions, applyTransform]);
+  }, [cancelWheel, applyAuthenticatedFit, effectiveInterfaceScale, fitPolicy, maxZoom, minZoom, readContentBounds, applyTransform]);
 
   const fitContent = useCallback((items: any, gridSize: any, margin: number | FitMargins = 36) => {
     applyFit(items, gridSize, margin, false);
@@ -634,5 +649,5 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     wheelFrameRef.current = requestAnimationFrame(step);
   }, [applyWheelPan, cancelWheel, zoomAt]);
 
-  return { boardRef, attachBoard, transform, setTransform, panBy, panByDragEdge, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport };
+  return { boardRef, attachBoard, transform, setTransform, panBy, panByDragEdge, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, readContentBounds, invalidateContentBounds, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport };
 }

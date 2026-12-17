@@ -139,7 +139,6 @@ import { createCommentContent } from '../shared/domain/commentContent';
 import type { TouchPoint } from './features/canvas/useCanvasTouchNavigation';
 import { useCanvasViewport } from './features/canvas/useCanvasViewport';
 import { computeInitialBoardViewport, getBoardViewportStorageKey, loadSavedBoardViewport, saveBoardViewport } from './features/canvas/boardViewportStorage';
-import { getCanvasContentBounds } from './features/canvas/canvasBounds';
 import { useMeasuredItemGeometry } from './features/canvas/useMeasuredItemGeometry';
 import { usePreventOverlap } from './features/canvas/usePreventOverlap';
 import { isCanvasNavigationEditorOrOverlayTarget, isCanvasNavigationTargetExcluded } from './features/canvas/navigationGuards';
@@ -613,6 +612,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const tableLocale = resolveTableLocale(userSettings.localization.numbersDates);
   const currencyDefault = normalizeTableCurrency(userSettings.localization.currency);
   const canvasSettings = settings.canvas;
+  const gridSize = canvasSettings.gridSize;
   const presentationSettings = settings.presentation;
   const themeMode = settings.themeMode;
   const saveUserSettings = useCallback((user: any) => saveSettings((current: any) => ({
@@ -696,9 +696,17 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const geometryDimensionsRef = useRef(getSavedItemDimensions);
   const resolveCurrentDimensions = useCallback((item: any, fallback: any) => geometryDimensionsRef.current(item, fallback), []);
-  const { boardRef, attachBoard, transform, setTransform, panBy, panByDragEdge, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
+  const { boardRef, attachBoard, transform, setTransform, panBy, panByDragEdge, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, readContentBounds, invalidateContentBounds, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel, moveTouchViewport } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
   const restoredViewportBoardKeyRef = useRef<string | null>(null);
   const latestTransformRef = useRef(transform);
+  const persistCurrentViewport = useCallback(() => {
+    const key = restoredViewportBoardKeyRef.current;
+    if (key) saveBoardViewport(key, latestTransformRef.current);
+  }, []);
+  useEffect(() => {
+    window.addEventListener('pagehide', persistCurrentViewport);
+    return () => window.removeEventListener('pagehide', persistCurrentViewport);
+  }, [persistCurrentViewport]);
   const [boardViewportLoadSeq, setBoardViewportLoadSeq] = useState(0);
   useLayoutEffect(() => {
     latestTransformRef.current = transform;
@@ -964,13 +972,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       setPresentationFocusTarget(null);
       setPresentationMessage('');
       setContextMenu({ visible: false, x: 0, y: 0, itemId: null, columnId: null });
-      if (restoredViewportBoardKeyRef.current) {
-        saveBoardViewport(restoredViewportBoardKeyRef.current, latestTransformRef.current);
-      }
+      persistCurrentViewport();
       restoredViewportBoardKeyRef.current = null;
       setBoardViewportLoadSeq(seq => seq + 1);
       resetViewport();
-    }, [resetViewport]),
+    }, [persistCurrentViewport, resetViewport]),
     operationCoordinator
   });
 
@@ -1031,10 +1037,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (items.length > 0 && (!rect || rect.width <= 0 || rect.height <= 0)) return;
     restoredViewportBoardKeyRef.current = viewportStorageKey;
     if (items.length > 0 && rect) {
-      const bounds = getCanvasContentBounds(items, userSettings.gridSize || 10, resolveCurrentDimensions);
+      const bounds = readContentBounds(items, gridSize);
       setTransform(computeInitialBoardViewport(bounds, rect, interfaceScale), 'default');
     }
-  }, [boardLoaded, boardRef, boardViewportLoadSeq, coordinatorBoardKey, interfaceScale, items, loadedBoardKey, resolveCurrentDimensions, setTransform, userSettings.gridSize, viewportSize, viewportStorageKey]);
+  }, [boardLoaded, boardRef, boardViewportLoadSeq, coordinatorBoardKey, gridSize, interfaceScale, items, loadedBoardKey, readContentBounds, setTransform, viewportSize, viewportStorageKey]);
 
   useEffect(() => {
     if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !viewportStorageKey) return undefined;
@@ -1455,7 +1461,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   } = useMeasuredItemGeometry(geometryBoardKey, items, interfaceScale,
     userSettings.preventOverlap === true && !isReadOnly);
   useLayoutEffect(() => { markLocalLayoutChangesRef.current = markLocalLayoutChanges; }, [markLocalLayoutChanges]);
-  useLayoutEffect(() => { geometryDimensionsRef.current = getItemDimensions; }, [getItemDimensions]);
+  useLayoutEffect(() => {
+    geometryDimensionsRef.current = getItemDimensions;
+    invalidateContentBounds();
+  }, [geometryVersion, getItemDimensions, invalidateContentBounds]);
 
   const handleRefresh = useCallback(async () => {
     if (refreshBusy) return;
@@ -1524,8 +1533,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   useEffect(() => {
     document.title = isHomeBoard || !currentBoardLoaded ? 'Milaboard' : `${visibleBoardTitle} - Milaboard`;
   }, [currentBoardLoaded, isHomeBoard, visibleBoardTitle]);
-
-  const gridSize = canvasSettings.gridSize;
 
   const useExpandedDocumentPadding = transform.scale >= interfaceScale;
   useLayoutEffect(() => {
@@ -5822,7 +5829,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 presentationActive={presentationActive}
                 presentationSettings={presentationSettings}
                 presentationFocusItem={presentationFocusItem}
-                onFocusPresentationItem={onFocusPresentationItem}
+                onFocusPresentationItem={presentationActive ? onFocusPresentationItem : undefined}
                 onClearPresentationFocus={onClearPresentationFocus}
                 onFinishPresentationFocusEdit={finishPresentationFocusEdit}
                 itemPresentationScope={boardIdentity}
@@ -5931,7 +5938,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
                 presentationActive={presentationActive}
                 presentationSettings={presentationSettings}
                 presentationFocusItem={presentationFocusItem}
-                onFocusPresentationItem={onFocusPresentationItem}
+                onFocusPresentationItem={presentationActive ? onFocusPresentationItem : undefined}
                 onClearPresentationFocus={onClearPresentationFocus}
                 itemPresentationScope={boardIdentity}
                 taskAssignmentCopySource={taskAssignmentCopySource}
