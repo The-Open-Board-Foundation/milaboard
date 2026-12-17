@@ -53,7 +53,7 @@ What each script checks:
 Key conventions:
 
 - All source files are TypeScript. Do not add file extensions to imports.
-- Card types are registered once in `src/frontend/tools/registry.tsx`. See [docs/card-system.md](docs/card-system.md) before adding or modifying a card type.
+- The registries load card types from `src/cards/<type>/`. See [docs/card-system.md](docs/card-system.md) before adding or modifying a card type.
 - Colors must use the semantic CSS variables from `src/frontend/styles.css` or Tailwind tokens from `tailwind.config.ts`. See [docs/development.md](docs/development.md#colors-and-theming).
 - Board writes go through the operation coordinator and revision-checked operations. See [docs/architecture.md](docs/architecture.md) and [docs/persistence.md](docs/persistence.md).
 - Database schema changes require an explicit upgrade script and an entry in [docs/upgrading.md](docs/upgrading.md). The server does not auto-migrate on startup.

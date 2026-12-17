@@ -28,7 +28,7 @@ import { isSafeCrossOwnerLabelCopyItem } from '../../../shared/domain/crossOwner
 import { isSafeCrossOwnerTodoCopyItem } from '../../../shared/domain/todoSharedClone';
 import { isValidTodoSharedCloneSource } from './todoSharedCloneIntents';
 import { isRasterImageMime } from '../files/rasterImageUtils';
-import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from '../../tools/link/linkPreviewMetadata';
+import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from '../../../cards/link/linkPreviewMetadata';
 import { pairTodoAssignmentClones } from './taskAssignmentCloneIntents';
 import { enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../comments/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../notes/editorDraftRecovery';

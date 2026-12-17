@@ -3,17 +3,19 @@ import type { CardType, SharedCardDefinition } from './types';
 type CardModule = { default: SharedCardDefinition & { type: CardType } };
 
 function serverModules(): CardModule[] {
-  const { readdirSync } = process.getBuiltinModule('node:fs');
+  const { readdirSync, existsSync } = process.getBuiltinModule('node:fs');
   const requireModule = process.getBuiltinModule('node:module').createRequire(import.meta.url);
   // Node needs a TypeScript resolver for extensionless imports in the domain modules.
   const load = process.versions.bun ? requireModule : requireModule('jiti').createJiti(import.meta.url);
-  return readdirSync(new URL('.', import.meta.url)).sort()
-    .filter(name => name.endsWith('.ts') && !name.endsWith('.d.ts') && name !== 'index.ts' && name !== 'types.ts')
-    .map(name => load('./' + name));
+  const { join } = process.getBuiltinModule('node:path');
+  const root = join(import.meta.dirname, '../../cards');
+  return readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && existsSync(join(root, entry.name, 'shared.ts')))
+    .map(entry => load(join(root, entry.name, 'shared.ts')));
 }
 
 const modules = (import.meta.env?.SSR as boolean | undefined) === false
-  ? Object.values(import.meta.glob<CardModule>(['./*.ts', '!./index.ts', '!./types.ts', '!./*.d.ts'], { eager: true }))
+  ? Object.values(import.meta.glob<CardModule>('../../cards/*/shared.ts', { eager: true }))
   : serverModules();
 
 export const sharedCards = modules.map(module => module.default)

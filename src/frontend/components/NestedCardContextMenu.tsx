@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ContextMenuDivider, ContextMenuRow } from './ContextMenuPrimitives';
 import { ClipboardActionRows, ItemMetadataFooter, LockActionRow, RenameActionRow } from './ContextMenuActionRows';
 import BoardReferenceMenuRows from './BoardReferenceMenuRows';
-import { LinkAddressContextMenuRow } from '../tools/link/linkViews';
+import { LinkAddressContextMenuRow } from '../../cards/link/linkViews';
 import { cardMenus } from '../tools/registry';
 
 export default function NestedCardContextMenu({

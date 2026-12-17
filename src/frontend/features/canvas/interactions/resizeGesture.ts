@@ -3,8 +3,8 @@ import { isValidImageAspectRatio } from '../../../../shared/domain/fileImageFram
 import { getNoteGridUnitsFromWidth, LINK_MIN_WIDTH_GU, NOTE_DEFAULT_MIN_HEIGHT_GU } from '../../../../shared/domain/itemGeometry';
 import { hasLinkMediaPoster, isRichLinkMediaVisible } from '../../../../shared/domain/linkMediaDisplay';
 import { isValidLinkImageSize } from '../../../../shared/domain/linkImage';
-import { measureNoteResizeContent } from '../../../tools/note/noteResize';
-import { isImageResizeUnlockModifierDown } from '../../../tools/link/linkResize';
+import { measureNoteResizeContent } from '../../../../cards/note/noteResize';
+import { isImageResizeUnlockModifierDown } from '../../../../cards/link/linkResize';
 import { getCardTool } from '../../../tools/registry';
 
 type ResizeContext = {

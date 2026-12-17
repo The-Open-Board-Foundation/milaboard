@@ -7,7 +7,7 @@ import { validateItemData } from '../../shared/domain/itemValidation';
 import { DEFAULT_TOOLBAR_VISIBLE_ITEMS } from '../../shared/domain/settings';
 import type { CardDefinition, CardMenuDefinition, CardPresentationDefinition, CardSidebarDefinition, CardTool, ItemData, ToolbarDestination } from './cardConfiguration';
 
-const modules = import.meta.glob<Record<string, unknown>>('./*/*Tool.{ts,tsx}', { eager: true });
+const modules = import.meta.glob<Record<string, unknown>>('../../cards/*/tool.{ts,tsx}', { eager: true });
 const order = new Map(sharedCards.map((card, index) => [card.type, index]));
 const cardDefinitions = Object.values(modules).flatMap(module => Object.values(module))
   .filter((value): value is CardDefinition => typeof value === 'object' && value !== null && 'createTool' in value)

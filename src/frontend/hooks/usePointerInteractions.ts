@@ -31,9 +31,9 @@ import { getDefaultItemDimensions, getNoteGridUnitsFromWidth, getNoteWidthFromGr
 import { COLOR_SWATCH_MIN_WIDTH_GU } from '../../shared/domain/colorSwatch';
 import { hasLinkMediaPoster, isRichLinkMediaVisible } from '../../shared/domain/linkMediaDisplay';
 import { isValidLinkImageSize } from '../../shared/domain/linkImage';
-import { measureNoteResizeContent } from '../tools/note/noteResize';
-import { getColorResizeData } from '../tools/color/colorResize';
-import { getLinkImageResizeData, getRichMediaNonMediaHeight, getRichMediaResizeData, hasSameLinkImageResizeIdentity, isImageResizeUnlockModifierDown } from '../tools/link/linkResize';
+import { measureNoteResizeContent } from '../../cards/note/noteResize';
+import { getColorResizeData } from '../../cards/color/colorResize';
+import { getLinkImageResizeData, getRichMediaNonMediaHeight, getRichMediaResizeData, hasSameLinkImageResizeIdentity, isImageResizeUnlockModifierDown } from '../../cards/link/linkResize';
 import { getUnsortedColumnIdAt, getUnsortedDropPosition } from '../features/unsorted/dropPosition';
 import { createAttachedCommentReplyDraftScope, enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../features/comments/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../features/notes/editorDraftRecovery';

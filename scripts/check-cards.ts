@@ -6,7 +6,7 @@ import { BOARD_ITEM_TYPES } from '../src/shared/domain/itemTypes';
 import { bundledToolbarActions } from '../src/frontend/tools/actions/bundledActions';
 import { BUNDLED_ACTION_PLACEMENTS, TOOLBAR_PLACEMENTS, RETIRED_TOOLBAR_ITEM_IDS } from '../src/shared/domain/toolbar';
 
-const toolsDir = 'src/frontend/tools';
+const cardsDir = 'src/cards';
 const problems: string[] = [];
 const itemTypes: readonly string[] = BOARD_ITEM_TYPES;
 interface Definition { name: string; type: string; file: string; fields: Map<string, ts.Expression> }
@@ -49,11 +49,11 @@ function collectConstants(statement: ts.Statement) {
   }
 }
 
-for (const folder of readdirSync(toolsDir, { withFileTypes: true })) {
+for (const folder of readdirSync(cardsDir, { withFileTypes: true })) {
   if (!folder.isDirectory()) continue;
-  for (const name of readdirSync(join(toolsDir, folder.name))) {
-    if (!/Tool\.tsx?$/.test(name)) continue;
-    const file = join(toolsDir, folder.name, name);
+  for (const name of readdirSync(join(cardsDir, folder.name))) {
+    if (!/^tool\.tsx?$/.test(name)) continue;
+    const file = join(cardsDir, folder.name, name);
     const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
     for (const statement of source.statements) {
       collectConstants(statement);

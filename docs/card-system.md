@@ -7,11 +7,11 @@ runtime extension loader or API for third-party code.
 
 ## Shared rules
 
-- [itemTypes.ts](../src/shared/domain/itemTypes.ts) declares saved item types
+- [itemTypes.ts](../src/shared/domain/itemTypes.ts) lists saved item types
   and their capabilities. The client and server use it for rules such as
   column membership, comments, and reactions. The toolbar also checks the
   target type's Unsorted capability.
-- [toolbar.ts](../src/shared/domain/toolbar.ts) declares stable toolbar IDs,
+- [toolbar.ts](../src/shared/domain/toolbar.ts) combines toolbar IDs,
   order, placement, default visibility, and the saved item type for each
   creation tile. Settings can read this list without React or card renderers.
 - [itemValidation.ts](../src/shared/domain/itemValidation.ts) validates saved
@@ -24,12 +24,12 @@ example, Audio, Video, and Map create Link cards. Sketch creates a Draw card.
 
 ## Add a creation variant
 
-Add the stable ID and its target type to the shared toolbar list. Then add the
-tile to the owning card definition. Heading is a variant of Note:
+Add the ID and placement to the card’s shared definition. Add the tile to its
+tool definition. This example adds Heading as a variant of Note.
 
 ```ts
-// In the shared toolbar list
-cardPlacement('heading', 'note', 'more', { iconShape: 'medium' })
+// In src/cards/note/shared.ts under toolbar
+{ id: 'heading', section: 'more', order: 150, iconShape: 'medium' }
 
 // In the Note tool definition's toolbar array
 {
@@ -64,13 +64,16 @@ changes. The dialog supplies its own focus and dismissal behavior.
 
 ## Add a saved card type
 
-Declare the type and capabilities in the shared item model. Add a
-`CardDefinition` in the matching tool module and register it in
-[registry.tsx](../src/frontend/tools/registry.tsx). Add validation and any
-type-specific support needed by import, export, search, placement, and
+Create a folder under `src/cards/<type>/`. Export the shared definition as
+the default export of `shared.ts`. Declare the type in `CardModules` there.
+Keep React and browser code out of this module. Export one named
+`CardDefinition` from `tool.ts` or `tool.tsx`. Keep card views and resize
+helpers in the same folder. Both registries find the files automatically.
+
+Add validation and any type-specific support needed by import, export, search, placement, and
 read-only rendering. Registering a renderer does not supply these behaviors.
 
 Run `bun run check:cards`, `bun run typecheck`, and `bun run build`.
-The card check checks that each item type has one definition, every toolbar
+The card check verifies that each item type has one definition, every toolbar
 ID has one owner or handler, and aliases have creation hooks. Use a production
 build to check that optional dialogs and other heavy features load on demand.

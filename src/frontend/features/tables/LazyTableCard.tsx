@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import TablePreview from '../../tools/table/TablePreview';
+import TablePreview from '../../../cards/table/TablePreview';
 import type { CardProps } from '../../tools/cardConfiguration';
 
 const LazyTableCard = lazy(() => import('./TableCard').then(module => ({ default: module.TableCard })));

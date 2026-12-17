@@ -10,7 +10,7 @@ import { updateGitCardItem } from '../shared/domain/gitCardItems';
 import { MAX_ITEM_DATA_BYTES } from '../shared/domain/limits';
 import { isValidGitAttachments, isValidGitCardData } from '../shared/domain/gitCard';
 import type { GitAttachment, GitHubLinkPreview } from '../shared/domain/gitCard';
-import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from './tools/link/linkPreviewMetadata';
+import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from '../cards/link/linkPreviewMetadata';
 import { getCurrentSelectedLabelTargets, getSelectedColorTargets, getSelectedLinkTargets, useSelectionInspector } from './features/workspace/useSelectionInspector';
 import { useWorkspaceFileFlows } from './features/workspace/useWorkspaceFileFlows';
 import { useWorkspaceRouting } from './features/workspace/useWorkspaceRouting';
@@ -111,7 +111,7 @@ import { keepSectionRenderableArrows, removeItems } from '../shared/domain/board
 import { getLineStyle } from '../shared/domain/lineStyle';
 import { createDefaultLineGeometry } from './features/lines/defaultLineGeometry';
 import { findClearCanvasPosition } from './features/boards/itemPlacement';
-import { matchesDrawingTargetSnapshot, translateDrawingStrokes } from './tools/draw/drawingTargetSnapshot';
+import { matchesDrawingTargetSnapshot, translateDrawingStrokes } from '../cards/draw/drawingTargetSnapshot';
 import { getItemAccentColor, getNoteBackgroundColor } from '../shared/domain/itemColor';
 import { canBeColumnCard, hasItemCapability, isArrowItem, isContainerItem, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
 import { api } from './lib/api';

@@ -17,7 +17,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser }
   },
   {
-    files: ['src/frontend/**/*.{ts,tsx}'],
+    files: ['src/frontend/**/*.{ts,tsx}', 'src/cards/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
     plugins: {
       'react-hooks': reactHooks,
@@ -44,7 +44,7 @@ export default tseslint.config(
     }
   },
   {
-    files: ['src/shared/**/*.{ts,tsx}'],
+    files: ['src/shared/**/*.{ts,tsx}', 'src/cards/*/shared.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error'
     }

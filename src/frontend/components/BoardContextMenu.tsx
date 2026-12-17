@@ -6,8 +6,8 @@ import {
   Check, ChevronRight
 } from 'lucide-react';
 import { cardMenus, contextMenuCreatables, filePlaceholderMenuAction, isSupportedUnsortedToolbarDrop } from '../tools/registry';
-import { BoardNodeMenu } from '../tools/board/boardViews';
-import { NoteSidebarMenu } from '../tools/note/noteViews';
+import { BoardNodeMenu } from '../../cards/board/boardViews';
+import { NoteSidebarMenu } from '../../cards/note/noteViews';
 import GitHubAttachmentsControl from '../features/items/GitHubAttachmentsControl';
 import {
   ContextMenuDivider,
@@ -24,10 +24,10 @@ import {
 } from './ContextMenuActionRows';
 import ContextMenuDisclosure from './ContextMenuDisclosure';
 import BoardReferenceMenuRows from './BoardReferenceMenuRows';
-import { ColumnNodeMenu } from '../tools/column/columnViews';
+import { ColumnNodeMenu } from '../../cards/column/columnViews';
 import NestedCardContextMenu from './NestedCardContextMenu';
-import { FileContextMenu } from '../tools/file/fileViews';
-import { LinkAddressContextMenuRow, LinkImageContextMenuRow } from '../tools/link/linkViews';
+import { FileContextMenu } from '../../cards/file/fileViews';
+import { LinkAddressContextMenuRow, LinkImageContextMenuRow } from '../../cards/link/linkViews';
 import SelectionContextMenu from './SelectionContextMenu';
 import { usePopupPosition } from '../hooks/usePopupPosition';
 import { focusContextMenu, handleContextMenuKeyDown } from './contextMenuKeyboard';

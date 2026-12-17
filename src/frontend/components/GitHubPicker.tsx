@@ -6,7 +6,7 @@ import { GIT_OWNER_PATTERN, GIT_REPO_PATTERN, isValidGitCardData } from '../../s
 import type { GitHubItemFilters, GitHubLinkPreview, GitHubRepositorySummary } from '../../shared/domain/gitCard';
 import { api } from '../lib/api';
 import { ICON_SIZE } from '../lib/uiScale';
-import { GitStateBadge } from '../tools/link/GitCardPreview';
+import { GitStateBadge } from '../../cards/link/GitCardPreview';
 
 type GitHubPickerProps = {
   left: number;

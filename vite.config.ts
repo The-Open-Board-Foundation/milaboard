@@ -132,8 +132,8 @@ export default defineConfig(({ mode }) => {
               // a larger route load just to reuse a small module.
               assign('app-shell', shell);
               assign('quick-notes-shared', [...quickNotes].filter(id => workspace.has(id) || publicViewer.has(id)));
-              assign('board-card-support', staticModules('/frontend/tools/comment/commentTool.ts'));
-              assign('board-card-support', staticModules('/frontend/tools/table/tableTool.ts'));
+              assign('board-card-support', staticModules('/cards/comment/tool.ts'));
+              assign('board-card-support', staticModules('/cards/table/tool.ts'));
               assign('board-cards', staticModules('/frontend/tools/registry.tsx'));
               assign('shared-canvas', [...publicViewer].filter(id => workspace.has(id)));
               assign('board-sync', staticModules('/frontend/hooks/useOperationCoordinator.ts'));
