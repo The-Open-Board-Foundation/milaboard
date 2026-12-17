@@ -73,6 +73,11 @@ const isBoundsCell = (bounds: ReturnType<typeof resolveTableSelection>, point: '
     ? bounds?.anchorRow === row && bounds.anchorColumn === column
     : bounds?.focusRow === row && bounds.focusColumn === column;
 
+function asFormulaDraft(content: NoteNode | string | null) {
+  const text = getNoteText({ content });
+  return text.startsWith('=') ? text : '';
+}
+
 function resolveTableCardData(item: CardProps['item'], resolveDimensions: CardProps['ctx']['getItemDimensions']) {
   return {
     data: (item.data || EMPTY_TABLE_DATA) as TableData,
@@ -96,13 +101,14 @@ export function TableCard({ item, ctx }: CardProps) {
   const tableLocale = resolveTableLocale(ctx.tableLocale);
   // Saved table data. validateTableContent checks it before the rows are used.
   const { data, dimensions } = resolveTableCardData(item, resolveDimensions);
-  const tableError = validateTableContent(data);
+  const tableError = useMemo(() => validateTableContent(data), [data]);
   const baseRows = useMemo(() => tableError ? [] : data.rows, [data.rows, tableError]);
   const baseColumns = useMemo(() => tableError ? [] : data.columns, [data.columns, tableError]);
   const formulas = useTableFormulaValues(data, item.id);
   const [editing, setEditingCell] = useState<EditingCell | null>(null);
   const [editingMetadata, setEditingMetadata] = useState<'title' | 'caption' | null>(null);
   const [draft, setDraft] = useState<NoteNode | string | null>(null);
+  const [formulaText, setFormulaText] = useState('');
   const [pendingTypedText, setPendingTypedText] = useState<string | null>(null);
   const [draftEmptyTextStyle, setDraftEmptyTextStyle] = useState<{ bold: boolean; textColor: string | null; highlight: string | null }>({ bold: false, textColor: null, highlight: null });
   const [error, setError] = useState('');
@@ -136,7 +142,6 @@ export function TableCard({ item, ctx }: CardProps) {
   } = tableSelection;
   useLayoutEffect(() => {
     latestRef.current = { item, data, selected, editing, editingMetadata, draft, draftEmptyTextStyle, readOnly, updateItemData, setItemEditing, itemPresentationKey, isSelected };
-    latestDraftRef.current = draft;
     latestEmptyTextStyleRef.current = draftEmptyTextStyle;
   }, [data, draft, draftEmptyTextStyle, editing, editingMetadata, isSelected, item, itemPresentationKey, readOnly, selected, setItemEditing, updateItemData]);
   useLayoutEffect(() => {
@@ -252,6 +257,7 @@ export function TableCard({ item, ctx }: CardProps) {
     setSelectedTableCell(rowIndex, columnIndex);
     latestDraftRef.current = content;
     setDraft(content);
+    setFormulaText(asFormulaDraft(content));
     setError('');
     const baselineCell = getTableCellAt(latestRef.current.data, rowId, columnId);
     const initialEmptyTextStyle = normalizeTableCellTextStyle(getTableCellTextStyle(baselineCell));
@@ -686,7 +692,7 @@ export function TableCard({ item, ctx }: CardProps) {
     setPendingTypedText(pendingTypedTextRef.current);
   };
 
-  const formulaDraft = editing ? pendingTypedText ?? getNoteText({ content: draft }) : '';
+  const formulaDraft = editing ? pendingTypedText ?? formulaText : '';
 
   const renderCell = (row: TableRow, rowIndex: number, column: TableColumn, columnIndex: number) => {
     const cell = getTableCellAt(data, row.id, column.id);
@@ -743,7 +749,10 @@ export function TableCard({ item, ctx }: CardProps) {
                 latestEmptyTextStyleRef.current = normalized;
                 setDraftEmptyTextStyle(normalized);
               }}
-              onChange={content => { latestDraftRef.current = content; setDraft(content); }} onFinish={finishCellAndRestoreFocus} onEscape={discardRichDraft} onNavigateCell={navigateCell} />
+              onChange={content => {
+                latestDraftRef.current = content;
+                setFormulaText(asFormulaDraft(content));
+              }} onFinish={finishCellAndRestoreFocus} onEscape={discardRichDraft} onNavigateCell={navigateCell} />
         ) : renderStoredValue();
     };
     return (

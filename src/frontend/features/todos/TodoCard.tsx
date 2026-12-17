@@ -1,6 +1,6 @@
 import NoteRichEditor from '../notes/OnDemandNoteRichEditor';
 import GitAttachmentBadges from '../items/GitAttachmentBadges';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CardProps, ItemData } from '../../tools/cardConfiguration';
 import { getSetEditing, getUpdateItemData } from '../../tools/toolContext';
 import { Bell, Menu, Trash2 } from 'lucide-react';
@@ -44,6 +44,13 @@ function TaskCheckbox({ checked, onChange }: { checked: boolean; onChange: (chec
 }
 
 const contentFor = (task: TodoTask) => getTodoTaskContent(task) || { type: 'doc', content: [{ type: 'paragraph' }] };
+const TodoTaskReadText = memo(function TodoTaskReadText({ content, searchQuery }: {
+  content: TodoTask['content'];
+  searchQuery: string | null;
+}) {
+  return <NoteContentView data={{ content }} searchQuery={searchQuery} className="todo-task-content" />;
+});
+
 const textFor = (task: TodoTask) => getTodoTaskText(task);
 const taskCutSnapshot = (task: TodoTask) => ({
   content: contentFor(task),
@@ -265,7 +272,7 @@ export function TodoCard({ item, ctx }: CardProps) {
   const save = useCallback((transform: TaskListTransform) => {
     if (readOnly || taskCutPending) return;
     updateItemData(item.id, (currentData: ItemData) => {
-      const currentTasks = normalizeTodoTasks(currentData?.tasks);
+      const currentTasks = currentData?.tasks === todoData.tasks ? tasks : normalizeTodoTasks(currentData?.tasks);
       const baseTasks = currentTasks?.length ? currentTasks : [createTodoTask({ id: emptyTaskId })];
       const transformed = transform(baseTasks);
       if (transformed === baseTasks) return currentData;
@@ -275,7 +282,7 @@ export function TodoCard({ item, ctx }: CardProps) {
         ? currentData.attachedComments.filter((thread: ItemData) => !thread?.taskId || taskIds.has(thread.taskId)) : undefined;
       return { ...currentData, tasks: nextTasks, ...(attachedComments ? { attachedComments } : {}) };
     });
-  }, [emptyTaskId, item.id, readOnly, taskCutPending, updateItemData]);
+  }, [emptyTaskId, item.id, readOnly, taskCutPending, tasks, todoData.tasks, updateItemData]);
   const updateTask = useCallback((taskId: string, transform: (task: TodoTask, tasks: TodoTask[], index: number) => TodoTask) => {
     save((current: TodoTask[]) => {
       const index = current.findIndex((task: TodoTask) => task.id === taskId);
@@ -786,8 +793,9 @@ export function TodoCard({ item, ctx }: CardProps) {
     expectedCompleted: task.completed === true
   } : null;
 
-  const renderTaskContent = (task: TodoTask, editing: boolean, taskReadOnly: boolean) => (
-    editing ? <NoteRichEditor loading={<div className="min-h-5" />} mode="todo" searchQuery={searchQuery} searchMode="word" itemPresentationKey={ctx.itemPresentationKey} recoveryTaskId={task.id} recoverySourceData={item.data} titleVisible={todoData.showTitle === true}
+  const renderTaskContent = (task: TodoTask, editing: boolean, taskReadOnly: boolean) => {
+    const text = editing ? '' : textFor(task);
+    return editing ? <NoteRichEditor loading={<div className="min-h-5" />} mode="todo" searchQuery={searchQuery} searchMode="word" itemPresentationKey={ctx.itemPresentationKey} recoveryTaskId={task.id} recoverySourceData={item.data} titleVisible={todoData.showTitle === true}
         todoTaskClipboard={{ id: task.id, completed: task.completed === true, due: task.due,
           showDueDate: getTodoTaskShowDueDate(task), showAssignments: getTodoTaskShowAssignments(task),
           assignmentCopySource: getAssignmentCopySource(task),
@@ -813,9 +821,7 @@ export function TodoCard({ item, ctx }: CardProps) {
         onTodoTaskCut={cutTaskRow}
         data={{ content: contentFor(task) }} onChange={content => {
         if (typeof content === 'string') return;
-        const current = tasks.find(entry => entry.id === task.id);
-        if (!current || JSON.stringify(contentFor(current)) === JSON.stringify(content)) return;
-        updateTask(task.id, (entry: TodoTask) => ({ ...entry, content }));
+        updateTask(task.id, (entry: TodoTask) => JSON.stringify(entry.content) === JSON.stringify(content) ? entry : { ...entry, content });
       }} onSplit={(leftContent, rightContent) => splitTask(task.id, leftContent, rightContent)} onEmptyEnter={() => handleEmptyEnter(task)}
       onIndent={() => changeDepth(task.id, 1)} onOutdent={() => changeDepth(task.id, -1)}
       onEmptyBackspace={() => handleEmptyBackspace(task)} onFinish={() => finishTaskEditor(task.id)} onSetTitle={toggleTaskTitle}
@@ -826,12 +832,12 @@ export function TodoCard({ item, ctx }: CardProps) {
       onSetDueDate={anchor => openDueDatePicker(task.id, anchor, 'editor')}
       onAssignTask={isTaskAssigningAvailable(ctx) && !taskCutPending ? () => { openAssignments(task.id); } : undefined}
       onTodoTaskCutFailure={(taskId, message) => setTaskCutError({ taskId, message })} /> : <div role={taskReadOnly ? undefined : 'button'} tabIndex={taskReadOnly ? undefined : 0} className={`block min-h-5 w-full bg-transparent text-left text-sm leading-5 ${taskReadOnly ? '' : 'cursor-text'}`}
-      style={{ color: task.completed || !textFor(task) ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}
-      aria-label={textFor(task) || 'Empty task'}
+      style={{ color: task.completed || !text ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}
+      aria-label={text || 'Empty task'}
       onKeyDown={event => { if (!taskReadOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); focusTask(task.id); } }}>
-      {textFor(task) ? <NoteContentView data={{ content: contentFor(task) }} searchQuery={searchQuery} className="todo-task-content" /> : <span>Add a task...</span>}
-    </div>
-  );
+      {text ? <TodoTaskReadText content={task.content} searchQuery={searchQuery} /> : <span>Add a task...</span>}
+    </div>;
+  };
 
   const renderTaskCheckbox = (task: TodoTask, taskReadOnly: boolean) => (
     <div className={ctx.isColumnCard ? undefined : 'mt-0.5'}>

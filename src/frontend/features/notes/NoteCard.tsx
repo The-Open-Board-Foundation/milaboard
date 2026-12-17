@@ -233,7 +233,7 @@ function NoteCardBody({ item, ctx, content, searchQuery, calloutPickerRequest, s
           data={item.data}
           placeholder={isEmptyHeading ? 'Start typing...' : undefined}
           searchQuery={searchQuery} searchMode="word"
-          onChange={onChange} onFinish={onFinish} onEmptyBackspace={onDelete}
+          measureHeight onChange={onChange} onFinish={onFinish} onEmptyBackspace={onDelete}
           calloutPickerRequest={calloutPickerRequest} onCalloutPickerRequestHandled={() => setCalloutPickerRequest(null)} />
     </div>;
   }
@@ -314,10 +314,10 @@ export default function NoteCard({ item, ctx }: CardProps) {
 
   const updateContentAndHeight = (nextContent: unknown, contentHeight: number | undefined, reason = 'document') => {
     const keepMeasuredHeight = isCanvasNote && typeof item.data.autoHeight !== 'boolean';
-    if (reason === 'measure' && !keepMeasuredHeight) return;
-    const contentChanged = JSON.stringify(nextContent) !== JSON.stringify(content);
-    if (!contentChanged && !keepMeasuredHeight) return;
     const nextHeight = getNextNoteHeight(item.data, contentHeight);
+    if (reason === 'measure' && (!keepMeasuredHeight || nextHeight === item.data.height)) return;
+    const contentChanged = nextContent !== content && JSON.stringify(nextContent) !== JSON.stringify(content);
+    if (!contentChanged && !keepMeasuredHeight) return;
     if (contentChanged || nextHeight !== item.data.height || Object.hasOwn(item.data, 'text')) {
       updateItemData(item.id, (currentData: ItemData) => {
         const nextData: ItemData = { ...currentData, content: nextContent, height: nextHeight };

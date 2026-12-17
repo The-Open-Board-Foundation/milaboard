@@ -40,10 +40,11 @@ export const createOperationTransport = () => {
   return {
     check,
     
-    async post(path: string, body: unknown, canSend: () => boolean | Promise<boolean> = () => true, compactNotePatch = false) {
+    async post(path: string, body: unknown, canSend: () => boolean | Promise<boolean> = () => true, compactNotePatch = false, serializedBody?: string) {
       await check();
       if (!(await canSend())) return null;
       return api.post(path, body, {
+        serializedBody,
         headers: {
           [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
           ...(compactNotePatch ? { [BOARD_OPERATION_ACK_HEADER]: NOTE_PATCH_ACK } : {})

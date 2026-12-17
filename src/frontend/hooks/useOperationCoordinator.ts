@@ -763,12 +763,14 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     }
     return operations;
   };
-  const assertFlightBodySize = (body: any) => {
-    const requestBytes = encodedRequestBytes(body);
-    if (requestBytes === null) throw new Error('These changes cannot be encoded for saving. Your changes are kept for recovery.');
-    if (requestBytes > MAX_BOARD_REQUEST_BYTES) {
+  const encodeFlightBody = (body: any) => {
+    let serializedBody: string;
+    try { serializedBody = JSON.stringify(body); }
+    catch { throw new Error('These changes cannot be encoded for saving. Your changes are kept for recovery.'); }
+    if (new TextEncoder().encode(serializedBody).byteLength > MAX_BOARD_REQUEST_BYTES) {
       throw new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your changes are kept for recovery.`);
     }
+    return serializedBody;
   };
   const collectBoardPendingCloneSources = (pending: Record<string, any[]>, destinationBoardKey: any, board: any, destinationOwnerId: any) => {
     for (const kind of CLONE_SOURCE_KINDS) {
@@ -827,7 +829,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       boardRevisions: Object.fromEntries(changed.map(([, board]) => [board.stableId, board.revision])), operations: clone(operations),
       ...(changed.some(([, board]) => board.archiveImportPending) ? { source: 'board-archive-import' } : {})
     };
-    assertFlightBodySize(body);
+    const serializedBody = encodeFlightBody(body);
     const pending = collectPendingCloneSources(changed, rootBoard.payload?.ownerUserId);
     for (const [, board] of changed) delete board.archiveImportPending;
     const captureNotePatch = changed.length === 1 && singleNotePatchIndex(body, rootBoard) >= 0;
@@ -835,7 +837,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       root, kind: 'edit', captured: captureNotePatch ? { [root]: captureNotePatchItems(rootBoard) }
         : Object.fromEntries(changed.map(([id, board]) => [id, clone(board.desired)])),
       accessGenerations: Object.fromEntries(changed.map(([id, board]) => [id, board.accessGeneration || 0])),
-      body,
+      body, serializedBody,
       ...pendingCloneManifest(pending)
     };
   };
@@ -899,13 +901,13 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       throw Object.assign(new Error(`This edit exceeds the ${MAX_OPERATIONS} operation limit. Your changes are kept for recovery.`), { status: 413 });
     }
     const completedBody = { ...sent.body, operations: completedOperations };
-    let requestBytes;
-    try { requestBytes = new TextEncoder().encode(JSON.stringify(completedBody)).byteLength; }
+    let serializedBody: string;
+    try { serializedBody = JSON.stringify(completedBody); }
     catch { throw Object.assign(new Error('These changes cannot be encoded for saving. Your changes are kept for recovery.'), { status: 400 }); }
-    if (requestBytes > MAX_BOARD_REQUEST_BYTES) {
+    if (new TextEncoder().encode(serializedBody).byteLength > MAX_BOARD_REQUEST_BYTES) {
       throw Object.assign(new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your changes are kept for recovery.`), { status: 413 });
     }
-    return completedBody;
+    return { body: completedBody, serializedBody };
   };
 
   const getCloneDestinationOwner = (destination: ReturnType<typeof boards.get>) => destination?.payload?.ownerUserId;
@@ -1328,8 +1330,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     }
 
     if (!checkCloneFlight()) return false;
-    const completedBody = buildCloneRequestBody(sent, addedOperations);
-    sent.body = completedBody;
+    Object.assign(sent, buildCloneRequestBody(sent, addedOperations));
     sent.cloneManifestPending = false;
     delete sent.cloneSources;
     delete sent.commentCloneSources;
@@ -2868,12 +2869,12 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       ? quickNoteTransferPath(sent.quickNoteSourceId)
       : boardOperationsPath(Boolean(access.requestBoard?.shared), requestId);
     const request = notePatchRequest(sent, access.requestBoard);
-    let result = await operationTransport.post(path, sent.body, canSend, Boolean(request));
+    let result = await operationTransport.post(path, sent.body, canSend, Boolean(request), sent.serializedBody);
     if (!result) return 'reschedule';
     if (result.notePatch) {
       const expanded = expandNotePatch(result, sent, access.requestBoard, request);
       // A retry gets the original complete result from mutation deduplication.
-      result = expanded || await operationTransport.post(path, sent.body, canSend);
+      result = expanded || await operationTransport.post(path, sent.body, canSend, false, sent.serializedBody);
       if (!result) return 'reschedule';
     }
     if (!result.notePatch || !acceptNotePatch(result, sent, access.requestBoard, request)) accept(result, sent);

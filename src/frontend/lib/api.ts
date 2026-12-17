@@ -15,18 +15,18 @@ export class ApiError extends Error {
   }
 }
 
-const request = async (path: string, { method = 'GET', body, signal, keepalive = false, cache, headers = {} }: any = {}) => {
+const request = async (path: string, { method = 'GET', body, serializedBody, signal, keepalive = false, cache, headers = {} }: any = {}) => {
   let response;
   try {
     const requestHeaders = new Headers(headers);
-    if (body !== undefined && !requestHeaders.has('content-type')) {
+    if ((body !== undefined || serializedBody !== undefined) && !requestHeaders.has('content-type')) {
       requestHeaders.set('Content-Type', 'application/json');
     }
     response = await fetch(path, {
       method,
       credentials: 'same-origin',
       headers: requestHeaders,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: serializedBody ?? (body !== undefined ? JSON.stringify(body) : undefined),
       signal,
       keepalive,
       ...(cache ? { cache } : {})
