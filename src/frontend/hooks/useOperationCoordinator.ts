@@ -1,3 +1,4 @@
+import { MAX_BOARD_DELTA_REPLACEMENTS, type BoardDeltaMessage } from '../../shared/domain/boardDelta';
 import { createId } from '../../shared/id';
 import { createCoordinatorRecoveryWriter, readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
 import { createCoordinatorUndoHistory } from '../features/boards/coordinatorUndoHistory';
@@ -328,6 +329,7 @@ const initialCoordinatorStatus = (parsedSaved: any, saved: any, protocolBlocked:
 });
 
 function createCoordinator(actor: any, onUnauthorized: any) {
+  const deltaItemArrays = new WeakSet<any[]>();
   const { storageKey, recoveryRuntimeId, legacyRecoveryRecords, legacyStorageReadError, parsedSaved, saved, invalidRecoveryRaw, recoveryInvalid, storageReadable } = readCoordinatorRecovery(actor);
   const savedState = restoredCoordinatorState(saved);
   let protocolBlocked = savedState.protocolBlocked;
@@ -675,7 +677,10 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         || (refreshEqual && source.revision === projection.revision)) {
       projection = createBoardReferenceAccessProjection(source) || projection;
     }
-    if (!projection || source.revision > projection.revision) return { payload: source, projection };
+    if (!projection || source.revision > projection.revision
+        || (deltaItemArrays.has(source.items) && source.referenceAccessProjection === projection)) {
+      return { payload: source, projection };
+    }
     const payload = { ...source, items: clone(source.items || []), referenceAccessProjection: projection };
     applyBoardReferenceAccessProjection(payload.items, projection);
     const metadata = mergeProjectedBoardReferenceMetadata(board.payload, source, projection);
@@ -1895,7 +1900,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   };
   const adoptRemotePayload = (id: string, board: any, payload: any, desired: any[]) => {
     pruneHistoryAtFloor(payload);
-    board.baseline = clone(payload.items);
+    board.baseline = deltaItemArrays.has(payload.items) ? payload.items : clone(payload.items);
     board.desired = desired;
     board.revision = payload.revision;
     board.payload = { ...board.payload, ...mergeBoardReferenceMetadata(board.payload, payload), accessRole: boardRole(board) };
@@ -1917,7 +1922,10 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         continue;
       }
       const { payload } = projectSharedPayload(board, latest);
-      adoptRemotePayload(id, board, payload, clone(payload.items));
+      const desired = deltaItemArrays.has(payload.items)
+        ? payload.items.map((item: any, index: number) => item === board.baseline[index] ? board.desired[index] : clone(item))
+        : clone(payload.items);
+      adoptRemotePayload(id, board, payload, desired);
       changed = true;
     }
     if (changed) update();
@@ -2761,7 +2769,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   };
   const queueRemotePayload = (board: any, payload: any) => {
     if (boardRole(board) && (!board.remotePayload || payload.revision >= board.remotePayload.revision)) {
-      board.remotePayload = clone(payload);
+      board.remotePayload = deltaItemArrays.has(payload.items) ? payload : clone(payload);
       board.remoteAccessGeneration = board.accessGeneration || 0;
     }
   };
@@ -3707,11 +3715,63 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       const historyPruned = pruneHistoryAtFloor(payload);
       mergeRemoteReferenceMetadata(board, payload);
       if (payloadHasAccessMetadata(payload)) markAccess(id, payload.accessRole, payload, true);
-      if (board.shared && payload.revision === board.revision) {
-        store.applyReferenceAccessProjection(key, payload);
-        return;
+      if (payload.revision === board.revision) {
+        if (board.shared) {
+          store.applyReferenceAccessProjection(key, payload);
+          return;
+        }
+        board.payload = { ...board.payload, breadcrumbs: payload.breadcrumbs };
+        update();
       }
       await applyRemoteRevision(board, payload, historyPruned);
+    },
+    applyRemoteDelta(id: string, delta: BoardDeltaMessage, onError: (error: unknown) => void) {
+      const key = boardKey(id);
+      const board = boards.get(key);
+      if (!board || !boardRole(board) || delta.boardId !== board.stableId
+          || delta.namespace !== (board.shared ? 'shared' : 'owner')
+          || !board.epoch || delta.operationEpoch !== board.epoch
+          || !Number.isSafeInteger(delta.baseRevision) || !Number.isSafeInteger(delta.revision)
+          || delta.revision !== delta.baseRevision + 1) return false;
+
+      // A newer remote payload can wait here while a local save is in flight.
+      // It is already server-confirmed and is the base for the next socket frame.
+      const queued = board.remotePayload;
+      const confirmed = queued?.revision > board.revision ? queued : null;
+      const revision = confirmed?.revision ?? board.revision;
+      if (delta.revision <= revision) return true;
+      if (delta.baseRevision !== revision || !Array.isArray(delta.replacements)
+          || !delta.replacements.length || delta.replacements.length > MAX_BOARD_DELTA_REPLACEMENTS) return false;
+
+      const items = (confirmed?.items ?? board.baseline).slice();
+      const positions = new Map<string, number>(items.map((item: any, index: number) => [item.id, index]));
+      const seen = new Set<string>();
+      for (const replacement of delta.replacements) {
+        const index = positions.get(replacement?.id);
+        if (index === undefined || seen.has(replacement.id)) return false;
+        const previous = items[index];
+        if (replacement.type !== previous.type || !Number.isSafeInteger(replacement.revision)
+            || replacement.revision <= previous.revision || !replacement.data
+            || typeof replacement.data !== 'object' || Array.isArray(replacement.data)) return false;
+        seen.add(replacement.id);
+        items[index] = replacement;
+      }
+      const payload = {
+        ...(confirmed ?? board.payload), boardId: board.stableId, sharedBoardId: board.stableId,
+        revision: delta.revision, items, operationNamespace: delta.namespace
+      };
+      if (!remoteMatchesBoard(board, payload)) return false;
+      if (board.shared) {
+        const projection = board.payload.referenceAccessProjection;
+        if (!projection || projection.revision > revision) return false;
+        // The authorized delta preserves the set of visible references.
+        payload.referenceAccessProjection = { ...projection, revision: delta.revision };
+        board.payload.referenceAccessProjection = payload.referenceAccessProjection;
+      }
+      deltaItemArrays.add(items);
+      // The confirmed payload is queued before the first awaited flush.
+      void applyRemoteRevision(board, payload, pruneHistoryAtFloor(payload)).catch(onError);
+      return true;
     },
     registerBoard(id: any, payload: any, viewed = false) {
       itemRecovery = null;
@@ -3783,7 +3843,10 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       applyBoardReferenceAccessProjection(payloadItems, projection);
       board.payload.referenceAccessProjection = projection;
       const metadata = mergeProjectedBoardReferenceMetadata(board.payload, payload, projection);
-      board.payload = { ...board.payload, items: payloadItems, childCounts: metadata.childCounts, childRevisions: metadata.childRevisions };
+      board.payload = {
+        ...board.payload, items: payloadItems, childCounts: metadata.childCounts, childRevisions: metadata.childRevisions,
+        breadcrumbs: payload.breadcrumbs, breadcrumbDetached: payload.breadcrumbDetached
+      };
       if (board.remotePayload) {
         if (board.remotePayload.revision <= projection.revision) {
           const projectedRemote = projectSharedPayload(board, board.remotePayload);

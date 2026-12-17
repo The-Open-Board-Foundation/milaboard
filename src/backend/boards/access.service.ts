@@ -186,7 +186,7 @@ const sanitizeShortcut = (userId: any, item: any, accessCache: any) => {
   if (next.type === 'shortcut' && !hasAccess(userId, next.data.targetBoardId, accessCache)) delete next.data.targetBoardId;
   return next;
 };
-const sanitizeItem = (userId: any, item: any, accessCache: any) => {
+export const sanitizeSharedBoardItem = (userId: any, item: any, accessCache: any) => {
   const clean = sanitizeShortcut(userId, item, accessCache);
   if (clean.type === 'column') {
     clean.data.cards = (Array.isArray(clean.data.cards) ? clean.data.cards : []).map((card: any) =>
@@ -285,7 +285,7 @@ const getSharedBoardBreadcrumbState = (userId: any, boardId: any, accessCache = 
 // revoked, so previously visible shortcut targets must be redacted again.
 export const sanitizeSharedPayload = (userId: any, payload: any, accessCache = new Map<any, any>()) => {
   const items = Array.isArray(payload?.items)
-    ? payload.items.map((item: any) => isObject(item) ? sanitizeItem(userId, item, accessCache) : item)
+    ? payload.items.map((item: any) => isObject(item) ? sanitizeSharedBoardItem(userId, item, accessCache) : item)
     : payload?.items;
   const visibleAttachments = collectFileAttachmentIds(items);
   return {
@@ -314,7 +314,7 @@ export const getSharedBoardPayload = db.transaction((userId, access) => {
   const accessCache = new Map<any, any>([[access.boardId, access]]);
   const rawItems = db.query('SELECT id, type, x, y, section, data, revision FROM board_items_v2 WHERE board_id = ? ORDER BY position').all(access.boardId)
     .map((row) => ({ ...row, data: parse(row.data) }));
-  const items = projectSyncedNoteItems(rawItems).map((item: any) => sanitizeItem(userId, item, accessCache));
+  const items = projectSyncedNoteItems(rawItems).map((item: any) => sanitizeSharedBoardItem(userId, item, accessCache));
   const attachments = getBoardAttachmentMetadata(db, access.boardId, collectFileItemIds(items));
   const accessibleIds = collectBoardReferenceIds(items).filter((id) => hasAccess(userId, id, accessCache));
   const references = getBoardReferenceMetadata(db, accessibleIds, access.ownerId);

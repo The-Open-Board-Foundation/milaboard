@@ -368,7 +368,7 @@ function upgradeBoardSubscription(request: Request, url: URL, server: Bun.Server
     realtimeLog.warn('WebSocket upgrade rejected', { reason: 'session_or_access' });
     return json({ error: 'Unauthorized' }, 401);
   }
-  const socketData = { userId: user.user_id, sessionHash, ...subscription };
+  const socketData = { userId: user.user_id, sessionHash, ...subscription, acceptsBoardDelta: url.searchParams.get('delta') === '1' };
   if (((server as any)).upgrade(request, { data: socketData })) return undefined;
   realtimeLog.warn('WebSocket upgrade rejected', { reason: 'upgrade_failed' });
   return json({ error: 'WebSocket upgrade failed.' }, 426);

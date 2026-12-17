@@ -1,5 +1,6 @@
 import { STALE_BOARD_REVISION } from '../../shared/config/boardProtocol';
 import { listAdditionalLabelReferences } from '../labels/additional-label-references';
+import { MAX_BOARD_DELTA_BYTES, MAX_BOARD_DELTA_REPLACEMENTS, type BoardDeltaMessage, type BoardRevisionDelta } from '../../shared/domain/boardDelta';
 import { deepEqual } from '../../shared/domain/deepEqual';
 import { createLogger, formatError } from '../utils/logger';
 import { createUndoHandlers } from './operations/undo';
@@ -8,7 +9,7 @@ import { createBoardHandlers } from './operations/handlers/board.handlers';
 import { storedContainerTitle } from '../../shared/domain/containerContent';
 import { randomUUID } from 'node:crypto';
 import { getSyncedNoteGroupForNote, listSyncedNoteMembers, createSyncedNoteGroup, addSyncedNoteMember,
-  updateSyncedNoteGroup, getSyncedNoteGroup, removeSyncedNoteMember, stripSyncedNoteProjection } from './synced-notes.repository';
+  updateSyncedNoteGroup, getSyncedNoteGroup, removeSyncedNoteMember, stripSyncedNoteProjection, projectSyncedNoteItems } from './synced-notes.repository';
 import { validateSyncedNoteSharedData, projectSyncedNoteData, isSyncedNoteMetadata } from '../../shared/domain/syncedNote';
 import { db } from '../database/connection';
 import { currentUtcTimestamp } from '../database/timestamp';
@@ -1770,6 +1771,68 @@ function collectSemanticBoardChanges(ctx: any) {
   return semanticChanges;
 }
 
+// These edits preserve placements and the references and attachments derived
+// from them. A column can carry unchanged siblings, including shortcuts.
+function isDeltaItemChange(before: any, after: any): boolean {
+  if (before.id !== after.id || before.type !== after.type || before.x !== after.x
+      || before.y !== after.y || itemSection(before) !== itemSection(after)) return false;
+  if (before.type === 'note' || before.type === 'document') return true;
+  if (before.type !== 'column') return deepEqual(before.data, after.data);
+  const { cards: previous, ...previousData } = before.data;
+  const { cards: next, ...nextData } = after.data;
+  return Array.isArray(previous) && Array.isArray(next) && previous.length === next.length
+    && deepEqual(previousData, nextData)
+    && next.every((card, index) => isDeltaItemChange(previous[index], card));
+}
+
+function collectBoardDeltas(ctx: any, body: any, epoch: string, changedBoards: Set<string>) {
+  const deltas = new Map<string, BoardRevisionDelta>();
+  if (body.source || !body.operations.every((op: any) => op.type === 'item.patch'
+      || op.type === 'nested-card.patch' || op.type === 'note.sharedPatch')) return deltas;
+  const syncedMembers = new Set(ctx.syncedEffects.flatMap((effect: any) => effect.afterMembers));
+  for (const boardId of changedBoards) {
+    const before = ctx.beforeBoards.get(boardId);
+    const board = ctx.boards.get(boardId);
+    const previous = ctx.before.get(boardId);
+    const next = ctx.items.get(boardId);
+    if (!before || !board || boardMetadataChanged(before, board) || board.revision !== before.revision + 1
+        || !previous || !next || previous.length !== next.length) continue;
+    const replacements = [];
+    let valid = true;
+    for (let index = 0; index < next.length; index += 1) {
+      const old = previous[index];
+      const item = next[index];
+      if (old.id !== item.id || (index > 0 && previous[index - 1].position >= old.position)) {
+        valid = false;
+        break;
+      }
+      if (old.revision === item.revision) {
+        // A no-op shared write can advance the group revision without
+        // changing the stored item revision.
+        if (syncedMembers.size && (syncedMembers.has(item.id)
+            || cards(item).some((card: any) => syncedMembers.has(card.id)))) {
+          valid = false;
+          break;
+        }
+        continue;
+      }
+      if (replacements.length === MAX_BOARD_DELTA_REPLACEMENTS || !isDeltaItemChange(old, item)) {
+        valid = false;
+        break;
+      }
+      replacements.push(stripSyncedNoteProjection({ ...content(item), revision: item.revision }));
+    }
+    if (!valid || !replacements.length) continue;
+    const delta: BoardRevisionDelta = {
+      boardId, operationEpoch: epoch, baseRevision: before.revision, revision: board.revision,
+      replacements: projectSyncedNoteItems(replacements)
+    };
+    const envelope: BoardDeltaMessage = { type: 'board.delta', namespace: 'shared', ...delta };
+    if (Buffer.byteLength(JSON.stringify(envelope)) <= MAX_BOARD_DELTA_BYTES) deltas.set(boardId, delta);
+  }
+  return deltas;
+}
+
 function buildMutationBoardPayloads(ctx: any, actor: any, body: any, shared: boolean, epoch: string, changedBoards: Set<string>) {
   const payloads: any[] = [];
   // Multi-board results can stop building payloads as soon as they exceed the
@@ -1949,6 +2012,9 @@ function apply(actor: any, requested: any, body: any, shared = false, publicatio
   }
   recordBoardChangeNotifications(actor, semanticChanges.filter(boardId => changedBoards.has(boardId)));
   publication.changedBoardIds = [...changedBoards];
+  if (!publication.referenceAccessChangedBoardIds.length && !preview && !transfer) {
+    publication.deltas = collectBoardDeltas(ctx, body, epoch, changedBoards);
+  }
   publication.boardEvents = [...changedBoards].flatMap(boardId => {
     const before = ctx.beforeBoards.get(boardId);
     const board = ctx.boards.get(boardId);
@@ -2048,7 +2114,7 @@ export function applyBoardOperations(actor: any, boardId: any, body: any, { shar
   const result = commitOperationBatch(() => apply(actor, boardId, body, shared, publication, null, null, compactNotePatch), publication,
     body?.source === 'board-archive-import');
   publishBoardChanges(publication.changedBoardIds || (result.boards || []).map((board: any) => board.sharedBoardId || board.boardId),
-    publication.referenceAccessChangedBoardIds || []);
+    publication.referenceAccessChangedBoardIds || [], publication.deltas);
   publishSearchAccessChangesForBoards(publication.searchAccessChangedBoardIds || [],
     publication.searchAccessChangedUserIds || [], publication.searchAccessRecipientLookupFailed === true);
   return result;

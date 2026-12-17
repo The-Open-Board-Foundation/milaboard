@@ -1,10 +1,11 @@
 import { createLogger } from '../utils/logger';
 import { randomUUID } from 'node:crypto';
-import { getBoardAccess, getSharedBoardPayload } from './access.service';
+import { getBoardAccess, getSharedBoardPayload, sanitizeSharedBoardItem } from './access.service';
 import { getBoardPayload } from './board.service';
 import { isSessionActive } from '../auth/session.service';
 import { db } from '../database/connection';
 import { collectBoardReferenceIds } from '../../shared/domain/boardReferences';
+import type { BoardDeltaMessage, BoardRevisionDelta } from '../../shared/domain/boardDelta';
 import { getBoardReferenceMetadata } from './content-counts.repository';
 import {
   LIVE_DRAWING_CHUNK_BYTES,
@@ -389,6 +390,8 @@ function refreshEntryAccess(entry: any) {
       trashed: entry.trashed, readOnly: entry.readOnly, containerMode: entry.containerMode
     });
     if (!connections.has(entry.socket)) return null;
+    snapshot(entry);
+    if (!connections.has(entry.socket)) return null;
     if (roleChanged) {
       publishPresence(entry, 'presence.update');
     }
@@ -476,7 +479,7 @@ function remove(socket: any) {
   }
 }
 
-function referenceIds(boardId: any) {
+function referenceIds(boardId: any): string[] {
   const cached = referencesByBoard.get(boardId);
   if (cached) return cached;
   const items = db.query("SELECT id, type, data FROM board_items_v2 WHERE board_id = ? AND type IN ('board', 'shortcut', 'column')")
@@ -485,8 +488,8 @@ function referenceIds(boardId: any) {
       catch { return { ...row, data: {} }; }
     });
   const ids = collectBoardReferenceIds(items);
-  // All committed changes invalidate this cache before publishing. Its lifetime
-  // ends with the last subscription, so other boards' edits need no SQL reread.
+  // The cache is valid until a change can modify the board's references or
+  // the last subscriber leaves.
   referencesByBoard.set(boardId, ids);
   return ids;
 }
@@ -590,7 +593,6 @@ function publishReferenceAccessProjection(entry: any) {
   if (!entry.shared || !connections.has(entry.socket)) return;
   const access = accessFor(entry);
   if (!access) { close(entry); return; }
-  if (referenceIds(entry.boardId).length === 0) return;
   const payload = getSharedBoardPayload(entry.userId, access);
   if (!payload) { close(entry); return; }
   send(entry, {
@@ -608,12 +610,19 @@ export function publishReferenceAccessChanges(userId: any) {
   }
 }
 
+function sendBoardPayload(entry: any, type: 'snapshot' | 'board.operation', payload: any) {
+  if (send(entry, { type, boardId: entry.boardId, revision: payload.revision, payload })) {
+    entry.sentRevision = payload.revision;
+    entry.sentEpoch = payload.operationEpoch;
+  }
+}
+
 function snapshot(entry: any) {
   const access = accessFor(entry);
   if (!access) { close(entry); return; }
   const payload = boardPayload(entry, access);
   if (!payload) { close(entry); return; }
-  send(entry, { type: 'snapshot', boardId: entry.boardId, revision: payload.revision, payload });
+  sendBoardPayload(entry, 'snapshot', payload);
 }
 
 export function handleRealtimeOpen(socket: any) {
@@ -726,14 +735,15 @@ export function handleRealtimeClose(socket: any, code?: number) {
   remove(socket);
 }
 
-export function publishBoardChanges(boardIds: any, referenceAccessChangedBoardIds: any[] = []) {
+export function publishBoardChanges(boardIds: any, referenceAccessChangedBoardIds: any[] = [],
+  deltas = new Map<string, BoardRevisionDelta>()) {
   // Hierarchy changes can revoke a descendant without changing its revision.
   revalidateConnections();
   const changed = new Set<any>(boardIds);
   const accessChanged = new Set<any>(referenceAccessChangedBoardIds);
   for (const boardId of changed) {
     selectableIdsByBoard.delete(boardId);
-    referencesByBoard.delete(boardId);
+    if (!deltas.has(boardId)) referencesByBoard.delete(boardId);
   }
   for (const entry of Array.from(connections.values())) {
     const access = accessFor(entry);
@@ -743,6 +753,10 @@ export function publishBoardChanges(boardIds: any, referenceAccessChangedBoardId
           ?? entry.pendingDrawingSnapshot?.targetItemId ?? null,
         entry.drawingDraft?.targetContainerId ?? entry.pendingDrawingSnapshot?.targetContainerId ?? null)) {
       clearDrawingDraft(entry);
+    }
+    if (accessChanged.has(entry.boardId)) {
+      snapshot(entry);
+      continue;
     }
     if (!changed.has(entry.boardId)) {
       const ids = referenceIds(entry.boardId);
@@ -758,9 +772,22 @@ export function publishBoardChanges(boardIds: any, referenceAccessChangedBoardId
         ...getBoardReferenceMetadata(db, visibleIds, access.ownerId) });
       continue;
     }
+    const delta = deltas.get(entry.boardId);
+    if (entry.acceptsBoardDelta && delta && entry.sentRevision === delta.baseRevision
+        && entry.sentEpoch === delta.operationEpoch && !referenceIds(entry.boardId).some(id => changed.has(id))) {
+      const accessCache = new Map([[entry.boardId, access]]);
+      const message: BoardDeltaMessage = {
+        type: 'board.delta', namespace: entry.shared ? 'shared' : 'owner', ...delta,
+        replacements: entry.shared
+          ? delta.replacements.map(item => sanitizeSharedBoardItem(entry.userId, item, accessCache))
+          : delta.replacements
+      };
+      if (send(entry, message)) entry.sentRevision = delta.revision;
+      continue;
+    }
     const payload = boardPayload(entry, access);
     if (!payload) { close(entry); continue; }
-    send(entry, { type: 'board.operation', boardId: entry.boardId, revision: payload.revision, payload });
+    sendBoardPayload(entry, 'board.operation', payload);
   }
 }
 

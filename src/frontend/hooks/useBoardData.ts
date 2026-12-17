@@ -168,7 +168,6 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const activeLoadScopeRef = useRef<any>(null);
   const loadAbortRef = useRef<any>(null);
   const realtimeRef = useRef<any>(null);
-  const realtimeRevisionRef = useRef(0);
   const localPresenceRef = useRef<PresenceUpdate>({});
   const queuePresenceRef = useRef<((payload: PresenceUpdate) => void) | null>(null);
   const selfConnectionIdRef = useRef(null);
@@ -329,8 +328,6 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     });
   }, [enabled, operationCoordinator, reportLoadError, shared, updateAccess]);
 
-  // Persistent messages carry a complete, access-filtered confirmed board.
-  // The coordinator decides when local pending work permits its use.
   useEffect(() => {
     if (!enabled || !authState || !isLoaded || loadedIdentity !== coordinatorKey(shared, currentBoardId)) return undefined;
     const boardKey = loadedIdentity;
@@ -340,10 +337,12 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     if (!stableId) return undefined;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const namespace = shared ? 'shared' : 'owner';
-    const socket = new WebSocket(`${protocol}//${window.location.host}${boardsSubscribePath}?board=${encodeURIComponent(stableId)}&namespace=${namespace}&requestId=${encodeURIComponent(currentBoardId)}`);
+    const socket = new WebSocket(`${protocol}//${window.location.host}${boardsSubscribePath}?board=${encodeURIComponent(stableId)}&namespace=${namespace}&requestId=${encodeURIComponent(currentBoardId)}&delta=1`);
     realtimeRef.current = socket;
     setLiveDrawingReady(false);
-    realtimeRevisionRef.current = 0;
+    let receivedRevision = -1;
+    let waitingForSnapshot = true;
+    let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
     const generation = loadGenerationRef.current;
     let closed = false;
     let pendingPresence: PresenceUpdate | null = null;
@@ -399,25 +398,43 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       liveDrawingSnapshotsRef.current.clear();
       reportLoadError('This board is no longer available.');
     };
-    const acceptRevision = (type: any, revision: number) => {
-      const current = realtimeRevisionRef.current;
-      if (type !== 'board.operation') return revision >= current;
-      if (revision <= current) return false;
-      if (revision !== current + 1) {
-        socket.send(JSON.stringify({ type: 'recover', revision: current }));
-        return false;
-      }
-      return true;
+    const requestSnapshot = () => {
+      if (!isCurrent() || recoveryTimer !== undefined || socket.readyState !== WebSocket.OPEN) return;
+      waitingForSnapshot = true;
+      try {
+        socket.send(JSON.stringify({ type: 'recover' }));
+        recoveryTimer = setTimeout(() => socket.close(), 2000);
+      } catch { socket.close(); }
     };
     const applyRevisionMessage = (message: any) => {
-      if (message.boardId !== stableId || !Number.isSafeInteger(message.revision) || !message.payload) return;
+      if (message.type === 'board.delta') {
+        if (waitingForSnapshot) return;
+        try {
+          if (coordinator?.applyRemoteDelta(boardKey, message, requestSnapshot)) {
+            receivedRevision = Math.max(receivedRevision, message.revision);
+            return;
+          }
+        } catch { /* Recover with a fresh projection. */ }
+        requestSnapshot();
+        return;
+      }
+      if (message.boardId !== stableId || !Number.isSafeInteger(message.revision)
+          || !message.payload || message.revision < receivedRevision) return;
       const revision = message.revision;
-      if (!acceptRevision(message.type, revision)) return;
-      realtimeRevisionRef.current = revision;
+      if (message.type === 'board.operation') {
+        if (waitingForSnapshot || revision <= receivedRevision) return;
+        if (revision !== receivedRevision + 1) { requestSnapshot(); return; }
+      }
       setRole(message.payload.accessRole || (shared ? null : 'owner'), message.payload);
       coordinator?.applyRemotePayload(boardKey, message.payload).catch((error: any) => {
         if (isCurrent()) reportLoadError(error.message || 'Live update failed. Refresh the board.');
       });
+      receivedRevision = revision;
+      if (message.type === 'snapshot') {
+        clearTimeout(recoveryTimer);
+        recoveryTimer = undefined;
+        waitingForSnapshot = false;
+      }
     };
     // Returns true when the message is a board-level message.
     const handleBoardMessage = (message: any) => {
@@ -428,7 +445,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
         coordinator?.updateBoardReferenceCounts(boardKey, message.childCounts, message.childRevisions);
       } else if (message.type === 'board.referenceAccessChanged' && forBoard && message.payload) {
         coordinator?.applyReferenceAccessProjection(boardKey, message.payload);
-      } else if (message.type === 'snapshot' || message.type === 'board.operation') {
+      } else if (message.type === 'snapshot' || message.type === 'board.operation' || message.type === 'board.delta') {
         applyRevisionMessage(message);
       } else if (message.type === 'access.changed' && forBoard) {
         if (!message.role) revoke();
@@ -515,6 +532,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       if (message.type?.startsWith('drawing.') && message.payload) handleDrawingMessage(message);
     };
     socket.onclose = async (event) => {
+      clearTimeout(recoveryTimer);
       clearPresenceQueue();
       if (realtimeRef.current === socket) realtimeRef.current = null;
       if (!isCurrent()) return;
@@ -544,6 +562,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     };
     return () => {
       closed = true;
+      clearTimeout(recoveryTimer);
       setLiveDrawingReady(false);
       clearPresenceQueue();
       if (queuePresenceRef.current === queuePresence) queuePresenceRef.current = null;
