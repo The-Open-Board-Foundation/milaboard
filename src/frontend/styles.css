@@ -2292,6 +2292,11 @@ span.todo-checkbox {
   transform: scale(.8);
 }
 
+.mila-drag-placeholder,
+.mila-drag-placeholder * {
+  pointer-events: none;
+}
+
 .mila-drag-placeholder {
   outline: none;
   background: var(--mila-column-inner-bg);
@@ -2299,7 +2304,12 @@ span.todo-checkbox {
 }
 
 .mila-drag-placeholder > * {
-  visibility: hidden;
+  opacity: .18;
+  filter: grayscale(1);
+}
+
+.dark .mila-drag-placeholder > * {
+  filter: brightness(0);
 }
 
 .mila-drop-outline {

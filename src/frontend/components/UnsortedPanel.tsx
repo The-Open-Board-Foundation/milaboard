@@ -935,7 +935,7 @@ export default function UnsortedPanel({
               itemProps={{
                 'data-card-surface': '',
                 'data-unsorted-item-id': item?.id,
-                className: dragSlots?.some((slot: any) => slot.item.id === item.id) ? 'mila-drag-placeholder pointer-events-none' : undefined,
+                className: dragSlots?.some((slot: any) => slot.item.id === item.id) ? 'mila-drag-placeholder' : undefined,
                 tabIndex: canEnterNote ? 0 : -1,
                 'aria-keyshortcuts': canEnterNote ? 'Enter' : undefined,
                 onFocus: canEnterNote ? preloadNoteRichEditor : undefined,

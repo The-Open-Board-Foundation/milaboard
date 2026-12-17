@@ -496,7 +496,9 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
 
     const slot = slotsById.get(card.id);
     if (slot) {
-      return <div key={card.id} aria-hidden="true" className="mila-drag-placeholder pointer-events-none shrink-0" style={{ height: slot.height }} />;
+      return <div key={card.id} aria-hidden="true" className="mila-drag-placeholder shrink-0" style={{ height: slot.height }} inert>
+        {renderCardContent(card)}
+      </div>;
     }
     const { lineAtTop, lineAtBottom } = getColumnDropLines(cardIndex, isDropTarget && !originalSlot ? ctx.columnDropIndex : null, dropCardCount);
     const isSearchMatch = isUnsortedSearchMatch(ctx.searchContext, item.id, card.id);
@@ -594,7 +596,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       {layoutCards.length === 0 && (
         <>
           <div className="AttachedCommentsDropTarget pointer-events-none" />
-          <div className="EmptyListPlaceholder absolute inset-0 pointer-events-none select-none" data-allow-double-click-creates="true">
+          <div className={`EmptyListPlaceholder absolute inset-0 pointer-events-none select-none ${isDropTarget ? 'mila-drop-outline' : ''}`} data-allow-double-click-creates="true">
             <div className="default-placeholder h-full">
               <div className="background h-full" />
             </div>
