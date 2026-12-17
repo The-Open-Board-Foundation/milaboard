@@ -1,5 +1,5 @@
 import {
-  COLUMN_CARD_GAP, COLUMN_CARD_INSET, COLUMN_HEADER_HEIGHT, getItemDimensions, getSafeItemDimension
+  COLUMN_CARD_GAP, COLUMN_CARD_INSET, COLUMN_HEADER_HEIGHT, FILE_ROW_DIMENSIONS, isOrdinaryFile, getItemDimensions, getSafeItemDimension
 } from './itemGeometry';
 import { isDocumentDetailView } from './documentContent';
 
@@ -45,6 +45,7 @@ export function getColumnRowGeometry(card: ColumnChild, rowWidth: number, interf
   if (type === 'board' || type === 'shortcut' || (type === 'document' && !isDocumentDetailView(data))) {
     return { width: rowWidth, height: 92 };
   }
+  if (type === 'file' && isOrdinaryFile(data)) return { width: rowWidth, height: FILE_ROW_DIMENSIONS.height };
   if (type === 'link' && !data.url && !data.mapLocation) return { width: rowWidth, height: 70 };
   if (type === 'note' || type === 'todo') return { width: rowWidth, height: Math.max(72, saved.height) };
   if (type === 'table') return { width: rowWidth, height: saved.height + 2 * COLUMN_CARD_FRAME };

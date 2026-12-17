@@ -2,7 +2,8 @@ import { useContext, type SyntheticEvent } from 'react';
 import type { Attachment, CardProps, ItemData } from '../../tools/cardConfiguration';
 import { Download, FileText, UploadCloud } from 'lucide-react';
 import { attachmentDownloadUrl } from './attachmentTransport';
-import { ResizeGrabber } from '../../tools/shared';
+import { FILE_ICON_DIMENSIONS, FILE_ROW_DIMENSIONS } from '../../../shared/domain/itemGeometry';
+import { LinkButton } from '../../tools/shared';
 import { MAX_FILE_CARD_TITLE_LENGTH } from '../../../shared/domain/itemValidation';
 import ItemTitleEditor from '../items/ItemTitleEditor';
 import { FileCardActionsContext } from './FileCardActionsContext';
@@ -58,8 +59,6 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
     updateItemData?.(item.id, (current: ItemData) => ({ ...current, title: value.trim() || undefined }));
   };
 
-  const renderResizeGrabber = () => canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />;
-
   const renderPlaceholder = () => {
     const canUpload = canEdit && Boolean(uploadPlaceholder);
     const sendFiles = (files: FileList | null) => {
@@ -113,55 +112,59 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
           </div>
         )}
         <AttachedComments item={item} ctx={ctx} />
-        {renderResizeGrabber()}
       </div>
     );
   };
 
   const renderFile = () => {
+    const row = ctx.isColumnCard || ctx.isUnsorted;
+    const size = row
+      ? { width: getAvailableWidth(ctx) ?? FILE_ROW_DIMENSIONS.width, height: FILE_ROW_DIMENSIONS.height }
+      : FILE_ICON_DIMENSIONS;
+    const link = canEdit && isSelected && !ctx.isUnsorted && ctx.onLinkStart &&
+      <LinkButton onPointerDown={ctx.onLinkStart} item={item} />;
     const editing = Boolean(canEdit && isEditing);
     const showDownloadLinks = ctx.showDownloadLinks !== false;
     return (
-      <>
-        <div className={`group/file relative flex min-h-[96px] flex-col justify-center px-4 py-3 ${ctx.isUnsorted && !ctx.isColumnCard ? 'mila-column-inset' : 'border shadow-sm bg-[var(--mila-card-bg)]'} ${isSelected ? 'mila-card-selected' : ''}`}
-          style={{ width: displayWidth, minHeight: dimensions.height, borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
-          onDoubleClick={openPreview}
-          onContextMenu={event => {
-            if (!ctx.isUnsorted || ctx.isColumnCard || !ctx.onShowContextMenu) return;
-            event.preventDefault();
-            event.stopPropagation();
-            ctx.onShowContextMenu(event, item, isSelected);
-          }}>
-          <div className="flex min-w-0 items-center gap-3">
-            <FileText width={50} height={60} className="shrink-0" style={{ color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              {editing ? (
-                <ItemTitleEditor value={fileData.title} defaultTitle={attachment?.name || 'File'} ariaLabel="File name"
-                  className="w-full border-b border-current/30 bg-transparent mila-icon-title outline-none select-text"
-                  maxLength={MAX_FILE_CARD_TITLE_LENGTH}
-                  onCommit={commitTitle}
-                  onFinish={() => setEditing?.(false)} />
-              ) : (
-                <button type="button" disabled={attachment?.pendingUpload} className="mila-icon-title line-clamp-2 max-w-full break-words text-left" title={ctx.publicFileDetailNavigation ? `Select ${title}. Double-click to open.` : `Preview ${title}`}
-                  onPointerDown={event => event.stopPropagation()}
-                  onKeyDown={event => {
-                    if (!ctx.publicFileDetailNavigation || (event.key !== 'Enter' && event.key !== ' ')) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openPreview(event);
-                  }}
-                  onClick={openPreview}>{title}</button>
-              )}
-              <div className="mt-1 text-xs opacity-70">{attachment ? formatSize(attachment.size) : 'File details unavailable'}</div>
-            </div>
-            {downloadUrl && showDownloadLinks && <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label={`Download ${title}`}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
-              onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}><Download size={ICON_SIZE.lg} /></a>}
-          </div>
-          <AttachedComments item={item} ctx={ctx} />
-          {renderResizeGrabber()}
+      <div className={`relative flex items-center ${row ? `mila-column-inset gap-3 px-4 ${isSelected ? 'mila-card-selected' : ''}` : 'mila-file-icon-card'}`}
+        style={{ ...size, color: 'var(--mila-card-text)' }}
+        onDoubleClick={openPreview}
+        onContextMenu={event => {
+          if (!ctx.isUnsorted || ctx.isColumnCard || !ctx.onShowContextMenu) return;
+          event.preventDefault();
+          event.stopPropagation();
+          ctx.onShowContextMenu(event, item, isSelected);
+        }}>
+        <div className={`relative shrink-0 ${!row && isSelected ? 'mila-card-selected' : ''}`}>
+          <FileText width={row ? 50 : 72} height={row ? 60 : 72} strokeWidth={1.25} aria-hidden="true" />
+          {!row && link}
         </div>
-      </>
+        <div className={row ? 'min-w-0 flex-1 text-left' : 'h-[60px] w-[180px] text-center'}>
+          {editing ? (
+            <ItemTitleEditor value={fileData.title} defaultTitle={attachment?.name || 'File'} ariaLabel="File name"
+              className="w-full border-b border-current/30 bg-transparent mila-icon-title outline-none select-text"
+              maxLength={MAX_FILE_CARD_TITLE_LENGTH}
+              onCommit={commitTitle}
+              onFinish={() => setEditing?.(false)} />
+          ) : (
+            <button type="button" disabled={attachment?.pendingUpload} className="mila-icon-title line-clamp-2 max-w-full break-words w-full [text-align:inherit]" title={ctx.publicFileDetailNavigation ? `Select ${title}. Double-click to open.` : `Preview ${title}`}
+              onPointerDown={event => event.stopPropagation()}
+              onKeyDown={event => {
+                if (!ctx.publicFileDetailNavigation || (event.key !== 'Enter' && event.key !== ' ')) return;
+                event.preventDefault();
+                event.stopPropagation();
+                openPreview(event);
+              }}
+              onClick={openPreview}>{title}</button>
+          )}
+          <div className="mt-1 text-xs opacity-70">{attachment ? formatSize(attachment.size) : 'File details unavailable'}</div>
+        </div>
+        {downloadUrl && showDownloadLinks && <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label={`Download ${title}`}
+          className="mila-file-download flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+          onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}><Download size={ICON_SIZE.lg} /></a>}
+        {row && link}
+        <AttachedComments item={item} ctx={ctx} />
+      </div>
     );
   };
 

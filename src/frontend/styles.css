@@ -2644,6 +2644,25 @@ span.todo-checkbox {
   content: '';
 }
 
+.mila-file-icon-card {
+  flex-direction: column;
+  padding-top: 9px;
+  gap: 8px;
+}
+
+.mila-file-icon-card .mila-file-download {
+  position: absolute;
+  top: 30px;
+  left: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mila-file-icon-card:is(:hover, :focus-within) .mila-file-download {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .mila-icon-title {
   color: var(--mila-board-node-label);
   font-size: var(--mila-text-board-title);

@@ -23,6 +23,11 @@ export const DEFAULT_ITEM_DIMENSIONS: Record<string, { width: number; height: nu
   todo: Object.freeze({ width: 338, height: 68 })
 });
 
+export const FILE_ICON_DIMENSIONS = Object.freeze({ width: 98, height: 157 });
+export const FILE_ROW_DIMENSIONS = Object.freeze({ width: 338, height: 102 });
+export const isOrdinaryFile = (data: GeometryData) =>
+  typeof data.attachmentId === 'string' && !getFileImageFrameRatio(data);
+
 export const COMMENT_COLLAPSED_DIMENSIONS = Object.freeze({ width: 19, height: 23 });
 
 export const COLUMN_HEADER_HEIGHT = 78;
@@ -120,6 +125,10 @@ export const getItemDimensions = (item: string | { type?: string; data?: Geometr
   const { type, data } = getItemGeometryData(item);
   const safeFallbackSize = getSafeItemDimension(fallbackSize, 120);
   const fallback = DEFAULT_ITEM_DIMENSIONS[type || ''] || { width: safeFallbackSize, height: safeFallbackSize };
+  if (type === 'file' && isOrdinaryFile(data)) {
+    return typeof item === 'object' && 'section' in item && item.section === 'unsorted'
+      ? FILE_ROW_DIMENSIONS : FILE_ICON_DIMENSIONS;
+  }
   // Table bounds follow canonical row and column sizes; outer width/height
   // fields cannot replace the grid geometry. Titles/captions use measured UI bounds.
   if (type === 'table') return getTableDimensions(data);
