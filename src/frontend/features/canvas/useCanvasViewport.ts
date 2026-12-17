@@ -18,6 +18,7 @@ import { getItemDimensions as resolveSavedDimensions } from '../../../shared/dom
 export const MIN_CANVAS_SCALE = 0.1;
 export const MAX_CANVAS_SCALE = 4;
 const WHEEL_SMOOTHING_MS = 40;
+const WHEEL_ZOOM_RATE = Math.log(4 / 3) / 100;
 const PUBLIC_ZOOM_STEPS = Object.freeze([
   0.4,
   1 / 2.125,
@@ -612,7 +613,7 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     const deltaY = (event.deltaY || 0) * unit;
     if (event.ctrlKey || event.metaKey) {
       const zoomDelta = deltaY || deltaX;
-      zoomAt(event.clientX, event.clientY, Math.exp(-zoomDelta * 0.002), items, gridSize, cachedMinimum, pageRect);
+      zoomAt(event.clientX, event.clientY, Math.exp(-zoomDelta * WHEEL_ZOOM_RATE), items, gridSize, cachedMinimum, pageRect);
       return;
     }
     const dx = event.shiftKey ? deltaX || deltaY : deltaX;

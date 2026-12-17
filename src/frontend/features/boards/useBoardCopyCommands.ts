@@ -1369,9 +1369,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     const duplicateTopLevel = () => {
       const sources = sourceEntries.map((entry: any) => entry.item);
       const singleNote = sources.length === 1 && isNoteType(sources[0].type);
-      const copyOffset = forceSync && singleNote && itemSection(sources[0]) !== SECTION_UNSORTED
-        ? 20
-        : current.gridSize || 24;
+      const copyOffset = 20;
       const copies = keepUnsortedCopyPositions(sources, stripSyncedNoteMetadataFromItems(cloneBoardItems(sources, copyOffset)))
         .map((copy: any, index: any) => addSyncPromptMarker(copy, sources[index]));
       registerClones(sources, copies, current);

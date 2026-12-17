@@ -2843,7 +2843,15 @@ body {
 .mila-line-label textarea { display: block; width: 130px; min-height: 18px; padding: 0 2px; resize: vertical; outline: none; background: var(--mila-card-bg); color: var(--mila-card-text); text-align: center; cursor: text; }
 
 /* A paused line endpoint can be attached at a specific point on the card. */
-.mila-line-attachment-ready { outline: 2px solid var(--mila-c-500); outline-offset: 1px; }
+.mila-line-attachment-ready::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid var(--mila-selection-ring);
+  border-radius: inherit;
+  pointer-events: none;
+}
 
 [data-card-surface].mila-card-selected > :is(.mila-card-framed, .mila-card-raised, [data-link-caption-container], .mila-image-surface),
 .table-card-selected {
