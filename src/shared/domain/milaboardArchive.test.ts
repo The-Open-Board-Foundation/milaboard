@@ -1,3 +1,4 @@
+import { DOMParser as HtmlParser } from 'linkedom';
 import { expect, test } from 'bun:test';
 import { convertMilaboardArchive } from './milaboardArchive';
 import { getNoteContent, getNoteText } from './noteContent';
@@ -12,15 +13,23 @@ test('rejects an invalid archive', () => {
 });
 
 test('converts HTML headings, safe links, and lists when a DOM parser is available', () => {
-  if (typeof DOMParser === 'undefined') return;
-  const result = convertMilaboardArchive({ format: 'milaboard-archive', schemaVersion: 1, board: { items: [{
-    id: 'n', type: 'note', data: { html: '<h1>One</h1><h3>Three</h3><h6>Six</h6><p><a href="https://example.com">safe</a> <a href="javascript:alert(1)">bad</a></p><ul><li>First</li><li>Second</li></ul>' }
-  }] } });
-  const content: Array<{ type: string; attrs?: { level: number }; content?: Array<{ marks?: unknown }> }> = getNoteContent(result.items[0].data)!.content as Array<{ type: string; attrs?: { level: number }; content?: Array<{ marks?: unknown }> }>;
-  expect(content.filter((node) => node.type === 'heading').map((node) => node.attrs?.level)).toEqual([1, 2, 2]);
-  expect(content[3].content?.[0].marks).toContainEqual({ type: 'link', attrs: { href: 'https://example.com' } });
-  expect(content[3].content?.[2].marks).toBeUndefined();
-  expect(content[4].type).toBe('bulletList');
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
+  Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: HtmlParser });
+  try {
+    const result = convertMilaboardArchive({ format: 'milaboard-archive', schemaVersion: 1, board: { items: [{
+      id: 'n', type: 'note', data: { html: '<html><body><h1>One</h1><h3>Three</h3><h6>Six</h6><p><a href="https://example.com">safe</a> <a href="javascript:alert(1)">bad</a></p><ul><li>First</li><li>Second</li></ul></body></html>' }
+    }] } });
+    const content = getNoteContent(result.items[0].data)!.content;
+    expect(content.filter(node => node.type === 'heading').map(node => node.attrs?.level)).toEqual([1, 2, 2]);
+    const inline = content.flatMap(node => node.content ?? []);
+    expect(inline.find(node => node.text === 'safe')?.marks).toContainEqual({ type: 'link', attrs: { href: 'https://example.com' } });
+    expect(inline.find(node => node.text === 'bad')).toEqual({ type: 'text', text: 'bad' });
+    const list = content.find(node => node.type === 'bulletList');
+    expect(list?.content?.map(node => node.content?.[0]?.content?.[0]?.text)).toEqual(['First', 'Second']);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'DOMParser', previous);
+    else Reflect.deleteProperty(globalThis, 'DOMParser');
+  }
 });
 
 test('resolves shortcut targets independently of item ordering and frees dangling arrow ends', () => {
@@ -32,6 +41,8 @@ test('resolves shortcut targets independently of item ordering and frees danglin
   const result = convertMilaboardArchive(archive);
   const shortcut = result.items.find((item) => item.type === 'shortcut');
   const childBoardItem = result.items.find((item) => item.type === 'board');
+  expect(shortcut).toBeDefined();
+  expect(childBoardItem?.id).toBeTruthy();
   expect((shortcut?.data as { targetBoardId?: unknown })?.targetBoardId).toBe(childBoardItem?.id);
   const arrow = result.items.find((item) => item.type === 'arrow');
   expect(arrow?.data).toMatchObject({ startId: null, endId: null });
@@ -39,5 +50,5 @@ test('resolves shortcut targets independently of item ordering and frees danglin
   expect((arrow?.data as { endPoint?: unknown })?.endPoint).toBeTruthy();
   const nested = convertMilaboardArchive({ ...archive, board: { ...archive.board, items: [archive.board.items[2]] } });
   expect(nested.childBoards).toHaveLength(1);
-  expect(nested.childBoards[0].items.map((item) => (item.data as { content: { content: { content: { text: string }[] }[] } }).content.content[0].content[0].text)).toEqual(['inside']);
+  expect(nested.childBoards[0].items.map(item => getNoteText(item.data))).toEqual(['inside']);
 });

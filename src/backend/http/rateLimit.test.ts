@@ -1,6 +1,7 @@
 import { fetchStockImageFile } from '../stock-images/provider';
 import { fetchPublicDocument } from '../link-previews/link-preview.service';
-import { expect, test } from 'bun:test';
+import https from 'node:https';
+import { expect, test, spyOn } from 'bun:test';
 import { parseCookies } from './cookies';
 import { createRateLimiter } from './rateLimit';
 
@@ -19,8 +20,18 @@ test('cookie keys cannot alter the result prototype', () => {
 });
 
 test('rejects private stock image addresses without network access', async () => {
-  for (const host of ['[::1]', '169.254.169.254', '10.0.0.1']) {
-    await expect(fetchStockImageFile('openverse', `https://${host}/image.jpg`, 1024)).rejects.toThrow();
-    await expect(fetchPublicDocument(`https://${host}/image.jpg`, Date.now() + 1000)).rejects.toThrow();
+  const request = spyOn(https, 'request').mockImplementation(() => { throw new Error('Unexpected request'); });
+  const fetch = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected fetch'));
+  try {
+    for (const host of ['[::1]', '169.254.169.254', '10.0.0.1']) {
+      const url = `https://${host}/image.jpg`;
+      await expect(fetchStockImageFile('openverse', url, 1024)).rejects.toThrow(expect.objectContaining({ status: 400 }));
+      await expect(fetchPublicDocument(url, Date.now() + 1000)).rejects.toThrow('Enter a public HTTP or HTTPS address.');
+    }
+    expect(request).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    request.mockRestore();
+    fetch.mockRestore();
   }
 });

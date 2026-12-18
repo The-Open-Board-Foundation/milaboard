@@ -8,5 +8,6 @@ describe('settings', () => {
 });
 
 test('fills defaults for missing settings', () => {
-  expect(normalizeSettings({}).canvas).toEqual(normalizeSettings().canvas);
+  expect(normalizeSettings({}).canvas).toMatchObject({ gridSize: 10, snapToGrid: true, gridStyle: 'dots' });
+  expect(normalizeSettings({ canvas: { snapToGrid: false } }).canvas).toMatchObject({ snapToGrid: false, gridSize: 10 });
 });

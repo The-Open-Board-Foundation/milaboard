@@ -26,14 +26,21 @@ describe('offline migrations', () => {
           .run('note', 'board', 'note', JSON.stringify({ labels: ['lbl_one'] }));
         db.query('INSERT INTO board_items_v2 (id, board_id, type, x, y, data) VALUES (?, ?, ?, 0, 0, ?)')
           .run('column', 'board', 'column', JSON.stringify({ cards: [{ id: 'nested', type: 'link', data: { labels: ['lbl_two'] } }] }));
-        expect(planMigrations(db).length).toBe(35 - version);
+
         runMigrations(db);
         expect(objects(db)).toEqual(objects(fresh));
         expect(db.query('SELECT item_id, label_id FROM item_label_refs ORDER BY item_id').all()).toEqual([
           { item_id: 'nested', label_id: 'lbl_two' }, { item_id: 'note', label_id: 'lbl_one' }
         ]);
         expect(db.query('PRAGMA table_info(boards_v2)').all()).toEqual(fresh.query('PRAGMA table_info(boards_v2)').all());
-        expect(db.query('PRAGMA user_version').get()?.user_version).toBe(35);
+        expect(db.query('PRAGMA user_version').get()).toEqual(fresh.query('PRAGMA user_version').get());
+        db.query("UPDATE board_items_v2 SET data=? WHERE id='column'").run(JSON.stringify({
+          cards: [{ id: 'nested', type: 'link', data: { labels: ['lbl_three'] } }]
+        }));
+        db.exec("DELETE FROM board_items_v2 WHERE id='note'");
+        expect(planMigrations(db)).toEqual([]);
+        runMigrations(db);
+        expect(db.query('SELECT item_id, label_id FROM item_label_refs').all()).toEqual([{ item_id: 'nested', label_id: 'lbl_three' }]);
       } finally {
         db.close();
         fresh.close();

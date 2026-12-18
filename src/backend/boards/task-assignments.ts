@@ -1,5 +1,5 @@
 import { walkBoardItemTree } from '../../shared/domain/boardItems';
-import { createTodoContent, getTodoTaskShowAssignments } from '../../shared/domain/todoContent';
+import { getTodoTaskShowAssignments, normalizeTodoDepths } from '../../shared/domain/todoContent';
 import { validateTaskAssignmentCloneOperation, validateTaskAssignmentOperation, validateTaskCutOperation, validateTaskCutPasteOperation } from '../../shared/domain/taskAssignments';
 import { getBoardAccess } from './access.service';
 import { db } from '../database/connection';
@@ -39,14 +39,11 @@ export const applyTaskCutOperation = (ctx: any, operation: any, boardId: any, ro
       fail('The task changed before the cut could be saved.', 409);
     }
   }
-  task.content = createTodoContent('');
-  delete task.due;
-  delete task.assigneeIds;
-  task.showAssignments = false;
-  task.showDueDate = false;
-  const key = taskKey(todo.id, task.id);
-  ctx.authorizedTaskAssignments.set(key, []);
-  ctx.authorizedTaskAssignmentVisibility.set(key, false);
+  todo.data.tasks = normalizeTodoDepths(todo.data.tasks.filter((candidate: any) => candidate.id !== task.id));
+  // Keep the discussion on the source list after its row is cut.
+  for (const thread of todo.data.attachedComments ?? []) {
+    if (thread.taskId === task.id) delete thread.taskId;
+  }
 };
 
 function matchesTaskCutResult(ctx: any, target: any, result: any) {

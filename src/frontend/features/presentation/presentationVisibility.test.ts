@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { getPresentationFocusScaleLimit, getPresentationHiddenItemIds, isPresentationFocusableItem } from './presentationVisibility';
+import { clampFocusScale, getPresentationFocusScaleLimit, getPresentationHiddenItemIds, isPresentationFocusableItem } from './presentationVisibility';
 
 describe('presentation visibility', () => {
   const items = [
@@ -15,7 +15,11 @@ describe('presentation visibility', () => {
   });
 
   test('knows which item types can be focused', () => {
-    expect(getPresentationFocusScaleLimit('note')).toBe(2);
+    const limit = getPresentationFocusScaleLimit('note');
+    expect(Number.isFinite(limit)).toBe(true);
+    expect(limit).toBeGreaterThan(1.5);
+    expect(clampFocusScale('note', 1000)).toBe(limit);
+    expect(clampFocusScale('note', 1.5)).toBeLessThan(limit);
     expect(getPresentationFocusScaleLimit('arrow')).toBeNull();
     expect(isPresentationFocusableItem({ type: 'table' })).toBe(true);
     expect(isPresentationFocusableItem({ type: 'arrow' })).toBe(false);

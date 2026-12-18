@@ -5,7 +5,7 @@ describe('color swatch parsing', () => {
   test('parses hex and rgb text to the same color', () => {
     const hex = parseColorSwatchValue('#ff0000');
     const rgb = parseColorSwatchValue('rgb(255, 0, 0)');
-    expect(getColorSwatchHex(rgb)).toBe(getColorSwatchHex(hex));
+    for (const color of [hex, rgb]) expect(getColorSwatchHex(color)?.toLowerCase()).toBe('#ff0000');
   });
 
   test('rejects rgb channels above 255 and unknown text', () => {

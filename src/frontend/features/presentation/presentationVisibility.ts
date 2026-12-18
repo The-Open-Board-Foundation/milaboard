@@ -51,3 +51,6 @@ export const getPresentationFocusSourceId = (items: Array<Record<string, any>>, 
   }
   return items.some(item => item?.id === focus.item!.id) ? focus.item.id : null;
 };
+
+export const clampFocusScale = (type: string, scale: number) =>
+  Math.max(1.5, Math.min(getPresentationFocusScaleLimit(type) ?? 2, scale));

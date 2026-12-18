@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInterfaceScale } from '../../hooks/useInterfaceSize';
-import { getPresentationFocusScaleLimit } from './presentationVisibility';
+import { clampFocusScale } from './presentationVisibility';
 
 const readWorkspaceViewport = () => {
   const width = window.innerWidth;
@@ -230,8 +230,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
 
   if (typeof document === 'undefined') return null;
   if (!item || !dimensions || typeof renderItem !== 'function' || !contentDimensions) return null;
-  const maxDisplayScale = getPresentationFocusScaleLimit(item.type) ?? 2;
-  const scaleLimits = (scale: any) => Math.max(1.5, Math.min(maxDisplayScale, scale));
+  const scaleLimits = (scale: any) => clampFocusScale(item.type, scale);
   const workspaceWidth = Math.max(1, viewport.width / interfaceScale);
   const workspaceHeight = Math.max(1, (viewport.height - viewport.top) / interfaceScale);
   const logicalWidth = contentDimensions.width / interfaceScale;

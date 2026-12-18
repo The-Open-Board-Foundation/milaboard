@@ -59,10 +59,15 @@ describe('board access', () => {
 
   test('redacts inaccessible shortcut targets, including nested cards', () => {
     workspace.insertShare('root', 'member', 'owner', 'viewer');
-    const payload = sanitizeSharedPayload('member', { items: [
+    workspace.insertBoard('private', 'owner');
+    const project = (user: string) => sanitizeSharedPayload(user, { items: [
       { type: 'shortcut', data: { targetBoardId: 'child' } },
       { type: 'column', data: { cards: [{ type: 'shortcut', data: { targetBoardId: 'private' } }] } }
     ] });
+    const payload = project('member');
+    expect(project('owner').items[1].data.cards[0].data.targetBoardId).toBe('private');
+    workspace.insertShare('private', 'member', 'owner', 'viewer');
+    expect(project('member').items[1].data.cards[0].data.targetBoardId).toBe('private');
     expect(payload.items[0].data.targetBoardId).toBe('child');
     expect(payload.items[1].data.cards[0].data).not.toHaveProperty('targetBoardId');
   });

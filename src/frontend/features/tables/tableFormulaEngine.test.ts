@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test';
+import FormulaParser from 'fast-formula-parser';
+import { expect, spyOn, test } from 'bun:test';
 import { createTableContent } from '../../../shared/domain/tableContent';
 import { parseTableDateInput } from '../../../shared/domain/tableDateInput';
 import { evaluateTableFormulas } from './tableFormulaEngine';
@@ -22,12 +23,20 @@ test('formats unknown currency codes and parses ISO dates', () => {
 });
 
 test('blocks functions that can access indirect or external data', () => {
-  const table = createTableContent({ rows: 1, columns: 4 });
+  const table = createTableContent({ rows: 2, columns: 5 });
   const row = table.rows[0].id;
-  const formulas = ['=INDIRECT("A1")', '=OFFSET(A1,1,1)', '=WEBSERVICE("https://example.com")', '=FILTERXML("<x/>","/x")'];
+  const formulas = ['7', '=INDIRECT("A1")', '=OFFSET(A1,0,0)', '=WEBSERVICE("https://example.com")', '=FILTERXML("<x/>","/x")'];
   table.cells[row] = Object.fromEntries(table.columns.map((column: any, index: number) => [column.id, { content: rich(formulas[index]) }]));
-  const results = evaluateTableFormulas(table)[row];
-  for (const column of table.columns) expect(results[column.id].error).toBeTruthy();
+  const parse = spyOn(FormulaParser.prototype, 'parse');
+  try {
+    const results = evaluateTableFormulas(table)[row];
+    for (const column of table.columns.slice(1)) expect(results[column.id].error).toBe('#NAME?');
+    expect(parse).not.toHaveBeenCalled();
+    const id = table.columns[1].id;
+    table.cells[row][id].content = rich('=A1+1');
+    expect(evaluateTableFormulas(table)[row][id].value).toBe(8);
+    expect(parse).toHaveBeenCalledTimes(1);
+  } finally { parse.mockRestore(); }
 });
 
 test('evaluates ranges and reports circular references', () => {
@@ -47,16 +56,18 @@ test('evaluates ranges and reports circular references', () => {
 test('keeps formula reference visits and result bytes within limits', () => {
   const table = createTableContent({ rows: 1, columns: 70 });
   const row = table.rows[0].id;
-  table.cells[row] = Object.fromEntries(table.columns.map((column: any) => [column.id, { content: rich('=REPT("x",16000)') }]));
+  table.cells[row] = Object.fromEntries(table.columns.map((column: any) => [column.id, { content: rich('=REPT("é",8000)') }]));
   const results = evaluateTableFormulas(table)[row];
-  expect(Object.values(results).filter((value: any) => value.error).length).toBeGreaterThan(0);
+  expect(results[table.columns[61].id].value).toBe('é'.repeat(8000));
+  expect(results[table.columns[62].id].error).toBe('#LIMIT!');
 
   const wide = createTableContent({ rows: 100, columns: 100 });
   const [a] = wide.columns;
   const rowIds = wide.rows.map((entry: any) => entry.id);
   for (let index = 0; index < 11; index += 1) {
-    wide.cells[rowIds[index]] = { [a.id]: { content: rich('=SUM(A1:CV100)') } };
+    wide.cells[rowIds[index]] = { [a.id]: { content: rich('=SUM(B1:CV100)') } };
   }
   const visitResults = evaluateTableFormulas(wide);
-  expect(Object.values(visitResults).some((cells: any) => Object.values(cells).some((value: any) => value.error))).toBe(true);
+  expect(visitResults[rowIds[9]][a.id].value).toBe(0);
+  expect(visitResults[rowIds[10]][a.id].error).toBe('#LIMIT!');
 });

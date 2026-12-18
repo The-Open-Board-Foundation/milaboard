@@ -78,5 +78,8 @@ import { validateOperationGraph } from './boards/operation-graph';
 
 test('validates current note content and graph references', () => {
   expect(validateItemData(validItem())).toBeNull();
-  expect(() => validateOperationGraph({ boards: { home: { kind: 'home' } }, itemsByBoard: { home: [validItem(), validItem()] } })).toThrow('Duplicate');
+  const home = { kind: 'home' };
+  const itemsByBoard = { home: [validItem(), validItem({ id: 'child', type: 'board', data: { title: 'Child' } })] };
+  expect(() => validateOperationGraph({ boards: { home }, itemsByBoard })).toThrow('Nested board child was not found.');
+  expect(() => validateOperationGraph({ boards: { home, child: { kind: 'board' } }, itemsByBoard })).not.toThrow();
 });

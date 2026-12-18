@@ -38,7 +38,7 @@ const validateLinkMediaData = (item: ItemRecord, data: ItemRecord): string | nul
 };
 
 const validateLinkAddress = (id: unknown, data: ItemRecord): string | null => {
-  if (!(data.url === undefined || typeof data.url === 'string' || (isMediaLinkType(data.linkType) && data.url === null))) {
+  if (!(data.url === undefined || data.url === '' || isSafeNoteLink(data.url) || (isMediaLinkType(data.linkType) && data.url === null))) {
     return `Link ${id} has invalid url.`;
   }
   if (isMediaLinkType(data.linkType)
