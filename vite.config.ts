@@ -156,6 +156,12 @@ export default defineConfig(({ mode }) => {
               assign('workspace-actions', staticModules('/frontend/hooks/useItemActions.ts'));
               assign('workspace-actions', staticModules('/frontend/hooks/useAddAnotherItem.ts'));
               assign('workspace-actions', staticModules('/frontend/features/boards/useBoardReferenceToolbarDrop.ts'));
+              for (const hook of ['ToolbarCreation', 'ToolbarHover', 'ToolbarDwell', 'CardActions', 'Appearance', 'Labels', 'CardPresentation', 'Drawing']) {
+                assign('workspace-actions', staticModules(`/frontend/workspace/useWorkspace${hook}.ts`));
+              }
+              for (const hook of ['Navigation', 'NavigationGuard', 'Notifications', 'SearchNavigation', 'SearchPalette', 'SettingsNavigation']) {
+                assign('workspace-navigation', staticModules(`/frontend/workspace/useWorkspace${hook}.ts`));
+              }
               assign('pdf-compression', staticModules('/node_modules/browserify-zlib/lib/index.js'));
               assign('pdf-compression', staticModules('/node_modules/brotli/decompress.js'));
               assign('pdf-font-engine', staticModules('/node_modules/fontkit/dist/browser-module.mjs'));
