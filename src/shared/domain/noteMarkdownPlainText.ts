@@ -75,12 +75,15 @@ const stripFormatting = (markdown: string) => normalizePlainLines(stripBlockSynt
   .replace(/(`{3,})(.*?)\1/gm, '$2')
   .replace(/`(.+?)`/g, '$1');
 
-// Protect escaped punctuation from the formatting pass, including paired stars.
+// Match code before escapes so backslashes inside code remain literal.
+const literalSyntax = /^([ \t]*)(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^\1\2[ \t]*$|(`+)(?!`)(.+?)\4(?!`)|\\([\\`*~[\]_+#>.-])|\uE000/gm;
+
 export function noteMarkdownToPlainText(markdown: string) {
-  const escaped: string[] = [];
-  const protectedText = markdown.replace(/\\([\\`*~[\]_+#>.-])|\uE000/g, (match, char) => {
-    escaped.push(char ?? match);
-    return '\uE000' + (escaped.length - 1) + '\uE000';
+  const literals: string[] = [];
+  const protectedText = markdown.replace(literalSyntax, (match, indent, fence, block, delimiter, code, char) => {
+    const value = fence ? block.replace(/\n$/, '') : code ?? char ?? match;
+    literals.push(value);
+    return '\uE000' + (literals.length - 1) + '\uE000';
   });
-  return stripFormatting(protectedText).replace(/\uE000(\d+)\uE000/g, (_, index) => escaped[Number(index)]);
+  return stripFormatting(protectedText).replace(/\uE000(\d+)\uE000/g, (_, index) => literals[Number(index)]);
 }
