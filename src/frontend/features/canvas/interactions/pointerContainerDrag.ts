@@ -5,32 +5,16 @@ import { toolRegistry } from '../../../tools/registry';
 import { createId } from '../../../../shared/id';
 import { normalizeNoteData } from '../../../../shared/domain/noteContent';
 import { createTodoTask, normalizeTodoDepths, normalizeTodoTasks } from '../../../../shared/domain/todoContent';
-import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../../shared/domain/itemSections';
-import { canBeColumnCard, hasItemCapability } from '../../../../shared/domain/itemTypes';
+import { SECTION_CANVAS, SECTION_UNSORTED } from '../../../../shared/domain/itemSections';
+import { canBeColumnCard } from '../../../../shared/domain/itemTypes';
 import { keepSectionRenderableArrows } from '../../../../shared/domain/boardItems';
 import { getColumnDropSlot, getTodoDropSlot } from './geometry';
 import { CARD_PICKUP_THRESHOLD } from './constants';
 import { getDefaultItemDimensions } from '../../../../shared/domain/itemGeometry';
-import { getUnsortedColumnIdAt, getUnsortedDropPosition } from '../../unsorted/dropPosition';
+import { getUnsortedDropPosition } from '../../unsorted/dropPosition';
 import { createAttachedCommentReplyDraftScope, enumerateCommentReplyDraftScopesForItem } from '../../../../cards/comment/commentReplyDraftScopes';
-import { type SelectionTarget } from '../../boards/nestedSelection';
+import { findUnsortedDragColumn, canDropAtUnsortedRoot } from './unsortedDropRules';
 import { getDragVisualInput, hasConnectedArrows, resolveDraggedItems, type PointerContext } from './pointerContext';
-
-export function findUnsortedDragColumn(root: HTMLElement | null, point: { clientX: number; clientY: number },
-  draggedItems: any[], draggedCount: number, itemById: ReadonlyMap<string, any>) {
-  if (!root || !draggedCount || draggedItems.length !== draggedCount
-      || !draggedItems.every(item => canBeColumnCard(item) && !item.data?.locked)) return null;
-  const id = getUnsortedColumnIdAt(root, point.clientX, point.clientY);
-  const column = id ? itemById.get(id) : null;
-  return column?.type === 'column' && itemSection(column) === SECTION_UNSORTED && !column.data?.locked ? column : null;
-}
-
-export function canDropAtUnsortedRoot(items: any[], drag: { mixedTargets?: SelectionTarget[]; items: any[] }) {
-  const canMove = (item: any) => item && !item.data?.locked
-    && (itemSection(item) === SECTION_UNSORTED || hasItemCapability(item, 'unsorted'));
-  if (drag.mixedTargets) return items.length === drag.items.length && items.every(canMove);
-  return items.some(canMove) && items.every(item => item.type === 'arrow' || canMove(item));
-}
 
 export function useTodoDropTarget({
   boardRef, todoDropIndicatorRef, clearTodoDropIndicator

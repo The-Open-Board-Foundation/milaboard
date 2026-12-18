@@ -31,7 +31,7 @@ import { createCoordinatorAcceptance } from '../features/boards/coordinator/coor
 import { createCoordinatorFlush } from '../features/boards/coordinator/coordinatorFlush';
 import { createCoordinatorCommands } from '../features/boards/coordinator/coordinatorCommands';
 
-function createCoordinator(actor: any, onUnauthorized: any) {
+export function createCoordinator(actor: any, onUnauthorized: any) {
   const runtime = createCoordinatorRuntime(actor, onUnauthorized);
   const cache = createCoordinatorCache(runtime);
   const persistence = createCoordinatorPersistence(runtime, cache);

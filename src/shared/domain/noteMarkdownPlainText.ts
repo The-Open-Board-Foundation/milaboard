@@ -69,8 +69,18 @@ const normalizePlainLines = (value: string) => {
   return result.join('');
 };
 
-export const noteMarkdownToPlainText = (markdown: string) => normalizePlainLines(stripBlockSyntax(markdown))
+const stripFormatting = (markdown: string) => normalizePlainLines(stripBlockSyntax(markdown))
   .replace(/([*_]{1,3})(\S.*?\S{0,1})\1/g, '$2')
   .replace(/([*_]{1,3})(\S.*?\S{0,1})\1/g, '$2')
   .replace(/(`{3,})(.*?)\1/gm, '$2')
   .replace(/`(.+?)`/g, '$1');
+
+// Protect escaped punctuation from the formatting pass, including paired stars.
+export function noteMarkdownToPlainText(markdown: string) {
+  const escaped: string[] = [];
+  const protectedText = markdown.replace(/\\([\\`*~[\]_+#>.-])|\uE000/g, (match, char) => {
+    escaped.push(char ?? match);
+    return '\uE000' + (escaped.length - 1) + '\uE000';
+  });
+  return stripFormatting(protectedText).replace(/\uE000(\d+)\uE000/g, (_, index) => escaped[Number(index)]);
+}

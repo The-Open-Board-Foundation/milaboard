@@ -12,7 +12,7 @@ import { getUnsortedDropPosition } from '../../unsorted/dropPosition';
 import { createAttachedCommentReplyDraftScope, enumerateCommentReplyDraftScopesForItem } from '../../../../cards/comment/commentReplyDraftScopes';
 import { makeNestedSelection } from '../../boards/nestedSelection';
 import { resolveDraggedItems, type PointerContext } from './pointerContext';
-import { findUnsortedDragColumn, canDropAtUnsortedRoot } from './pointerContainerDrag';
+import { findUnsortedDragColumn, canDropAtUnsortedRoot } from './unsortedDropRules';
 
 const avoidTaskIdCollisions = (existingTasks: any, incomingTasks: any) => {
   const usedIds = new Set<any>((existingTasks || []).map((task: any) => task?.id).filter((id: any): boolean => typeof id === 'string'));

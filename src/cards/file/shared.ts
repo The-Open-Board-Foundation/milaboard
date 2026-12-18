@@ -75,10 +75,10 @@ const card = {
   capabilities: { readOnlyOpen: true, readOnlyMenu: true, attachedComments: true, reactions: true, unsorted: true },
   validateData: validateFileData,
   geometry: {
-    column: ({ data, attachments, rowWidth }) => isOrdinaryFile(data, attachments) ? { width: rowWidth, height: FILE_ROW_DIMENSIONS.height } : null,
-    emptyColumnSlotHeight: ({ data, attachments, rowWidth }) => {
+    column: ({ data, attachments, rowWidth }) => {
+      if (isOrdinaryFile(data, attachments)) return { width: rowWidth, height: FILE_ROW_DIMENSIONS.height };
       const ratio = getFileImageFrameRatio(data);
-      return ratio && !isOrdinaryFile(data, attachments) ? rowWidth / ratio : undefined;
+      return ratio && Number.isFinite(rowWidth / ratio) ? { width: rowWidth, height: rowWidth / ratio } : null;
     },
     defaults,
     isOrdinaryFile,
