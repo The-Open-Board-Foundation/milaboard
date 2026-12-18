@@ -1,7 +1,5 @@
 import { findCardPlacement, isCurrentCardBoard, placementData, resolveCardPlacement, updateCardPlacements } from './features/boards/cardPlacements';
-import { getFileImageFrameRatio, isValidImageAspectRatio } from '../shared/domain/fileImageFrame';
 import { useWorkspacePresence } from './features/boards/useWorkspacePresence';
-import ToolbarDragPreviews from './tools/ToolbarDragPreviews';
 import { useToolbarDragPreview } from './tools/useToolbarDragPreview';
 import { useToolbarDragEdgeScroll } from './tools/useToolbarDragEdgeScroll';
 import { getToolbarDragHotspot } from './tools/toolbarDragHotspot';
@@ -14,53 +12,32 @@ import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from '../cards/l
 import { getCurrentSelectedLabelTargets, getSelectedColorTargets, getSelectedLinkTargets, useSelectionInspector } from './features/workspace/useSelectionInspector';
 import { useWorkspaceFileFlows } from './features/workspace/useWorkspaceFileFlows';
 import { useWorkspaceRouting } from './features/workspace/useWorkspaceRouting';
-import DrawingWorkspaceShield from './components/DrawingWorkspaceShield';
 import { useDrawingEyeDropper } from './hooks/useDrawingEyeDropper';
 import { useDrawingSelectionSettings } from './hooks/useDrawingSelectionSettings';
 import { translateSelectedStrokes, reorderSelectedStrokes } from './lib/drawingSelection';
 import { getWorkspaceHistoryMarker, initializeWorkspaceHistoryEntry, pushWorkspaceHistoryEntry, replaceWorkspaceHistoryEntry, startWorkspaceHistorySession } from './lib/workspaceHistory';
-import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, getBoardTitle } from '../shared/domain/containerContent';
-import { selectBoardAutoColor, selectBoardAutoIcon } from '../shared/domain/boardAutoColor';
-import { resolveLabelLocale } from '../shared/domain/labelColor';
+import { getBoardTitle } from '../shared/domain/containerContent';
 import { resolveBoardBackground } from '../shared/domain/boardBackground';
-import  { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type KeyboardEvent } from 'react';
-import TopBar from './components/TopBar';
-import BoardHeader from './components/BoardHeader';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import BoardExportMenu from './features/exports/BoardExportMenu';
-import AccountMenu from './components/AccountMenu';
-import Sidebar from './components/Sidebar';
-import DrawingToolbar from './components/DrawingToolbar';
 import { getDrawingPalette } from './lib/drawingPalette';
-import { getColorSwatchHex } from '../shared/domain/colorSwatch';
 import { getColorSwatchCaptionText } from '../shared/domain/itemText';
 import { getLinkCaptionText } from '../shared/domain/linkContent';
 import { getNoteText } from '../shared/domain/noteContent';
 import { getTodoTaskText } from '../shared/domain/todoContent';
-import { canToggleLinkPreview, isLinkMediaOnlyPreferred, isLinkMediaVisible, shouldShowLinkMediaOnly } from '../shared/domain/linkMediaDisplay';
-import { ColorSwatchPreviewProvider } from '../cards/color/ColorSwatchPreviewProvider';
-import LinkLabelProvider from './features/labels/LinkLabelProvider';
+import { canToggleLinkPreview, isLinkMediaOnlyPreferred } from '../shared/domain/linkMediaDisplay';
 import { useLabelCatalog } from './features/labels/useLabelCatalog';
 import { useLinkLabelSuggestions } from './features/labels/useLinkLabelSuggestions';
 import useCanvasSearchFormulaValues from '../cards/table/useCanvasSearchFormulaValues';
 import { LinkCaptionEditProvider } from './features/items/LinkCaptionEditProvider';
 import { useLinkCaptionEdit } from './features/items/LinkCaptionEditContext';
-import BoardContextMenu from './components/BoardContextMenu';
 import { isCopyableLinkAddress } from './lib/linkAddress';
-import ItemActionNotice from './components/ItemActionNotice';
 import { useBoardReferenceActions } from './features/navigation/useBoardReferenceActions';
-import { getAvailableBoardReferenceId, getBoardReferenceId } from './lib/boardReferences';
-import BoardCanvas from './components/BoardCanvas';
-import BoardItem from './components/BoardItem';
+import { getBoardReferenceId } from './lib/boardReferences';
 import { createAnnotationData, getAnnotationCrop, groupAnnotationStrokes } from './lib/annotationGeometry';
-import UnsortedPanel from './components/UnsortedPanel';
-import SaveFeedback from './components/SaveFeedback';
-import EditorDraftRecoveryPanel from './features/notes/EditorDraftRecoveryPanel';
 import { EditorDraftRecoveryProvider } from './features/notes/EditorDraftRecoveryContext';
 import { useEditorDraftRecovery, validCommentReplyDraftScope } from './features/notes/editorDraftRecovery';
 import { enumerateCommentReplyDraftScopes, hasActiveCommentEditor } from '../cards/comment/commentReplyDraftScopes';
-import AttachmentUploadQueue from '../cards/file/AttachmentUploadQueue';
-import { useAttachmentUploads } from '../cards/file/useAttachmentUploads';
-import { FileCardActionsContext } from '../cards/file/FileCardActionsContext';
 import { attachmentBasePath, attachmentDownloadUrl } from '../cards/file/attachmentTransport';
 import { useFilePreviewNavigation } from '../cards/file/useFilePreviewNavigation';
 import { useTheme } from './hooks/useTheme';
@@ -78,7 +55,7 @@ import { useAppearanceKeyboardShortcuts } from './hooks/useAppearanceKeyboardSho
 import { useKeyboardShortcutsHelp } from './hooks/useKeyboardShortcutsHelp';
 import { useBoardUtilityShortcuts } from './hooks/useBoardUtilityShortcuts';
 import { useHeadingAppearance } from './hooks/useHeadingAppearance';
-import { InterfaceScaleContext, useInterfaceSize } from './hooks/useInterfaceSize';
+import { useInterfaceSize } from './hooks/useInterfaceSize';
 import { useOperationCoordinator } from './hooks/useOperationCoordinator';
 import { useBoardTrash } from './features/trash/useBoardTrash';
 import { useTrashClipboard } from './features/trash/useTrashClipboard';
@@ -98,7 +75,6 @@ import { useSearchNavigation } from './features/search/useSearchNavigation';
 import { useColumnDisplay } from '../cards/column/useColumnDisplay';
 import { useColumnConversion } from '../cards/column/useColumnConversion';
 import { getNestedCardIds, getSelectionTargets, makeNestedSelection, makeTargetSelection, normalizeSelectionTargets, type SelectionTarget } from './features/boards/nestedSelection';
-import { sameNestedCommandSelection } from './features/boards/nestedSelectionCommands';
 import { useNestedCardActions } from '../cards/column/useNestedCardActions';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection, selectSectionItems } from '../shared/domain/itemSections';
 import { collectSearchDocuments } from '../shared/domain/search';
@@ -106,20 +82,15 @@ import { isValidLabelId } from '../shared/domain/linkLabels';
 import { isLabelableItemType } from '../shared/domain/itemLabels';
 import { getContentCounts } from '../shared/domain/contentCounts';
 import { collectFileAttachmentIds } from '../shared/domain/attachmentReferences';
-import { DEFAULT_COLOR_SWATCH_HEX, FALLBACK_PICKER_HEX, getDrawingColor, getDrawingToolbarColor } from './lib/colors';
+import { DEFAULT_COLOR_SWATCH_HEX, getDrawingColor } from './lib/colors';
 import { keepSectionRenderableArrows, removeItems } from '../shared/domain/boardItems';
 import { getLineStyle } from '../shared/domain/lineStyle';
 import { createDefaultLineGeometry } from '../cards/arrow/defaultLineGeometry';
 import { findClearCanvasPosition } from './features/boards/itemPlacement';
 import { matchesDrawingTargetSnapshot, translateDrawingStrokes } from '../cards/draw/drawingTargetSnapshot';
-import { getItemAccentColor, getNoteBackgroundColor } from '../shared/domain/itemColor';
-import { canBeColumnCard, hasItemCapability, isArrowItem, isContainerItem, supportsAttachedComments, supportsGitAttachments } from '../shared/domain/itemTypes';
+import { canBeColumnCard, hasItemCapability, isArrowItem, isContainerItem, supportsGitAttachments } from '../shared/domain/itemTypes';
 import { api } from './lib/api';
-import { onDemandDialog } from './components/onDemandDialog';
-import ModalShell from './components/ModalShell';
-import SelectionToolbarActions from './components/SelectionToolbarActions';
-import { useWorkspaceSelectionActions, type SelectionAlignment } from './features/boards/useWorkspaceSelectionActions';
-import { LongNoteSuggestionProvider } from '../cards/note/LongNoteSuggestion';
+import { useWorkspaceSelectionActions } from './features/boards/useWorkspaceSelectionActions';
 import { useBoardTitleRename } from './features/boards/useBoardTitleRename';
 import { useWorkspaceLogout } from './hooks/useWorkspaceLogout';
 import { clearEditorLinkInvitation } from './lib/editorLinkInvitation';
@@ -133,10 +104,9 @@ import {
   getSettingsTabFromPath,
   settingsTabToPath
 } from './lib/routes';
-import { cardMenus, cardPresentations, cardSidebars, toolRegistry, createToolbarSession, resolveToolbarType, toolbarAcceptsCommentDrop, toolbarDataForDestination, toolbarUsesPalette, type ToolbarCreationSession, isSupportedUnsortedToolbarDrop, defaultToolbarVisibleItems } from './tools/registry';
+import { cardPresentations, cardSidebars, toolRegistry, createToolbarSession, resolveToolbarType, toolbarAcceptsCommentDrop, toolbarDataForDestination, toolbarUsesPalette, type ToolbarCreationSession, isSupportedUnsortedToolbarDrop } from './tools/registry';
 import { createId } from '../shared/id';
 import { createCommentContent } from '../shared/domain/commentContent';
-import type { TouchPoint } from './features/canvas/useCanvasTouchNavigation';
 import { useCanvasViewport } from './features/canvas/useCanvasViewport';
 import { computeInitialBoardViewport, getBoardViewportStorageKey, loadSavedBoardViewport, saveBoardViewport } from './features/canvas/boardViewportStorage';
 import { useMeasuredItemGeometry } from './features/canvas/useMeasuredItemGeometry';
@@ -144,12 +114,8 @@ import { usePreventOverlap } from './features/canvas/usePreventOverlap';
 import { isCanvasNavigationEditorOrOverlayTarget, isCanvasNavigationTargetExcluded } from './features/canvas/navigationGuards';
 import { getDefaultItemDimensions, getItemDimensions as getSavedItemDimensions } from '../shared/domain/itemGeometry';
 import { NoteEditingProvider } from './features/notes/NoteEditingContext';
-import { SyncedNoteLocationsProvider } from '../cards/note/SyncedNoteLocationsProvider';
-import { MentionPickerProvider } from './features/mentions/MentionPickerProvider';
-import { TaskAssigneeRosterProvider } from '../cards/todo/TaskAssigneeRosterProvider';
 import { useNoteEditing } from './features/notes/useNoteEditing';
 import { getMountedEditorView } from './features/notes/getMountedEditorView';
-import { isPrintableEditorKey } from './features/notes/useNoteEditorFocusIntent';
 import { useItemPresentationActions } from './features/items/ItemPresentationActionsContext';
 import { ItemPresentationActionsProvider } from './features/items/ItemPresentationActionsProvider';
 import { itemPresentationKey, nestedItemPresentationKey, itemPresentationKeyMatchesScope } from './features/items/itemPresentationKeys';
@@ -164,7 +130,6 @@ import { useBoardTemplates } from './features/templates/useBoardTemplates';
 import { useBoardPresentation } from './features/presentation/useBoardPresentation';
 import { useNotifications } from './features/notifications/useNotifications';
 import { useDesktopNotifications } from './features/notifications/useDesktopNotifications';
-import QuickNotesPanel from './features/quick-notes/QuickNotesPanel';
 import { useQuickNotes } from './features/quick-notes/useQuickNotes';
 import { isPresentationFocusableItem } from './features/presentation/presentationVisibility';
 import { createWorkspaceStore, useWorkspaceStoreApi } from './features/workspace/WorkspaceContext';
@@ -175,421 +140,22 @@ import { useBoardArchiveImport } from './features/exports/useBoardArchiveImport'
 import { is24HourTime, nextInterfaceSize } from '../shared/domain/settings';
 import { resolveTableLocale } from '../shared/domain/tableLocale';
 import { normalizeTableCurrency } from '../shared/domain/tableCurrency';
-import { accountPath, accountProfilePath, attachmentsConfigPath, boardPathFor, boardReferenceOriginalLocationPath, editorLinksAcceptPath, invitesAcceptPath, refreshGitBatchPath } from '../shared/api/routes';
+import { accountPath, accountProfilePath, boardPathFor, boardReferenceOriginalLocationPath, editorLinksAcceptPath, invitesAcceptPath, refreshGitBatchPath } from '../shared/api/routes';
 import { COLOR_SWATCH_DRAG_MIME } from '../shared/domain/clipboardTypes';
-import { hasMenuInReadOnlyBoard, opensInReadOnlyBoard } from './tools/cardCapabilities';
+import { opensInReadOnlyBoard } from './tools/cardCapabilities';
+import {
+  applyBoardAutoStyleOnName, updateItemDataInList, colorTargetsKey, getLinkTargetData,
+  getLabelTargetData, isSelectedCommentHost, getSelectedCommentTargets, getCommentTargetData,
+  findAttachedThread, getLinkTargetWidthGU, isLinkCaptionAvailable, isLinkDetailsVisible,
+  isLinkCaptionVisible, canToggleRichLinkInfo, makeColorPickerScopeKey
+} from './workspace/workspacePlacement';
+import { readToolbarDragData, findWorkspaceItem, captureDropSourceScope, isDropSourceScopeCurrent, insertUnsortedItems } from './workspace/workspaceDrop';
+import { canCheckCommentReplyDrafts, getColorTargetPresentationKey, canFindOriginalBoard, isSameLoadedBoardSource } from './workspace/workspaceScope';
+import { escapeNotificationSelector, resolveMentionTarget } from './workspace/workspaceMentions';
+import { useWorkspaceUploads, useWorkspaceAttachmentLimit } from './workspace/useWorkspaceUploads';
+import { WorkspaceShell } from './workspace/WorkspaceShell';
 
-// Modal/gate views are code-split: they're not needed for the initial board render.
-const TrashPanel = onDemandDialog(() => import('./features/trash/TrashPanel'), 'Trash', props => props.onClose());
-const SharingModal = onDemandDialog(() => import('./components/SharingModal'), 'Sharing', props => props.onClose());
-const KeyboardShortcutsModal = onDemandDialog(() => import('./components/KeyboardShortcutsModal'), 'Keyboard shortcuts', props => props.onClose());
-const NotificationInbox = onDemandDialog(() => import('./features/notifications/NotificationInbox'), 'Notifications', props => props.onClose());
-const OwnerPreviewFeedbackArchivePanel = lazy(() => import('./components/OwnerPreviewFeedbackArchivePanel'));
-const SettingsModal = onDemandDialog(() => import('./components/SettingsModal'), 'Settings', props => props.onClose());
-const SearchPalette = onDemandDialog(() => import('./components/SearchPalette'), 'Search', props => props.onClose(), <div role="status" aria-live="polite" className="fixed right-2 top-12 z-modal rounded-ui-sm border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>
-);
-const MoveToBoardPicker = onDemandDialog(() => import('./components/MoveToBoardPicker'), 'Move to board', props => props.onClose());
-const FilePreviewModal = onDemandDialog(() => import('../cards/file/FilePreviewModal'), 'File preview', props => props.onClose());
-const DocumentEditor = onDemandDialog(() => import('../cards/document/DocumentEditor'), 'Document editor', props => props.onClose?.());
-const BoardTemplateChooser = onDemandDialog(() => import('./features/templates/BoardTemplateChooser'), 'Board templates', props => props.onClose?.());
-const SyncDuplicatePrompt = onDemandDialog(() => import('../cards/note/SyncDuplicatePrompt'), 'Synced note choice', props => props.onDismiss());
-
-const applyBoardAutoStyleOnName = (prevData: any, nextData: any, context: any) => {
-  if (!context || prevData?.label?.trim() || !nextData?.label?.trim()) return nextData;
-  const styled = { ...nextData };
-  if (!styled.color || styled.color === DEFAULT_BOARD_COLOR) {
-    Object.assign(styled, selectBoardAutoColor({
-      title: styled.label,
-      locale: context.locale,
-      createdAt: context.createdAt,
-      palette: context.defaultColorPalette,
-      items: context.items
-    }));
-  }
-  if (!styled.icon || styled.icon === DEFAULT_BOARD_ICON) {
-    styled.icon = selectBoardAutoIcon(styled.label);
-  }
-  return styled;
-};
-
-const noopCanvasEdit = () => {};
-
-const updateItemDataInList = (items: any, id: any, newData: any, boardStyleContext: any = null) => {
-  if (!Array.isArray(items)) return items;
-  let changed = false;
-  const nextItems = items.map(item => {
-    if (item.id !== id) return item;
-    let nextData = typeof newData === 'function' ? newData(item.data) : newData;
-    if (nextData === item.data) return item;
-    if (item.type === 'board') {
-      nextData = applyBoardAutoStyleOnName(item.data, nextData, boardStyleContext);
-    } else if (item.type === 'column' && Array.isArray(nextData?.cards) && Array.isArray(item.data?.cards)) {
-      let cardsChanged = false;
-      const styledCards = nextData.cards.map((card: any) => {
-        if (card?.type !== 'board') return card;
-        const prevCard = item.data.cards.find((entry: any) => entry?.id === card.id);
-        if (!prevCard) return card;
-        const styledData = applyBoardAutoStyleOnName(prevCard.data, card.data, boardStyleContext);
-        if (styledData === card.data) return card;
-        cardsChanged = true;
-        return { ...card, data: styledData };
-      });
-      if (cardsChanged) nextData = { ...nextData, cards: styledCards };
-    }
-    changed = true;
-    return { ...item, data: { ...nextData, modifiedAt: Date.now() } };
-  });
-  return changed ? keepSectionRenderableArrows(nextItems) : items;
-};
-
-const colorTargetsKey = (targets: any) => targets.map((target: any) => `${target.type}:${target.type === 'nested' ? target.columnId : ''}:${target.itemId}`).join('|');
-const getLinkTargetData = (items: any, target: any) => placementData(items, target, card => card.type === 'link');
-const getLabelTargetData = (items: any, target: any) => placementData(items, target, isLabelableItemType);
-const isSelectedCommentHost = (item: any) => supportsAttachedComments(item)
-  && !isContainerItem(item) && (cardPresentations[item.type]?.canComment?.(item.data) ?? true);
-const getSelectedCommentTargets = (items: any, selectedIds: any, nestedSelection: any) => {
-  if (nestedSelection) {
-    if (getNestedCardIds(nestedSelection).length !== 1) return [];
-    const { columnId, cardId } = nestedSelection;
-    return resolveCardPlacement(items, { columnId, itemId: cardId }, isSelectedCommentHost)
-      ? [{ type: 'nested', columnId, itemId: cardId }] : [];
-  }
-  if (selectedIds.length !== 1) return [];
-  const item = items.find((entry: any) => entry.id === selectedIds[0] && isSelectedCommentHost(entry));
-  return item ? [{ type: 'top-level', itemId: item.id }] : [];
-};
-const getCommentTargetData = (items: any, target: any) => placementData(items, target, isSelectedCommentHost);
-const findAttachedThread = (items: any, target: any) => {
-  if (!target?.rootItemId || !target?.hostItemId || !target?.threadId) return null;
-  const root = items.find((item: any) => item?.id === target.rootItemId);
-  const host = target.cardId
-    ? root?.type === 'column' ? root.data?.cards?.find((card: any) => card?.id === target.cardId) : null
-    : root?.id === target.hostItemId ? root : null;
-  if (!host || host.id !== target.hostItemId || !supportsAttachedComments(host)) return null;
-  return host.data?.attachedComments?.find((thread: any) => thread?.type === 'comment'
-    && thread.id === target.threadId && (thread.taskId || null) === (target.taskId || null)) || null;
-};
-const getLinkTargetWidthGU = (items: any, target: any, data: any, interfaceScale = 1) => {
-  if (target?.type === 'nested') {
-    const column = resolveCardPlacement(items, target, card => card.type === 'link')?.parent;
-    const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
-    const width = getSavedItemDimensions(column || { type: 'column', data: {} }, 120, scale).width;
-    return (width * scale + 2) / (10 * scale);
-  }
-  if (Number.isFinite(data?.widthGU)) return data.widthGU;
-  const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
-  const width = getSavedItemDimensions({ type: 'link', data: data || {} }, 120, scale).width;
-  return (width * scale + 2) / (10 * scale);
-};
-const isLinkCaptionAvailable = (data: any, widthGU: any) => {
-  return isLinkDetailsVisible(data, widthGU);
-};
-const isLinkDetailsVisible = (data: any, widthGU: any) => {
-  return !shouldShowLinkMediaOnly(data, widthGU);
-};
-const isLinkCaptionVisible = (data: any) => cardSidebars.link.captionVisible?.(data) ?? false;
-const canToggleRichLinkInfo = (items: any, target: any, interfaceScale: any) => {
-  const data = getLinkTargetData(items, target);
-  return isLinkMediaVisible(data)
-    && getLinkTargetWidthGU(items, target, data, interfaceScale) >= 12;
-};
-const makeColorPickerScopeKey = (actor: any, boardKey: any, loaded: any, readOnly: any, selectionKey: any) =>
-  `${actor || ''}\u0000${boardKey}\u0000${loaded ? 'loaded' : 'loading'}\u0000${readOnly ? 'readonly' : 'writable'}\u0000${selectionKey}`;
-const getColorTargetData = (items: any, target: any) => placementData(items, target, card => card.type === 'color');
-function readToolbarDragData(event: DragEvent) {
-  try {
-    const serialized = event.dataTransfer?.getData(COLOR_SWATCH_DRAG_MIME);
-    return serialized ? JSON.parse(serialized) : null;
-  } catch {
-    return null;
-  }
-};
-
-const findWorkspaceItem = (items: any, id: any) => {
-  for (const item of items || []) {
-    if (item?.id === id) return item;
-    if (item?.type === 'column') {
-      const nested = item.data?.cards?.find((card: any) => card?.id === id);
-      if (nested) return nested;
-    }
-  }
-  return null;
-};
-
-const captureDropSourceScope = (state: any) => ({
-  actorIdentity: state?.actorIdentity,
-  boardKey: state?.boardKey,
-  stableBoardId: state?.stableBoardId
-});
-
-const isDropSourceScopeCurrent = (state: any, scope: any) => Boolean(state
-  && state.actorIdentity === scope.actorIdentity
-  && state.boardKey === scope.boardKey
-  && state.stableBoardId === scope.stableBoardId
-  && state.boardLoaded && state.loadedBoardKey === state.boardKey
-  && !state.isReadOnly);
-
-function useWorkspaceUploads({
-  fileUploadScopeKey, isReadOnly, boardLoaded, stateRef, coordinatorBoardKey,
-  itemPresentationActorIdentity, setAllItems, setSelectedItemIds, setIsUnsortedOpen,
-  authState, stableBoardId, sharedBoardMode, maxAttachmentBytes, coordinatorBoard,
-  uploadFilesRef, getItemDimensions
-}: {
-  fileUploadScopeKey: string;
-  isReadOnly: boolean;
-  boardLoaded: boolean;
-  stateRef: React.RefObject<any>;
-  coordinatorBoardKey: string;
-  itemPresentationActorIdentity: string | null;
-  setAllItems: (updater: any) => any;
-  setSelectedItemIds: React.Dispatch<any>;
-  setIsUnsortedOpen: (open: boolean) => void;
-  authState: any;
-  stableBoardId: string;
-  sharedBoardMode: boolean;
-  maxAttachmentBytes: number | null;
-  coordinatorBoard: any;
-  uploadFilesRef: React.RefObject<any>;
-  getItemDimensions: (item: any, fallbackSize?: number) => { width: number; height: number };
-}) {
-  const createUploadedFileItem = useCallback((attachment: any, placement: any, uploadScope: any, imageDimensions: any) => {
-    if (uploadScope !== fileUploadScopeKey || isReadOnly || !boardLoaded) return false;
-    const imageAspectRatio = imageDimensions?.width > 0 && imageDimensions?.height > 0
-      ? imageDimensions.width / imageDimensions.height : null;
-    const withImageLayout = (data: any, fitNaturalWidth: boolean) => {
-      const next = { ...data };
-      delete next.imageAspectRatio;
-      delete next.imageFrameAspectRatio;
-      if (!isValidImageAspectRatio(imageAspectRatio)) return next;
-      const currentWidth = Number.isFinite(data.width) && data.width > 0 ? data.width : toolRegistry.file.getInitialData().width;
-      const width = fitNaturalWidth ? Math.min(currentWidth, imageDimensions.width) : currentWidth;
-      const frame = data.imageFrameAspectRatio;
-      const imageFrameAspectRatio = !fitNaturalWidth && isValidImageAspectRatio(frame) && isValidImageAspectRatio(width / frame)
-        ? frame : undefined;
-      const ratio = getFileImageFrameRatio({ imageAspectRatio, imageFrameAspectRatio }) ?? imageAspectRatio;
-      return { ...next, width, height: width / ratio, imageAspectRatio,
-        ...(imageFrameAspectRatio === undefined ? {} : { imageFrameAspectRatio }) };
-    };
-    const target = { itemId: placement?.targetId, columnId: placement?.targetColumnId };
-    const matchesAttachment = (card: ToolItem) => card.type === 'file'
-      && card.data?.attachmentId === placement.expectedAttachmentId;
-    const findTarget = (items: any) => Boolean(target.itemId) && Boolean(resolveCardPlacement(items, target, matchesAttachment));
-    function replaceFileAttachment() {
-      return setAllItems((previous: any) => updateCardPlacements(previous, [target], matchesAttachment,
-        data => withImageLayout({ ...data, attachmentId: attachment.id }, false)));
-    }
-    if (placement?.targetId) {
-      const current: any = stateRef.current;
-      if (!isEditableUploadScope(current, coordinatorBoardKey, itemPresentationActorIdentity)) return false;
-      if (placement.offset === 0) return replaceFileAttachment();
-    }
-    function insertFileItem() {
-      const id = createId();
-      const defaults = withImageLayout(toolRegistry.file.getInitialData(), true);
-      const offset = Math.max(0, Number(placement?.offset) || 0) * 24;
-      const section = placement?.section === SECTION_CANVAS ? SECTION_CANVAS : SECTION_UNSORTED;
-      const item = {
-        id,
-        type: 'file',
-        section,
-        x: section === SECTION_CANVAS ? Math.round((placement?.x || 0) - defaults.width / 2 + offset) : 0,
-        y: section === SECTION_CANVAS ? Math.round((placement?.y || 0) - defaults.height / 2 + offset) : 0,
-        data: { ...defaults, attachmentId: attachment.id, title: '' }
-      };
-      const accepted = setAllItems((current: any) => placement?.targetId && !findTarget(current)
-        ? current
-        : section === SECTION_UNSORTED ? [item, ...current] : [...current, item]);
-      if (accepted === false) return false;
-      if (section === SECTION_CANVAS) setSelectedItemIds([id]);
-      if (section === SECTION_UNSORTED) setIsUnsortedOpen(true);
-      return true;
-    }
-
-    return insertFileItem();
-  }, [boardLoaded, coordinatorBoardKey, fileUploadScopeKey, isReadOnly, itemPresentationActorIdentity, setAllItems, setIsUnsortedOpen, setSelectedItemIds, stateRef]);
-
-  function getAttachmentUploadOptions(): Parameters<typeof useAttachmentUploads>[0] {
-    return {
-      actorKey: authState?.homeBoardId || authState?.email || authState?.username,
-      boardId: stableBoardId,
-      namespace: sharedBoardMode ? 'shared' : 'owner',
-      canEdit: !isReadOnly && boardLoaded,
-      maxFileBytes: maxAttachmentBytes,
-      confirmedAttachments: coordinatorBoard?.payload?.attachments || {},
-      onCreateFile: createUploadedFileItem
-    };
-  }
-
-  const { uploads, pendingAttachments, uploadFiles, cancelUpload, retryUpload, dismissUploads } = useAttachmentUploads(getAttachmentUploadOptions());
-  useLayoutEffect(() => {
-    uploadFilesRef.current = uploadFiles;
-    return () => { if (uploadFilesRef.current === uploadFiles) uploadFilesRef.current = null; };
-  }, [uploadFiles, uploadFilesRef]);
-  const uploadToFileCard = useCallback((targetId: any, expectedAttachmentId: any, files: any, rasterOnly = false) => {
-    const current: any = stateRef.current;
-    if (!isEditableUploadScope(current, coordinatorBoardKey, itemPresentationActorIdentity)) return;
-    const placement = findCardPlacement(current.allItems, targetId, card => card.type === 'file');
-    if (!placement || placement.parent?.data?.locked || placement.card.data?.locked
-        || placement.card.data?.attachmentId !== expectedAttachmentId) return;
-    const container = placement.parent ?? placement.card;
-    const dimensions = getItemDimensions(container);
-    uploadFiles(files, {
-      targetId,
-      targetColumnId: placement.parent?.id,
-      expectedAttachmentId,
-      rasterOnly,
-      section: itemSection(container),
-      x: (container.x ?? 0) + dimensions.width / 2,
-      y: (container.y ?? 0) + dimensions.height / 2
-    });
-  }, [coordinatorBoardKey, getItemDimensions, itemPresentationActorIdentity, stateRef, uploadFiles]);
-  // Images from the Add image menu go to the board's Unsorted panel.
-  const addImageFilesToCanvas = useCallback((files: File[]) => {
-    uploadFiles(files, { section: SECTION_UNSORTED });
-  }, [uploadFiles]);
-  const fileCardActions = useMemo(() => ({
-    uploadPlaceholder: (id: any, files: any) => uploadToFileCard(id, null, files),
-    replaceImage: (id: string, attachmentId: string, files: FileList, options?: { rasterOnly?: boolean }) => uploadToFileCard(id, attachmentId, files, options?.rasterOnly)
-  }), [uploadToFileCard]);
-  const boardAttachments = useMemo(() => ({ ...pendingAttachments, ...coordinatorBoard?.payload?.attachments }), [coordinatorBoard?.payload?.attachments, pendingAttachments]);
-  return { boardAttachments, uploadFiles, uploadToFileCard, addImageFilesToCanvas, fileCardActions, uploads, cancelUpload, retryUpload, dismissUploads };
-}
-
-function useWorkspaceAttachmentLimit(attachmentActorKey: string | null) {
-  const [attachmentLimitState, setAttachmentLimitState] = useState<{ actorKey: string | null; value: number | null }>({ actorKey: null, value: null });
-  const maxAttachmentBytes = attachmentLimitState.actorKey === attachmentActorKey ? attachmentLimitState.value : null;
-  useEffect(() => {
-    if (!attachmentActorKey) return undefined;
-    const controller = new AbortController();
-    let active = true;
-    api.get(attachmentsConfigPath, { signal: controller.signal })
-      .then(config => { if (active) setAttachmentLimitState({ actorKey: attachmentActorKey, value: Number.isSafeInteger(config?.maxFileBytes) && config.maxFileBytes > 0 ? config.maxFileBytes : null }); })
-      .catch(() => { if (active) setAttachmentLimitState({ actorKey: attachmentActorKey, value: null }); });
-    return () => { active = false; controller.abort(); };
-  }, [attachmentActorKey]);
-  return maxAttachmentBytes;
-}
-
-function isEditableUploadScope(current: any, boardKey: any, actorIdentity: any) {
-  return Boolean(current) && current.boardKey === boardKey && current.loadedBoardKey === boardKey
-    && current.actorIdentity === actorIdentity && !current.isReadOnly && Boolean(current.boardLoaded);
-}
-
-function canCheckCommentReplyDrafts(recovery: any, expectedActor: any) {
-  return recovery?.actor === expectedActor
-    && typeof recovery?.hasUnresolvedCommentReplyDraft === 'function'
-    && typeof recovery?.canReadCommentReplyDraftStorage === 'function'
-    && recovery.canReadCommentReplyDraftStorage()
-    && !recovery.storageError;
-}
-
-function getColorTargetPresentationKey(boardIdentity: any, target: any) {
-  if (target?.type === 'nested') return nestedItemPresentationKey(boardIdentity, target.columnId, target.itemId);
-  if (target?.type === 'top-level') return itemPresentationKey(boardIdentity, target.itemId);
-  return null;
-}
-
-function canFindOriginalBoard(source: any, currentShortcut: any, targetBoardId: any) {
-  return Boolean(source?.boardLoaded) && ['owner', 'editor', 'viewer'].includes(source.accessRole)
-    && currentShortcut?.type === 'shortcut' && Boolean(targetBoardId)
-    && currentShortcut.data?.targetBoardId === targetBoardId;
-}
-
-function isSameLoadedBoardSource(current: any, source: any) {
-  return Boolean(current && source
-    && current.actorIdentity === source.actorIdentity
-    && current.boardKey === source.boardKey
-    && current.stableBoardId === source.stableBoardId
-    && current.namespace === source.namespace
-    && current.boardLoaded && current.loadedBoardKey === source.loadedBoardKey);
-}
-
-const escapeNotificationSelector = (value: any) => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
-
-function hasMentionComment(host: any, target: any) {
-  const isMessageInThread = (thread: any) => thread?.id === target.threadId
-    && Array.isArray(thread.data?.messages)
-    && thread.data.messages.some((message: any) => message?.id === target.contextId);
-  const isCommentCard = host.type === 'comment' && isMessageInThread(host);
-  const isAttachedComment = Array.isArray(host.data?.attachedComments)
-    && host.data.attachedComments.some((thread: any) => isMessageInThread(thread)
-      && (target.taskId ? thread.taskId === target.taskId : !thread.taskId));
-  return isCommentCard || isAttachedComment;
-}
-
-function resolveMentionHost(allItems: any[], target: any) {
-  const requestedColumn: any = typeof target.containerId === 'string'
-    ? allItems.find((item: any) => item?.id === target.containerId && item.type === 'column')
-    : null;
-  const matchingColumn: any = requestedColumn?.data?.cards?.some((card: any) => card?.id === target.itemId)
-    ? requestedColumn
-    : allItems.find((item: any) => item?.type === 'column' && item.data?.cards?.some((card: any) => card?.id === target.itemId));
-  const nestedHost = matchingColumn?.data?.cards?.find((card: any) => card?.id === target.itemId);
-  const topLevelHost = allItems.find((item: any) => item?.id === target.itemId);
-  const host = nestedHost || topLevelHost;
-  const containingColumn: any = nestedHost ? matchingColumn : null;
-  return { host, containingColumn };
-}
-
-function resolveMentionTarget(allItems: any[], target: any) {
-  const { host, containingColumn } = resolveMentionHost(allItems, target);
-  if (!host) return;
-  const taskId = target.contextType === 'task' ? target.contextId : target.taskId;
-  const task = taskId && host.type === 'todo'
-    ? host.data?.tasks?.find((entry: any) => entry?.id === taskId)
-    : null;
-  if (target.contextType === 'item' && target.contextId !== host.id) return;
-  if ((target.contextType === 'task' || target.taskId) && !task) return;
-  if (target.contextType === 'comment' && !hasMentionComment(host, target)) return;
-  return { host, containingColumn, task };
-}
-
-function isSameUnsortedOrder(prev: any[], orderedMoved: any[], remainingUnsortedIds: any[], beforeId: any) {
-  const remainingBeforeIndex = beforeId == null
-    ? -1
-    : remainingUnsortedIds.indexOf(beforeId);
-  const unsortedInsertIndex = remainingBeforeIndex >= 0 ? remainingBeforeIndex : remainingUnsortedIds.length;
-  const nextUnsortedIds = [
-    ...remainingUnsortedIds.slice(0, unsortedInsertIndex),
-    ...orderedMoved.map((item: any) => item.id),
-    ...remainingUnsortedIds.slice(unsortedInsertIndex)
-  ];
-  const currentUnsortedIds = prev.filter((item: any) => itemSection(item) === SECTION_UNSORTED).map((item: any) => item.id);
-  return nextUnsortedIds.length === currentUnsortedIds.length
-    && nextUnsortedIds.every((id, index) => id === currentUnsortedIds[index]);
-}
-
-function insertUnsortedItems(prev: any[], liveMoved: any[], movedIds: Set<any>, beforeId: any) {
-  if (beforeId !== null
-      && !prev.some((item: any) => item.id === beforeId && itemSection(item) === SECTION_UNSORTED && !movedIds.has(item.id))) return prev;
-  const orderedMoved = liveMoved.map((item: any) => itemSection(item) === SECTION_UNSORTED
-    ? item
-    : { ...item, section: SECTION_UNSORTED });
-  const remaining = prev.filter((item: any) => !movedIds.has(item.id));
-  const beforeIndex = beforeId == null
-    ? -1
-    : remaining.findIndex((item: any) => item.id === beforeId && itemSection(item) === SECTION_UNSORTED);
-  const unsortedIndexes: any[] = [];
-  const remainingUnsortedIds: any[] = [];
-  remaining.forEach((item: any, index: any) => {
-    if (itemSection(item) === SECTION_UNSORTED) {
-      unsortedIndexes.push(index);
-      remainingUnsortedIds.push(item.id);
-    }
-  });
-  if (liveMoved.every((item: any) => itemSection(item) === SECTION_UNSORTED)
-      && isSameUnsortedOrder(prev, orderedMoved, remainingUnsortedIds, beforeId)) return prev;
-  const insertAt = beforeIndex >= 0
-    ? beforeIndex
-    : unsortedIndexes.length ? unsortedIndexes[unsortedIndexes.length - 1] + 1 : 0;
-  const next = [...remaining.slice(0, insertAt), ...orderedMoved, ...remaining.slice(insertAt)];
-  if (next.every((item, index) => item === prev[index])) return prev;
-  return liveMoved.some((item: any) => itemSection(item) === SECTION_CANVAS)
-    ? keepSectionRenderableArrows(next)
-    : next;
-}
-
-function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
+function useWorkspaceView({ authState, setAuthState, logout, authError }: any) {
   const workspaceStore = useWorkspaceStoreApi();
   const editorDraftRecovery: any = useEditorDraftRecovery();
   const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor }: any = useNoteEditing();
@@ -1705,7 +1271,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     operationCoordinator
   });
 
-
   function getBoardTemplatesBlockedByOverlay() {
     return Boolean(crossBoardDrag) || presentationActive || isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen || filePreviewOverlayOpen;
   }
@@ -1738,7 +1303,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return true;
   }, [boardIdentity, stateRef]);
   const clearAttachedThreadSelection = useCallback(() => setAttachedThreadSelection(null), []);
-
 
   const baseCommentActions = useCommentCommands({
     operationCoordinator,
@@ -3243,7 +2807,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return marked;
   }, [markNotificationAsRead, notificationActorKey]);
 
-
   function getDesktopNotificationOptions(): Parameters<typeof useDesktopNotifications>[0] {
     return {
       actorKey: notificationActorKey,
@@ -3271,7 +2834,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return () => cancelAnimationFrame(frame);
   }, [drawingMode, isAccountMenuOpen, isKeyboardShortcutsOpen, isNotificationsOpen, isSearchOpen, isSettingsOpen,
     isTrashOpen, presentationActive, presentationFocusItem, sharedModalOpen]);
-
 
   const navigateToSearchBoard: (target: { boardId: string, namespace: string, title?: string }, options?: { query?: string, labelId?: string | null, context?: string | null, match?: { itemId?: string, containerId?: string | null, section?: string } | null }) => void = useCallback((target, options: Record<string, any> = {}) => {
     const { query, match, labelId, context } = options;
@@ -3321,7 +2883,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return nextUrl;
   }, [dismissFilePreviewForNavigation, homeBoardId, recordCommittedLocation, setAttachedThreadSelection, setCurrentBoardId,
     setEditingItemId, setNestedSelection, setRefreshMessage, setSelectedItemIds, setSharedBoardMode, sharedBoardMode, stableBoardId]);
-
 
   const searchNavigation: any = useSearchNavigation({
     actorKey: (() => authState?.homeBoardId || authState?.email || authState?.username)(),
@@ -4028,7 +3589,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     onNotice: setItemActionNotice
   });
 
-
   function getKeyboardShortcutsHelpDisabled() {
     return isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isMoreToolbarOpen
         || isAccountMenuOpen || isNotificationsOpen || filePreviewOverlayOpen || boardTemplates.open || Boolean(presentationActive || presentationFocusItem || contextMenu.visible);
@@ -4041,7 +3601,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     drawingMode,
     dragState
   });
-
 
   function getBoardKeyboardShortcutsDisabled(ignoreContextMenu = false) {
     return (isReadOnly && !canSelectItems && historyReadOnly) || !boardLoaded || isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen || isKeyboardShortcutsOpen || filePreviewOverlayOpen || isMoreToolbarOpen || isAccountMenuOpen || (!ignoreContextMenu && contextMenu.visible) || Boolean(presentationFocusItem);
@@ -4086,7 +3645,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     disabled: getBoardKeyboardShortcutsDisabled()
   });
 
-
   function getBoardUtilityShortcutsDisabled() {
     return !boardLoaded || isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen
         || isKeyboardShortcutsOpen || filePreviewOverlayOpen || boardTemplates.open || contextMenu.visible
@@ -4106,7 +3664,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     startDrawing,
     disabled: getBoardUtilityShortcutsDisabled()
   });
-
 
   function getAddAnotherItemDisabled() {
     return isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isKeyboardShortcutsOpen || filePreviewOverlayOpen
@@ -4924,91 +4481,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const { dragPointerType, dragMovementX, dragMovementY } = getDragVisualPosition();
 
-  function renderDocumentEditor() {
-    const document = filePreviewNavigation.document;
-    const containerId = filePreviewNavigation.containerId;
-    const recoveryKey = document && (containerId
-      ? nestedItemPresentationKey(boardIdentity, containerId, document.id)
-      : itemPresentationKey(boardIdentity, document.id));
-    return (
-      filePreviewNavigation.isOpen && filePreviewNavigation.isDocument && <DocumentEditor
-              item={document}
-              recoveryKey={recoveryKey || undefined}
-              readOnly={isReadOnly}
-              onUpdateData={(dataPatch: any) => updateDocumentData(filePreviewNavigation.document?.id, dataPatch)}
-              onClose={() => {
-                if (!filePreviewNavigation.request?.returnPath) {
-                  lastBoardPathRef.current = filePreviewNavigation.request?.location?.namespace === 'shared'
-                    ? getSharedBoardPath(filePreviewNavigation.request.location.boardId)
-                    : getBoardPathForId(currentBoardId, breadcrumbs[breadcrumbs.length - 1]?.title, homeBoardId);
-                }
-                filePreviewNavigation.closeFile();
-              }}
-              scopeKey={filePreviewNavigation.scopeKey}
-              status={filePreviewNavigation.request?.phase || 'error'}
-              error={filePreviewNavigation.error}
-              onRetry={filePreviewNavigation.retry}
-              returnFocusRef={filePreviewNavigation.returnFocusRef}
-            />
-    );
-  }
-
-  function renderFilePreview() {
-    return (
-      filePreviewNavigation.isOpen && !filePreviewNavigation.isDocument && <FilePreviewModal
-              path={filePreviewNavigation.path}
-              attachment={filePreviewNavigation.attachment}
-              item={filePreviewNavigation.item}
-              canNavigateImage={filePreviewNavigation.canNavigateImage}
-              onNavigateImage={filePreviewNavigation.navigateImage}
-              onDrawOn={!isReadOnly ? () => {
-                filePreviewNavigation.closeFile();
-                startDrawing();
-              } : undefined}
-              onReplaceImage={!isReadOnly && filePreviewNavigation.item?.id && filePreviewNavigation.attachment?.id
-                ? (file: File) => uploadToFileCard(filePreviewNavigation.item.id, filePreviewNavigation.attachment.id, [file])
-                : undefined}
-              scopeKey={filePreviewNavigation.scopeKey}
-              title={filePreviewNavigation.title}
-              status={filePreviewNavigation.request?.phase || 'error'}
-              error={filePreviewNavigation.error}
-              onClose={() => {
-                if (!filePreviewNavigation.request?.returnPath) {
-                  lastBoardPathRef.current = filePreviewNavigation.request?.location?.namespace === 'shared'
-                    ? getSharedBoardPath(filePreviewNavigation.request.location.boardId)
-                    : getBoardPathForId(currentBoardId, breadcrumbs[breadcrumbs.length - 1]?.title, homeBoardId);
-                }
-                filePreviewNavigation.closeFile();
-              }}
-              onRetry={filePreviewNavigation.retry}
-              returnFocusRef={filePreviewNavigation.returnFocusRef}
-            />
-    );
-  }
-
-  function renderDrawingToolbar() {
-    return (
-      drawingMode && !isReadOnly && (
-              <DrawingToolbar
-                drawingMode={drawingMode}
-                setDrawingMode={setDrawingMode}
-                hidden={drawingToolbarHidden && drawingMode.tool === 'pen'}
-                canUndo={canUndoDrawing}
-                canRedo={canRedoDrawing}
-                onUndo={() => { cancelDrawingPathRef.current?.(); undoDrawing(); }}
-                onRedo={() => { cancelDrawingPathRef.current?.(); redoDrawing(); }}
-                brushSettings={brushSettings}
-                suggestedColors={getDrawingPalette(coordinatorBoard?.payload?.createdAt,
-                  coordinatorBoard?.payload?.defaultColorPalette)}
-                setBrushSettings={changeDrawingBrush}
-                getAdaptiveColor={getDrawingToolbarColor}
-                onDiscard={discardDrawing}
-                onSave={saveDrawing}
-              />
-            )
-    );
-  }
-
   function renderBoardExportMenu(compact = false) {
     if (isHomeBoard || presentationActive) return null;
     return <BoardExportMenu key={boardIdentity} compact={compact} className={compact ? 'mila-compact-export-action' : undefined}
@@ -5017,256 +4489,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       attachmentCount={exportAttachmentIds.size} attachmentBytes={exportAttachmentBytes} />;
   }
 
-  function renderTopBar() {
-    return (
-      <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="TopBar">
-              <TopBar
-              compactExportAction={renderBoardExportMenu(true)}
-              breadcrumbs={currentBoardLoaded ? breadcrumbs : isHomeBoard ? [] : [{ id: currentBoardId, title: visibleBoardTitle }]}
-              onRenameCurrentBoard={canRenameCurrentBoard ? () => renameTitleTriggerRef.current?.click() : undefined}
-              homeBoardId={homeBoardId}
-              saveStatus={boardSaveStatus}
-              onOpenBoard={openWorkspaceBoard}
-              isAccountMenuOpen={isAccountMenuOpen}
-              onToggleAccountMenu={toggleAccountMenu}
-              accountTriggerRef={accountTriggerRef}
-              showUndoRedo={(!serverReadOnly || (isColumnContainer && !boardTrashed && ['owner', 'editor'].includes(accessRole))) && userSettings.undoRedoArrows !== false}
-              canUndo={canUndo && !historyReadOnly && !drawingMode}
-              canRedo={canRedo && !historyReadOnly && !drawingMode}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              onRefresh={handleRefresh}
-              refreshBusy={refreshBusy}
-              refreshMessage={presentationMessage || refreshMessage}
-              onOpenSearch={() => { setIsNotificationsOpen(false); setIsQuickNotesOpen(false); setSearchLaunch(null); setIsSearchOpen(true); }}
-              onOpenKeyboardShortcuts={() => { setIsNotificationsOpen(false); setIsQuickNotesOpen(false); setIsKeyboardShortcutsOpen(true); }}
-              isNotificationsOpen={isNotificationsOpen}
-              notificationUnreadCount={notifications.unreadCount}
-              onToggleNotifications={toggleNotifications}
-              notificationTriggerRef={notificationTriggerRef}
-              searchTriggerRef={searchTriggerRef}
-              quickNotesCount={quickNotes.totalCount}
-              isQuickNotesOpen={isQuickNotesOpen}
-              onToggleQuickNotes={() => { setIsNotificationsOpen(false); setIsAccountMenuOpen(false); setIsQuickNotesOpen(value => !value); }}
-              quickNotesTriggerRef={quickNotesTriggerRef}
-              onOpenShared={!presentationActive ? () => {
-                const trigger = document.activeElement;
-                sharingTriggerRef.current = trigger instanceof HTMLElement ? trigger : null;
-                setSharingModalMode('shared');
-                setSharedModalOpen(true);
-              } : undefined}
-              showBottomBorder={isHomeBoard || operationCoordinator.status === 'conflict' || operationCoordinator.status === 'error' || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.legacyRecovery}
-              isDraggingItems={isDraggingItems}
-              dropTargetBreadcrumbBoardId={dropTargetBreadcrumbBoardId}
-              sharedBoardMode={sharedBoardMode}
-            />
-            </div>
-    );
-  }
-
-  function renderQuickNotes() {
-    return (
-      <QuickNotesPanel
-              isOpen={isQuickNotesOpen}
-              items={quickNotes.items}
-              totalCount={quickNotes.totalCount}
-              loading={quickNotes.loading}
-              error={quickNotes.error}
-              hasMore={Boolean(quickNotes.nextCursor)}
-              loadingMore={quickNotes.loadingMore}
-              onRetry={quickNotes.refresh}
-              onLoadMore={quickNotes.loadMore}
-              onOpenCapture={openQuickNotesCapture}
-              onTransfer={transferQuickNote}
-              canTransfer={!isReadOnly && !boardTrashed && !isColumnContainer && boardLoaded && loadedBoardKey === coordinatorBoardKey}
-              boardRef={boardRef}
-              transform={transform}
-              triggerRef={quickNotesTriggerRef}
-              onClose={closeQuickNotes}
-            />
-    );
-  }
-
-  function renderSaveRecovery() {
-    return (
-      <SaveFeedback
-              status={operationCoordinator.status}
-              message={operationCoordinator.retryBlockedMessage || operationCoordinator.error}
-              notes={operationCoordinator.getRecoveryNotes(coordinatorBoardKey)}
-              canRetry={operationCoordinator.canRetryPending}
-              protocolBlocked={operationCoordinator.protocolBlocked}
-              updateRequired={operationCoordinator.protocolBlocked || (operationCoordinator.recoveryInvalid && !operationCoordinator.legacyRecovery && !operationCoordinator.recoveryUnavailable)}
-              canReloadApp={operationCoordinator.canReloadApp}
-              legacyRecovery={operationCoordinator.legacyRecovery}
-              storageUnavailable={operationCoordinator.recoveryUnavailable}
-              onRetry={() => { void operationCoordinator.retryPending?.(); }}
-              onReloadApp={() => operationCoordinator.reloadApp?.()}
-              onExport={() => operationCoordinator.exportRecovery?.()}
-              onDiscard={() => {
-                const prompt = operationCoordinator.legacyRecovery
-                  ? 'Remove these older edits and reload? Other edits will stay in this tab.'
-                  : 'Discard unsaved work and reload saved boards?';
-                if (window.confirm(prompt)) operationCoordinator.discardAndReload?.();
-              }}
-              abovePresentationFocus={Boolean(presentationFocusItem)}
-            />
-    );
-  }
-
   const renameTitleTriggerRef = useRef<HTMLButtonElement>(null);
   const canRenameCurrentBoard = !isHomeBoard && canWriteLoadedBoard && !drawingMode && !presentationActive;
   const renameBoardTitle = useBoardTitleRename({
     stateRef, coordinator: operationCoordinator, finishActiveEditor, refreshBoard,
     styleBoardTitle: applyBoardAutoStyleOnName, onNotice: setItemActionNotice
   });
-
-  function renderBoardHeader() {
-    return (
-      !isHomeBoard && <div className="shrink-0">
-            <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="BoardHeader">
-              <BoardHeader
-              key={boardIdentity}
-              title={visibleBoardTitle}
-              onRenameTitle={canRenameCurrentBoard ? renameBoardTitle : undefined}
-              renameTitleTriggerRef={renameTitleTriggerRef}
-              onTitleEditingChange={onBoardTitleEditingChange}
-              saveStatus={boardSaveStatus}
-              isTemplate={coordinatorBoard?.payload?.isTemplate === true}
-              backgroundColor={backgroundValue?.color || canvasSettings.boardBackgroundColor || 'var(--mila-topbar-bg)'}
-              scale={transform.scale / interfaceScale}
-              zoomMinimum={manualZoomMinScale}
-              viewMode={viewMode}
-              onZoomIn={() => zoomByStep(1, items, gridSize)}
-              onZoomOut={() => zoomByStep(-1, items, gridSize)}
-              onSetZoomPercent={(percent: any) => setZoomPercent(percent, items, gridSize)}
-              onFitContent={() => fitContent(items, gridSize)}
-              onResetZoom={resetZoomTo100}
-              onShare={canShareBoard && !presentationActive ? (event: React.MouseEvent<HTMLButtonElement>) => {
-                sharingTriggerRef.current = event.currentTarget;
-                setSharingModalMode('share');
-                setSharedModalOpen(true);
-              } : undefined}
-              exportAction={renderBoardExportMenu()}
-              presentationActive={presentationActive}
-              presentationSettings={presentationSettings}
-              onStartPresentation={startPresentation}
-              onStopPresentation={stopPresentation}
-              onUpdatePresentationSetting={updatePresentationOption}
-              disabled={!canNavigateCanvas}
-            />
-            </div>
-            </div>
-    );
-  }
-
-  function renderSearch() {
-    return (
-      isSearchOpen && (
-        <SearchPalette
-          actorKey={workspaceSearchActorKey}
-          sessionKey={`${coordinatorBoardKey}:${getWorkspaceHistoryMarker()?.index ?? 0}:${activeSearchLaunch?.labelId || ''}`}
-          optimisticBoard={optimisticSearchBoard}
-          triggerRef={searchTriggerRef}
-          initialQuery={activeSearchLaunch?.labelName ?? routeSearchParams.get('filter_query') ?? ''}
-          initialLabelId={initialSearchLabelId}
-          onClose={closeSearchPalette}
-          onLiveQueryChange={searchNavigation.applyLiveSearchQuery}
-          onChoose={searchNavigation.chooseSearchResult}
-        />
-      )
-    );
-  }
-
-  function renderCrossBoardDrop() {
-    return (
-      crossBoardDrag && (
-              <div
-                ref={crossBoard.overlayRef}
-                className="pointer-events-none fixed left-0 top-0 z-drag"
-                style={{ transform: `translate3d(${crossBoardDrag.clientX}px, ${crossBoardDrag.clientY}px, 0)` }}
-              >
-                <div style={{ transform: `scale(${transform.scale || 1})`, transformOrigin: '0 0' }}>
-                  {crossBoardDrag.items.map((draggedItem: any) => {
-                    const offset = crossBoardDrag.offsets?.[draggedItem.id];
-                    const size = crossBoardDrag.itemSizes?.[draggedItem.id];
-                    const offsetX = offset && Number.isFinite(offset.dx) ? offset.dx : (size?.w || 0) / 2;
-                    const offsetY = offset && Number.isFinite(offset.dy) ? offset.dy : (size?.h || 0) / 2;
-                    const shrink = dropTargetBoardItemId || dropTargetBreadcrumbBoardId;
-                    return (
-                      <div
-                        key={draggedItem.id}
-                        className="absolute"
-                        style={{ transform: `translate3d(${-offsetX}px, ${-offsetY}px, 0)` }}
-                      >
-                        <div className="mila-drag-visual-inner" style={{ transformOrigin: `${offsetX}px ${offsetY}px` }}
-                          data-drop={shrink ? 'shrink' : dropTargetColumnId || isDraggingOverUnsorted ? 'list' : undefined}>
-                          <BoardItem
-                            item={{ ...draggedItem, x: 0, y: 0, section: SECTION_CANVAS }}
-                            measurementItem={{ ...draggedItem, x: 0, y: 0, section: SECTION_CANVAS }}
-                            isPreview
-                            theme={theme}
-                            adapt={adapt}
-                            childCount={crossBoardDrag.childCounts?.[draggedItem.id]}
-                            childCounts={crossBoardDrag.childCounts || {}}
-                            attachments={crossBoardDrag.attachments || {}}
-                            attachmentBasePath={boardAttachmentPath}
-                            interfaceScale={interfaceScale}
-                            use24HourTime={use24HourTime}
-                            tableLocale={userSettings.localization.language}
-                            currencyDefault={userSettings.localization.currency}
-                            titleTodoLists={userSettings.titleTodoLists === true}
-                            deleteCompletedTasks={userSettings.deleteCompletedTasks === true}
-                            doubleClickNotes={userSettings.doubleClickNotes === true}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )
-    );
-  }
-
-  function renderSharing() {
-    return (
-      sharedModalOpen && <SharingModal returnFocusRef={sharingTriggerRef} key={isReadOnly || sharingModalMode !== 'share' ? 'shared' : currentBoardId} boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} ownerUser={{ userId: authState?.userId, name: accountName || authState?.username || userSettings?.name, email: authState?.email || userSettings?.email, avatarColor: userSettings?.avatarColor, avatarEmoji: userSettings?.avatarEmoji }} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onUnauthorized={handleUnauthorized} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={async (id: any) => {
-              const ticket = await prepareEditorNavigationTicket();
-              if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
-              dismissFilePreviewForNavigation();
-              const path = getSharedBoardPath(id);
-              pushWorkspaceHistoryEntry(path);
-              recordCommittedLocation();
-              setSharedBoardMode(true);
-              setCurrentBoardId(id);
-              return true;
-            }} />
-    );
-  }
-
-  function renderTrash() {
-    return (
-      isTrashOpen && <TrashPanel
-              {...trashPanel}
-              theme={theme}
-              tableLocale={tableLocale}
-              scopeKey={trashIdentity}
-              prepareTrashClipboard={trashClipboard.prepare}
-              stageTrashClipboard={trashClipboard.stage}
-              dragScope={{
-                actorIdentity: itemPresentationActorIdentity,
-                targetBoardKey: coordinatorBoardKey,
-                targetStableBoardId: stableBoardId,
-                targetNamespace: sharedBoardMode ? 'shared' : 'owner'
-              }}
-              canUndo={canUndo && !historyReadOnly && !drawingMode}
-              canRedo={canRedo && !historyReadOnly && !drawingMode}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              onClose={() => setTrashOpenIdentity(null)}
-            />
-    );
-  }
 
   const canOpenUnsortedMenu = canWriteLoadedBoard && showUnsortedPanel && !drawingMode && !presentationActive;
   if (contextMenu.unsorted && (!canOpenUnsortedMenu || contextMenu.boardKey !== coordinatorBoardKey
@@ -5296,258 +4524,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (ticket && isEditorNavigationCurrent(ticket) && isCurrentUnsortedMenu()) action();
   };
 
-  function renderContextMenu() {
-    if (contextMenu.unsorted) {
-      if (!contextMenu.visible || !canOpenUnsortedMenu || contextMenu.boardKey !== coordinatorBoardKey
-          || contextMenu.actor !== itemPresentationActorIdentity) return null;
-      const canSelectUnsorted = visibleUnsortedItems.some((item: any) => !isArrowItem(item));
-      return <BoardContextMenu contextMenu={contextMenu} onClose={closeContextMenu}
-        canUndo={canUndo && !historyReadOnly} onUndo={() => runUnsortedAction(handleUndo)}
-        canRedo={canRedo && !historyReadOnly} onRedo={() => runUnsortedAction(handleRedo)}
-        onSelectAll={canSelectUnsorted ? () => runUnsortedAction(() => {
-          clearAttachedThreadSelection();
-          setNestedSelection(null);
-          setSelectedItemIds(selectSectionItems(stateRef.current.allItems, SECTION_UNSORTED)
-            .filter(item => !isArrowItem(item)).map(item => item.id));
-        }) : undefined}
-        onCreateItem={(type: string, dataOverrides?: Record<string, unknown>, options?: { selectOnCreate?: boolean }) => {
-          const initialFocus = document.activeElement;
-          return runUnsortedAction(() => {
-            createUnsortedItemFromToolbar(type, null, null, {
-              dataOverrides, selectOnCreate: options?.selectOnCreate, reveal: true,
-              focusEditor: document.activeElement === initialFocus
-            });
-          });
-        }}
-        canPaste={canPasteContextMenu}
-        onPaste={() => {
-          if (trashClipboard.tryPaste({ section: SECTION_UNSORTED })) {
-            closeContextMenu();
-          } else {
-            void runUnsortedAction(() => {
-              if (copyCommands.canPasteItems(null, SECTION_UNSORTED)) {
-                copyCommands.run(copyCommands.paste({ section: SECTION_UNSORTED }));
-              }
-            });
-          }
-        }} />;
-    }
-    const matchesSidebarCard = contextMenu.sidebarCardAnchor && contextItem?.id === selectedItemPresentation?.itemId;
-    const sidebarMenu = matchesSidebarCard ? cardMenus[contextItem?.type] : undefined;
-    const taskActions = sidebarMenu?.sidebarTask && selectedItemPresentation
-      ? selectedPresentationDefinition?.taskActions?.(selectedItemPresentation) : undefined;
-    return (
-      contextMenu.visible && !presentationActive && (!isReadOnly || hasMenuInReadOnlyBoard(contextItem?.type)) && (
-              <BoardContextMenu
-                contextMenu={contextMenu}
-                contextItem={contextItem}
-                selectedItems={contextSelection}
-                selectionHasUnsorted={contextSelectionHasUnsorted}
-                selectionCanGroup={contextSelectionCanGroup}
-                selectionCanConnectWithLines={canConnect}
-                selectionCanStack={contextSelectionCanStack}
-                selectionAllLocked={contextSelectionAllLocked}
-                nestedGroupHasLockedContainer={nestedGroupHasLockedContainer}
-                boardBackgroundColor={boardBackgroundColor}
-                gridStyle={boardBackground.gridStyle}
-                gridSize={gridSize}
-                boardImages={boardImages}
-                contextContainer={contextMenu.columnId && allItems.find((item: any) => item.id === contextMenu.columnId)}
-                sidebarCardGitHub={sidebarMenu?.sidebarGitHub
-                  ? getSidebarGitHubProps() : undefined}
-                sidebarLinkActions={sidebarMenu?.sidebarLink ? {
-                    previewActive: Boolean(selectedLinkPreviewActive),
-                    onPreview: selectedLinkPreviewAvailable ? () => { void handleToggleLinkPreview(); } : undefined,
-                    infoVisible: !selectedLinkMediaOnlyPreferred,
-                    onDisplayInfo: selectedLinkDisplayInfoAvailable ? () => { void handleToggleLinkDisplayInfo(); } : undefined
-                  } : undefined}
-                sidebarTodoTaskActions={taskActions ? {
-                  ...taskActions, disabled: !commentActions.canWriteItems || commentActions.hasPending
-                } : undefined}
-                allowTrashShortcut={!drawingMode && !boardTemplates.open && !getBoardKeyboardShortcutsDisabled(true)}
-                onClose={closeContextMenu}
-                onUndo={() => { handleUndo(); closeContextMenu(); }}
-                canUndo={canUndo && !historyReadOnly && !drawingMode}
-                onRedo={() => { handleRedo(); closeContextMenu(); }}
-                canRedo={canRedo && !historyReadOnly && !drawingMode}
-                onUpdateItemData={updateItemData}
-                onSendToFront={sendSelectionToFront}
-                onSendToBack={sendSelectionToBack}
-                onDuplicate={() => {
-                  if (!contextMenu.nestedGroup || sameNestedCommandSelection(contextMenu.nestedGroup, stateRef.current?.nestedSelection)) duplicateSelection();
-                }}
-                onCreateSyncedCopy={cardMenus[contextItem?.type]?.syncedCopy
-                  ? () => copyCommands.run(copyCommands.createSyncedCopy(contextItem, contextMenu.columnId))
-                  : undefined}
-                onDelete={contextMenu.nestedGroup || contextMenu.columnId
-                  ? () => { deleteNestedCard(contextMenu.nestedGroup ?? { columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
-                  : deleteSelection}
-                onSelectAll={selectAllItems}
-                onCreateItem={createFromContextMenu}
-                doubleClickNotes={userSettings.doubleClickNotes !== false}
-                onSetBoardBackground={setBoardBackgroundColor}
-                onToggleDotGrid={toggleDotGrid}
-                onResetBoardBackground={resetBoardBackground}
-                canResetBoardBackground={boardBackground.gridStyle !== canvasSettings.gridStyle || Boolean(backgroundValue?.color)}
-                onOpenInNewTab={openBoardInNewTab}
-                onCopyBoardLink={copyBoardLink}
-                onFindOriginalBoard={findOriginalBoard}
-                boardReferenceAvailable={Boolean(getAvailableBoardReferenceId(contextItem, childCounts))}
-                canChangeBoardTemplate={!isReadOnly && !sharedBoardMode && accessRole === 'owner'
-                  && !boardTrashed && !presentationActive}
-                getBoardTemplateState={getBoardTemplateState}
-                onSetBoardTemplate={setBoardTemplate}
-                onCopy={() => {
-                  if (contextMenu.nestedGroup && !sameNestedCommandSelection(contextMenu.nestedGroup, stateRef.current?.nestedSelection)) return;
-                  if (copySelection()) void copyCommands.writeClipboardToSystem();
-                }}
-                onCut={() => {
-                  if (contextMenu.nestedGroup && !sameNestedCommandSelection(contextMenu.nestedGroup, stateRef.current?.nestedSelection)) return;
-                  if (cutSelection()) void copyCommands.writeClipboardToSystem();
-                }}
-                onRename={contextMenu.columnId ? contextMenu.onRenameNested : renameItem}
-                onConvertColumn={convertColumn}
-                onConvertNoteOrDocument={convertNoteOrDocument}
-                onCopyToDocument={copyToDocument}
-                onMoveToBoard={!sharedBoardMode && accessRole === 'owner' ? openMovePicker : undefined}
-                onToggleLock={contextMenu.nestedGroup || contextMenu.columnId
-                  ? () => { toggleNestedCardLock(contextMenu.nestedGroup ?? { columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
-                  : toggleLockSelection}
-                onGroupIntoColumn={groupSelectionIntoColumn}
-                onConnectWithLines={connectSelectionWithLines}
-                onCreateShortcut={createShortcut}
-                onDownloadFile={downloadFile}
-                onCopyFileLink={copyFileLink}
-                onCopyLinkAddress={copyLinkAddress}
-                canPasteStyles={canPasteStyles}
-                canPaste={canPasteContextMenu}
-                onPaste={() => {
-                  const options = contextMenu.itemId
-                    ? { fromContextMenu: true, columnId: contextMenu.columnId ?? (contextItem?.type === 'column' ? contextItem.id : null) }
-                    : { section: SECTION_CANVAS, point: toWorld({ clientX: contextMenu.x, clientY: contextMenu.y }), forceCanvas: true } as const;
-                  if (contextMenu.itemId || !trashClipboard.tryPaste(options)) copyCommands.run(copyCommands.paste(options));
-                  closeContextMenu();
-                }}
-                onPasteStyles={() => {
-                  copyCommands.run(copyCommands.pasteStyles());
-                  closeContextMenu();
-                }}
-                readOnly={isReadOnly}
-              />
-            )
-    );
-  }
-
-  function renderBoardTemplates() {
-    return (
-      boardTemplates.open && (
-        <BoardTemplateChooser
-          open={boardTemplates.open}
-          templates={boardTemplates.templates}
-          categories={boardTemplates.categories}
-          onLoadCatalog={boardTemplates.loadCatalog}
-          catalogLoading={boardTemplates.catalogLoading}
-          catalogError={boardTemplates.catalogError}
-          selectedTemplateId={boardTemplates.selectedTemplateId}
-          onSelectTemplate={boardTemplates.selectTemplate}
-          keepExampleContent={boardTemplates.keepExampleContent}
-          onKeepExampleContentChange={boardTemplates.setKeepExampleContent}
-          onApply={boardTemplates.apply}
-          onClose={boardTemplates.close}
-          applying={boardTemplates.applying}
-          customTemplatesLoading={boardTemplates.customTemplatesLoading}
-          customTemplatesError={boardTemplates.customTemplatesError}
-          customPreviewLoading={boardTemplates.customPreviewLoading}
-          customPreviewError={boardTemplates.customPreviewError}
-          onRetryCustomTemplates={boardTemplates.retryCustomTemplates}
-          onRetryCustomPreview={boardTemplates.retryCustomPreview}
-          disabled={isReadOnly || !boardLoaded || loadedBoardKey !== coordinatorBoardKey}
-          error={boardTemplates.error}
-        />
-      )
-    );
-  }
-
-  function renderSettings() {
-    return (
-      isSettingsOpen && (
-        <SettingsModal
-          isOpen={isSettingsOpen}
-          onClose={closeSettings}
-          returnFocusRef={settingsTriggerRef}
-          activeTab={settingsTab}
-          onChangeActiveTab={changeSettingsTab}
-          userSettings={userSettings}
-          notificationAccountKey={notificationActorKey}
-          accountName={accountName}
-          accountEmail={authState?.email}
-          onUpdateAccount={updateAccount}
-          onDeleteAccount={deleteAccount}
-          onSaveUserSettings={saveUserSettings}
-          settingsSaveStatus={settingsSaveStatus}
-          settingsSaveError={settingsSaveError}
-          onRetrySettingsSave={retrySettingsSave}
-          canvasSettings={canvasSettings}
-          onSaveCanvasSettings={saveCanvasSettings}
-          setItems={setAllItems}
-          boardArchiveImport={boardArchiveImport}
-          boardId={boardIdentity}
-          isReadOnly={isReadOnly || !boardLoaded}
-          onExportJSON={() => boardExport.exportBoard({ format: 'json' })}
-          exportBusy={boardExport.busy}
-          exportDisabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
-          exportError={boardExport.error}
-          onDismissExportError={boardExport.dismissError}
-          themeMode={themeMode}
-          onChangeThemeMode={setThemeMode}
-        />
-      )
-    );
-  }
-
-  function renderReadOnlyNotice() {
-    return (
-      !logoutPending && currentBoardLoaded && serverReadOnly && <div className="absolute left-1/2 top-2 z-raised -translate-x-1/2 rounded-full bg-ink/90 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Older edits could not be opened · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Browser storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Edits could not be opened · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>
-    );
-  }
-
-  function getSidebarItemPresentation() {
-    return selectedItemPresentation && selectedItemPresentationData ? {
-      ...selectedItemPresentation,
-      key: selectedItemPresentationKey,
-      type: selectedItemPresentation.type,
-      reactions: selectedItemPresentationData.reactions,
-      gitAttachmentsReadOnly: selectedItemPresentationData.locked === true || Boolean(selectedItemPresentation.containerId
-        && allItems.find((item: any) => item.id === selectedItemPresentation.containerId)?.data?.locked),
-      titleVisible: selectedItemPresentationData.showTitle === true,
-      backgroundColor: (selectedPresentationDefinition?.background ?? (data => getNoteBackgroundColor(data.backgroundColor)))(selectedItemPresentationData),
-      accentColor: getItemAccentColor(selectedItemPresentationData.color),
-      collapsed: selectedItemPresentationData.collapsed === true,
-      toggleTitle: selectedItemPresentation.toggleTitle,
-      setBackground: selectedItemPresentation.setBackground,
-      setAccent: selectedItemPresentation.setAccent,
-      setCollapsed: selectedPresentationDefinition?.canCollapse?.(selectedItemPresentation)
-        ? selectedItemPresentation.setCollapsed
-        : undefined
-    } : null;
-  }
-
-  function getSidebarTaskComment() {
-    return selectedItemPresentation && selectedPresentationDefinition?.taskComment?.(selectedItemPresentation, activeEditorMode);
-  }
-
-  function canCommentFromSidebar() {
-    return selectedCommentAvailable || Boolean(canEditLoadedBoard && commentActions.canWrite && getSidebarTaskComment());
-  }
-
-  function getSidebarCommentAction() {
-    return getSidebarTaskComment() || handleCommentSelectedItem;
-  }
-
-  function getSidebarLabelScopeKey() {
-    return `${authState?.userId || ''}\u0000${coordinatorBoardKey}\u0000${stableBoardId}\u0000${sharedBoardMode ? 'shared' : 'owner'}`;
-  }
-
   function getSidebarGitHubProps() {
     if (!selectedItemSupportsGit) return undefined;
     const attachments = selectedItemPresentationData?.gitAttachments;
@@ -5560,217 +4536,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       onUpdate: updateSelectedItemGitAttachments,
       onIssueAttachmentFailed: setItemActionNotice
     };
-  }
-
-  function getSidebarColorPickerHex() {
-    return getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || FALLBACK_PICKER_HEX;
-  }
-
-  function getSidebarSuggestedColors() {
-    return coordinatorBoard?.payload?.defaultColorPalette;
-  }
-
-  function shouldRenderSidebar() {
-    return (!serverReadOnly || preserveToolbarDragSource || selectedItemSupportsGit) && !presentationActive;
-  }
-
-  async function returnToSidebarTools(trigger: HTMLButtonElement) {
-    const source = stateRef.current;
-    if (!source?.canSelectItems || !source.boardLoaded || source.loadedBoardKey !== source.boardKey) return;
-    const isCurrentSelection = () => {
-      const current = stateRef.current;
-      return current?.canSelectItems && current.boardIdentity === source.boardIdentity
-        && current.loadedBoardKey === source.boardKey && current.selectedItemIds === source.selectedItemIds
-        && current.nestedSelection === source.nestedSelection
-        && (!current.editingItemId || current.editingItemId === source.editingItemId);
-    };
-    try {
-      if (await finishActiveEditor(source.boardIdentity) === false || !isCurrentSelection()) return;
-      if (selectedItemPresentation && await selectedPresentationDefinition?.finishEditing?.(selectedItemPresentation) === false) return;
-    } catch {
-      if (isCurrentSelection()) setItemActionNotice('Finish the open editor before returning to tools.');
-      return;
-    }
-    if (!isCurrentSelection()) return;
-    closeContextMenu();
-    clearAttachedThreadSelection();
-    setEditingItemId(null);
-    setSelectedItemIds([]);
-    setNestedSelection(null);
-    itemPresentationActions.setActiveItemPresentation(null);
-    if (document.activeElement === trigger || document.activeElement === document.body) {
-      boardRef.current?.focus({ preventScroll: true });
-    }
-  }
-
-  function renderSidebar() {
-    if (!shouldRenderSidebar()) return null;
-    const suggestedColors = getSidebarSuggestedColors();
-    return (
-      <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="Sidebar">
-              <Sidebar
-                visibleToolbarItems={userSettings.toolbarVisibleItems || defaultToolbarVisibleItems}
-                selectedBoard={selectedBoard}
-                attachmentBasePath={boardAttachmentPath}
-                onSelectedBoardChange={(patch: any) => selectedBoard && updateItemData(selectedBoard.id, (data: any) => ({ ...data, ...patch }))}
-                onRenameSelectedBoard={() => selectedBoard && setEditingItemId(selectedBoard.id)}
-                onBackToTools={returnToSidebarTools}
-                onRenameSelectedItem={() => {
-                  if (selectedPresentationDefinition?.sidebarRename && !selectedItemPresentation.containerId) setEditingItemId(selectedItemPresentation.itemId);
-                }}
-                onMoreSelectedItem={(event: React.MouseEvent<HTMLElement>, fromSelectedCard = false) => {
-                  if (!selectedItemPresentation || isReadOnly) return;
-                  const { itemId, containerId, type } = selectedItemPresentation;
-                  const menu = cardMenus[type];
-                  if (!menu?.sidebar) return;
-                  if (containerId && (menu.sidebar !== 'any' || nestedSelection?.columnId !== containerId || nestedSelection?.cardId !== itemId)) return;
-                  if (fromSelectedCard && !containerId && (selectedItemIds.length !== 1 || selectedItemIds[0] !== itemId)) return;
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  setContextMenu({
-                    visible: true,
-                    x: rect.right + 4,
-                    y: rect.top,
-                    itemId,
-                    columnId: containerId || null,
-                    sidebarColumnMenu: isContainerItem(selectedItemPresentation),
-                    sidebarCardAnchor: fromSelectedCard ? event.currentTarget : undefined
-                  });
-                }}
-                onMoreSelectedBoard={(event: any) => {
-                  if (!selectedBoard) return;
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  setContextMenu({ visible: true, x: rect.right + 4, y: rect.top, itemId: selectedBoard.id, columnId: null, sidebarBoardMenu: true });
-                }}
-                selectedLines={selectedLines}
-                onLineChange={handleLineChange}
-                onLineLabel={handleLineLabel}
-                nestedMultiSelection={nestedMultiSelection}
-                multiSelectionActive={nestedMultiSelection || (selectedItemIds.length > 1 && !nestedSelection)}
-                multiSelectionActions={canWriteLoadedBoard && (nestedMultiSelection || selectedNotes || canAlign) ? (
-                  <SelectionToolbarActions key={JSON.stringify([boardIdentity, selectedItemIds, nestedSelection])}
-                    scope={JSON.stringify([boardIdentity, selectedItemIds, nestedSelection])} actorId={authUserId}
-                    compactMore={nestedMultiSelection}
-                    canReact={commentActions.canWriteItems} pending={commentActions.hasPending}
-                    onReact={selectedNotes ? react : undefined}
-                    canDistribute={canAlign && selectedItemIds.length >= 3}
-                    onAlign={canAlign ? (direction: SelectionAlignment) => {
-                      void align(direction).catch(() => setItemActionNotice('The selected cards could not be aligned.'));
-                    } : undefined}
-                    onConnect={canConnect ? connectSelectionWithLines : undefined}
-                    onMore={(event: any) => {
-                      const rect = event.currentTarget.getBoundingClientRect();
-                      const group = nestedMultiSelection ? nestedSelection : null;
-                      setContextMenu({
-                        visible: true, x: rect.right + 4, y: rect.top,
-                        itemId: group?.cardId ?? selectedItemIds[0], columnId: group?.columnId ?? null,
-                        nestedGroup: group, sidebarCardAnchor: group ? event.currentTarget : undefined
-                      });
-                    }}
-                    onTrash={nestedMultiSelection ? undefined : deleteSelection}
-                  />
-                ) : null}
-                bulkItemColorTarget={bulkItemColorTarget}
-                selectedItemPresentation={getSidebarItemPresentation()}
-                itemReactionActorId={authUserId}
-                itemReactionCanWrite={commentActions.canWriteItems}
-                itemReactionPending={commentActions.hasPending}
-                itemReactionScope={commentActions.scopeToken}
-                onToggleItemReaction={(emoji: any) => selectedItemPresentation && commentActions.sendItemReaction?.({
-                  itemId: selectedItemPresentation.containerId || selectedItemPresentation.itemId,
-                  ...(selectedItemPresentation.containerId ? { cardId: selectedItemPresentation.itemId } : {}),
-                  emoji
-                })}
-                selectedLinkAccentChange={handleSelectedLinkAccentChange}
-                preferredColorDisplay={userSettings.preferredColorDisplay}
-                selectedColorDisplay={selectedColorDisplay}
-                selectedColorCaptionVisible={selectedColorCaptionVisible}
-                selectedColorSelectionKey={selectedColorSelectionKey}
-                hasSelectedLinkCaption={selectedLinkCaptionAvailable}
-                selectedLinkCaptionVisible={selectedLinkCaptionVisible}
-                onToggleLinkCaption={handleToggleLinkCaption}
-                hasSelectedLinkDisplayInfo={selectedLinkDisplayInfoAvailable}
-                selectedLinkMediaOnlyPreferred={selectedLinkMediaOnlyPreferred}
-                onToggleLinkDisplayInfo={handleToggleLinkDisplayInfo}
-                hasSelectedLinkPreview={selectedLinkPreviewAvailable}
-                selectedLinkPreviewActive={selectedLinkPreviewActive}
-                onToggleLinkPreview={handleToggleLinkPreview}
-                hasSelectedLinkRename={selectedLinkRenameAvailable}
-                onRenameSelectedLink={handleRenameSelectedLink}
-                hasSelectedComment={canCommentFromSidebar()}
-                onCommentSelectedItem={getSidebarCommentAction()}
-                hasSelectedItemLabels={selectedItemLabelsAvailable}
-                linkLabelLocale={resolveLabelLocale(userSettings.localization.language)}
-                linkLabelSuggestedColors={suggestedColors}
-                itemColorSuggestedColors={suggestedColors}
-                linkLabelCatalog={linkLabelCatalog.labels}
-                linkLabelScopeKey={linkLabelScopeKey}
-                linkLabelUsageScopeKey={getSidebarLabelScopeKey()}
-                selectedItemLabelStates={selectedItemLabelStates}
-                linkLabelError={linkLabelCatalog.error}
-                linkLabelSuggestionGroups={linkLabelSuggestions.groups}
-                linkLabelSuggestionsLoading={linkLabelSuggestions.loading}
-                linkLabelSuggestionsError={linkLabelSuggestions.error}
-                onRetryLinkLabelSuggestions={linkLabelSuggestions.retry}
-                onLinkLabelPickerOpenChange={setLinkLabelPickerOpen}
-                onToggleLinkLabel={handleToggleLinkLabel}
-                onSubmitLinkLabel={handleSubmitLinkLabel}
-                onRenameLinkLabel={handleRenameLinkLabel}
-                onRecolorLinkLabel={handleRecolorLinkLabel}
-                onDeleteLinkLabel={handleDeleteLinkLabel}
-                onSearchLinkLabel={(label: any) => {
-                  const currentLabel: any = linkLabelCatalog.labels.find((item: any) => item.id === label?.id && item.readOnly !== true);
-                  if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !authState?.userId
-                      || !isValidLabelId(currentLabel?.id)) return;
-                  setSearchLaunch({
-                    labelId: currentLabel.id,
-                    labelName: currentLabel.name,
-                    actorKey: workspaceSearchActorKey,
-                    boardId: stableBoardId,
-                    boardKey: coordinatorBoardKey,
-                    namespace: sharedBoardMode ? 'shared' : 'owner'
-                  });
-                  setIsSearchOpen(true);
-                }}
-                selectedColorScopeKey={colorPickerScopeKey}
-                selectedColorInitialHex={getSidebarColorPickerHex()}
-                onPreferredColorDisplayChange={handleColorDisplayChange}
-                onSelectedColorPickerCommit={handleSelectedColorPickerCommit}
-                onToggleColorCaption={handleToggleColorCaption}
-                disabled={visualReadOnly}
-                preserveToolbarDragType={preserveToolbarDragSource ? toolbarDragState?.type : null}
-                onToolDragStart={handleDragStart}
-                onToolDragEnd={handleToolbarDragEnd}
-                onCreateCard={createCardFromSidebar}
-                onCreateDocument={createDocumentFromSidebar}
-                onUploadFiles={(files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
-                onAddImageFiles={addImageFilesToCanvas}
-                githubInspectorOnly={serverReadOnly && !preserveToolbarDragSource}
-                githubBoardId={stableBoardId}
-                githubCanEdit={githubCanEdit}
-                selectedItemGitHub={getSidebarGitHubProps()}
-                githubBoardScope={JSON.stringify([authUserId, coordinatorBoardKey])}
-                onRefreshBoardGitHub={githubRefreshUrls.length ? refreshBoardGitHub : undefined}
-                onAddGitHubCard={(preview: GitHubLinkPreview) => addGitHubItems([preview]) === 1}
-                onAddGitHubColumn={(title: string, previews: GitHubLinkPreview[]) => addGitHubItems(previews, title)}
-                onOpenIntegrationsSettings={() => void openSettings('integrations')}
-                boardImages={boardImages}
-                onStartDrawing={isReadOnly ? () => {} : startDrawing}
-                isMoreToolbarOpen={isMoreToolbarOpen}
-                onToggleMoreToolbar={() => setIsMoreToolbarOpen(prev => !prev)}
-                onCloseMoreToolbar={() => setIsMoreToolbarOpen(false)}
-                onMoreToolbarDragStateChange={setIsMoreToolbarDragging}
-                selectedCount={selectedItemIds.length}
-                isDraggingItems={Boolean(draggedIds)}
-                isTrashOpen={isTrashOpen}
-                onTrashClick={() => {
-                  if (!canAccessTrash) return;
-                  if (!isTrashOpen) trashPanel.onFreshOpen();
-                  setTrashOpenIdentity(isTrashOpen ? null : trashIdentity);
-                }}
-                onPointerDown={() => { if (contextMenu.visible) closeContextMenu(); }}
-              />
-            </div>
-    );
   }
 
   const canvasResizeContext = useMemo(() => ({
@@ -5788,280 +4553,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setNestedSelection(null);
     setSelectedItemIds([item.id]);
   }, [clearAttachedThreadSelection, finishActiveEditor, setNestedSelection, setSelectedItemIds]);
-
-  function renderCanvas() {
-    const editingProps = isReadOnly ? {
-      onDragEnter: undefined,
-      onDragOver: undefined,
-      onDragLeave: undefined,
-      onDrop: undefined,
-      onDeleteItem: undefined,
-      setEditingItem: noopCanvasEdit,
-      setDrawingMode: noopCanvasEdit,
-      updateItemData: noopCanvasEdit,
-      onResizeStart: noopCanvasEdit,
-      onLinkStart: noopCanvasEdit,
-      onCardDragStart: noopCanvasEdit,
-      onArrowCurveStart: noopCanvasEdit,
-      onArrowAnchorStart: noopCanvasEdit,
-      onArrowMoveStart: noopCanvasEdit
-    } : {
-      onDragEnter: handleCanvasDragOver,
-      onDragOver: handleCanvasDragOver,
-      onDragLeave: handleCanvasDragLeave,
-      onDrop: handleDrop,
-      onDeleteItem: deleteItem,
-      setEditingItem: setEditingItemId,
-      setDrawingMode: setDrawingMode,
-      updateItemData: updateItemData,
-      onResizeStart: handleResizePointerDown,
-      onLinkStart: handleLinkPointerDown,
-      onCardDragStart: handleCardPointerDown,
-      onArrowCurveStart: handleArrowCurvePointerDown,
-      onArrowAnchorStart: handleArrowAnchorPointerDown,
-      onArrowMoveStart: handleArrowMovePointerDown
-    };
-    return (
-      <BoardCanvas
-                {...editingProps}
-                boardRef={boardRef}
-                attachBoard={attachBoard}
-                transform={transform}
-                items={visibleCanvasItems}
-                presentationItems={allItems}
-                previewItems={boardTemplates.previewItems}
-                presentationActive={presentationActive}
-                presentationSettings={presentationSettings}
-                presentationFocusItem={presentationFocusItem}
-                onFocusPresentationItem={presentationActive ? onFocusPresentationItem : undefined}
-                onClearPresentationFocus={onClearPresentationFocus}
-                onFinishPresentationFocusEdit={finishPresentationFocusEdit}
-                itemPresentationScope={boardIdentity}
-                taskAssignmentCopySource={taskAssignmentCopySource}
-                columnLineCache={columnLineCache}
-                use24HourTime={use24HourTime}
-                tableLocale={tableLocale}
-                currencyDefault={currencyDefault}
-                titleTodoLists={userSettings.titleTodoLists !== false}
-                deleteCompletedTasks={userSettings.deleteCompletedTasks !== false}
-                doubleClickNotes={userSettings.doubleClickNotes !== false}
-                dragEffects3d={userSettings.dragEffects3d !== false}
-                columnDisplay={columnDisplay}
-                draggedTodoTask={draggedTodoTask}
-                draggedColumnCard={draggedColumnCard}
-                getItemDimensions={getItemDimensions}
-                getSnapshotItemDimensions={getSnapshotItemDimensions}
-                resizeContext={canvasResizeContext}
-                beginContentInteraction={beginContentInteraction}
-                endContentInteraction={endContentInteraction}
-                reportItemSize={reportItemSize}
-                geometryVersion={geometryVersion}
-                hasCurrentMeasurement={hasCurrentMeasurement}
-                attachments={boardTemplates.previewAttachments || boardAttachments}
-                commentActions={commentActions}
-                attachmentBasePath={boardTemplates.previewAttachmentBasePath || boardAttachmentPath}
-                onOpenFilePreview={boardTemplates.previewAttachmentBasePath ? undefined : filePreviewNavigation.openFile}
-                gridSize={gridSize}
-                gridStyle={presentationActive || viewMode === 'fit' ? 'none' : boardBackground.gridStyle}
-                boardBackgroundColor={boardBackgroundColor}
-                cursorMode={cursorMode}
-                selectedIdSet={selectedIdSet}
-                nestedSelection={nestedSelection}
-                editingItemId={editingItemId}
-                columnDropCard={columnDropCard}
-                dropTargetColumnId={dropTargetColumnId}
-                dropTargetColumnIndex={dropTargetColumnIndex}
-                dropTargetBoardItemId={dropTargetBoardItemId}
-                isOverBoardDropTarget={Boolean(dropTargetBoardItemId || dropTargetBreadcrumbBoardId || isDraggingOverTrash)}
-                isOverUnsorted={isDraggingOverUnsorted}
-                dragOrigins={dragVisualInput?.origins}
-                draggedIds={draggedIds}
-                dragPointerType={dragPointerType}
-                dragMovementX={dragMovementX}
-                dragMovementY={dragMovementY}
-                drawingMode={drawingMode}
-                onEraseDrawingStrokes={removeDrawingStrokes}
-                adapt={adapt}
-                theme={theme}
-                childCounts={childCounts}
-                marqueeRef={marqueeRef}
-                marqueeHits={marqueeHits}
-                liveLinkRef={liveLinkRef}
-                liveStrokeRef={liveStrokeRef}
-                onWheel={handleBoardWheel}
-                onTouchViewportStart={() => {
-                  handlePointerCancel();
-                  setTransform((current: any) => current);
-                }}
-                onTouchViewportMove={canNavigateCanvas ? (from: TouchPoint, to: TouchPoint, factor: number) => moveTouchViewport(from, to, factor, manualZoomMinScale) : undefined}
-                isTouchDragActive={isTouchDragActive}
-                documentSize={documentSize}
-                documentOrigin={documentOrigin}
-                onPanBy={panBy}
-                onPointerDown={handlePointerDown}
-                onPointerDownCapture={handleSpacePanPointerDown}
-                onClickCapture={suppressSpacePanClick}
-                onDoubleClickCapture={suppressSpacePanDoubleClick}
-                onPointerMove={handleLivePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerLeave={handleLivePointerLeave}
-                onDoubleClick={isReadOnly ? undefined : handleDoubleClick}
-                onContextMenu={isReadOnly ? undefined : (e: any) => {
-                  e.preventDefault();
-                  if (drawingMode) return;
-                  setNestedSelection(null);
-                  setContextMenu({ visible: true, x: e.clientX, y: e.clientY, fromPoint: true, pointerOpened: e.button === 2, itemId: null, columnId: null, creationFocusTarget: boardRef.current });
-                }}
-                onItemPointerDown={canSelectItems ? handleItemPointerDown : undefined}
-                enableOverview
-                onSelectOverviewItem={canSelectItems ? selectOverviewItem : undefined}
-                onShowContextMenu={showItemContextMenu}
-                onShowCardContextMenu={showCardContextMenu}
-                setNestedSelection={setColumnCardSelection}
-                openBoard={openBoard}
-                onBoardReferenceGesture={handleBoardReferenceGesture}
-                presence={presence}
-                liveDrawings={liveDrawings}
-                readOnly={visualReadOnly}
-              />
-    );
-  }
-
-  function renderUnsortedPanel() {
-    return (
-      <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="UnsortedPanel">
-              <UnsortedPanel
-                key={coordinatorBoardKey}
-                interfaceScale={interfaceScale}
-                use24HourTime={use24HourTime}
-                tableLocale={tableLocale}
-                currencyDefault={currencyDefault}
-                titleTodoLists={userSettings.titleTodoLists !== false}
-                deleteCompletedTasks={userSettings.deleteCompletedTasks !== false}
-                doubleClickNotes={userSettings.doubleClickNotes !== false}
-                isSpacePressed={isSpacePressed}
-                isOpen={showUnsortedPanel}
-                reserveCanvasSpace
-                onlineCount={new Set(Object.values<any>(presence || {}).map(member => member.userId)).size}
-                presentationActive={presentationActive}
-                presentationSettings={presentationSettings}
-                presentationFocusItem={presentationFocusItem}
-                onFocusPresentationItem={presentationActive ? onFocusPresentationItem : undefined}
-                onClearPresentationFocus={onClearPresentationFocus}
-                itemPresentationScope={boardIdentity}
-                taskAssignmentCopySource={taskAssignmentCopySource}
-                onOpen={() => setIsUnsortedOpen(true)}
-                onClose={closeUnsortedPanel}
-                items={visibleUnsortedItems}
-                dragSlots={dragVisualInput?.unsortedSlots}
-                columnDisplay={columnDisplay}
-                draggedTodoTask={draggedTodoTask}
-                draggedColumnCard={draggedColumnCard}
-                nestedSelection={nestedSelection}
-                setNestedSelection={setColumnCardSelection}
-                drawingMode={drawingMode}
-                setDrawingMode={setDrawingMode}
-                boardRef={boardRef}
-                transform={transform}
-                resizeContext={{ gridSize, snapDelta: snapToGrid, snapEnabled: canvasSettings.snapToGrid, viewportScale: interfaceScale }}
-                beginContentInteraction={beginContentInteraction}
-                endContentInteraction={endContentInteraction}
-                onCardDragStart={isReadOnly ? undefined : handleCardPointerDown}
-                selectedItemIds={selectedItemIds}
-                canSelectItems={canSelectItems}
-                onItemPointerDown={canSelectItems ? handleUnsortedItemPointerDown : () => {}}
-                onPrepareUnsortedItemPointerDown={prepareUnsortedItemPointerDown}
-                onClearUnsortedSelection={clearUnsortedSelection}
-                attachments={boardAttachments}
-                commentActions={commentActions}
-                attachmentBasePath={boardAttachmentPath}
-                onOpenFilePreview={filePreviewNavigation.openFile}
-                childCounts={childCounts}
-                isDraggingOver={isDraggingOverUnsorted}
-                itemDropPreview={unsortedItemDropPreview}
-                openBoard={openBoard}
-                onBoardReferenceGesture={handleBoardReferenceGesture}
-                theme={theme}
-                readOnly={visualReadOnly}
-                onFilesDrop={isReadOnly ? undefined : (files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
-                onTrashRestoreDrop={isReadOnly ? undefined : (event: any) => { void handleTrashRestoreDrop(event, SECTION_UNSORTED); }}
-                onToolDrop={isReadOnly ? undefined : createUnsortedItemFromToolbar}
-                onColumnToolDrop={isReadOnly ? undefined : createUnsortedColumnToolbarItem}
-                onColumnToolHover={setDropTargetColumnId}
-                columnDropCard={columnDropCard}
-                dropTargetColumnId={dropTargetColumnId}
-                dropTargetColumnIndex={dropTargetColumnIndex}
-                onBoardToolbarDrop={isReadOnly ? undefined : handleUnsortedBoardToolbarDrop}
-                onBoardToolbarDragHover={isReadOnly ? undefined : updateBoardDropHover}
-                onClearBoardToolbarDragHover={clearBoardDropHover}
-                onCommentToolbarDragHover={commentToolbarDrop.hover}
-                onCommentToolbarDrop={commentToolbarDrop.drop}
-                onClearCommentToolbarDragHover={commentToolbarDrop.clear}
-                toolbarEdgeScroll={toolbarEdgeScroll}
-                activeToolbarDragType={activeToolbarDragType}
-                activeToolbarDropType={activeToolbarDropType}
-                activeToolbarDragToken={activeToolbarDragToken}
-                toolbarDropTargetItemId={dropTargetBoardItemId}
-                onShowContextMenu={showItemContextMenu}
-                onShowBlankContextMenu={canOpenUnsortedMenu ? showUnsortedMenu : undefined}
-                revealTarget={unsortedReveal?.boardKey === coordinatorBoardKey && unsortedReveal?.actor === itemPresentationActorIdentity
-                  ? unsortedReveal : null}
-                onShowCardContextMenu={showCardContextMenu}
-                editingItemId={editingItemId}
-                onSetEditingItem={setAnyEditingItem}
-                onUpdateItemData={updateAnyItemData}
-                onDeleteItem={deleteItem}
-                searchContext={searchNavigation.searchContext}
-              />
-            </div>
-    );
-  }
-
-  function renderBoardSurface() {
-    return (
-      <div className="flex-1 min-h-0 flex flex-row overflow-hidden relative" style={{ backgroundColor: boardBackgroundColor || undefined }}>
-            <ColorSwatchPreviewProvider scopeKey={colorPickerScopeKey}>
-              {renderReadOnlyNotice()}
-              {!logoutPending && isReadOnly && loadError && <div className="absolute inset-0 z-panel flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">{sharedBoardMode ? 'This shared board is no longer available.' : 'This board is no longer available.'}</p><p className="mt-2 text-sm opacity-70">{sharedBoardMode ? 'Access may have been removed.' : 'Check the board link or return to Home.'}</p><button className="mt-4 rounded bg-accent px-4 py-2 text-sm text-white" onClick={async () => { const ticket = await prepareEditorNavigationTicket(); if (!ticket || !isEditorNavigationCurrent(ticket)) return; dismissFilePreviewForNavigation(); setSharedBoardMode(false); pushWorkspaceHistoryEntry(getBoardPathForId('home', undefined, homeBoardId)); recordCommittedLocation(); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
-              {isMoreToolbarOpen && (
-                <div className="fixed inset-0 z-under-bar" style={{ pointerEvents: isMoreToolbarDragging ? 'none' : undefined }} onPointerDown={() => setIsMoreToolbarOpen(false)} />
-              )}
-
-              {renderSidebar()}
-
-              {renderCanvas()}
-
-              {renderUnsortedPanel()}
-            </ColorSwatchPreviewProvider>
-            </div>
-    );
-  }
-  function renderWorkspaceNavigationOverlays() {
-    return (
-      <>
-        {movePicker && (
-          <MoveToBoardPicker
-            x={movePicker.x}
-            y={movePicker.y}
-            actorKey={workspaceSearchActorKey}
-            currentBoardId={stableBoardId}
-            onClose={closeMovePicker}
-            onPick={chooseMoveBoard}
-          />
-        )}
-        {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={closeKeyboardShortcuts} />}
-        {searchNavigation.searchContext?.query && (
-          <div className="fixed bottom-10 left-1/2 z-overlay flex h-8 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center rounded-ui-md bg-surface pl-3 text-ui-sm text-heading shadow-[var(--mila-ctx-shadow)]">
-            <span role="status" className="min-w-0 truncate">Showing results for “{searchNavigation.searchContext.query}”</span>
-            <button type="button" className="h-full w-8 shrink-0 rounded-ui-md hover:bg-hover-soft" aria-label="Clear search filter"
-              onClick={searchNavigation.clearSearchContext}>×</button>
-          </div>
-        )}
-        {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-overlay -translate-x-1/2 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
-
-      </>
-    );
-  }
 
   const { requestLogout, logoutPending, logoutError } = useWorkspaceLogout({
     logout, finishActiveEditor, flushSettings, hasPendingSettings,
@@ -6086,113 +4577,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const syncPromptKey = JSON.stringify([boardIdentity, copyCommands.syncPromptTargetIds]);
   const [dismissedSyncPrompt, setDismissedSyncPrompt] = useState('');
 
-  function handleTableCardKey(event: KeyboardEvent<HTMLDivElement>, recoverGridFocus = false) {
-    if (recoverGridFocus ? !isPrintableEditorKey(event.nativeEvent)
-        : event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
-        || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
-        || (event.key !== 'Escape' && event.key !== 'Enter')) return;
-    if (logoutPending || getBoardKeyboardShortcutsDisabled() || boardTemplates.open || drawingMode || dragState.current) return;
-    const target = event.target;
-    if (!(target instanceof HTMLElement) || document.activeElement !== target || !event.currentTarget.contains(target)) return;
-    const tableSelector = '.table-card[data-table-owner-id]';
-    const itemSelector = '[data-board-item-id], [data-unsorted-item-id]';
-    const targetItemId = target.dataset.boardItemId ?? target.dataset.unsortedItemId ?? target.dataset.columnCardId;
-    const card = recoverGridFocus
-      ? target.matches('[role="gridcell"]') && (event.key === '=' || !target.querySelector('.table-checkbox'))
-        ? target.closest<HTMLElement>(`${tableSelector}:not(.table-card-selected)`) : null
-      : target.matches(tableSelector) ? target : event.key === 'Enter' && targetItemId
-      ? target.querySelector<HTMLElement>(`${tableSelector}[data-table-owner-id="${CSS.escape(targetItemId)}"]`)
-      : null;
-    const itemId = card?.dataset.tableOwnerId;
-    if (!card || !itemId || !canSelectItems) return;
-
-    const state = keyboardStateRef.current;
-    if (!state || (event.key !== 'Escape' && getNestedCardIds(state.nestedSelection).length > 1)) return;
-    const itemElement = card.closest(itemSelector);
-    const containerId = itemElement?.getAttribute('data-board-item-id') ?? itemElement?.getAttribute('data-unsorted-item-id');
-    const container = state.allItems.find((item: any) => item.id === containerId);
-    const nested = card.closest('[data-column-card-id]')?.getAttribute('data-column-card-id') === itemId;
-    const table = nested ? container?.data?.cards?.find((item: any) => item.id === itemId) : container;
-    if (table?.id !== itemId || table.type !== 'table') return;
-
-    if (recoverGridFocus) {
-      if (isReadOnly) return;
-      clearAttachedThreadSelection();
-      setSelectedItemIds(nested ? [] : [itemId]);
-      setNestedSelection(nested && containerId ? { columnId: containerId, cardId: itemId } : null);
-      return;
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      setSelectedItemIds([]);
-      setNestedSelection(null);
-      clearAttachedThreadSelection();
-      boardRef.current?.focus({ preventScroll: true });
-      return;
-    }
-    if (isReadOnly) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.repeat) return;
-    void finishActiveEditor().then((finished: boolean) => {
-      const current = keyboardStateRef.current;
-      if (!finished || !current || current.boardIdentity !== state.boardIdentity || current.isReadOnly
-          || !current.canSelectItems || !card.isConnected || document.activeElement !== target) return;
-      clearAttachedThreadSelection();
-      setEditingItemId(null);
-      setSelectedItemIds(nested ? [] : [itemId]);
-      setNestedSelection(nested && containerId ? { columnId: containerId, cardId: itemId } : null);
-      card.focus({ preventScroll: true });
-    }).catch(() => setItemActionNotice('Finish the open editor before selecting the table.'));
-  }
-
-  function renderWorkspaceAlerts() {
-    return (
-      <>
-        {!logoutPending && (logoutError || authError) && (
-          <div role="alert" className="fixed bottom-4 right-4 z-modal max-w-sm rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
-            <p>{logoutError || authError}</p>
-            <button onClick={requestLogout} className="mt-2 rounded bg-raised px-3 py-1 text-xs font-semibold hover:bg-raised">Try log out again</button>
-          </div>
-        )}
-        {boardArchiveImport.importError && !isSettingsOpen && (
-          <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
-            <span>{boardArchiveImport.importError}</span>
-            <button type="button" onClick={boardArchiveImport.dismissImportError} className="shrink-0 font-semibold">Dismiss</button>
-          </div>
-        )}
-        {settingsSaveStatus === 'error' && !isSettingsOpen && (
-          <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
-            <span>{settingsSaveError || 'Settings could not be saved.'}</span>
-            <button onClick={retrySettingsSave} className="shrink-0 font-semibold">Retry</button>
-          </div>
-        )}
-        {copyCommands.commandError && (
-          <div role="alert" className="absolute left-1/2 top-[76px] z-bar flex -translate-x-1/2 items-center gap-3 rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
-            <span>{copyCommands.commandError}</span>
-            <button type="button" className="rounded px-2 py-1 hover:bg-raised" onClick={copyCommands.clearCommandError}>Dismiss</button>
-          </div>
-        )}
-        {operationCoordinator.storageWriteWarning && (
-          <div className="fixed bottom-4 left-4 z-notice flex max-w-md flex-wrap items-center gap-3 rounded-lg bg-surface px-3 py-2 text-sm text-label shadow-md">
-            <span role="status" className="min-w-0">{operationCoordinator.storageWriteWarning}</span>
-            <button
-              type="button"
-              onClick={() => operationCoordinator.exportRecovery?.()}
-              aria-label="Download unsaved work"
-              title="Save a copy of your edits."
-              className="shrink-0 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
-            >
-              Save a copy
-            </button>
-          </div>
-        )}
-        {copyCommands.syncPromptOpen && dismissedSyncPrompt !== syncPromptKey && <SyncDuplicatePrompt targetIds={copyCommands.syncPromptTargetIds} onChoose={copyCommands.resolveSyncPreference} onDismiss={() => setDismissedSyncPrompt(syncPromptKey)} />}
-      </>
-    );
-  }
-
   const labelContext = useMemo(() => ({
     labels: linkLabelCatalog.labels,
     canEdit: labelCatalogCanWrite,
@@ -6203,126 +4587,205 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }), [canvasSearchFormulaValues, handleInlineRenameLinkLabel, labelCatalogCanWrite, linkLabelCatalog.labels,
     linkLabelScopeKey, searchNavigation.searchContext]);
 
-  return (
-      <MentionPickerProvider value={{
-        boardId: stableBoardId,
-        boardKey: coordinatorBoardKey,
-        actorKey: itemPresentationActorIdentity,
-        boardLoaded: currentBoardLoaded,
-        readOnly: isReadOnly,
-        onInvite: canShareBoard ? () => {
-          setSharingModalMode('share');
-          setSharedModalOpen(true);
-        } : null
-      }}>
-      <TaskAssigneeRosterProvider boardId={stableBoardId} boardKey={coordinatorBoardKey} actorKey={itemPresentationActorIdentity}
-        boardLoaded={currentBoardLoaded}>
-      <SyncedNoteLocationsProvider
-        actorKey={itemPresentationActorIdentity}
-        boardId={stableBoardId}
-        boardKey={coordinatorBoardKey}
-        boardLoaded={currentBoardLoaded}
-        allItems={allItems}
-        openBoard={openBoard}
-        sharedBoardMode={sharedBoardMode}
-        homeBoardId={homeBoardId}
-      >
-      <InterfaceScaleContext.Provider value={interfaceScale}>
-      <FileCardActionsContext.Provider value={fileCardActions}>
-      <LongNoteSuggestionProvider enabled={userSettings.convertLongNotes && !isReadOnly && !drawingMode && !presentationActive
-        && (selectedItemIds.length === 1 || getNestedCardIds(nestedSelection).length === 1)}
-        scope={boardIdentity} onConvert={convertNoteOrDocument}>
-      <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${serverReadOnly ? 'readonly' : accessRole}`} value={labelContext}>
-      {logoutPending && <ModalShell portal ariaLabel="Logging out" onClose={() => {}} closeDisabled>
-        <p role="status" className="p-5">Saving changes before logging out…</p>
-      </ModalShell>}
-      <div inert={logoutPending} onKeyDownCapture={event => handleTableCardKey(event, true)} onKeyDown={handleTableCardKey} className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
+  return {
+    documentEditor: {
+      filePreviewNavigation, boardIdentity, isReadOnly, updateDocumentData, lastBoardPathRef, currentBoardId,
+      breadcrumbs, homeBoardId
+    },
+    filePreview: {
+      filePreviewNavigation, isReadOnly, startDrawing, uploadToFileCard, lastBoardPathRef, currentBoardId,
+      breadcrumbs, homeBoardId
+    },
+    drawingToolbar: {
+      drawingMode, isReadOnly, setDrawingMode, drawingToolbarHidden, canUndoDrawing, canRedoDrawing,
+      cancelDrawingPathRef, undoDrawing, redoDrawing, brushSettings, coordinatorBoard, changeDrawingBrush,
+      discardDrawing, saveDrawing
+    },
+    topBar: {
+      drawingMode, renderBoardExportMenu, currentBoardLoaded, breadcrumbs, isHomeBoard, currentBoardId,
+      visibleBoardTitle, canRenameCurrentBoard, renameTitleTriggerRef, homeBoardId, boardSaveStatus,
+      openWorkspaceBoard, isAccountMenuOpen, toggleAccountMenu, accountTriggerRef, serverReadOnly,
+      isColumnContainer, boardTrashed, accessRole, userSettings, canUndo, historyReadOnly, canRedo, handleUndo,
+      handleRedo, handleRefresh, refreshBusy, presentationMessage, refreshMessage, setIsNotificationsOpen,
+      setIsQuickNotesOpen, setSearchLaunch, setIsSearchOpen, setIsKeyboardShortcutsOpen, isNotificationsOpen,
+      notifications, toggleNotifications, notificationTriggerRef, searchTriggerRef, quickNotes,
+      isQuickNotesOpen, setIsAccountMenuOpen, quickNotesTriggerRef, presentationActive, sharingTriggerRef,
+      setSharingModalMode, setSharedModalOpen, operationCoordinator, isDraggingItems,
+      dropTargetBreadcrumbBoardId, sharedBoardMode
+    },
+    boardHeader: {
+      isHomeBoard, drawingMode, boardIdentity, visibleBoardTitle, canRenameCurrentBoard, renameBoardTitle,
+      renameTitleTriggerRef, onBoardTitleEditingChange, boardSaveStatus, coordinatorBoard, backgroundValue,
+      canvasSettings, transform, interfaceScale, manualZoomMinScale, viewMode, zoomByStep, items, gridSize,
+      setZoomPercent, fitContent, resetZoomTo100, canShareBoard, presentationActive, sharingTriggerRef,
+      setSharingModalMode, setSharedModalOpen, renderBoardExportMenu, presentationSettings, startPresentation,
+      stopPresentation, updatePresentationOption, canNavigateCanvas
+    },
+    quickNotes: {
+      isQuickNotesOpen, quickNotes, openQuickNotesCapture, transferQuickNote, isReadOnly, boardTrashed,
+      isColumnContainer, boardLoaded, loadedBoardKey, coordinatorBoardKey, boardRef, transform,
+      quickNotesTriggerRef, closeQuickNotes
+    },
+    saveRecovery: {
+      operationCoordinator, coordinatorBoardKey, presentationFocusItem
+    },
+    alerts: {
+      logoutPending, logoutError, authError, requestLogout, boardArchiveImport, isSettingsOpen,
+      settingsSaveStatus, settingsSaveError, retrySettingsSave, copyCommands, operationCoordinator,
+      dismissedSyncPrompt, syncPromptKey, setDismissedSyncPrompt
+    },
+    search: {
+      isSearchOpen, workspaceSearchActorKey, coordinatorBoardKey, activeSearchLaunch, optimisticSearchBoard,
+      searchTriggerRef, routeSearchParams, initialSearchLabelId, closeSearchPalette, searchNavigation
+    },
+    navigationOverlays: {
+      movePicker, workspaceSearchActorKey, stableBoardId, closeMovePicker, chooseMoveBoard,
+      isKeyboardShortcutsOpen, closeKeyboardShortcuts, searchNavigation
+    },
+    crossBoardDrop: {
+      crossBoardDrag, overlayRef: crossBoard.overlayRef, transform, dropTargetBoardItemId, dropTargetBreadcrumbBoardId,
+      dropTargetColumnId, isDraggingOverUnsorted, theme, adapt, boardAttachmentPath, interfaceScale,
+      use24HourTime, userSettings
+    },
+    sharing: {
+      sharedModalOpen, sharingTriggerRef, isReadOnly, sharingModalMode, currentBoardId, breadcrumbs, authState,
+      accountName, userSettings, inviteNotice, handleUnauthorized, setSharedModalOpen, setInviteNotice,
+      prepareEditorNavigationTicket, isEditorNavigationCurrent, dismissFilePreviewForNavigation,
+      recordCommittedLocation, setSharedBoardMode, setCurrentBoardId
+    },
+    trash: {
+      isTrashOpen, trashPanel, theme, tableLocale, trashIdentity, trashClipboard, itemPresentationActorIdentity,
+      coordinatorBoardKey, stableBoardId, sharedBoardMode, canUndo, historyReadOnly, drawingMode, canRedo,
+      handleUndo, handleRedo, setTrashOpenIdentity
+    },
+    boardTemplates: {
+      boardTemplates, isReadOnly, boardLoaded, loadedBoardKey, coordinatorBoardKey
+    },
+    settings: {
+      isSettingsOpen, closeSettings, settingsTriggerRef, settingsTab, changeSettingsTab, userSettings,
+      notificationActorKey, accountName, authState, updateAccount, deleteAccount, saveUserSettings,
+      settingsSaveStatus, settingsSaveError, retrySettingsSave, canvasSettings, saveCanvasSettings, setAllItems,
+      boardArchiveImport, boardIdentity, isReadOnly, boardLoaded, boardExport, loadedBoardKey,
+      coordinatorBoardKey, themeMode, setThemeMode
+    },
+    contextMenu: {
+      contextMenu, canOpenUnsortedMenu, coordinatorBoardKey, itemPresentationActorIdentity,
+      visibleUnsortedItems, closeContextMenu, canUndo, historyReadOnly, runUnsortedAction, handleUndo, canRedo,
+      handleRedo, clearAttachedThreadSelection, setNestedSelection, setSelectedItemIds, stateRef,
+      createUnsortedItemFromToolbar, canPasteContextMenu, trashClipboard, copyCommands, contextItem,
+      selectedItemPresentation, selectedPresentationDefinition, presentationActive, isReadOnly,
+      contextSelection, contextSelectionHasUnsorted, contextSelectionCanGroup, canConnect,
+      contextSelectionCanStack, contextSelectionAllLocked, nestedGroupHasLockedContainer, boardBackgroundColor,
+      boardBackground, gridSize, boardImages, allItems, getSidebarGitHubProps, selectedLinkPreviewActive,
+      selectedLinkPreviewAvailable, handleToggleLinkPreview, selectedLinkMediaOnlyPreferred,
+      selectedLinkDisplayInfoAvailable, handleToggleLinkDisplayInfo, commentActions, drawingMode,
+      boardTemplates, getBoardKeyboardShortcutsDisabled, updateItemData, sendSelectionToFront,
+      sendSelectionToBack, duplicateSelection, deleteNestedCard, deleteSelection, selectAllItems,
+      createFromContextMenu, userSettings, setBoardBackgroundColor, toggleDotGrid, resetBoardBackground,
+      canvasSettings, backgroundValue, openBoardInNewTab, copyBoardLink, findOriginalBoard, childCounts,
+      sharedBoardMode, accessRole, boardTrashed, getBoardTemplateState, setBoardTemplate, copySelection,
+      cutSelection, renameItem, convertColumn, convertNoteOrDocument, copyToDocument, openMovePicker,
+      toggleNestedCardLock, toggleLockSelection, groupSelectionIntoColumn, connectSelectionWithLines,
+      createShortcut, downloadFile, copyFileLink, copyLinkAddress, canPasteStyles, toWorld
+    },
+    sidebar: {
+      selectedItemPresentation, selectedItemPresentationData, selectedItemPresentationKey, allItems,
+      selectedPresentationDefinition, activeEditorMode, selectedCommentAvailable, canEditLoadedBoard,
+      commentActions, handleCommentSelectedItem, authState, coordinatorBoardKey, stableBoardId, sharedBoardMode,
+      selectedColorTarget, coordinatorBoard, serverReadOnly, preserveToolbarDragSource, selectedItemSupportsGit,
+      presentationActive, stateRef, finishActiveEditor, setItemActionNotice, closeContextMenu,
+      clearAttachedThreadSelection, setEditingItemId, setSelectedItemIds, setNestedSelection,
+      itemPresentationActions, boardRef, drawingMode, userSettings, selectedBoard, boardAttachmentPath,
+      updateItemData, isReadOnly, nestedSelection, selectedItemIds, setContextMenu, selectedLines,
+      handleLineChange, handleLineLabel, nestedMultiSelection, canWriteLoadedBoard, selectedNotes, canAlign,
+      boardIdentity, authUserId, react, align, canConnect, connectSelectionWithLines, deleteSelection,
+      bulkItemColorTarget, handleSelectedLinkAccentChange, selectedColorDisplay, selectedColorCaptionVisible,
+      selectedColorSelectionKey, selectedLinkCaptionAvailable, selectedLinkCaptionVisible,
+      handleToggleLinkCaption, selectedLinkDisplayInfoAvailable, selectedLinkMediaOnlyPreferred,
+      handleToggleLinkDisplayInfo, selectedLinkPreviewAvailable, selectedLinkPreviewActive,
+      handleToggleLinkPreview, selectedLinkRenameAvailable, handleRenameSelectedLink,
+      selectedItemLabelsAvailable, linkLabelCatalog, linkLabelScopeKey, selectedItemLabelStates,
+      linkLabelSuggestions, setLinkLabelPickerOpen, handleToggleLinkLabel, handleSubmitLinkLabel,
+      handleRenameLinkLabel, handleRecolorLinkLabel, handleDeleteLinkLabel, boardLoaded, loadedBoardKey,
+      setSearchLaunch, workspaceSearchActorKey, setIsSearchOpen, colorPickerScopeKey, handleColorDisplayChange,
+      handleSelectedColorPickerCommit, handleToggleColorCaption, visualReadOnly, toolbarDragState,
+      handleDragStart, handleToolbarDragEnd, createCardFromSidebar, createDocumentFromSidebar, uploadFiles,
+      addImageFilesToCanvas, githubCanEdit, getSidebarGitHubProps, githubRefreshUrls, refreshBoardGitHub,
+      addGitHubItems, openSettings, boardImages, startDrawing, isMoreToolbarOpen, setIsMoreToolbarOpen,
+      setIsMoreToolbarDragging, draggedIds, isTrashOpen, canAccessTrash, trashPanel, setTrashOpenIdentity,
+      trashIdentity, contextMenu
+    },
+    canvas: {
+      isReadOnly, handleCanvasDragOver, handleCanvasDragLeave, handleDrop, deleteItem, setEditingItemId,
+      setDrawingMode, updateItemData, handleResizePointerDown, handleLinkPointerDown, handleCardPointerDown,
+      handleArrowCurvePointerDown, handleArrowAnchorPointerDown, handleArrowMovePointerDown, boardRef,
+      attachBoard, transform, visibleCanvasItems, allItems, boardTemplates, presentationActive,
+      presentationSettings, presentationFocusItem, onFocusPresentationItem, onClearPresentationFocus,
+      finishPresentationFocusEdit, boardIdentity, taskAssignmentCopySource, columnLineCache, use24HourTime,
+      tableLocale, currencyDefault, userSettings, columnDisplay, draggedTodoTask, draggedColumnCard,
+      getItemDimensions, getSnapshotItemDimensions, canvasResizeContext, beginContentInteraction,
+      endContentInteraction, reportItemSize, geometryVersion, hasCurrentMeasurement, boardAttachments,
+      commentActions, boardAttachmentPath, filePreviewNavigation, gridSize, viewMode, boardBackground,
+      boardBackgroundColor, cursorMode, selectedIdSet, nestedSelection, editingItemId, columnDropCard,
+      dropTargetColumnId, dropTargetColumnIndex, dropTargetBoardItemId, dropTargetBreadcrumbBoardId,
+      isDraggingOverTrash, isDraggingOverUnsorted, dragVisualInput, draggedIds, dragPointerType, dragMovementX,
+      dragMovementY, drawingMode, removeDrawingStrokes, adapt, theme, childCounts, marqueeRef, marqueeHits,
+      liveLinkRef, liveStrokeRef, handleBoardWheel, handlePointerCancel, setTransform, canNavigateCanvas,
+      moveTouchViewport, manualZoomMinScale, isTouchDragActive, documentSize, documentOrigin, panBy,
+      handlePointerDown, handleSpacePanPointerDown, suppressSpacePanClick, suppressSpacePanDoubleClick,
+      handleLivePointerMove, handlePointerUp, handleLivePointerLeave, handleDoubleClick, setNestedSelection,
+      setContextMenu, canSelectItems, handleItemPointerDown, selectOverviewItem, showItemContextMenu,
+      showCardContextMenu, setColumnCardSelection, openBoard, handleBoardReferenceGesture, presence,
+      liveDrawings, visualReadOnly
+    },
+    unsortedPanel: {
+      drawingMode, coordinatorBoardKey, interfaceScale, use24HourTime, tableLocale, currencyDefault,
+      userSettings, isSpacePressed, showUnsortedPanel, presence, presentationActive, presentationSettings,
+      presentationFocusItem, onFocusPresentationItem, onClearPresentationFocus, boardIdentity,
+      taskAssignmentCopySource, setIsUnsortedOpen, closeUnsortedPanel, visibleUnsortedItems, dragVisualInput,
+      columnDisplay, draggedTodoTask, draggedColumnCard, nestedSelection, setColumnCardSelection,
+      setDrawingMode, boardRef, transform, gridSize, snapToGrid, canvasSettings, beginContentInteraction,
+      endContentInteraction, isReadOnly, handleCardPointerDown, selectedItemIds, canSelectItems,
+      handleUnsortedItemPointerDown, prepareUnsortedItemPointerDown, clearUnsortedSelection, boardAttachments,
+      commentActions, boardAttachmentPath, filePreviewNavigation, childCounts, isDraggingOverUnsorted,
+      unsortedItemDropPreview, openBoard, handleBoardReferenceGesture, theme, visualReadOnly, uploadFiles,
+      handleTrashRestoreDrop, createUnsortedItemFromToolbar, createUnsortedColumnToolbarItem,
+      setDropTargetColumnId, columnDropCard, dropTargetColumnId, dropTargetColumnIndex,
+      handleUnsortedBoardToolbarDrop, updateBoardDropHover, clearBoardDropHover, commentToolbarDrop,
+      toolbarEdgeScroll, activeToolbarDragType, activeToolbarDropType, activeToolbarDragToken,
+      dropTargetBoardItemId, showItemContextMenu, canOpenUnsortedMenu, showUnsortedMenu, unsortedReveal,
+      itemPresentationActorIdentity, showCardContextMenu, editingItemId, setAnyEditingItem, updateAnyItemData,
+      deleteItem, searchNavigation
+    },
+    boardSurface: {
+      logoutPending, currentBoardLoaded, serverReadOnly, operationCoordinator, boardTrashed, isColumnContainer,
+      sharedBoardMode, boardBackgroundColor, colorPickerScopeKey, isReadOnly, loadError,
+      prepareEditorNavigationTicket, isEditorNavigationCurrent, dismissFilePreviewForNavigation,
+      setSharedBoardMode, homeBoardId, recordCommittedLocation, setCurrentBoardId, isMoreToolbarOpen,
+      isMoreToolbarDragging, setIsMoreToolbarOpen
+    },
+    shell: {
+      finishActiveEditor, homeBoardId, authUserId, authEmail, username, handleUnauthorized, userSettings,
+      interfaceScale, setSharedModalOpen, presentationActive, setSharingModalMode, sharedBoardMode, accountName,
+      boardRef, previewHostRef, dropTargetColumnId, dropTargetBoardItemId, dropTargetBreadcrumbBoardId,
+      selectedItemIds, setSelectedItemIds, nestedSelection, setNestedSelection, setEditingItemId, drawingMode,
+      isAccountMenuOpen, isNotificationsOpen, notificationTriggerRef, accountTriggerRef, notifications,
+      closeNotifications, closeAccountMenu, itemActionNotice, setItemActionNotice, dragState, keyboardStateRef,
+      allItems, accessRole, serverReadOnly, isReadOnly, coordinatorBoardKey,
+      currentBoardLoaded, stableBoardId, visibleBoardTitle, canShareBoard,
+      canSetSharedBoardNotificationPreference, boardIdentity, itemPresentationActorIdentity, fileUploadScopeKey,
+      canSelectItems, boardTemplates, clearAttachedThreadSelection, fileCardActions, uploads, cancelUpload,
+      retryUpload, dismissUploads, openBoard, openNotificationBoard, markNotificationRead, openSettings,
+      getBoardKeyboardShortcutsDisabled, convertNoteOrDocument, requestLogout, logoutPending, labelContext
+    }
+  };
+}
 
-        <AttachmentUploadQueue uploads={uploads.filter((upload: any) => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
-        {renderDocumentEditor()}
-        {renderFilePreview()}
-        <ItemActionNotice notice={itemActionNotice} onDismiss={() => setItemActionNotice('')} />
+export type WorkspaceView = ReturnType<typeof useWorkspaceView>;
 
-        {drawingMode && !isReadOnly && <DrawingWorkspaceShield boardRef={boardRef} />}
-        {renderDrawingToolbar()}
-
-        <ToolbarDragPreviews hostRef={previewHostRef} drop={dropTargetBoardItemId || dropTargetBreadcrumbBoardId ? 'shrink' : dropTargetColumnId ? 'list' : undefined} />
-        {renderTopBar()}
-
-        {renderQuickNotes()}
-
-        {isNotificationsOpen && <NotificationInbox
-          isOpen={isNotificationsOpen}
-          items={notifications.items}
-          unreadCount={notifications.unreadCount}
-          status={notifications.status}
-          error={notifications.error}
-          paginationWarning={notifications.paginationWarning}
-          newCount={notifications.newCount}
-          latestAvailable={notifications.latestAvailable}
-          notice={notifications.notice}
-          hasMore={notifications.hasMore}
-          onRetry={notifications.refresh}
-          onShowNew={() => { void notifications.refresh(); }}
-          onLoadMore={notifications.loadMore}
-          onNavigate={openNotificationBoard}
-          onMarkRead={markNotificationRead}
-          onClose={closeNotifications}
-          boardPreference={canSetSharedBoardNotificationPreference
-            ? { id: stableBoardId, title: visibleBoardTitle, scope: `${itemPresentationActorIdentity}:${boardIdentity}` } : undefined}
-          onUnauthorized={handleUnauthorized}
-          triggerRef={notificationTriggerRef}
-        />}
-
-        {renderSaveRecovery()}
-        <Suspense fallback={null}><OwnerPreviewFeedbackArchivePanel
-          previewActorId={authUserId || ''}
-        /></Suspense>
-
-        <EditorDraftRecoveryPanel boardScope={boardIdentity} items={allItems} boardLoaded={currentBoardLoaded} />
-
-        {renderBoardHeader()}
-
-        {renderWorkspaceAlerts()}
-        {renderSearch()}
-        {renderCrossBoardDrop()}
-        {renderWorkspaceNavigationOverlays()}
-        {isAccountMenuOpen && (
-          <AccountMenu
-            userSettings={userSettings}
-            userId={authUserId}
-            username={username}
-            accountName={accountName}
-            accountEmail={authEmail}
-            onOpenSettings={openSettings}
-            onLogout={() => { closeAccountMenu({ restoreFocus: true }); void requestLogout(); }}
-            onClose={closeAccountMenu}
-            triggerRef={accountTriggerRef}
-          />
-        )}
-
-        {renderSharing()}
-        {renderTrash()}
-
-        {/* MAIN CONTAINER */}
-        {renderBoardSurface()}
-
-        {renderContextMenu()}
-
-        {/* Settings Modal Overlay */}
-        {renderBoardTemplates()}
-
-        {/* Settings Modal Overlay */}
-        {renderSettings()}
-      </div>
-      </LinkLabelProvider>
-      </LongNoteSuggestionProvider>
-      </FileCardActionsContext.Provider>
-      </InterfaceScaleContext.Provider>
-      </SyncedNoteLocationsProvider>
-      </TaskAssigneeRosterProvider>
-      </MentionPickerProvider>
-    );
+function WorkspaceContent(props: any) {
+  const view = useWorkspaceView(props);
+  return <WorkspaceShell view={view} />;
 }
 
 export default function AuthenticatedWorkspace(props: any) {
