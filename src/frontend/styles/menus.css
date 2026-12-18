@@ -1,0 +1,324 @@
+/* Component defaults stay below utilities so dialog/form layouts can override them. */
+@layer components {
+  .mila-context-menu {
+    border-radius: var(--mila-radius-2xl);
+    padding: calc(4px * var(--mila-ui-scale)) calc(6px * var(--mila-ui-scale));
+    font-size: var(--mila-text-lg);
+    line-height: 1;
+    max-width: var(--mila-popup-max-width, calc(100vw - 16px));
+    width: calc(240px * var(--mila-ui-scale));
+    min-width: 0;
+    border: 0;
+    animation: mila-popover-in var(--mila-duration-fast) cubic-bezier(0.16, 1, 0.3, 1) both;
+    max-height: var(--mila-popup-max-height, calc(100vh - 16px));
+    overflow-y: auto;
+    background-color: var(--mila-ctx-bg);
+    color: var(--mila-ctx-text);
+    box-shadow: var(--mila-ctx-shadow);
+  }
+
+  .mila-context-menu-row {
+    height: calc(28px * var(--mila-ui-scale));
+    border-radius: var(--mila-radius-lg);
+    padding-inline: calc(10px * var(--mila-ui-scale));
+    line-height: 1.4286;
+  }
+
+  .mila-context-menu-row.mila-context-action {
+    border-radius: calc(6px * var(--mila-ui-scale));
+    font-size: calc(14px * var(--mila-ui-scale));
+    font-weight: 500;
+    line-height: calc(20px * var(--mila-ui-scale));
+  }
+}
+
+.lucide {
+  zoom: var(--mila-ui-scale);
+}
+
+.mila-context-menu-row.mila-context-action {
+  height: auto;
+  min-height: calc(28px * var(--mila-ui-scale));
+  padding-block: calc(4px * var(--mila-ui-scale));
+}
+
+.dark .mila-context-key {
+  color: var(--mila-content-muted);
+  border-radius: 4px;
+}
+
+.mila-context-key {
+  display: inline-block;
+  padding: calc(1px * var(--mila-ui-scale)) calc(4px * var(--mila-ui-scale));
+  border-radius: calc(4px * var(--mila-ui-scale));
+  background-color: var(--mila-ctx-kbd-bg);
+  font-family: inherit;
+  font-size: calc(11px * var(--mila-ui-scale));
+  font-weight: 400;
+  line-height: calc(16px * var(--mila-ui-scale));
+  white-space: nowrap;
+}
+
+/* MenuItem wraps the icon, text and shortcut in one label. */
+.mila-context-action > span:first-child {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: inherit;
+  overflow-wrap: anywhere;
+}
+
+.mila-context-menu-row:enabled:hover,
+.mila-context-menu-row:enabled:focus-visible {
+  background-color: var(--mila-ctx-hover);
+}
+
+/* Lower priority than utility classes, so rows with their own color keep it. */
+@layer components {
+  .mila-context-menu-row:enabled:hover,
+  .mila-context-menu-row:enabled:focus-visible {
+    color: var(--mila-ctx-text-hover);
+  }
+}
+
+.mila-context-menu-row:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.mila-context-menu-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mila-settings-tabs-nav {
+  width: calc(216px * var(--mila-ui-scale));
+  padding: calc(33px * var(--mila-ui-scale)) 0 0 calc(24px * var(--mila-ui-scale));
+}
+
+.mila-settings-tabs {
+  display: grid;
+  gap: calc(6px * var(--mila-ui-scale));
+}
+
+.mila-settings-tabs > * {
+  transition: none;
+}
+
+.mila-settings-main {
+  padding: calc(33px * var(--mila-ui-scale)) calc(24px * var(--mila-ui-scale)) calc(42px * var(--mila-ui-scale)) calc(28px * var(--mila-ui-scale));
+  scrollbar-color: var(--mila-scrollbar-thumb) var(--mila-scrollbar-track);
+}
+
+.mila-responsive-dialog-header {
+  padding: 6px 16px;
+}
+
+.mila-responsive-dialog-header .mila-modal-close {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  color: var(--mila-text-primary);
+}
+
+.mila-section-dialog-picker {
+  display: none;
+}
+
+@media (width < 700px) {
+  .mila-section-dialog-body {
+    flex-direction: column;
+  }
+
+  .mila-section-dialog-picker {
+    display: grid;
+  }
+
+  .mila-section-dialog-nav {
+    display: none;
+  }
+
+  .mila-shortcuts-content {
+    padding-inline: 12px;
+  }
+
+  .mila-settings-main {
+    padding: calc(16px * var(--mila-ui-scale));
+  }
+
+  .mila-settings-row,
+  .mila-settings-localization-row,
+  .mila-settings-account-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: calc(6px * var(--mila-ui-scale)) !important;
+  }
+
+  .mila-settings-localization-row {
+    align-items: start;
+  }
+
+  .mila-settings-appearance-toggle {
+    align-items: flex-start;
+  }
+
+  .mila-settings-appearance-toggle > button {
+    flex: 0 0 auto;
+  }
+}
+
+.mila-board-header {
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+}
+
+.mila-board-header-save {
+  grid-area: 1 / 1;
+  padding-inline-start: calc(6px * var(--mila-ui-scale));
+}
+
+.mila-board-header-actions {
+  grid-area: 1 / 3;
+}
+
+/* Board header title: serif, ink color. */
+.mila-board-header-title {
+  font-family: var(--mila-heading-font, Georgia, 'Times New Roman', serif);
+  letter-spacing: calc(-0.2px * var(--mila-ui-scale));
+  color: var(--mila-topbar-crumb);
+  grid-area: 1 / 2;
+  justify-content: center;
+  text-align: center;
+  max-width: min(40vw, calc(48rem * var(--mila-ui-scale)));
+  font-size: calc(22px * var(--mila-ui-scale));
+  line-height: calc(30px * var(--mila-ui-scale));
+  align-self: start;
+  margin-top: calc(6px * var(--mila-ui-scale));
+}
+
+@media (max-width: 600px) {
+  .mila-compact-export-action {
+    width: 100%;
+    height: calc(40px * var(--mila-ui-scale));
+    justify-content: flex-start;
+    color: inherit;
+  }
+
+  .mila-board-header {
+    --mila-board-header-gutter: clamp(0px, calc(20vw - 64px), 14px);
+    padding-inline: var(--mila-board-header-gutter);
+  }
+
+  .mila-board-header-save {
+    min-width: max(0px, calc(45px * var(--mila-ui-scale) - var(--mila-board-header-gutter)));
+    padding-inline-start: max(0px, calc(12px * var(--mila-ui-scale) - var(--mila-board-header-gutter)));
+  }
+
+  .mila-board-header-title {
+    max-width: 100%;
+    margin-top: calc(2px * var(--mila-ui-scale));
+  }
+
+  .mila-board-header-actions {
+    gap: 0;
+  }
+
+  .mila-board-header-export,
+  .mila-board-header-zoom {
+    display: none;
+  }
+
+  .mila-board-header-share {
+    width: calc(65px * var(--mila-ui-scale));
+  }
+
+  .mila-board-header-view > button {
+    width: calc(66px * var(--mila-ui-scale));
+    justify-content: center;
+  }
+}
+
+.mila-board-view-section {
+  flex-shrink: 0;
+  margin-inline: calc(18px * var(--mila-ui-scale));
+}
+
+.mila-board-view-section > h2 {
+  font-size: calc(14px * var(--mila-ui-scale));
+  font-weight: 600;
+  line-height: calc(20px * var(--mila-ui-scale));
+}
+
+.mila-board-view-section > p {
+  margin-top: calc(4px * var(--mila-ui-scale));
+  font-size: calc(12px * var(--mila-ui-scale));
+  line-height: calc(20px * var(--mila-ui-scale));
+  opacity: 0.7;
+}
+
+.mila-board-view-zoom {
+  padding-block: calc(14px * var(--mila-ui-scale)) calc(24px * var(--mila-ui-scale));
+}
+
+.mila-board-view-zoom-row {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--mila-ui-scale));
+  margin-top: calc(18px * var(--mila-ui-scale));
+}
+
+.mila-board-view-zoom-row > .mila-context-menu-row {
+  flex: none;
+  width: calc(28px * var(--mila-ui-scale));
+  padding: 0;
+}
+
+.mila-board-view-zoom-row > .mila-context-menu-row > span:first-child,
+.mila-board-view-primary > span:first-child {
+  justify-content: center;
+}
+
+.mila-board-view-zoom-slider {
+  --mila-board-view-thumb-width: min(100%, calc(50px * var(--mila-ui-scale)));
+  height: calc(28px * var(--mila-ui-scale));
+}
+
+.mila-board-view-zoom-travel {
+  width: calc(100% - var(--mila-board-view-thumb-width));
+}
+
+.mila-board-view-zoom-thumb {
+  width: calc(50px * var(--mila-ui-scale));
+  height: 100%;
+  padding: 0;
+  border-color: var(--mila-ctx-border);
+  background-color: var(--mila-ctx-bg);
+  font-size: calc(12px * var(--mila-ui-scale));
+}
+
+.mila-board-view-menu > .mila-menu-separator {
+  flex-shrink: 0;
+}
+
+.mila-board-view-primary.mila-context-menu-row {
+  border: 1px solid var(--mila-ctx-border);
+  font-size: calc(12px * var(--mila-ui-scale));
+}
+
+.mila-board-view-zoom-actions {
+  display: grid;
+  gap: calc(4px * var(--mila-ui-scale));
+  margin-top: calc(24px * var(--mila-ui-scale));
+}
+
+.mila-board-view-zoom-actions > .mila-context-menu-row {
+  min-height: calc(30px * var(--mila-ui-scale));
+}
+
+.mila-board-view-presentation {
+  padding-block: calc(20px * var(--mila-ui-scale)) calc(12px * var(--mila-ui-scale));
+}
+
+.mila-board-view-present.mila-context-menu-row {
+  min-height: calc(37px * var(--mila-ui-scale));
+  margin-block: calc(18px * var(--mila-ui-scale)) calc(8px * var(--mila-ui-scale));
+}

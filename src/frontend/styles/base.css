@@ -1,0 +1,48 @@
+[data-board-surface],
+[data-card-surface] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:is([data-board-surface], [data-card-surface]) :is(
+  [contenteditable="true"], [contenteditable="plaintext-only"],
+  input:not(:disabled), textarea:not(:disabled), [data-selectable-text], .pdf-preview-text-layer
+) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+[data-comment-drop-ready="true"],
+[data-image-replacement-ready="true"] {
+  outline: 2px solid var(--mila-accent);
+  outline-offset: 3px;
+}
+
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter/InterVariable.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Inter;
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter/InterVariable-Italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: RobotoMono;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/roboto-mono/RobotoMono-Regular.woff2') format('woff2');
+}
+
+@theme {
+  --font-sans: Inter, Helvetica, Arial, sans-serif, system-ui, 'Segoe UI Variable Display', 'Segoe UI', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+  --font-mono: RobotoMono, Menlo, 'Courier New', courier, monospace, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+}
