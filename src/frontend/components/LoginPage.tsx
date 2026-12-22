@@ -87,6 +87,9 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
   const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get('federationError') === 'federated_invite_required') {
+      return 'Ask a board owner on this instance to invite your handle first.';
+    }
     if (params.has('federationError')) return 'Milaboard sign-in failed or was cancelled. Try again.';
     if (params.has('googleError')) return googleCallbackErrorMessage(params.get('googleError'));
     return params.has('appleError') ? appleCallbackErrorMessage(params.get('appleError')) : '';

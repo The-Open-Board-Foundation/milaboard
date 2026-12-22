@@ -1,6 +1,6 @@
 import { authFederatedStartPath, authFederatedCallbackPath } from '../../shared/api/routes';
 import { federationAccount } from '../auth/federation-account';
-import { clearFederatedStateCookie, completeFederatedLogin, startFederatedLogin } from '../auth/federation-rp.service';
+import { clearFederatedStateCookie, completeFederatedLogin, FederatedInviteRequiredError, startFederatedLogin } from '../auth/federation-rp.service';
 import { createLogger } from '../utils/logger';
 
 const logger = createLogger('auth');
@@ -463,8 +463,9 @@ async function finishFederatedSignIn(request: Request) {
     const { cookie, returnTo } = await completeFederatedLogin(request);
     headers.set('Location', returnTo);
     headers.append('Set-Cookie', cookie);
-  } catch {
-    headers.set('Location', '/login?federationError=invalid_response');
+  } catch (error) {
+    const code = error instanceof FederatedInviteRequiredError ? 'federated_invite_required' : 'invalid_response';
+    headers.set('Location', '/login?federationError=' + code);
   }
   return new Response(null, { status: 302, headers });
 }

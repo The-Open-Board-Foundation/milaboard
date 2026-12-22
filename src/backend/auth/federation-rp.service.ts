@@ -12,6 +12,8 @@ import { createSession } from './session.service';
 
 const randomValue = () => randomBytes(32).toString('base64url');
 const lifetime = 600;
+export class FederatedInviteRequiredError extends Error {}
+
 const invalid = () => new Error('Invalid federated sign-in.');
 const stateCookie = (origin: string, value: string) =>
   `federated_state=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${value ? lifetime : 0}${origin.startsWith('https:') ? '; Secure' : ''}`;
@@ -88,6 +90,10 @@ function signIn(issuer: string, subject: string, username: string, name: string)
       db.query(`UPDATE federated_identities SET handle = ?, display_name = ?, last_login_at = CURRENT_TIMESTAMP
         WHERE issuer = ? AND subject = ?`).run(handle, name, issuer, subject);
     } else {
+      const invite = db.query(`SELECT 1 FROM board_invites
+        WHERE invited_handle = ? COLLATE NOCASE AND accepted_at IS NULL AND revoked_at IS NULL
+          AND datetime(expires_at) > datetime('now') LIMIT 1`).get(handle);
+      if (!invite) throw new FederatedInviteRequiredError();
       const [first, ...last] = name.split(/\s+/);
       db.query(`INSERT INTO users (id, account_type, email, password_hash, first_name, last_name)
         VALUES (?, 'federated', ?, '!federated', ?, ?)`)

@@ -83,7 +83,7 @@ export function createAuthorizationCode(userId: string, params: URLSearchParams)
 export async function exchangeAuthorizationCode(issuer: string, params: URLSearchParams) {
   const code = params.get('code');
   const verifier = params.get('code_verifier');
-  if (!code || !verifier) return null;
+  if (!code || !verifier || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return null;
   const codeHash = hash(code).digest('hex');
   const result = db.query(`UPDATE oauth_auth_codes SET used_at = CURRENT_TIMESTAMP
     WHERE code_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP`).run(codeHash);
