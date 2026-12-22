@@ -14,6 +14,7 @@ export interface DesktopFeedItem {
   type?: DesktopAlertType;
   boardId: string;
   boardShare?: boolean;
+  remoteUrl?: string;
   boardTitle?: string;
   version: number;
   updatedAt: string;

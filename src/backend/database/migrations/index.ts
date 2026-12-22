@@ -38,6 +38,10 @@ export const migrations: Migration[] = [
     // checks the full schema before commit and rejects partial changes.
     alreadyApplied: db => Boolean(db.query("SELECT 1 FROM pragma_table_info('users') WHERE name = 'account_type'").get())
   },
+  {
+    from: 36, to: 37, sql: schema.REMOTE_SHARE_SCHEMA_DDL,
+    alreadyApplied: db => Boolean(db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'remote_share_notifications'").get())
+  }
 ];
 
 const versionOf = (db: Database): number => Number(db.query('PRAGMA user_version').get()?.user_version);

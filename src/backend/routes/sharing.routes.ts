@@ -1,3 +1,4 @@
+import { deliverFederatedBoardShare } from '../auth/federation-inbox.service';
 import { federationAccount } from '../auth/federation-account';
 import { getFederationConfig, isFederationDomainAllowed } from '../auth/federation-config';
 import { parseFederatedHandle } from '../auth/federation-handles';
@@ -75,6 +76,10 @@ function createInvitation(request: Request, user: SessionUser, decoded: string |
   if (created === 'direct-member') return json({ error: 'This person already has direct access. Change their role in Manage.' }, 409);
   if (created === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
   if (created !== 'ok') return json({ error: 'Forbidden' }, 403);
+  if (handle) {
+    void deliverFederatedBoardShare(request, user.user_id, access.boardId, handle, token)
+      .catch(() => logger.warn('Federated board share delivery failed', { boardId: access.boardId }));
+  }
   logger.info('Board invitation created', { boardId: access.boardId, role });
   return json({ ok: true, inviteId, inviteToken: token, sharedBoardId: access.boardId });
 }

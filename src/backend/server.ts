@@ -1,3 +1,4 @@
+import { federationInboxPath, handleFederationInbox } from './routes/federation-inbox.routes';
 import { getFederationConfig } from './auth/federation-config';
 import { handleFederationIdpRoutes } from './routes/federation-idp.routes';
 import { githubWebhookPath } from '../shared/api/routes';
@@ -176,6 +177,7 @@ const requestRejectionReason = (request: any, url: any) => {
   if (!requestHostIsAllowed(request, requestHost)) return 'host';
   if (request.method === 'POST' && url.pathname === githubWebhookPath) return null;
   if (request.method === 'POST' && url.pathname === '/oauth/token') return null;
+  if (request.method === 'POST' && url.pathname === federationInboxPath) return null;
   if (isClipperPath(url.pathname)) {
     return isAllowedClipperOrigin(request.headers.get('origin'), requestHost, configuredOrigin, developmentOrigins, isProduction) ? null : 'origin';
   }
@@ -1359,6 +1361,9 @@ function handleBoardDetailRoutes(request: Request, url: URL) {
 }
 
 async function handleRequestRoutes(request: Request, url: URL, server: Bun.Server<unknown>) {
+  if (request.method === 'POST' && url.pathname === federationInboxPath) {
+    return handleFederationInbox(request, clientIp(request, server), isRateLimited);
+  }
   const federation = await handleFederationIdpRoutes(request, url, () => clientIp(request, server), isRateLimited);
   if (federation) return federation;
   const clipperResponse = await handleClipperRoutes(request, url, {

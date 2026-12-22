@@ -314,6 +314,14 @@ function visibleNotificationRows(userId: any) {
       unread
     });
   }
+  const shares = db.query(`SELECT id, board_id AS boardId, board_title AS boardTitle,
+      remote_url AS remoteUrl, updated_at AS updatedAt, sender_name, read_at
+    FROM remote_share_notifications WHERE recipient_user_id = ?`).all(userId);
+  for (const { sender_name, read_at, ...share } of shares) {
+    if (!read_at) unreadCount += 1;
+    visible.push({ ...share, version: 1, shared: true, boardShare: true, unread: !read_at,
+      actor: { userId: '', displayName: sender_name } });
+  }
   return { visible, unreadCount };
 }
 
@@ -530,6 +538,8 @@ export function markBoardNotificationsRead(userId: any, items: any) {
     const update = db.query(`UPDATE user_board_notifications
       SET seen_version = MAX(seen_version, ?)
       WHERE id = ? AND recipient_user_id = ? AND version >= ?`);
+    const updateRemote = db.query(`UPDATE remote_share_notifications SET read_at = COALESCE(read_at, ?)
+      WHERE id = ? AND recipient_user_id = ?`);
     const updateTaskReminder = db.query(`UPDATE task_reminder_notifications
       SET read_at = COALESCE(read_at, ?), updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND recipient_user_id = ? AND state = 'delivered'`);
@@ -542,6 +552,7 @@ export function markBoardNotificationsRead(userId: any, items: any) {
       if (item.type === 'task-reminder') updateTaskReminder.run(now, item.id, userId);
       else if (item.type === 'mention') updateMention.run(now, item.id, userId);
       else if (item.type === 'task-assignment') updateTaskAssignment.run(now, item.id, userId);
+      else if (item.id.startsWith('remote_') && item.version === 1) updateRemote.run(now, item.id, userId);
       else update.run(item.version, item.id, userId, item.version);
     }
     return { ok: true };

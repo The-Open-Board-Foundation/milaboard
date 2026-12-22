@@ -20,7 +20,7 @@ const stateCookie = (origin: string, value: string) =>
 
 export const clearFederatedStateCookie = (request: Request) => stateCookie(resolveFederationIssuerOrigin(request), '');
 
-function remoteOrigin(instance: string, localOrigin: string) {
+export function remoteOrigin(instance: string, localOrigin: string) {
   const { enabled, allowLocalhost } = getFederationConfig();
   if (!enabled || typeof instance !== 'string') throw invalid();
   const input = instance.trim();
@@ -46,7 +46,7 @@ function client(origin: string) {
   return { client_id: origin + '/oauth/client-metadata.json', redirect_uri: origin + authFederatedCallbackPath };
 }
 
-function fetchOptions(issuer: string) {
+export function fetchOptions(issuer: string) {
   return { allowLocalhost: getFederationConfig().allowLocalhost, allowedHosts: new Set([new URL(issuer).hostname]), rejectRedirects: true };
 }
 

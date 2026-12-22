@@ -103,7 +103,7 @@ const requestBody = async (url: any, addresses: any, deadline: any, {
   contentTypes = ['text/html', 'application/xhtml+xml'],
   maxBytes = MAX_RESPONSE_BYTES,
   userAgent = 'Milaboard-LinkPreview/1.0',
-  formBody,
+  formBody, bodyType = 'application/x-www-form-urlencoded',
   binary = false
 }: any = {}) => {
   const requestTimeout = remainingTime(deadline);
@@ -143,7 +143,7 @@ const requestBody = async (url: any, addresses: any, deadline: any, {
       headers: {
         Host: authority,
         ...(formBody === undefined ? {} : {
-          'Content-Type': 'application/x-www-form-urlencoded',
+          'Content-Type': bodyType,
           'Content-Length': Buffer.byteLength(formBody)
         }),
         Accept: accept,
@@ -221,13 +221,14 @@ export const fetchPublicDocument = async (inputUrl: any, deadline: any, options:
 };
 
 export async function fetchPublicJson(inputUrl: string, {
-  timeoutMs = 10_000, maxBytes = 64 * 1024, allowLocalhost = false, allowedHosts, formBody, rejectRedirects
-}: { timeoutMs?: number; maxBytes?: number; allowLocalhost?: boolean; allowedHosts?: Set<string>; formBody?: string; rejectRedirects?: boolean } = {}): Promise<unknown> {
+  timeoutMs = 10_000, maxBytes = 64 * 1024, allowLocalhost = false, allowedHosts, formBody, jsonBody, rejectRedirects
+}: { timeoutMs?: number; maxBytes?: number; allowLocalhost?: boolean; allowedHosts?: Set<string>; formBody?: string; jsonBody?: Record<string, unknown>; rejectRedirects?: boolean } = {}): Promise<unknown> {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || !Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
     throw new RangeError('Invalid request limits.');
   }
   const { html } = await fetchPublicDocument(inputUrl, Date.now() + timeoutMs, {
-    httpsOnly: true, formBody, rejectRedirects, allowLocalhost, allowedHosts, maxBytes, userAgent: 'Milaboard/1.0',
+    httpsOnly: true, formBody: jsonBody ? JSON.stringify(jsonBody) : formBody,
+    bodyType: jsonBody ? 'application/json' : undefined, rejectRedirects, allowLocalhost, allowedHosts, maxBytes, userAgent: 'Milaboard/1.0',
     accept: 'application/json, application/jwk-set+json',
     contentTypes: ['application/json', 'application/jwk-set+json']
   });

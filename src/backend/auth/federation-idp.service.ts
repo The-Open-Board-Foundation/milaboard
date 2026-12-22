@@ -12,6 +12,7 @@ export function getOpenIdConfiguration(issuer: string) {
     authorization_endpoint: issuer + '/oauth/authorize',
     token_endpoint: issuer + '/oauth/token',
     jwks_uri: issuer + '/.well-known/jwks.json',
+    federation_inbox_endpoint: issuer + '/api/federation/inbox',
     response_types_supported: ['code'],
     subject_types_supported: ['public'],
     id_token_signing_alg_values_supported: ['ES256'],

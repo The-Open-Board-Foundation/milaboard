@@ -1,7 +1,7 @@
 import { isValidBoardBackground } from '../../shared/domain/boardBackground';
 import { parseBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette';
 
-export const SCHEMA_VERSION = 36;
+export const SCHEMA_VERSION = 37;
 
 export const FEDERATION_SCHEMA_DDL = `
   ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'local' CHECK (account_type IN ('local', 'federated'));
@@ -523,6 +523,20 @@ export const ITEM_LABEL_REFS_BACKFILL_DDL = `
     AND json_type(cards.value, '$.id') = 'text' AND json_type(cards.value, '$.data.labels') = 'array' AND labels.type = 'text';
 `;
 
+export const REMOTE_SHARE_SCHEMA_DDL = `
+  CREATE TABLE remote_share_notifications (
+    id TEXT PRIMARY KEY,
+    recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    remote_url TEXT NOT NULL,
+    board_id TEXT NOT NULL,
+    board_title TEXT NOT NULL,
+    sender_name TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    read_at TEXT,
+    UNIQUE (recipient_user_id, remote_url)
+  );
+`;
+
 export const SCHEMA_DDL = `
   CREATE TABLE users (
     id TEXT PRIMARY KEY,
@@ -785,6 +799,7 @@ export const SCHEMA_DDL = `
   ${TRASH_PURGE_RECEIPT_SCHEMA_DDL}
   ${ITEM_LABEL_REFS_SCHEMA_DDL}
   ${FEDERATION_SCHEMA_DDL}
+  ${REMOTE_SHARE_SCHEMA_DDL}
 `;
 
 const tablesBySchemaVersion: Array<[number, string[]]> = [
@@ -805,7 +820,8 @@ const tablesBySchemaVersion: Array<[number, string[]]> = [
   [30, ['task_assignment_notifications']],
   [34, ['trash_purge_receipts']],
   [35, ['item_label_refs']],
-  [36, ['federated_identities', 'oauth_auth_codes']]
+  [36, ['federated_identities', 'oauth_auth_codes']],
+  [37, ['remote_share_notifications']]
 ];
 
 function validateRequiredTables(db: any, expectedVersion: number) {
@@ -1310,7 +1326,8 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || !sql('board_invites').includes('invited_handle TEXT COLLATE NOCASE')) {
       throw new Error('Invalid federation account or invite columns.');
     }
-    for (const statement of FEDERATION_SCHEMA_DDL.split(';')) {
+    const ddl = FEDERATION_SCHEMA_DDL + (expectedVersion >= 37 ? REMOTE_SHARE_SCHEMA_DDL : '');
+    for (const statement of ddl.split(';')) {
       const name = statement.trim().match(/^CREATE (?:UNIQUE )?(?:INDEX|TABLE) (\w+)/m)?.[1];
       if (name && sql(name).trim() !== statement.trim()) throw new Error(`Invalid federation schema for ${name}.`);
     }
@@ -1353,4 +1370,5 @@ export const validateSchema32Database = (db: any) => validateDatabase(db, 32);
 export const validateSchema33Database = (db: any) => validateDatabase(db, 33);
 export const validateSchema34Database = (db: any) => validateDatabase(db, 34);
 export const validateSchema35Database = (db: any) => validateDatabase(db, 35);
+export const validateSchema36Database = (db: any) => validateDatabase(db, 36);
 export const validateCurrentDatabase = (db: any) => validateDatabase(db, SCHEMA_VERSION);

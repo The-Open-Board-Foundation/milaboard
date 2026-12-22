@@ -1,3 +1,4 @@
+import { remoteBoardUrl } from '../../shared/domain/sharedBoardShortcut';
 import type { useColumnDisplay } from '../../cards/column/useColumnDisplay';
 import { findCardPlacement } from '../features/boards/cardPlacements';
 import type { NestedSelection } from '../tools/toolContext';
@@ -78,6 +79,12 @@ export function useWorkspaceNotifications({
   }
 
   const openNotificationBoard = useCallback(async (notification: any) => {
+    if (notification?.remoteUrl) {
+      const url = remoteBoardUrl(notification.remoteUrl, (import.meta.env?.DEV as boolean | undefined) === true);
+      if (!url) return false;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return true;
+    }
     function queueNotificationTarget(boardId: string) {
       if ((notification?.type === 'task-reminder' || notification?.type === 'task-assignment')
           && typeof notification.itemId === 'string' && notification.itemId
