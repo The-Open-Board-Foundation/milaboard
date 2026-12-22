@@ -109,7 +109,6 @@
   place-items: center;
   flex: none;
   border-radius: 50%;
-  color: var(--mila-white);
 }
 
 .notification-icon {
@@ -135,6 +134,7 @@
 }
 
 .notification-badge {
+  color: var(--mila-white);
   position: absolute;
   width: calc(13 * var(--unit));
   aspect-ratio: 1;

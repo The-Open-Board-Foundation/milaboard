@@ -4,6 +4,8 @@ import BoardNotificationPreference from '../../components/BoardNotificationPrefe
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { Check, MoreHorizontal, UserRound } from 'lucide-react';
 import { getBoardIcon } from '../../lib/boardOptions';
+import chroma from 'chroma-js';
+import { getNoteForegroundColor } from '../../../shared/domain/itemColor';
 import { DEFAULT_BOARD_COLOR } from '../../../shared/domain/containerContent';
 import { boardNotificationPreferencePath } from '../../../shared/api/routes';
 import { api } from '../../lib/api';
@@ -128,11 +130,15 @@ function NotificationGroup({ group, onChoose, onUnauthorized, onMuted }: {
 }) {
   const first = group[0];
   const icon = getBoardIcon(first.boardIcon);
-  const tint = /^#[\da-f]{6}$/i.test(first.boardColor || '') ? first.boardColor : DEFAULT_BOARD_COLOR;
+  const tint = first.boardColor && /^#[\da-f]{6}$/i.test(first.boardColor) ? first.boardColor : DEFAULT_BOARD_COLOR;
+  const secondary = first.boardSecondaryColor;
+  const color = secondary && /^#[\da-f]{6}$/i.test(secondary) && chroma.contrast(tint, secondary) > 4.5
+    ? secondary
+    : getNoteForegroundColor(tint) ?? undefined;
   return <section className="notification-group">
     <div className="notification-heading">
       <button type="button" className="notification-board" onClick={() => onChoose(first, true)}>
-        <span className="notification-icon" aria-hidden="true" style={{ backgroundColor: tint }}>
+        <span className="notification-icon" aria-hidden="true" style={{ backgroundColor: tint, color }}>
           {createElement(icon, { size: '56%', fill: 'currentColor' })}
         </span>
         <strong className="truncate">{first.boardTitle || 'Board'}</strong>

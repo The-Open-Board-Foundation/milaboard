@@ -580,7 +580,8 @@ export function notificationPhotoActor(userId: string, id: string, type: string)
 }
 
 function enrichNotifications(items: any[]) {
-  const board = db.query(`SELECT json_extract(data, '$.icon') AS icon, json_extract(data, '$.color') AS color
+  const board = db.query(`SELECT json_extract(data, '$.icon') AS icon, json_extract(data, '$.color') AS color,
+    json_extract(data, '$.secondaryColor') AS secondaryColor
     FROM board_items_v2 WHERE id = ? AND type = 'board' AND json_valid(data)`);
   const photo = db.query('SELECT revision FROM user_profile_photos WHERE user_id = ? AND content IS NOT NULL');
   for (const item of items) {
@@ -588,6 +589,7 @@ function enrichNotifications(items: any[]) {
     const style = board.get(item.boardId);
     if (typeof style?.icon === 'string') item.boardIcon = style.icon;
     if (typeof style?.color === 'string') item.boardColor = style.color;
+    if (typeof style?.secondaryColor === 'string') item.boardSecondaryColor = style.secondaryColor;
     const avatar = item.actor?.userId && photo.get(item.actor.userId);
     if (avatar) {
       const query = new URLSearchParams({ avatar: item.id, type: item.type || 'board-change', revision: String(avatar.revision) });

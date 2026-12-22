@@ -21,6 +21,7 @@ export interface DesktopFeedItem {
   unread: boolean;
   boardIcon?: string;
   boardColor?: string;
+  boardSecondaryColor?: string;
   actor?: { displayName?: string; userId?: string; avatarUrl?: string };
   contextType?: string;
   taskText?: string;
