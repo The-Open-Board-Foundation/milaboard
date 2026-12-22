@@ -1,9 +1,10 @@
+import BoardIconTile from './BoardIconTile';
 import SharedBoardBadges from '../../frontend/components/SharedBoardBadges';
 import { isSharedBoardShortcut } from '../../shared/domain/sharedBoardShortcut';
 import { ArrowUpRight, ChevronRight, ImagePlus, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
 import { createElement, useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent, type MouseEventHandler, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BOARD_PICKER_COLORS, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle, resolveBoardCoverImageUrl } from '../../shared/domain/containerContent';
+import { BOARD_PICKER_COLORS, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_TITLE, getBoardTitle, resolveBoardCoverImageUrl } from '../../shared/domain/containerContent';
 import { createId } from '../../shared/id';
 import { uploadAttachment } from '../file/attachmentTransport';
 import { generateDualColorList } from '../../shared/domain/boardAutoColor';
@@ -27,13 +28,11 @@ import type { CardProps, ItemMenuProps, ToolItem, ItemData } from '../../fronten
 
 export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?: ReactNode }) {
   const renderBoardCover = () => (
-    <div
+    <BoardIconTile
       className={`mila-board-node-icon relative flex shrink-0 items-center justify-center ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
-      style={{
-        backgroundColor: item.data.color || DEFAULT_BOARD_COLOR
-      }}
-    >
-      {showCover ? (
+      data={item.data}
+      showSymbol={item.type !== 'board' || Boolean(item.data.label?.trim())}
+      cover={showCover ? (
         <img
           src={coverUrl!}
           alt=""
@@ -42,16 +41,14 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
           className="h-full w-full rounded-[inherit] object-cover"
           onError={() => setFailedCoverUrl(coverUrl)}
         />
-      ) : (item.type !== 'board' || Boolean(item.data.label?.trim())) && <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
-        {createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(item.data.secondaryColor || '') ? item.data.secondaryColor : undefined } })}
-      </div>}
-
+      ) : null}
+    >
       {isSharedBoardShortcut(item) ? <SharedBoardBadges /> : badge}
 
       {isSelected && onLinkStart && !readOnly && (
         <LinkButton onPointerDown={onLinkStart} item={item} />
       )}
-    </div>
+    </BoardIconTile>
   );
   const renderBoardDetails = () => (
     <div
@@ -115,7 +112,6 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
   const dimensions = getItemDimensions(item);
   const childCount = (isSharedBoardShortcut(item) ? ctx.childCounts?.[item.data.targetBoardId] : ctx.childCount) ?? EMPTY_CONTENT_COUNTS;
   const hideUnknownPreviewCount = Boolean(item.data.remoteUrl) || ctx.isPreview && ctx.childCount == null;
-  const Icon = getBoardIcon(item.data.icon || DEFAULT_BOARD_ICON);
   const coverUrl = resolveBoardCoverImageUrl(item.data, ctx.attachmentBasePath);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const showCover = Boolean(coverUrl && failedCoverUrl !== coverUrl);

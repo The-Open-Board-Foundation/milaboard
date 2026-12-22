@@ -336,7 +336,7 @@ export function listBoardNotifications(userId: any, offset = 0) {
         || notificationIdentity(right).localeCompare(notificationIdentity(left)));
     const page = all.slice(offset, offset + 100);
     return {
-      items: enrichNotifications(page),
+      items: enrichNotifications(userId, page),
       unreadCount: all.reduce((count, item) => count + (item.unread ? 1 : 0), 0),
       hasMore: offset + page.length < all.length,
       nextOffset: offset + page.length < all.length ? offset + page.length : null
@@ -381,10 +381,10 @@ export function revalidateBoardNotifications(userId: any, requestedItems: any) {
     const firstPage = current.slice(0, NOTIFICATION_PAGE_SIZE);
     const newFirstPageItems = firstPage.filter(item => !loadedKeys.has(notificationIdentity(item)));
     return {
-      items: enrichNotifications(requestedItems.map((item: any) => byIdentity.get(`${item.type}:${item.id}`)).filter(Boolean)),
+      items: enrichNotifications(userId, requestedItems.map((item: any) => byIdentity.get(`${item.type}:${item.id}`)).filter(Boolean)),
       unreadCount: current.reduce((count, item) => count + (item.unread ? 1 : 0), 0),
       firstPageKeys: firstPage.map(notificationIdentity),
-      newFirstPageItems: enrichNotifications(newFirstPageItems),
+      newFirstPageItems: enrichNotifications(userId, newFirstPageItems),
       newCount: newFirstPageItems.length
     };
   })();
@@ -449,7 +449,7 @@ export function listBoardNotificationsPage(userId: any, cursor: any = null) {
         const items = current.slice(0, NOTIFICATION_PAGE_SIZE);
         const hasMore = items.length < current.length;
         return {
-          items: enrichNotifications(items),
+          items: enrichNotifications(userId, items),
           unreadCount,
           hasMore,
           nextOffset: hasMore ? items.length : null,
@@ -477,7 +477,7 @@ export function listBoardNotificationsPage(userId: any, cursor: any = null) {
     }
     const hasMore = index < snapshot.identities.length;
     return {
-      items: enrichNotifications(page),
+      items: enrichNotifications(userId, page),
       unreadCount,
       hasMore,
       nextCursor: hasMore ? makeNotificationCursor(snapshot.id, index) : null
@@ -579,14 +579,26 @@ export function notificationPhotoActor(userId: string, id: string, type: string)
   return access && !access.trashed ? row.actor_user_id : null;
 }
 
-function enrichNotifications(items: any[]) {
+function enrichNotifications(userId: string, items: any[]) {
   const board = db.query(`SELECT json_extract(data, '$.icon') AS icon, json_extract(data, '$.color') AS color,
     json_extract(data, '$.secondaryColor') AS secondaryColor
-    FROM board_items_v2 WHERE id = ? AND type = 'board' AND json_valid(data)`);
+    FROM (
+      SELECT data FROM board_items_v2 WHERE id = ?1 AND type = 'board' AND json_valid(data)
+      UNION ALL
+      SELECT json_extract(card.value, '$.data')
+      FROM boards_v2 b JOIN board_items_v2 i ON i.board_id = b.parent_board_id,
+        json_each(i.data, '$.cards') card
+      WHERE b.id = ?1 AND i.type = 'column' AND json_valid(i.data)
+        AND card.value ->> '$.type' = 'board' AND card.value ->> '$.id' = ?1
+      UNION ALL
+      SELECT i.data FROM boards_v2 parent JOIN board_items_v2 i ON i.board_id = parent.id
+      WHERE parent.owner_user_id = ?2 AND parent.trashed_at IS NULL AND i.type = 'board'
+        AND json_valid(i.data) AND i.data ->> '$.targetBoardId' = ?1 AND i.data ->> '$.remoteUrl' IS NULL
+    ) LIMIT 1`);
   const photo = db.query('SELECT revision FROM user_profile_photos WHERE user_id = ? AND content IS NOT NULL');
   for (const item of items) {
     if (item.remoteUrl) continue;
-    const style = board.get(item.boardId);
+    const style = board.get(item.boardId, userId);
     if (typeof style?.icon === 'string') item.boardIcon = style.icon;
     if (typeof style?.color === 'string') item.boardColor = style.color;
     if (typeof style?.secondaryColor === 'string') item.boardSecondaryColor = style.secondaryColor;

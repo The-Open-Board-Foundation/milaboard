@@ -3,14 +3,13 @@ import { useInterfaceScale } from '../../hooks/useInterfaceSize';
 import BoardNotificationPreference from '../../components/BoardNotificationPreference';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { Check, MoreHorizontal, UserRound } from 'lucide-react';
-import { getBoardIcon } from '../../lib/boardOptions';
-import chroma from 'chroma-js';
-import { getNoteForegroundColor } from '../../../shared/domain/itemColor';
-import { DEFAULT_BOARD_COLOR } from '../../../shared/domain/containerContent';
+import BoardIconTile from '../../../cards/board/BoardIconTile';
+import { getBoardTitle } from '../../../shared/domain/containerContent';
+import { findBoardReference } from '../../lib/boardReferences';
 import { boardNotificationPreferencePath } from '../../../shared/api/routes';
 import { api } from '../../lib/api';
 import type { DesktopFeedItem } from './desktopNotificationTypes';
-import { createElement, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import './notifications.css';
 import { Button } from '@the-open-board-foundation/milaboard-design/react';
 
@@ -122,26 +121,22 @@ function BoardActions({ boardId, onUnauthorized, onMuted }: any) {
   </div>;
 }
 
-function NotificationGroup({ group, onChoose, onUnauthorized, onMuted }: {
+function NotificationGroup({ group, boardItems, onChoose, onUnauthorized, onMuted }: {
   group: DesktopFeedItem[];
+  boardItems: unknown[];
   onChoose: (item: DesktopFeedItem, board?: boolean) => void;
   onUnauthorized?: () => void;
   onMuted: (id: string) => void;
 }) {
   const first = group[0];
-  const icon = getBoardIcon(first.boardIcon);
-  const tint = first.boardColor && /^#[\da-f]{6}$/i.test(first.boardColor) ? first.boardColor : DEFAULT_BOARD_COLOR;
-  const secondary = first.boardSecondaryColor;
-  const color = secondary && /^#[\da-f]{6}$/i.test(secondary) && chroma.contrast(tint, secondary) > 4.5
-    ? secondary
-    : getNoteForegroundColor(tint) ?? undefined;
+  const card = !first.remoteUrl && findBoardReference(boardItems, first.boardId);
+  const live = card?.type === 'board' ? card.data : null;
+  const data = live ?? { icon: first.boardIcon, color: first.boardColor, secondaryColor: first.boardSecondaryColor };
   return <section className="notification-group">
     <div className="notification-heading">
       <button type="button" className="notification-board" onClick={() => onChoose(first, true)}>
-        <span className="notification-icon" aria-hidden="true" style={{ backgroundColor: tint, color }}>
-          {createElement(icon, { size: '56%', fill: 'currentColor' })}
-        </span>
-        <strong className="truncate">{first.boardTitle || 'Board'}</strong>
+        <BoardIconTile className="notification-icon" data={data} showSymbol={!live || Boolean(live.label?.trim())} />
+        <strong className="truncate">{live ? getBoardTitle(live.label) : first.boardTitle || 'Board'}</strong>
       </button>
       {!first.remoteUrl && <BoardActions boardId={first.boardId} onUnauthorized={onUnauthorized} onMuted={onMuted} />}
       {group.some(item => item.unread) && <span className="notification-unread"><span className="sr-only">Unread</span></span>}
@@ -209,6 +204,7 @@ function NotificationFooter({ status, error, paginationWarning, newCount, latest
 
 export default function NotificationInbox({
   isOpen,
+  boardItems,
   items,
   unreadCount,
   status,
@@ -340,7 +336,7 @@ export default function NotificationInbox({
           </div>
           <div ref={listRef} className="notification-list">
             {items.length === 0 ? emptyState() : groupNotifications(items).map(([key, group]) => (
-              <NotificationGroup key={key} group={group} onChoose={choose} onUnauthorized={onUnauthorized} onMuted={setMutedBoard} />
+              <NotificationGroup key={key} group={group} boardItems={boardItems} onChoose={choose} onUnauthorized={onUnauthorized} onMuted={setMutedBoard} />
             ))}
             {items.length > 0 && <>
               <NotificationFooter

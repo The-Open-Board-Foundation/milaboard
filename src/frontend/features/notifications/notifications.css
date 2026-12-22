@@ -114,7 +114,18 @@
 .notification-icon {
   width: calc(36 * var(--unit));
   aspect-ratio: 1;
-  border-radius: calc(9 * var(--unit));
+  border-radius: calc(8 * var(--unit));
+}
+
+.notification-icon .mila-board-node-symbol {
+  width: 50%;
+  height: 50%;
+  border-radius: calc(4 * var(--unit));
+}
+
+.notification-icon .mila-board-node-symbol svg {
+  width: calc(11 * var(--unit));
+  height: calc(11 * var(--unit));
 }
 
 .notification-avatar {

@@ -160,6 +160,7 @@ export function WorkspaceShell({ view }: { view: WorkspaceView }) {
         {isNotificationsOpen && <NotificationInbox
           isOpen={isNotificationsOpen}
           items={notifications.items}
+          boardItems={allItems}
           unreadCount={notifications.unreadCount}
           status={notifications.status}
           error={notifications.error}
