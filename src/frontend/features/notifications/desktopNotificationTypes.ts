@@ -13,6 +13,7 @@ export interface DesktopFeedItem {
   id: string;
   type?: DesktopAlertType;
   boardId: string;
+  boardShare?: boolean;
   boardTitle?: string;
   version: number;
   updatedAt: string;
@@ -46,6 +47,7 @@ export function desktopNotificationBody(item: DesktopFeedItem, type: DesktopAler
     case 'task-reminder':
       return [item.taskText || 'Task reminder', item.listTitle ? `in ${item.listTitle}` : '', board].filter(Boolean).join(' · ');
     case 'board-change':
+      if (item.boardShare) return `${name} shared this board with you`;
       return `${name} changed ${board || 'a shared board'}.`;
   }
 }

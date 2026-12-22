@@ -1,3 +1,5 @@
+import { findBoardReference, sharedShortcutPath } from '../lib/boardReferences';
+import { isSharedBoardShortcut } from '../../shared/domain/sharedBoardShortcut';
 import { getWorkspaceHistoryMarker, pushWorkspaceHistoryEntry, replaceWorkspaceHistoryEntry, startWorkspaceHistorySession } from '../lib/workspaceHistory';
 import { useEffect, useCallback } from 'react';
 import { getBoardIdFromPath, getBoardPathForId, getInvitationFromPath, getSharedBoardIdFromPath, getSharedBoardPath, isFilePreviewPath, getSettingsTabFromPath } from '../lib/routes';
@@ -147,6 +149,16 @@ export function useWorkspaceNavigation({
   const openBoard = useCallback(async (boardId: any) => {
     const current = await prepareBoardNavigation(boardId);
     if (!current) return false;
+    const reference = findBoardReference(current.allItems, boardId);
+    if (isSharedBoardShortcut(reference)) {
+      const path = sharedShortcutPath(reference);
+      if (!path) {
+        setRefreshMessage('Board is not available.');
+        return false;
+      }
+      window.location.assign(path);
+      return true;
+    }
     const boardTitle = boardId === 'home'
       ? 'Home'
       : current.allItems.find((item: any) => item.id === boardId && item.type === 'board')?.data?.label

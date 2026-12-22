@@ -1,3 +1,4 @@
+import { isSharedBoardShortcut } from '../../../shared/domain/sharedBoardShortcut';
 import { fail, object, requireEditor } from './operationGuards';
 import { indexCommentThreads, validateCommentThreadIntegrity } from '../comment-operations';
 import { isValidCommentCreatorId } from '../../../shared/domain/commentContent';
@@ -343,7 +344,7 @@ function applyFinalItemPlacements(ctx: any, beforeIndex: any, nextIndex: any) {
         requireEditor(ctx.actor, entry.boardId);
       }
     }
-    if (entry.item.type === 'board' && !ctx.boards.has(id)) {
+    if (entry.item.type === 'board' && !isSharedBoardShortcut(entry.item) && !ctx.boards.has(id)) {
       ctx.boards.set(id, { id, owner_user_id: ctx.owner, kind: 'board', container_mode: 'board',
         title: storedContainerTitle(entry.item.data.label), parentBoardId: null, revision: 0 });
       ctx.items.set(id, []);

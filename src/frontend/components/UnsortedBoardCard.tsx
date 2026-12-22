@@ -1,3 +1,5 @@
+import SharedBoardBadges from './SharedBoardBadges';
+import { isSharedBoardShortcut } from '../../shared/domain/sharedBoardShortcut';
 import React, { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 
@@ -30,7 +32,7 @@ export default function UnsortedBoardCard({ item, ctx }: CardProps) {
           {React.createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(data.secondaryColor || '') ? data.secondaryColor : undefined } })}
         </span>
       )}
-      {isShortcut && (
+      {isSharedBoardShortcut(item) ? <SharedBoardBadges /> : isShortcut && (
         <span className="absolute -bottom-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full shadow-sm" style={{ backgroundColor: 'color-mix(in srgb, var(--mila-black) 55%, transparent)' }}>
           <ArrowUpRight size={10} strokeWidth={2.5} className="text-white/90" />
         </span>
@@ -50,7 +52,7 @@ export default function UnsortedBoardCard({ item, ctx }: CardProps) {
         >Template</span>
       ) : (
         <span className="mila-board-node-column-count break-words text-xs leading-[12px]" style={{ color: 'var(--mila-board-node-count)' }}>
-          {boardId ? formatContentCounts(itemCount) : 'Board unavailable'}
+          {data.remoteUrl ? data.remoteOrigin || 'Shared board' : boardId ? formatContentCounts(itemCount) : 'Board unavailable'}
         </span>
       )}
     </span>
@@ -64,7 +66,7 @@ export default function UnsortedBoardCard({ item, ctx }: CardProps) {
   const isShortcut = item.type === 'shortcut';
   const data = item.data || {};
   const label = getBoardTitle(data.label || DEFAULT_BOARD_TITLE);
-  const itemCount = (typeof boardId === 'string' ? childCounts?.[boardId] : undefined) ?? EMPTY_CONTENT_COUNTS;
+  const itemCount = (typeof boardId === 'string' ? childCounts?.[isSharedBoardShortcut(item) ? data.targetBoardId : boardId] : undefined) ?? EMPTY_CONTENT_COUNTS;
   const Icon = getBoardIcon(data.icon || DEFAULT_BOARD_ICON);
   const coverUrl = resolveBoardCoverImageUrl(data, ctx.attachmentBasePath);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);

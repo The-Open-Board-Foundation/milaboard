@@ -13,7 +13,10 @@ export const validateBoardReferenceData = (item: ItemRecord, data: ItemRecord, a
     && (typeof data.targetBoardId !== 'string' || !data.targetBoardId)) {
     return `Shortcut ${id} must have a target board id.`;
   }
-  for (const field of ['label', 'color', 'icon']) {
+  if (item.type === 'board' && data.isSharedShortcut !== undefined && typeof data.isSharedShortcut !== 'boolean') {
+    return `Board ${id} has an invalid shortcut flag.`;
+  }
+  for (const field of ['label', 'color', 'icon', 'remoteUrl', 'remoteOrigin', 'sharedByName']) {
     if (!validOptionalString(data, field)) return `${kind} ${id} has invalid ${field}.`;
   }
   if (!validOptionalAttachmentId(data.coverAttachmentId)) {

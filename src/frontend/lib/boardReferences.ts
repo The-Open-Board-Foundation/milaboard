@@ -1,3 +1,12 @@
+import { isSharedBoardShortcut, remoteBoardUrl } from '../../shared/domain/sharedBoardShortcut';
+import { getSharedBoardPath } from './routes';
+
+export function sharedShortcutPath(item: any) {
+  if (!isSharedBoardShortcut(item)) return null;
+  if (item.data.remoteUrl) return remoteBoardUrl(item.data.remoteUrl, (import.meta.env?.DEV as boolean | undefined) === true);
+  return item.data.targetBoardId ? getSharedBoardPath(item.data.targetBoardId) : null;
+}
+
 /** A shortcut always refers to its destination, never to the alias ID. */
 export function getBoardReferenceId(item: any) {
   const id = item?.type === 'board' ? item.id : item?.type === 'shortcut' ? item.data?.targetBoardId : null;

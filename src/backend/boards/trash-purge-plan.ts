@@ -1,3 +1,4 @@
+import { isSharedBoardShortcut } from '../../shared/domain/sharedBoardShortcut';
 import { createHash } from 'node:crypto';
 import { validateItemData } from '../../shared/domain/itemValidation';
 import { collectAttachmentReferences } from '../../shared/domain/attachmentReferences';
@@ -88,7 +89,7 @@ function indexActiveTrash(active: any[], boards: Map<any, any>) {
     groups.get(groupKey).push(row);
     if (!isRoot(row)) continue;
     for (const card of flatten(item)) {
-      if (card.type !== 'board' && !isContainerPlacement(card, boards.get(card.id))) continue;
+      if ((card.type !== 'board' || isSharedBoardShortcut(card)) && !isContainerPlacement(card, boards.get(card.id))) continue;
       const board = boards.get(card.id);
       if (!board || board.kind !== 'board' || board.parent_board_id !== row.board_id
           || !board.trashed_at || anchors.has(card.id)) fail();
@@ -119,7 +120,7 @@ function collectRemovedBoardIds(boards: Map<any, any>, selected: any[], snapshot
   };
   for (const root of selected) {
     for (const item of flatten(snapshots.get(keyOf(root)))) {
-      if (item.type === 'board' || isContainerPlacement(item, boards.get(item.id))) visitBoard(item.id);
+      if ((item.type === 'board' && !isSharedBoardShortcut(item)) || isContainerPlacement(item, boards.get(item.id))) visitBoard(item.id);
     }
   }
   return removed;
@@ -135,7 +136,7 @@ function collectRetiredTrashEntries(selected: any[], active: any[], snapshots: M
   };
   const retireItem = (item: any) => {
     for (const card of flatten(item)) {
-      const kind = card.type === 'board' || isContainerPlacement(card, boards.get(card.id)) ? 'board' : 'item';
+      const kind = (card.type === 'board' && !isSharedBoardShortcut(card)) || isContainerPlacement(card, boards.get(card.id)) ? 'board' : 'item';
       if (entries.has(card.id) && entries.get(card.id) !== kind) fail();
       if (kind === 'board' && !removed.has(card.id)) fail();
       entries.set(card.id, kind);

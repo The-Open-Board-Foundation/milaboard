@@ -44,6 +44,7 @@ function notificationTitle(item: any) {
   if (item.type === 'task-reminder') return `Task reminder: ${item.taskText || 'Task'}${item.listTitle ? ` in ${item.listTitle}` : ''}`;
   if (item.type === 'task-assignment') return `${actorName} assigned you a task`;
   if (item.type === 'mention') return `${actorName} mentioned you in ${mentionContextLabel(item.contextType)}`;
+  if (item.boardShare) return `${actorName} shared this board with you`;
   return `${actorName} changed ${item.boardTitle || 'a board'}`;
 }
 

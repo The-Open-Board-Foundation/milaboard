@@ -354,3 +354,17 @@
 .mila-overview-raster-target:is(.mila-line-attachment-ready, [data-comment-drop-ready]) {
   clip-path: none;
 }
+
+.mila-shared-board-badge {
+  position: absolute;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--mila-card-text);
+  background: var(--mila-card-bg);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--mila-black) 28%, transparent);
+  pointer-events: none;
+}

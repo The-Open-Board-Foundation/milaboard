@@ -63,6 +63,13 @@ export function setBoardNotificationPreference(userId: any, boardId: any, enable
 }
 
 /** Store one latest-change alert for each current collaborator and board. */
+export function recordBoardShareNotification(recipient: string, boardId: string, actor: string) {
+  db.query(`INSERT INTO user_board_notifications(id, recipient_user_id, board_id, version, seen_version, actor_user_id, updated_at)
+    VALUES (?, ?, ?, 1, 0, ?, ?) ON CONFLICT(recipient_user_id, board_id) DO NOTHING`)
+    .run('share_' + randomUUID(), recipient, boardId, actor, new Date().toISOString());
+  return toDisplayName(db.query('SELECT first_name, last_name FROM users WHERE id = ?').get(actor));
+}
+
 export function recordBoardChangeNotifications(actorId: any, boardIds: any) {
   const changedAt = new Date().toISOString();
   const upsert = db.query(`INSERT INTO user_board_notifications(
@@ -297,6 +304,7 @@ function visibleNotificationRows(userId: any) {
       version: row.version,
       boardId: row.boardId,
       boardTitle: getBoardTitle(row.boardTitle),
+      ...(row.version === 1 && row.id.startsWith('share_') ? { boardShare: true } : {}),
       shared: access.role !== 'owner',
       actor: {
         userId: row.actorId || '',

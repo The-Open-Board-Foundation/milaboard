@@ -1,3 +1,5 @@
+import SharedBoardBadges from '../../frontend/components/SharedBoardBadges';
+import { isSharedBoardShortcut } from '../../shared/domain/sharedBoardShortcut';
 import { ArrowUpRight, ChevronRight, ImagePlus, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
 import { createElement, useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent, type MouseEventHandler, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -44,7 +46,7 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
         {createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(item.data.secondaryColor || '') ? item.data.secondaryColor : undefined } })}
       </div>}
 
-      {badge}
+      {isSharedBoardShortcut(item) ? <SharedBoardBadges /> : badge}
 
       {isSelected && onLinkStart && !readOnly && (
         <LinkButton onPointerDown={onLinkStart} item={item} />
@@ -111,8 +113,8 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
   const { isSelected, isEditing, setEditing, updateItemData, onLinkStart, readOnly } = ctx;
   const isColumnCard = Boolean(ctx.isColumnCard);
   const dimensions = getItemDimensions(item);
-  const childCount = ctx.childCount ?? EMPTY_CONTENT_COUNTS;
-  const hideUnknownPreviewCount = ctx.isPreview && ctx.childCount == null;
+  const childCount = (isSharedBoardShortcut(item) ? ctx.childCounts?.[item.data.targetBoardId] : ctx.childCount) ?? EMPTY_CONTENT_COUNTS;
+  const hideUnknownPreviewCount = Boolean(item.data.remoteUrl) || ctx.isPreview && ctx.childCount == null;
   const Icon = getBoardIcon(item.data.icon || DEFAULT_BOARD_ICON);
   const coverUrl = resolveBoardCoverImageUrl(item.data, ctx.attachmentBasePath);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);

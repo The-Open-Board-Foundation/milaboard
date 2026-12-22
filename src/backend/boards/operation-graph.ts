@@ -1,3 +1,4 @@
+import { isSharedBoardShortcut } from '../../shared/domain/sharedBoardShortcut';
 import { storedContainerTitle } from '../../shared/domain/containerContent';
 import { BOARD_ITEM_TYPE_SET, canBeColumnCard } from '../../shared/domain/itemTypes';
 import { hasValidItemSection, itemSection } from '../../shared/domain/itemSections';
@@ -70,7 +71,7 @@ function indexColumnCards(item: any, boardId: string, { globalItems, sectionByBo
     if (globalItems.has(card.id)) fail(`Duplicate item ID: ${card.id}.`);
     globalItems.set(card.id, { item: card, boardId, containerId: item.id, embedded: true });
     sectionByBoardItem.set(`${boardId}\u0000${card.id}`, itemSection(item));
-    if (card.type === 'board') {
+    if (card.type === 'board' && !isSharedBoardShortcut(card)) {
       if (boardPlacements.has(card.id)) fail(`Board ${card.id} appears more than once.`);
       boardPlacements.set(card.id, boardId);
     }
@@ -88,7 +89,7 @@ function indexItems(itemSets: GraphMap, knownBoards: Set<any>, boardRecords: Gra
     for (const item of rawItems) {
       indexTopLevelItem(item, boardId, topLevel, index, dataBytesByBoard, itemDataBytes);
       indexColumnCards(item, boardId, index);
-      if (item.type === 'board' || (item.type === 'column' && boardRecords.has(item.id))) {
+      if ((item.type === 'board' && !isSharedBoardShortcut(item)) || (item.type === 'column' && boardRecords.has(item.id))) {
         if (boardPlacements.has(item.id)) fail(`Board ${item.id} appears more than once.`);
         boardPlacements.set(item.id, boardId);
       }

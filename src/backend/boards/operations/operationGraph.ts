@@ -1,3 +1,4 @@
+import { isSharedBoardShortcut } from '../../../shared/domain/sharedBoardShortcut';
 import { itemSection } from '../../../shared/domain/itemSections';
 import { normalizeItemContent } from '../../../shared/domain/itemContent';
 import { fail, object } from './operationGuards';
@@ -75,7 +76,7 @@ export function collectEntityEntries(itemsByBoard: any, boards: any) {
   const visit = (entity: any, kindOverride: any = null) => {
     if (!object(entity) || seen.has(entity)) return;
     seen.add(entity);
-    const kind = kindOverride || (entity.type === 'board' || isContainerPlacement(entity, boards.get(entity.id)) ? 'board' : 'item');
+    const kind = kindOverride || ((entity.type === 'board' && !isSharedBoardShortcut(entity)) || isContainerPlacement(entity, boards.get(entity.id)) ? 'board' : 'item');
     if (entity.id !== undefined) add(entity.id, kind);
     const data = object(entity.data) ? entity.data : null;
     const childCards = Array.isArray(data?.cards) ? data.cards : Array.isArray(entity.cards) ? entity.cards : [];
@@ -91,7 +92,7 @@ export function collectEntityEntries(itemsByBoard: any, boards: any) {
 export function boardItemPlacements(itemsByBoard: any) {
   const placements = new Map<any, any>();
   const add = (item: any, boardId: any, containerId: any = null) => {
-    if (item.type !== 'board') return;
+    if (item.type !== 'board' || isSharedBoardShortcut(item)) return;
     const rows = placements.get(item.id) || [];
     rows.push({ boardId, containerId, item });
     placements.set(item.id, rows);

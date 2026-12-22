@@ -1,3 +1,5 @@
+import { deliverLocalBoardShare } from './shared-board-shortcuts';
+import { publishBoardChanges } from './realtime';
 import { federationAccount } from '../auth/federation-account';
 import { resolveFederationIssuerOrigin } from '../auth/federation-config';
 import { db } from '../database/connection';
@@ -13,7 +15,8 @@ function findHandleOwner(handle: string, request: Request) {
 }
 
 export function createBoardInvite(user: any, decoded: any, email: any, role: any, tokenHash: any, inviteId: any, handle: string | null = null, request?: Request) {
-  return db.transaction(() => {
+  let homeId: string | null = null;
+  const result = db.transaction(() => {
     const currentAccess = resolveBoardForUser(user.user_id, decoded);
     if (!currentAccess || currentAccess.role !== 'owner') return 'forbidden';
     if (currentAccess.readOnly) return 'readonly';
@@ -28,8 +31,11 @@ export function createBoardInvite(user: any, decoded: any, email: any, role: any
     db.query(`INSERT INTO board_invites (id, board_id, email, invited_handle, invited_user_id, role, token_hash, invited_by, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', '+7 days'))`)
       .run(inviteId, currentAccess.boardId, handle ? inviteId + '@invite.invalid' : email, handle, inviteUser?.id || null, role, tokenHash, user.user_id);
+    if (inviteUser) homeId = deliverLocalBoardShare(inviteUser.id, currentAccess.boardId, user.user_id);
     return 'ok';
   }).immediate();
+  if (homeId) publishBoardChanges([homeId]);
+  return result;
 }
 
 export function revokeBoardMember(user: any, boardKey: any, memberId: any) {
@@ -77,7 +83,8 @@ export function changeBoardMemberRole(user: any, boardKey: any, memberId: any, r
 }
 
 export function acceptBoardInvite(userId: any, hash: any, requestedBoardId: any, request?: Request) {
-  return db.transaction(() => {
+  let homeId: string | null = null;
+  const result = db.transaction(() => {
       const invite = db.query("SELECT * FROM board_invites WHERE token_hash = ? AND accepted_at IS NULL AND revoked_at IS NULL AND datetime(expires_at) > datetime('now')").get(hash);
       const currentUser = db.query('SELECT email FROM users WHERE id = ?').get(userId);
       if (!invite || (requestedBoardId !== null && requestedBoardId !== invite.board_id)
@@ -101,6 +108,9 @@ export function acceptBoardInvite(userId: any, hash: any, requestedBoardId: any,
         .run(userId, invite.id, userId);
       if (updated.changes !== 1) throw new Error('invalid');
       db.query('INSERT INTO board_members (board_id, user_id, role, added_by) VALUES (?, ?, ?, ?) ON CONFLICT(board_id, user_id) DO UPDATE SET role = excluded.role, revoked_at = NULL').run(invite.board_id, userId, invite.role, invite.invited_by);
+      homeId = deliverLocalBoardShare(userId, invite.board_id, invite.invited_by);
       return invite.board_id;
   }).immediate();
+  if (homeId) publishBoardChanges([homeId]);
+  return result;
 }

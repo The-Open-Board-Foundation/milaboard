@@ -1,5 +1,6 @@
+import { isSharedBoardShortcut } from '../../../shared/domain/sharedBoardShortcut';
 import { useCallback } from 'react';
-import { findBoardReference, getAvailableBoardReferenceId } from '../../lib/boardReferences';
+import { findBoardReference, getAvailableBoardReferenceId, sharedShortcutPath } from '../../lib/boardReferences';
 import { getBoardPathForId, getSharedBoardPath } from '../../lib/routes';
 
 /** Link actions share the navigation save barrier and never grant board access. */
@@ -22,6 +23,7 @@ export function useBoardReferenceActions({ stateRef, prepareBoardNavigation, onN
     if (!state || !isCurrent(source)) return null;
     const item = findBoardReference(state.allItems, source.itemId);
     if (getAvailableBoardReferenceId(item, state.childCounts) !== source.targetId) return null;
+    if (isSharedBoardShortcut(item) && !sharedShortcutPath(item)) return null;
     return { state, item };
   }, [isCurrent, prepareBoardNavigation]);
 
@@ -41,8 +43,8 @@ export function useBoardReferenceActions({ stateRef, prepareBoardNavigation, onN
       const prepared = await prepare(source);
       if (!prepared) { popup.close(); return; }
       const { state, item: live } = prepared;
-      const path = state.namespace === 'shared' ? getSharedBoardPath(source.targetId)
-        : getBoardPathForId(source.targetId, live.data?.label, state.homeBoardId);
+      const path = sharedShortcutPath(live) ?? (state.namespace === 'shared' ? getSharedBoardPath(source.targetId)
+        : getBoardPathForId(source.targetId, live.data?.label, state.homeBoardId));
       if (!popup.closed) popup.location.replace(new URL(path, window.location.origin).href);
     } catch {
       popup.close();
@@ -58,9 +60,10 @@ export function useBoardReferenceActions({ stateRef, prepareBoardNavigation, onN
     if (!source) return;
     onClose();
     try {
-      if (!await prepare(source)) return;
+      const prepared = await prepare(source);
+      if (!prepared) return;
       // This route resolves both owner and member access, without private ancestor names.
-      const url = new URL(getSharedBoardPath(source.targetId), window.location.origin).href;
+      const url = new URL(sharedShortcutPath(prepared.item) ?? getSharedBoardPath(source.targetId), window.location.origin).href;
       try {
         await navigator.clipboard.writeText(url);
         if (isCurrent(source)) onNotice('Board link copied. Only people with access can open it.');
