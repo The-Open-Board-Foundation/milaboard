@@ -13,8 +13,7 @@ export function getIntegrationSecret(): string {
   try {
     const saved = adminStore.getSetting(AUTO_SECRET_KEY);
     if (saved) return saved;
-    adminStore.setSetting(AUTO_SECRET_KEY, randomBytes(32).toString('hex'));
-    return adminStore.getSetting(AUTO_SECRET_KEY) || '';
+    return adminStore.getOrCreateSetting(AUTO_SECRET_KEY, randomBytes(32).toString('hex'));
   } catch {
     return '';
   }

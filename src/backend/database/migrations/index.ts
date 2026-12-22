@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import * as schema from '../schema';
 
-export type Migration = { from: number; to: number; sql: string };
+export type Migration = { from: number; to: number; sql: string; alreadyApplied?: (db: Database) => boolean };
 
 export const migrations: Migration[] = [
   { from: 7, to: 8, sql: `ALTER TABLE boards_v2 ADD COLUMN container_mode TEXT NOT NULL DEFAULT 'board' CHECK (container_mode IN ('board', 'column') AND (kind != 'home' OR container_mode = 'board'));` },
@@ -32,6 +32,12 @@ export const migrations: Migration[] = [
   { from: 32, to: 33, sql: schema.BOARD_PUBLISHED_FEEDBACK_SCHEMA_DDL },
   { from: 33, to: 34, sql: schema.TRASH_PURGE_RECEIPT_SCHEMA_DDL },
   { from: 34, to: 35, sql: schema.ITEM_LABEL_REFS_SCHEMA_DDL + schema.ITEM_LABEL_REFS_BACKFILL_DDL },
+  {
+    from: 35, to: 36, sql: schema.FEDERATION_SCHEMA_DDL,
+    // A restored database can already contain the new columns. Version validation
+    // checks the full schema before commit and rejects partial changes.
+    alreadyApplied: db => Boolean(db.query("SELECT 1 FROM pragma_table_info('users') WHERE name = 'account_type'").get())
+  },
 ];
 
 const versionOf = (db: Database): number => Number(db.query('PRAGMA user_version').get()?.user_version);
@@ -76,7 +82,7 @@ export const runMigrations = (db: Database, target = schema.SCHEMA_VERSION): Mig
     db.exec('BEGIN IMMEDIATE');
     try {
       validateVersion(db, step.from);
-      db.exec(step.sql);
+      if (!step.alreadyApplied?.(db)) db.exec(step.sql);
       db.exec(`PRAGMA user_version = ${step.to}`);
       validateVersion(db, step.to);
       checkIntegrity(db);

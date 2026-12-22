@@ -130,6 +130,12 @@ export const createAdminStore = (path = adminDatabasePath) => {
   const setSetting = (key: string, value: string) => {
     database.query('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
   };
+  const getOrCreateSetting = (key: string, value: string) => {
+    database.query('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').run(key, value);
+    const saved = getSetting(key);
+    if (!saved) throw new Error('Cannot load the saved setting.');
+    return saved;
+  };
   const deleteSetting = (key: string) => { database.query('DELETE FROM settings WHERE key = ?').run(key); };
 
   // Backup run history. A run with ok = NULL is still running.
@@ -149,5 +155,5 @@ export const createAdminStore = (path = adminDatabasePath) => {
       .run(new Date().toISOString());
   };
 
-  return { publicReports, close: () => database.close(), getSetting, setSetting, deleteSetting, startRun, finishRun, listRuns, interruptRunningRuns, adminIds, isAdmin, grantAdmin, revokeAdmin, audit, listAudit, getRegistrationMode, setRegistrationMode, listCodes, createCode, deleteCode, redeemCode, releaseCode };
+  return { publicReports, close: () => database.close(), getSetting, getOrCreateSetting, setSetting, deleteSetting, startRun, finishRun, listRuns, interruptRunningRuns, adminIds, isAdmin, grantAdmin, revokeAdmin, audit, listAudit, getRegistrationMode, setRegistrationMode, listCodes, createCode, deleteCode, redeemCode, releaseCode };
 };

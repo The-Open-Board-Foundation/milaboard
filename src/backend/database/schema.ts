@@ -1,7 +1,40 @@
 import { isValidBoardBackground } from '../../shared/domain/boardBackground';
 import { parseBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette';
 
-export const SCHEMA_VERSION = 35;
+export const SCHEMA_VERSION = 36;
+
+export const FEDERATION_SCHEMA_DDL = `
+  ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'local' CHECK (account_type IN ('local', 'federated'));
+  ALTER TABLE users ADD COLUMN handle TEXT COLLATE NOCASE;
+  CREATE UNIQUE INDEX idx_users_handle ON users(handle) WHERE handle IS NOT NULL;
+  ALTER TABLE board_invites ADD COLUMN invited_handle TEXT COLLATE NOCASE;
+
+  CREATE TABLE federated_identities (
+    issuer TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    handle TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_login_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (issuer, subject)
+  );
+  CREATE INDEX idx_federated_identities_user ON federated_identities(user_id);
+
+  CREATE TABLE oauth_auth_codes (
+    code_hash TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_challenge TEXT NOT NULL,
+    nonce TEXT,
+    scope TEXT NOT NULL DEFAULT 'openid profile',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  CREATE INDEX idx_oauth_auth_codes_expiry ON oauth_auth_codes(expires_at);
+`;
 
 export const GOOGLE_AUTH_SCHEMA_DDL = `
   CREATE TABLE auth_identities (
@@ -751,6 +784,7 @@ export const SCHEMA_DDL = `
   ${APPLE_AUTH_SCHEMA_DDL}
   ${TRASH_PURGE_RECEIPT_SCHEMA_DDL}
   ${ITEM_LABEL_REFS_SCHEMA_DDL}
+  ${FEDERATION_SCHEMA_DDL}
 `;
 
 const tablesBySchemaVersion: Array<[number, string[]]> = [
@@ -770,7 +804,8 @@ const tablesBySchemaVersion: Array<[number, string[]]> = [
   [29, ['apple_auth_states', 'apple_link_completions']],
   [30, ['task_assignment_notifications']],
   [34, ['trash_purge_receipts']],
-  [35, ['item_label_refs']]
+  [35, ['item_label_refs']],
+  [36, ['federated_identities', 'oauth_auth_codes']]
 ];
 
 function validateRequiredTables(db: any, expectedVersion: number) {
@@ -1268,6 +1303,18 @@ const validateDatabase = (db: any, expectedVersion: any) => {
   validateSchemaVersion(db, expectedVersion);
   validateRequiredTables(db, expectedVersion);
   if (expectedVersion >= 35) validateItemLabelRefs(db);
+  if (expectedVersion >= 36) {
+    const sql = (name: string) => db.query('SELECT sql FROM sqlite_master WHERE name = ?').get(name)?.sql || '';
+    if (!sql('users').includes("account_type TEXT NOT NULL DEFAULT 'local' CHECK (account_type IN ('local', 'federated'))")
+        || !sql('users').includes('handle TEXT COLLATE NOCASE')
+        || !sql('board_invites').includes('invited_handle TEXT COLLATE NOCASE')) {
+      throw new Error('Invalid federation account or invite columns.');
+    }
+    for (const statement of FEDERATION_SCHEMA_DDL.split(';')) {
+      const name = statement.trim().match(/^CREATE (?:UNIQUE )?(?:INDEX|TABLE) (\w+)/m)?.[1];
+      if (name && sql(name).trim() !== statement.trim()) throw new Error(`Invalid federation schema for ${name}.`);
+    }
+  }
   validateBoardStorage(db, expectedVersion);
   validateSearchAndBoardViews(db);
   for (const [version, validate] of schemaValidators) {
@@ -1305,4 +1352,5 @@ export const validateSchema31Database = (db: any) => validateDatabase(db, 31);
 export const validateSchema32Database = (db: any) => validateDatabase(db, 32);
 export const validateSchema33Database = (db: any) => validateDatabase(db, 33);
 export const validateSchema34Database = (db: any) => validateDatabase(db, 34);
+export const validateSchema35Database = (db: any) => validateDatabase(db, 35);
 export const validateCurrentDatabase = (db: any) => validateDatabase(db, SCHEMA_VERSION);

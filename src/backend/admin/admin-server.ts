@@ -762,7 +762,7 @@ async function verifyAdminCredentials(email: string, password: string, passwordD
     // The operator password from the environment. It also bootstraps the first admin.
     if (passwordDigest && timingSafeEqual(digest(password), passwordDigest)) signedIn = { actor: OPERATOR, userId: null };
   } else {
-    const account = db.query('SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email) as any;
+    const account = db.query("SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE AND account_type = 'local' LIMIT 1").get(email) as any;
     // Verify against a dummy hash for unknown emails, so timing does not show which emails exist.
     const verified = await Bun.password.verify(password, account?.password_hash || await dummyHash());
     if (account && verified && accountMayAdminister(account.id)) signedIn = { actor: account.email, userId: account.id };

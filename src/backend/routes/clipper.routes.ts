@@ -111,7 +111,7 @@ async function clipperLogin(request: Request, respond: (response: Response) => R
 
   const user = db.query(`SELECT users.id, users.email, users.first_name, users.last_name, users.password_hash,
       (SELECT id FROM boards_v2 h WHERE h.owner_user_id = users.id AND h.kind = 'home') AS home_board_id,
-      users.settings_json FROM users WHERE email = ? COLLATE NOCASE
+      users.settings_json FROM users WHERE email = ? COLLATE NOCASE AND users.account_type = 'local'
       AND NOT EXISTS (SELECT 1 FROM account_security_locks l WHERE l.user_id = users.id) LIMIT 1`)
     .get(email) as any;
 
@@ -122,7 +122,7 @@ async function clipperLogin(request: Request, respond: (response: Response) => R
   const login = db.transaction(() => {
     const current = db.query(`SELECT users.id, users.email, users.first_name, users.last_name, users.password_hash,
         (SELECT id FROM boards_v2 h WHERE h.owner_user_id = users.id AND h.kind = 'home') AS home_board_id,
-        users.settings_json FROM users WHERE id = ? AND password_hash = ? AND email = ? COLLATE NOCASE
+        users.settings_json FROM users WHERE id = ? AND password_hash = ? AND email = ? COLLATE NOCASE AND users.account_type = 'local'
         AND NOT EXISTS (SELECT 1 FROM account_security_locks l WHERE l.user_id = users.id) LIMIT 1`)
       .get(user.id, user.password_hash, email) as any;
     if (!current) return null;
