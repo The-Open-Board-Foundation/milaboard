@@ -54,7 +54,7 @@ function NotificationRow({ item, onChoose }: any) {
   return (
     <Button
       type="button"
-      className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-black/5 focus-visible:outline focus-visible:outline-2"
+      className="notification-row flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2"
       style={{ borderBottom: '1px solid var(--mila-ctx-border)', fontSize: scalePx(12) }}
       onClick={() => { void onChoose(item); }}
     >
@@ -173,7 +173,7 @@ export default function NotificationInbox({
   if (!isOpen) return null;
 
   const width = `min(${scalePx(416)}, var(--mila-popup-max-width, calc(100vw - 16px)))`;
-  const maxHeight = `min(${scalePx(296)}, var(--mila-popup-max-height, calc(100dvh - 60px)))`;
+  const emptyHeight = `min(${scalePx(296)}, var(--mila-popup-max-height, calc(100dvh - 60px)))`;
 
   const preference = boardPreference && (
     <section aria-label={`Board notifications for ${boardPreference.title}`}
@@ -191,7 +191,7 @@ export default function NotificationInbox({
       latestAvailable={latestAvailable}
       notice={notice}
       hasMore={hasMore}
-      maxHeight={preference ? scalePx(152) : maxHeight}
+      maxHeight={preference ? scalePx(152) : emptyHeight}
       onRetry={onRetry}
       onShowNew={onShowNew}
       onLoadMore={onLoadMore}
@@ -224,43 +224,41 @@ export default function NotificationInbox({
         className="notification-inbox-panel fixed z-panel-top"
         style={{
           width,
-          height: maxHeight,
-          maxHeight,
-          display: 'flex',
-          flexDirection: 'column',
           backgroundColor: 'var(--mila-surface)',
           color: 'var(--mila-text-primary)',
           borderRadius: scalePx(8),
           boxShadow: 'var(--mila-ctx-shadow)'
         }}
       >
-        {items.length > 0 && (
-          <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--mila-ctx-border)' }}>
-            <h2 className="m-0 font-semibold" style={{ fontSize: scalePx(15) }}>Notifications</h2>
-            {unreadCount > 0 && <span className="rounded-full px-2 py-0.5" style={{ backgroundColor: 'var(--mila-surface-raised)', fontSize: scalePx(11) }}>{unreadCount}</span>}
+        <div className="notification-inbox-content">
+          {items.length > 0 && (
+            <div className="flex shrink-0 items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--mila-ctx-border)' }}>
+              <h2 className="m-0 font-semibold" style={{ fontSize: scalePx(15) }}>Notifications</h2>
+              {unreadCount > 0 && <span className="rounded-full px-2 py-0.5" style={{ backgroundColor: 'var(--mila-surface-raised)', fontSize: scalePx(11) }}>{unreadCount}</span>}
+            </div>
+          )}
+          <div className="notification-list">
+            {preference}
+            {items.length === 0 ? emptyState() : items.map((item: any) => (
+              <NotificationRow key={`${item.type || 'board-change'}:${item.id}`} item={item} onChoose={choose} />
+            ))}
           </div>
-        )}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {preference}
-          {items.length === 0 ? emptyState() : items.map((item: any) => (
-            <NotificationRow key={`${item.type || 'board-change'}:${item.id}`} item={item} onChoose={choose} />
-          ))}
+          {items.length > 0 && <>
+            <NotificationFooter
+              status={status}
+              error={error}
+              paginationWarning={paginationWarning}
+              newCount={newCount}
+              latestAvailable={latestAvailable}
+              notice={notice}
+              hasMore={hasMore}
+              onRetry={onRetry}
+              onShowNew={onShowNew}
+              onLoadMore={onLoadMore}
+            />
+            {status === 'refreshing' && <span className="sr-only" role="status">Updating notifications</span>}
+          </>}
         </div>
-        {items.length > 0 && <>
-          <NotificationFooter
-            status={status}
-            error={error}
-            paginationWarning={paginationWarning}
-            newCount={newCount}
-            latestAvailable={latestAvailable}
-            notice={notice}
-            hasMore={hasMore}
-            onRetry={onRetry}
-            onShowNew={onShowNew}
-            onLoadMore={onLoadMore}
-          />
-          {status === 'refreshing' && <span className="sr-only" role="status">Updating notifications</span>}
-        </>}
       </section>
     </>
   );

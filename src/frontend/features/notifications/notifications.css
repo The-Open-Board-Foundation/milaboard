@@ -1,3 +1,29 @@
+.notification-inbox-content {
+  overflow: hidden;
+  border-radius: inherit;
+  display: flex;
+  flex-direction: column;
+  max-height: min(76dvh, 620px, var(--mila-popup-max-height, 100dvh));
+}
+
+.notification-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.notification-row {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--mila-text-primary);
+}
+
+.notification-row:hover {
+  background-color: var(--mila-surface-raised);
+}
+
 .notification-inbox-panel::before,
 .notification-inbox-panel::after {
   content: '';
