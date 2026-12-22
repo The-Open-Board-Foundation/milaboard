@@ -1,3 +1,4 @@
+import { handleFederationIdpRoutes } from './routes/federation-idp.routes';
 import { githubWebhookPath } from '../shared/api/routes';
 import { handleGitHubWebhook } from './integrations/github-webhook.service';
 import { handleIntegrationsRoutes } from './routes/integrations.routes';
@@ -173,6 +174,7 @@ const requestRejectionReason = (request: any, url: any) => {
   const requestHost = request.headers.get('host');
   if (!requestHostIsAllowed(request, requestHost)) return 'host';
   if (request.method === 'POST' && url.pathname === githubWebhookPath) return null;
+  if (request.method === 'POST' && url.pathname === '/oauth/token') return null;
   if (isClipperPath(url.pathname)) {
     return isAllowedClipperOrigin(request.headers.get('origin'), requestHost, configuredOrigin, developmentOrigins, isProduction) ? null : 'origin';
   }
@@ -1355,6 +1357,8 @@ function handleBoardDetailRoutes(request: Request, url: URL) {
 }
 
 async function handleRequestRoutes(request: Request, url: URL, server: Bun.Server<unknown>) {
+  const federation = await handleFederationIdpRoutes(request, url, () => clientIp(request, server), isRateLimited);
+  if (federation) return federation;
   const clipperResponse = await handleClipperRoutes(request, url, {
     config,
     clientIp: () => clientIp(request, server),

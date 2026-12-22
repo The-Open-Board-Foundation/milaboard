@@ -216,13 +216,13 @@ export const fetchPublicDocument = async (inputUrl: any, deadline: any, options:
 };
 
 export async function fetchPublicJson(inputUrl: string, {
-  timeoutMs = 10_000, maxBytes = 64 * 1024, allowLocalhost = false
-} = {}): Promise<unknown> {
+  timeoutMs = 10_000, maxBytes = 64 * 1024, allowLocalhost = false, allowedHosts
+}: { timeoutMs?: number; maxBytes?: number; allowLocalhost?: boolean; allowedHosts?: Set<string> } = {}): Promise<unknown> {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || !Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
     throw new RangeError('Invalid request limits.');
   }
   const { html } = await fetchPublicDocument(inputUrl, Date.now() + timeoutMs, {
-    httpsOnly: true, allowLocalhost, maxBytes, userAgent: 'Milaboard/1.0',
+    httpsOnly: true, allowLocalhost, allowedHosts, maxBytes, userAgent: 'Milaboard/1.0',
     accept: 'application/json, application/jwk-set+json',
     contentTypes: ['application/json', 'application/jwk-set+json']
   });
