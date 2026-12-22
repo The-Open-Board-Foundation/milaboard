@@ -1,3 +1,6 @@
+import { chmodSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { runMigrations } from './migrations';
 import { createLogger, elapsedMs } from '../utils/logger';
 import { Database } from 'bun:sqlite';
 import { config } from '../config';
@@ -15,13 +18,26 @@ export const createDatabase = (path = config.databasePath) => {
   const useWal = path !== ':memory:';
   const hasSchemaObjects = Boolean(database.query(`SELECT 1 FROM sqlite_master
     WHERE type IN ('table', 'index', 'trigger', 'view') AND name NOT LIKE 'sqlite_%' LIMIT 1`).get());
-  const currentVersion = database.query('PRAGMA user_version').get()?.user_version;
+  const currentVersion = Number(database.query('PRAGMA user_version').get()?.user_version);
   const isFresh = !hasSchemaObjects && currentVersion === 0;
   database.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   if (!isFresh) {
     try {
       if (!hasSchemaObjects) {
         throw new Error(`This build requires database schema version ${SCHEMA_VERSION}; found ${currentVersion}. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.`);
+      }
+      if (Number.isInteger(currentVersion) && currentVersion >= 7 && currentVersion < SCHEMA_VERSION) {
+        let backupPath: string | undefined;
+        if (useWal) {
+          mkdirSync(config.backupDir, { recursive: true, mode: 0o700 });
+          backupPath = join(config.backupDir, `milaboard-pre-migration-v${currentVersion}-to-v${SCHEMA_VERSION}-${Date.now()}.sqlite`);
+          database.query('VACUUM INTO ?').run(backupPath);
+          chmodSync(backupPath, 0o600);
+        }
+        const steps = runMigrations(database, SCHEMA_VERSION);
+        logger.info('Automatic SQLite upgrade complete', {
+          fromVersion: currentVersion, toVersion: SCHEMA_VERSION, steps: steps.length, ...(backupPath && { backupPath })
+        });
       }
       validateCurrentDatabase(database);
       if (useWal) database.exec('PRAGMA journal_mode = WAL;');

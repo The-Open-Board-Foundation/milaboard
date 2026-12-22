@@ -1,4 +1,4 @@
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseFileLimit } from './files/file-config';
 import { parseStockImageProvider } from './stock-images/provider';
 
@@ -92,6 +92,8 @@ if (appleRedirectUri) {
 import { DEFAULT_ADMIN_PORT, DEFAULT_BACKEND_PORT, DEFAULT_FRONTEND_PORT, parsePort } from '../shared/config/ports';
 import { MAX_BOARD_REQUEST_BYTES } from '../shared/domain/limits';
 
+const databasePath = Bun.env.MILABOARD_DATABASE_PATH || join(import.meta.dir, '../../milaboard.sqlite');
+
 export const config = Object.freeze({
   port: parsePort(Bun.env.PORT, DEFAULT_BACKEND_PORT, 'PORT'),
   frontendPort: parsePort(Bun.env.MILABOARD_FRONTEND_PORT, DEFAULT_FRONTEND_PORT, 'MILABOARD_FRONTEND_PORT'),
@@ -123,7 +125,8 @@ export const config = Object.freeze({
   passwordResetSmtpTlsCa: Bun.env.MILABOARD_SMTP_TLS_CA || '',
   passwordResetFrom: Bun.env.MILABOARD_SMTP_FROM || '',
   publicRoot: join(import.meta.dir, '../../dist'),
-  databasePath: Bun.env.MILABOARD_DATABASE_PATH || join(import.meta.dir, '../../milaboard.sqlite'),
+  databasePath,
+  backupDir: resolve(Bun.env.MILABOARD_BACKUP_DIR || join(dirname(resolve(databasePath)), 'backups')),
   fileStoragePath: Bun.env.MILABOARD_FILE_STORAGE_PATH || '',
   pexelsApiKey: (Bun.env.MILABOARD_PEXELS_API_KEY || '').trim(),
   stockImageProvider: parseStockImageProvider(Bun.env.MILABOARD_STOCK_IMAGE_PROVIDER)
