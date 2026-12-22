@@ -1,7 +1,7 @@
 import { stageDisjointNoteEdits } from './coordinatorState';
 import { expect, spyOn, test } from 'bun:test';
 import { BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol';
-import { configPath } from '../../../shared/api/routes';
+import { boardPath, configPath } from '../../../shared/api/routes';
 import { api } from '../../lib/api';
 import { boardPayload, session } from './coordinatorFixtures';
 
@@ -40,7 +40,7 @@ for (const scenario of ['merge', 'overlap', 'second stale', 'other conflict']) {
         expect(store.getRecoveryNotes('root')).toMatchObject([{ local: 'local middle omega', saved: 'remote middle saved' }]);
         expect(client.open().getBoard('root').items).toEqual(boardPayload('local').items);
       } else {
-        expect(reads[0]).toBe('/api/boards/root');
+        expect(reads[0]).toBe(boardPath('root'));
         expect(writes).toHaveLength(2);
         expect(writes[1].mutationId).toMatch(/^epoch:.+$/);
         expect(writes[1].mutationId).not.toBe(writes[0].mutationId);
