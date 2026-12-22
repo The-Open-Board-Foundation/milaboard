@@ -13,17 +13,6 @@
   overscroll-behavior: contain;
 }
 
-.notification-row {
-  height: auto;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  color: var(--mila-text-primary);
-}
-
-.notification-row:hover {
-  background-color: var(--mila-surface-raised);
-}
-
 .notification-inbox-panel::before,
 .notification-inbox-panel::after {
   content: '';
@@ -44,4 +33,174 @@
 .notification-inbox-panel::after {
   top: calc(-11px * var(--mila-ui-scale, 1));
   border-bottom: calc(12px * var(--mila-ui-scale, 1)) solid var(--mila-surface);
+}
+
+.notification-list {
+  --unit: calc(1px * var(--mila-ui-scale, 1));
+  font-size: calc(13 * var(--unit));
+  line-height: 1.4;
+  scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .notification-list { scroll-behavior: smooth; }
+}
+
+.notification-group {
+  padding: calc(12 * var(--unit)) 0;
+  border-bottom: 1px solid var(--mila-ctx-border);
+}
+
+.notification-heading,
+.notification-board,
+.notification-row {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: calc(12 * var(--unit));
+  text-align: left;
+}
+
+.notification-heading {
+  padding-right: calc(18 * var(--unit));
+}
+
+.notification-board,
+.notification-row {
+  padding: calc(7 * var(--unit)) calc(18 * var(--unit));
+  min-width: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.notification-board {
+  flex: 1;
+  font-size: calc(15 * var(--unit));
+}
+
+.notification-row {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.notification-row time {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: calc(11 * var(--unit));
+  color: var(--mila-text-secondary);
+}
+
+.notification-row::before {
+  content: '';
+  position: absolute;
+  left: calc(36 * var(--unit));
+  top: calc(-8 * var(--unit));
+  bottom: 0;
+  border-left: 1px dotted var(--mila-text-secondary);
+}
+
+.notification-row:last-child::before { bottom: 50%; }
+
+.notification-avatar,
+.notification-icon,
+.notification-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  color: var(--mila-white);
+}
+
+.notification-icon {
+  width: calc(36 * var(--unit));
+  aspect-ratio: 1;
+  border-radius: calc(9 * var(--unit));
+}
+
+.notification-avatar {
+  margin: 0 calc(6 * var(--unit));
+  width: calc(24 * var(--unit));
+  aspect-ratio: 1;
+  font-size: calc(10 * var(--unit));
+  font-weight: 600;
+  color: var(--mila-text-primary);
+}
+
+.notification-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.notification-badge {
+  position: absolute;
+  width: calc(13 * var(--unit));
+  aspect-ratio: 1;
+  right: calc(-4 * var(--unit));
+  bottom: calc(-2 * var(--unit));
+  background: var(--mila-tool-green);
+  border: 1px solid var(--mila-surface);
+}
+
+.notification-badge.share { background: var(--mila-tool-blue-deep); }
+
+.notification-unread {
+  width: calc(8 * var(--unit));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--mila-accent);
+}
+
+.notification-actions { position: relative; }
+
+.notification-actions button,
+.notification-mark {
+  cursor: pointer;
+  border-radius: calc(6 * var(--unit));
+  padding: calc(6 * var(--unit));
+}
+
+@media (hover: hover) {
+  .notification-group:not(:hover, :focus-within) .notification-actions button[aria-expanded="false"] {
+    opacity: 0;
+  }
+}
+
+.notification-mute,
+.notification-feedback {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0;
+  width: max-content;
+  max-width: 65vw;
+  background: var(--mila-surface);
+  color: var(--mila-text-primary);
+  box-shadow: var(--mila-ctx-shadow);
+  padding: 0.75em 1em;
+  border-radius: 0.5em;
+}
+
+.notification-actions:has([aria-expanded="true"]) .notification-feedback { display: none; }
+
+.notification-mark {
+  display: block;
+  margin: 1em auto;
+  padding: 0.55em 1.3em;
+  border: 1px solid var(--mila-text-secondary);
+}
+
+.notification-row:hover,
+.notification-heading:hover,
+.notification-actions button:hover,
+.notification-mark:hover {
+  background-color: var(--mila-surface-raised);
+}
+
+.notification-group button:focus-visible,
+.notification-mark:focus-visible {
+  outline: 2px solid var(--mila-accent);
+  outline-offset: -2px;
 }

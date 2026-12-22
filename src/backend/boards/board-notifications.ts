@@ -1,3 +1,4 @@
+import { notificationsPath } from '../../shared/api/routes';
 import { randomUUID } from 'node:crypto';
 import { getBoardTitle } from '../../shared/domain/containerContent';
 import { db } from '../database/connection';
@@ -335,7 +336,7 @@ export function listBoardNotifications(userId: any, offset = 0) {
         || notificationIdentity(right).localeCompare(notificationIdentity(left)));
     const page = all.slice(offset, offset + 100);
     return {
-      items: page,
+      items: enrichNotifications(page),
       unreadCount: all.reduce((count, item) => count + (item.unread ? 1 : 0), 0),
       hasMore: offset + page.length < all.length,
       nextOffset: offset + page.length < all.length ? offset + page.length : null
@@ -380,10 +381,10 @@ export function revalidateBoardNotifications(userId: any, requestedItems: any) {
     const firstPage = current.slice(0, NOTIFICATION_PAGE_SIZE);
     const newFirstPageItems = firstPage.filter(item => !loadedKeys.has(notificationIdentity(item)));
     return {
-      items: requestedItems.map((item: any) => byIdentity.get(`${item.type}:${item.id}`)).filter(Boolean),
+      items: enrichNotifications(requestedItems.map((item: any) => byIdentity.get(`${item.type}:${item.id}`)).filter(Boolean)),
       unreadCount: current.reduce((count, item) => count + (item.unread ? 1 : 0), 0),
       firstPageKeys: firstPage.map(notificationIdentity),
-      newFirstPageItems,
+      newFirstPageItems: enrichNotifications(newFirstPageItems),
       newCount: newFirstPageItems.length
     };
   })();
@@ -448,7 +449,7 @@ export function listBoardNotificationsPage(userId: any, cursor: any = null) {
         const items = current.slice(0, NOTIFICATION_PAGE_SIZE);
         const hasMore = items.length < current.length;
         return {
-          items,
+          items: enrichNotifications(items),
           unreadCount,
           hasMore,
           nextOffset: hasMore ? items.length : null,
@@ -476,7 +477,7 @@ export function listBoardNotificationsPage(userId: any, cursor: any = null) {
     }
     const hasMore = index < snapshot.identities.length;
     return {
-      items: page,
+      items: enrichNotifications(page),
       unreadCount,
       hasMore,
       nextCursor: hasMore ? makeNotificationCursor(snapshot.id, index) : null
@@ -559,3 +560,39 @@ export function markBoardNotificationsRead(userId: any, items: any) {
   }).immediate();
 }
 
+
+export function markNotificationScopeRead(userId: string, scope: { all?: boolean; boardId?: string; remoteUrl?: string }) {
+  return db.transaction(() => {
+    const unread = currentNotificationRows(userId).filter(item => item.unread && (
+      scope.all || (item.remoteUrl ? item.remoteUrl === scope.remoteUrl : item.boardId === scope.boardId)
+    ));
+    return markBoardNotificationsRead(userId, unread);
+  }).immediate();
+}
+
+export function notificationPhotoActor(userId: string, id: string, type: string) {
+  const table = type === 'mention' ? 'mention_notifications'
+    : type === 'task-assignment' ? 'task_assignment_notifications' : 'user_board_notifications';
+  const row = db.query(`SELECT actor_user_id, board_id FROM ${table} WHERE recipient_user_id = ? AND id = ?`).get(userId, id);
+  if (!row?.actor_user_id) return null;
+  const access = getBoardAccess(userId, row.board_id);
+  return access && !access.trashed ? row.actor_user_id : null;
+}
+
+function enrichNotifications(items: any[]) {
+  const board = db.query(`SELECT json_extract(data, '$.icon') AS icon, json_extract(data, '$.color') AS color
+    FROM board_items_v2 WHERE id = ? AND type = 'board' AND json_valid(data)`);
+  const photo = db.query('SELECT revision FROM user_profile_photos WHERE user_id = ? AND content IS NOT NULL');
+  for (const item of items) {
+    if (item.remoteUrl) continue;
+    const style = board.get(item.boardId);
+    if (typeof style?.icon === 'string') item.boardIcon = style.icon;
+    if (typeof style?.color === 'string') item.boardColor = style.color;
+    const avatar = item.actor?.userId && photo.get(item.actor.userId);
+    if (avatar) {
+      const query = new URLSearchParams({ avatar: item.id, type: item.type || 'board-change', revision: String(avatar.revision) });
+      item.actor.avatarUrl = `${notificationsPath}?${query}`;
+    }
+  }
+  return items;
+}

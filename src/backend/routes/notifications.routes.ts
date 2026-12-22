@@ -1,5 +1,6 @@
 import { getCurrentSessionUser, getSessionUser } from '../auth/session.service';
-import { listBoardNotifications, listBoardNotificationsPage, revalidateBoardNotifications, markBoardNotificationsRead } from '../boards/board-notifications';
+import { readAccountProfilePhoto } from './account.routes';
+import { notificationPhotoActor, markNotificationScopeRead, listBoardNotifications, listBoardNotificationsPage, revalidateBoardNotifications, markBoardNotificationsRead } from '../boards/board-notifications';
 import { readJson } from '../http/request';
 import { json } from '../http/responses';
 
@@ -20,6 +21,11 @@ export async function handleNotificationRoutes(request: Request, url: URL) {
 function listNotifications(request: Request, url: URL) {
   const user = getSessionUser(request);
   if (!user) return json({ error: 'Unauthorized' }, 401);
+  const avatar = url.searchParams.get('avatar');
+  if (avatar) {
+    const actor = notificationPhotoActor(user.user_id, avatar, url.searchParams.get('type') || '');
+    return actor ? readAccountProfilePhoto(actor) : json({ error: 'Photo unavailable.' }, 404);
+  }
   if (url.searchParams.has('cursor') || url.searchParams.has('limit')) {
     const cursor = url.searchParams.get('cursor');
     const limit = url.searchParams.get('limit');
@@ -64,6 +70,11 @@ async function readNotifications(request: Request) {
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
   const items = parsed.body?.items;
+  const scope = parsed.body;
+  if (scope && Object.keys(scope).length === 1 && (scope.all === true
+      || typeof scope.boardId === 'string' || typeof scope.remoteUrl === 'string')) {
+    return json(markNotificationScopeRead(user.user_id, scope));
+  }
   if (!Array.isArray(items) || items.length > 100
       || items.some(item => !item || typeof item !== 'object' || Array.isArray(item)
         || Object.keys(item).some(key => !['id', 'version', 'type'].includes(key))

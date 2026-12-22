@@ -9,7 +9,7 @@ import { transferQuickNoteToBoard } from '../boards/operation.service';
 
 const MAX_REQUEST_BYTES = config.maxBoardRequestBytes;
 
-function readAccountProfilePhoto(userId: string) {
+export function readAccountProfilePhoto(userId: string) {
   try {
     const photo = getProfilePhoto(userId);
     return new Response(photo.bytes, {

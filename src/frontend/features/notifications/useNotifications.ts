@@ -227,11 +227,16 @@ export function useNotifications(actorKey: any) {
   }, [actorKey, cancelRequest, refresh]);
 
   const markRead = useCallback(async (item: any) => {
-    if (!actorKey || actorRef.current !== actorKey || !item?.id || !Number.isFinite(item.version)) return false;
+    if (!actorKey || actorRef.current !== actorKey || !item) return false;
     try {
-      const readItem: any = { id: item.id, version: item.version };
-      if (item.type === 'task-reminder' || item.type === 'task-assignment' || item.type === 'mention') readItem.type = item.type;
-      await api.post(notificationsReadPath, { items: [readItem] });
+      if (item.all || item.scope) {
+        await api.post(notificationsReadPath, item.scope || { all: true });
+      } else {
+        if (!item.id || !Number.isFinite(item.version)) return false;
+        const readItem: any = { id: item.id, version: item.version };
+        if (item.type === 'task-reminder' || item.type === 'task-assignment' || item.type === 'mention') readItem.type = item.type;
+        await api.post(notificationsReadPath, { items: [readItem] });
+      }
       if (actorRef.current !== actorKey) return false;
       return await revalidate();
     } catch {

@@ -19,7 +19,9 @@ export interface DesktopFeedItem {
   version: number;
   updatedAt: string;
   unread: boolean;
-  actor?: { displayName?: string };
+  boardIcon?: string;
+  boardColor?: string;
+  actor?: { displayName?: string; userId?: string; avatarUrl?: string };
   contextType?: string;
   taskText?: string;
   listTitle?: string;
