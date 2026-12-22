@@ -32,7 +32,9 @@ export const getBoardAccess = (userId: any, boardId: any) => {
         OR (l.depth = ?3 AND l.parent_board_id IS NOT NULL) THEN 1 ELSE 0 END) AS invalid
     FROM boards_v2 b JOIN lineage l
     LEFT JOIN board_members m ON m.board_id = l.id AND m.user_id = ?2 AND m.revoked_at IS NULL AND l.kind = 'board'
-    WHERE b.id = ?1 GROUP BY b.id`);
+    WHERE b.id = ?1 AND (b.owner_user_id != ?2 OR NOT EXISTS (
+      SELECT 1 FROM users WHERE id = ?2 AND account_type = 'federated'
+    )) GROUP BY b.id`);
     accessStatements.set(database, statement);
   }
   const board: any = statement.get(boardId, userId, MAX_CLONE_SUBTREE_DEPTH);

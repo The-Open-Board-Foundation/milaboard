@@ -103,6 +103,7 @@ const requestBody = async (url: any, addresses: any, deadline: any, {
   contentTypes = ['text/html', 'application/xhtml+xml'],
   maxBytes = MAX_RESPONSE_BYTES,
   userAgent = 'Milaboard-LinkPreview/1.0',
+  formBody,
   binary = false
 }: any = {}) => {
   const requestTimeout = remainingTime(deadline);
@@ -133,7 +134,7 @@ const requestBody = async (url: any, addresses: any, deadline: any, {
       hostname: addresses[0],
       port: url.port || (url.protocol === 'https:' ? 443 : 80),
       path: `${url.pathname || '/'}${url.search}`,
-      method: 'GET',
+      method: formBody === undefined ? 'GET' : 'POST',
       agent: false,
       servername: isLiteralIp ? undefined : host,
       rejectUnauthorized: true,
@@ -141,6 +142,10 @@ const requestBody = async (url: any, addresses: any, deadline: any, {
       maxHeaderSize: MAX_HEADER_BYTES,
       headers: {
         Host: authority,
+        ...(formBody === undefined ? {} : {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Content-Length': Buffer.byteLength(formBody)
+        }),
         Accept: accept,
         'Accept-Encoding': 'identity',
         'User-Agent': userAgent,
@@ -189,7 +194,7 @@ const requestBody = async (url: any, addresses: any, deadline: any, {
       incoming.on('error', fail);
       incoming.on('aborted', () => fail(fetchFailed()));
     });
-    request.end();
+    request.end(formBody);
   });
 };
 
@@ -204,7 +209,7 @@ export const fetchPublicDocument = async (inputUrl: any, deadline: any, options:
       : await resolvePublicAddresses(current.hostname, deadline);
     const response: any = await requestBody(current, addresses, deadline, options);
     if (response.body !== undefined) return { html: response.body, finalUrl: current, contentType: response.contentType };
-    if (redirect === MAX_REDIRECTS || !response.location) throw fetchFailed();
+    if (options.formBody !== undefined || options.rejectRedirects || redirect === MAX_REDIRECTS || !response.location) throw fetchFailed();
     let next;
     try { next = parsePublicUrl(new URL(response.location, current).href, allowLocalhost); }
     catch { throw invalidUrl(); }
@@ -216,13 +221,13 @@ export const fetchPublicDocument = async (inputUrl: any, deadline: any, options:
 };
 
 export async function fetchPublicJson(inputUrl: string, {
-  timeoutMs = 10_000, maxBytes = 64 * 1024, allowLocalhost = false, allowedHosts
-}: { timeoutMs?: number; maxBytes?: number; allowLocalhost?: boolean; allowedHosts?: Set<string> } = {}): Promise<unknown> {
+  timeoutMs = 10_000, maxBytes = 64 * 1024, allowLocalhost = false, allowedHosts, formBody, rejectRedirects
+}: { timeoutMs?: number; maxBytes?: number; allowLocalhost?: boolean; allowedHosts?: Set<string>; formBody?: string; rejectRedirects?: boolean } = {}): Promise<unknown> {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || !Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
     throw new RangeError('Invalid request limits.');
   }
   const { html } = await fetchPublicDocument(inputUrl, Date.now() + timeoutMs, {
-    httpsOnly: true, allowLocalhost, allowedHosts, maxBytes, userAgent: 'Milaboard/1.0',
+    httpsOnly: true, formBody, rejectRedirects, allowLocalhost, allowedHosts, maxBytes, userAgent: 'Milaboard/1.0',
     accept: 'application/json, application/jwk-set+json',
     contentTypes: ['application/json', 'application/jwk-set+json']
   });

@@ -67,11 +67,11 @@ export const createSession = (userId: any) => {
 export const getSessionUserByHash = (sessionHash: string) => {
   if (!sessionHash) return null;
   const row = db.query(`
-    SELECT s.user_id, u.email, u.first_name, u.last_name, h.id AS home_board_id, u.settings_json
+    SELECT s.user_id, u.account_type, u.email, u.first_name, u.last_name, h.id AS home_board_id, u.settings_json
     FROM sessions s
     JOIN users u ON u.id = s.user_id
-    JOIN boards_v2 h ON h.owner_user_id = u.id AND h.kind = 'home'
-    WHERE s.id = ? AND ${ACTIVE_SESSION_PREDICATE}
+    LEFT JOIN boards_v2 h ON h.owner_user_id = u.id AND h.kind = 'home'
+    WHERE s.id = ? AND (h.id IS NOT NULL OR u.account_type = 'federated') AND ${ACTIVE_SESSION_PREDICATE}
     LIMIT 1
   `).get(sessionHash);
   return row || null;

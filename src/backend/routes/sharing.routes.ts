@@ -1,3 +1,6 @@
+import { federationAccount } from '../auth/federation-account';
+import { getFederationConfig, isFederationDomainAllowed } from '../auth/federation-config';
+import { parseFederatedHandle } from '../auth/federation-handles';
 import { createLogger } from '../utils/logger';
 import { createHash } from 'node:crypto';
 import { BOARD_INVITE_TOKEN_LENGTH, isBoardInviteToken, isEditorLinkToken } from '../../shared/api/invitationToken';
@@ -32,14 +35,18 @@ function listMembers(request: Request, match: RegExpMatchArray) {
   const rows = db.query(`SELECT m.user_id AS userId, u.email, u.first_name AS firstName, u.last_name AS lastName, m.role, m.created_at AS createdAt
     FROM board_members m JOIN users u ON u.id = m.user_id WHERE m.board_id = ? AND m.revoked_at IS NULL ORDER BY m.created_at`).all(access.boardId);
   const members = rows.map(member => ({
-    ...member,
+    ...member, ...federationAccount(member.userId, request),
     effectiveRole: getBoardAccess(member.userId, access.boardId)?.role || null
   }));
-  const pending = db.query(`SELECT id, email, role, expires_at AS expiresAt, created_at AS createdAt FROM board_invites
+  const pending = db.query(`SELECT id, CASE WHEN invited_handle IS NULL THEN email END AS email,
+    (SELECT account_type FROM users WHERE id = board_invites.invited_user_id) AS accountType,
+    invited_handle AS federatedHandle, role, expires_at AS expiresAt, created_at AS createdAt FROM board_invites
     WHERE board_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND datetime(expires_at) > datetime('now') ORDER BY created_at`).all(access.boardId);
   const inheritedMembers = listInheritedBoardMembers(user.user_id, access.boardId);
   return json({
-    members, pendingInvites: pending, inheritedMembers: inheritedMembers || [],
+    members, pendingInvites: pending, inheritedMembers: (inheritedMembers || []).map(member => ({
+      ...member, ...federationAccount(member.userId, request)
+    })),
     invitationEmailAvailable: inviteEmailEnabled()
   });
 }
@@ -47,16 +54,23 @@ function listMembers(request: Request, match: RegExpMatchArray) {
 type SessionUser = NonNullable<ReturnType<typeof getSessionUser>>;
 type WritableSharingBoard = Exclude<ReturnType<typeof resolveWritableSharingBoard>, Response>;
 
-function createInvitation(user: SessionUser, decoded: string | null, access: WritableSharingBoard, body: any, isRateLimited: (key: string) => boolean) {
+function createInvitation(request: Request, user: SessionUser, decoded: string | null, access: WritableSharingBoard, body: any, isRateLimited: (key: string) => boolean) {
   const email = boundedString(body?.email, 254)?.trim().toLowerCase() || '';
   if (isRateLimited(`invite:${user.user_id}`)) return json({ error: 'Too many invitations. Try again later.' }, 429);
   const role = body?.role === undefined ? 'viewer' : body.role;
   if (!['viewer', 'editor'].includes(role)) return json({ error: 'Role must be viewer or editor.' }, 400);
-  if (!isBoardInviteEmail(email)) return json({ error: 'A single valid email address is required.' }, 400);
+  const federation = getFederationConfig();
+  const parsed = parseFederatedHandle(boundedString(body?.federatedHandle, 320) || '', federation.allowLocalhost);
+  if (body?.federatedHandle !== undefined && (body.email !== undefined || !parsed
+      || !federation.enabled || !isFederationDomainAllowed(parsed.host.replace(/:[0-9]+$/, '')))) {
+    return json({ error: 'A single valid federated handle is required.' }, 400);
+  }
+  const handle = parsed ? parsed.handle + '@' + parsed.host : null;
+  if (!handle && !isBoardInviteEmail(email)) return json({ error: 'A single valid email address is required.' }, 400);
   const token = createId(BOARD_INVITE_TOKEN_LENGTH);
   const tokenHash = createHash('sha256').update(token).digest('hex');
   const inviteId = createId();
-  const created = createBoardInvite(user, decoded, email, role, tokenHash, inviteId);
+  const created = createBoardInvite(user, decoded, email, role, tokenHash, inviteId, handle, request);
   if (created === 'self') return json({ error: 'You already own this board and cannot invite yourself.' }, 409);
   if (created === 'direct-member') return json({ error: 'This person already has direct access. Change their role in Manage.' }, 409);
   if (created === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
@@ -77,7 +91,7 @@ async function inviteMember(request: Request, match: RegExpMatchArray, isRateLim
   if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
   access = resolveWritableSharingBoard(user.user_id, decoded);
   if (access instanceof Response) return access;
-  return createInvitation(user, decoded, access, parsed.body, isRateLimited);
+  return createInvitation(request, user, decoded, access, parsed.body, isRateLimited);
 }
 
 async function deliverPendingInvitation(request: Request, userId: string, boardKey: string, boardId: string, inviteId: string, rawToken: string, tokenHash: string) {
@@ -89,7 +103,7 @@ async function deliverPendingInvitation(request: Request, userId: string, boardK
   if (currentAccess instanceof Response) return currentAccess;
   const currentInvitation = db.query(`SELECT email, role
     FROM board_invites
-    WHERE id = ? AND board_id = ? AND token_hash = ? AND accepted_at IS NULL
+    WHERE id = ? AND board_id = ? AND token_hash = ? AND invited_handle IS NULL AND accepted_at IS NULL
       AND revoked_at IS NULL AND datetime(expires_at) > datetime('now')`)
     .get(inviteId, currentAccess.boardId, tokenHash);
   if (!currentInvitation) return json({ error: 'Invitation is invalid or expired.' }, 404);
@@ -107,7 +121,7 @@ async function deliverPendingInvitation(request: Request, userId: string, boardK
     // Keep transport details out of the response.
   }
   const stillPending = db.query(`SELECT 1 FROM board_invites
-    WHERE id = ? AND board_id = ? AND token_hash = ? AND accepted_at IS NULL
+    WHERE id = ? AND board_id = ? AND token_hash = ? AND invited_handle IS NULL AND accepted_at IS NULL
       AND revoked_at IS NULL AND datetime(expires_at) > datetime('now')`)
     .get(inviteId, currentAccess.boardId, tokenHash);
   if (!stillPending) {
@@ -128,7 +142,7 @@ async function prepareInvitationDelivery(request: Request, userId: string, board
   const tokenHash = createHash('sha256').update(rawToken).digest('hex');
   const invitation = db.query(`SELECT id, board_id AS boardId, email, role
     FROM board_invites
-    WHERE id = ? AND board_id = ? AND token_hash = ? AND accepted_at IS NULL
+    WHERE id = ? AND board_id = ? AND token_hash = ? AND invited_handle IS NULL AND accepted_at IS NULL
       AND revoked_at IS NULL AND datetime(expires_at) > datetime('now')`)
     .get(inviteId, boardId, tokenHash);
   if (!invitation) return json({ error: 'Invitation is invalid or expired.' }, 404);
@@ -221,7 +235,7 @@ async function acceptInvite(request: Request, isRateLimited: (key: string) => bo
   let acceptedBoardId;
   try {
     if (!isBoardInviteToken(token)) throw new Error('invalid');
-    acceptedBoardId = acceptBoardInvite(user.user_id, hash, requestedBoardId);
+    acceptedBoardId = acceptBoardInvite(user.user_id, hash, requestedBoardId, request);
   } catch (error: any) {
     if (error.message === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
     if (error.message === 'invalid') {

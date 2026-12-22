@@ -48,6 +48,8 @@ export const authLogoutPath = '/api/auth/logout';
 export const authVerifyPasswordPath = '/api/auth/verify-password';
 export const authPasswordResetRequestPath = '/api/auth/password-reset/request';
 export const authPasswordResetConfirmPath = '/api/auth/password-reset/confirm';
+export const authFederatedStartPath = '/api/auth/federated/start';
+export const authFederatedCallbackPath = '/api/auth/federated/callback';
 export const authGoogleStartPath = '/api/auth/google/start';
 export const authAppleStartPath = '/api/auth/apple/start';
 export const authModePath = (mode: string) => `/api/auth/${mode}`;

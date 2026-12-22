@@ -1,3 +1,6 @@
+import { authFederatedStartPath, authFederatedCallbackPath } from '../../shared/api/routes';
+import { federationAccount } from '../auth/federation-account';
+import { clearFederatedStateCookie, completeFederatedLogin, startFederatedLogin } from '../auth/federation-rp.service';
 import { createLogger } from '../utils/logger';
 
 const logger = createLogger('auth');
@@ -254,7 +257,7 @@ async function finishGoogleSignIn(request: Request, url: URL, dependencies: any)
 function getCurrentAccount(request: Request, { buildAuthPayload, getSessionUser, json }: any) {
   const user = getSessionUser(request);
   if (!user) return json({ error: 'Unauthorized' }, 401);
-  return json(buildAuthPayload(user));
+  return json({ ...buildAuthPayload(user), ...federationAccount(user.user_id, request) });
 }
 
 async function verifyAccountPassword(request: Request, { boundedString, clearRateLimit, clientIp, db, getCurrentSessionUser, getSessionUser, isRateLimited, json, readJson, server }: any) {
@@ -441,7 +444,34 @@ function handlePasswordRoutes(request: Request, url: URL, dependencies: any) {
   if (url.pathname === '/api/auth/verify-password' && request.method === 'POST') return verifyAccountPassword(request, dependencies);
 }
 
+async function startFederatedSignIn(request: Request, { clientIp, server, isRateLimited, json, jsonWithCookie, readJson }: any) {
+  if (isRateLimited('federated-start:' + clientIp(request, server))) return json({ error: 'Too many attempts.' }, 429);
+  const parsed = await readJson(request, 8192);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  try {
+    const { authorizeUrl, setCookieHeader } = await startFederatedLogin(parsed.body, request);
+    return jsonWithCookie({ authorizeUrl }, setCookieHeader);
+  } catch {
+    return json({ error: 'Federated sign-in is unavailable.' }, 400);
+  }
+}
+
+async function finishFederatedSignIn(request: Request) {
+  const headers = new Headers({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+    'Set-Cookie': clearFederatedStateCookie(request) });
+  try {
+    const { cookie, returnTo } = await completeFederatedLogin(request);
+    headers.set('Location', returnTo);
+    headers.append('Set-Cookie', cookie);
+  } catch {
+    headers.set('Location', '/login?federationError=invalid_response');
+  }
+  return new Response(null, { status: 302, headers });
+}
+
 function handleOAuthRoutes(request: Request, url: URL, dependencies: any) {
+  if (url.pathname === authFederatedStartPath && request.method === 'POST') return startFederatedSignIn(request, dependencies);
+  if (url.pathname === authFederatedCallbackPath && request.method === 'GET') return finishFederatedSignIn(request);
   if (url.pathname === '/api/auth/apple/start' && request.method === 'GET') return startAppleSignIn(request, url, dependencies);
   if (url.pathname === '/api/auth/apple/link/complete' && request.method === 'GET') return completeAppleLink(request, dependencies);
   if (url.pathname === '/api/auth/google/start' && request.method === 'GET') return startGoogleSignIn(request, url, dependencies);

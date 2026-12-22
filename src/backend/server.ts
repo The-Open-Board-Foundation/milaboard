@@ -1,3 +1,4 @@
+import { getFederationConfig } from './auth/federation-config';
 import { handleFederationIdpRoutes } from './routes/federation-idp.routes';
 import { githubWebhookPath } from '../shared/api/routes';
 import { handleGitHubWebhook } from './integrations/github-webhook.service';
@@ -406,6 +407,7 @@ function getClientConfig() {
     allowRegistration: registrationMode() !== 'closed',
     registrationRequiresCode: registrationMode() === 'code',
     googleLoginEnabled: googleSignInEnabled(),
+    federationLoginEnabled: getFederationConfig().enabled,
     appleLoginEnabled: appleSignInEnabled(),
     boardOperationProtocol: BOARD_OPERATION_PROTOCOL_VERSION,
     passwordResetEnabled: passwordResetEnabled()
