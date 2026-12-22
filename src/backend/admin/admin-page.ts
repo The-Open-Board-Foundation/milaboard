@@ -261,6 +261,16 @@ label.choice input { margin-top:3px; }
       </section>
 
       <section>
+        <h2>Milaboard federation</h2>
+        <p class="muted">Use commas to separate domains. An empty allow list permits all domains except blocked domains. Environment settings are read-only.</p>
+        <form id="federation-form">
+          <label><input id="fed-enabled" type="checkbox"> Enable federation</label>
+          <label>Allowed domains<input id="fed-allowed_domains" maxlength="4096"></label>
+          <label>Blocked domains<input id="fed-blocked_domains" maxlength="4096"></label>
+          <button type="submit" id="fed-save" disabled>Save</button>
+        </form>
+      </section>
+      <section>
         <h2>Google sign-in <span class="tag" id="go-source"></span></h2>
         <p class="muted">Create an OAuth client of type Web application in Google Cloud. Add the callback URL below as an authorized redirect URI.</p>
         <p>Callback URL: <code id="go-callback"></code> <button id="go-copy-callback" class="quiet" type="button">Copy</button></p>
@@ -670,6 +680,14 @@ label.choice input { margin-top:3px; }
       ]));
     });
 
+    d.federatedIdentities.forEach(function (identity) {
+      ids.appendChild(el('p', { text: identity.handle + ' (' + identity.issuer + ') · Last sign-in ' + date(identity.last_login_at) }));
+    });
+    if (d.federatedIdentities.length) ids.appendChild(button('Revoke federated sign-in', 'danger', function () {
+      if (confirm('Remove all federated identities from this account and end its sessions?')) {
+        run(call('DELETE', path + '/identities/federated'), 'Federated sign-in revoked.');
+      }
+    }));
     var sessions = $('d-sessions'); sessions.textContent = '';
     $('d-session-count').textContent = '(' + d.sessions.length + ')';
     $('d-sessions-empty').classList.toggle('hidden', d.sessions.length > 0);
@@ -825,7 +843,26 @@ label.choice input { margin-top:3px; }
     $('sm-ca-saved').classList.toggle('hidden', !m.hasTlsCa);
     lockForm(['sm-host', 'sm-port', 'sm-tls', 'sm-from', 'sm-user', 'sm-password', 'sm-tls-ca', 'sm-save', 'sm-clear'], env);
   }
-  var INTEGRATIONS = { google: renderGoogle, apple: renderApple, smtp: renderSmtp };
+  var federationFields = ['enabled', 'allowed_domains', 'blocked_domains'];
+  function renderFederation(data) {
+    federationFields.forEach(function (field) {
+      var input = $('fed-' + field);
+      input.disabled = data.locked.includes(field);
+      if (field === 'enabled') input.checked = data.enabled;
+      else input.value = data[field];
+    });
+    $('fed-save').disabled = data.locked.length === federationFields.length;
+  }
+  $('federation-form').onsubmit = function (event) {
+    event.preventDefault();
+    var body = {};
+    federationFields.forEach(function (field) {
+      var input = $('fed-' + field);
+      if (!input.disabled) body[field] = field === 'enabled' ? input.checked : input.value;
+    });
+    saveIntegration('federation', body, 'Federation settings saved.');
+  };
+  var INTEGRATIONS = { federation: renderFederation, google: renderGoogle, apple: renderApple, smtp: renderSmtp };
   function loadIntegrations() {
     var fail = function (error) { toast(error.message); };
     loadGitHub().catch(fail);

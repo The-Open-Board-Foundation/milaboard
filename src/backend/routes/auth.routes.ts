@@ -334,10 +334,10 @@ async function registerAccount(request: Request, dependencies: any) {
   }
 
   const hash = await Bun.password.hash(password, { algorithm: 'argon2id' });
-  return finishRegistration(input, hash, dependencies);
+  return finishRegistration(request, input, hash, dependencies);
 }
 
-function finishRegistration(input: { email: string; firstName: string; lastName: string; inviteCode: string }, hash: string, {
+function finishRegistration(request: Request, input: { email: string; firstName: string; lastName: string; inviteCode: string }, hash: string, {
   DEFAULT_SETTINGS, adminStore, buildAuthPayload, createSession, db, insertAccount, json, jsonWithCookie, registrationMode
 }: any) {
   const { email, firstName, lastName, inviteCode } = input;
@@ -377,7 +377,7 @@ function finishRegistration(input: { email: string; firstName: string; lastName:
     last_name: lastName,
     settings: DEFAULT_SETTINGS,
     home_board_id: homeBoardId
-  }) }, registration.cookie, 201);
+  }), ...federationAccount(userId, request) }, registration.cookie, 201);
 }
 
 async function loginAccount(request: Request, { boundedString, buildAuthPayload, clearRateLimit, clientIp, createSession, db, isRateLimited, json, jsonWithCookie, readJson, server, validateEmail }: any) {
@@ -425,7 +425,7 @@ async function loginAccount(request: Request, { boundedString, buildAuthPayload,
   if (!login) return reject('account_changed', 'Invalid email or password.', 401);
   clearRateLimit(rateLimitKey);
   logger.info('Password sign-in completed');
-  return jsonWithCookie({ ok: true, ...buildAuthPayload(login.user) }, login.cookie);
+  return jsonWithCookie({ ok: true, ...buildAuthPayload(login.user), ...federationAccount(login.user.id, request) }, login.cookie);
 }
 
 function logoutAccount(request: Request, { clearSessionCookie, db, getSessionHash, jsonWithCookie, revalidateConnections }: any) {

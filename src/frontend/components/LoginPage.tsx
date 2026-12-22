@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { hasAuthDestinationInPath } from '../lib/routes';
 import { authFromPayload } from '../lib/authPayload';
 import { getAuthReturnTo, getSafeAuthReturnTo } from '../lib/authNavigation';
-import { authAppleStartPath, authGoogleStartPath, authModePath } from '../../shared/api/routes';
+import { authFederatedStartPath, authAppleStartPath, authGoogleStartPath, authModePath } from '../../shared/api/routes';
 
 const modeFromPath = (pathname: any, registrationAllowed: any) =>
   registrationAllowed && (pathname === '/register' || pathname === '/register/') ? 'register' : 'login';
@@ -24,7 +24,7 @@ const getSubmitLabel = (loading: boolean, isLogin: boolean) => {
   return isLogin ? 'Log in' : 'Register';
 };
 
-export default function LoginPage({ onLogin, registrationAllowed = false, registrationRequiresCode = false, googleLoginEnabled = false, appleLoginEnabled = false }: any) {
+export default function LoginPage({ onLogin, registrationAllowed = false, registrationRequiresCode = false, federationLoginEnabled = false, googleLoginEnabled = false, appleLoginEnabled = false }: any) {
   const renderModeSwitch = () => (
     <p className="text-center text-ui-md text-c-600">
       {isLogin ? "Don't have an account? " : 'Already have an account? '}
@@ -87,10 +87,13 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
   const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.has('federationError')) return 'Milaboard sign-in failed or was cancelled. Try again.';
     if (params.has('googleError')) return googleCallbackErrorMessage(params.get('googleError'));
     return params.has('appleError') ? appleCallbackErrorMessage(params.get('appleError')) : '';
   });
   const [loading, setLoading] = useState(false);
+  const [instance, setInstance] = useState('');
+  const [federationLoading, setFederationLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [appleLoading, setAppleLoading] = useState(false);
 
@@ -156,6 +159,21 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
     }
   };
 
+  const startFederatedLogin = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setFederationLoading(true);
+    try {
+      const result = await api.post(authFederatedStartPath, {
+        instance: instance.trim(), returnTo: getSafeAuthReturnTo(getAuthReturnTo())
+      });
+      window.location.assign(result.authorizeUrl);
+    } catch {
+      setError('Could not start sign-in. Check the domain or handle and confirm that both servers allow federation.');
+      setFederationLoading(false);
+    }
+  };
+
   const startGoogleLogin = () => {
     const returnTo = getSafeAuthReturnTo(getAuthReturnTo());
     const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
@@ -206,6 +224,16 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
         </div>}
 
         {renderCredentialsForm()}
+        {isLogin && federationLoginEnabled && <form onSubmit={startFederatedLogin} className="mt-5 space-y-3">
+          <Divider label="or" className="text-ui-xs text-c-400" />
+          <label htmlFor="instance" className="block text-sm font-medium text-auth-label">Instance domain or Milaboard handle</label>
+          <Input id="instance" required maxLength={320} value={instance} autoCapitalize="none" spellCheck={false}
+            placeholder="alice@milaboard.example.com" className={inputClass}
+            onChange={event => { setInstance(event.target.value); clearError(); }} />
+          <Button type="submit" variant="secondary" className="h-10 w-full" disabled={loading || federationLoading || !instance.trim()}>
+            {federationLoading ? 'Connecting…' : 'Sign in with another Milaboard'}
+          </Button>
+        </form>}
 
         <p className="mt-6 text-center text-ui-xs leading-relaxed text-c-400">Self-hosted · Your data stays on your server</p>
       </section>

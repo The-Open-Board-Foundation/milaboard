@@ -20,7 +20,7 @@ const validInviteEmail = (email: string) => email.length <= 254 && /^[^\s@]+@[^\
   && !/[\s,;<>()[\]"\\]/u.test(email)
   && Array.from(email, char => char.charCodeAt(0)).every(unit => unit > 32 && unit !== 127);
 
-type PendingInvite = { id: string; email: string; role: 'editor' | 'viewer' };
+type PendingInvite = { id: string; email: string | null; federatedHandle?: string; role: 'editor' | 'viewer' };
 
 const AVATAR_TONES = [
   'var(--mila-tool-blue)',
@@ -123,7 +123,7 @@ function OwnerRow({ ownerUser, photoUrl }: any) {
 }
 
 function MemberRow({ member, busy, memberMenu, onOpenMenu }: any) {
-  const displayName = `${member.firstName || ''} ${member.lastName || ''}`.trim() || member.email;
+  const displayName = `${member.firstName || ''} ${member.lastName || ''}`.trim() || member.federatedHandle || member.email;
   const shortName = member.firstName?.trim() || displayName;
   const hasInheritedOverride = member.effectiveRole && member.effectiveRole !== member.role;
   const roleLabel = accessRoleLabel(member.role);
@@ -131,13 +131,14 @@ function MemberRow({ member, busy, memberMenu, onOpenMenu }: any) {
   return (
     <div className="flex min-w-0 items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2.5">
-        <MemberAvatar name={displayName} email={member.email} />
+        <MemberAvatar name={displayName} email={member.federatedHandle || member.email} />
         <div className="min-w-0">
           <div className="truncate font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
             {displayName}
           </div>
           <div className="truncate" style={{ fontSize: uiPx(11.5), color: 'var(--mila-text-muted-ink)' }}>
-            {member.email}
+            {member.accountType !== 'federated' && member.federatedHandle && member.email + ' · '}
+            {member.federatedHandle || member.email}
             {hasInheritedOverride ? ` · Effective: ${accessRoleLabel(member.effectiveRole)}` : ''}
           </div>
         </div>
@@ -159,17 +160,18 @@ function MemberRow({ member, busy, memberMenu, onOpenMenu }: any) {
 }
 
 function InheritedMemberRow({ member }: any) {
-  const displayName = `${member.firstName || ''} ${member.lastName || ''}`.trim() || member.email;
+  const displayName = `${member.firstName || ''} ${member.lastName || ''}`.trim() || member.federatedHandle || member.email;
   return (
     <div className="flex min-w-0 items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2.5">
-        <MemberAvatar name={displayName} email={member.email} />
+        <MemberAvatar name={displayName} email={member.federatedHandle || member.email} />
         <div className="min-w-0">
           <div className="truncate font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
             {displayName}
           </div>
           <div className="truncate" style={{ fontSize: uiPx(11.5), color: 'var(--mila-text-muted-ink)' }}>
-            {member.email} · From {member.inheritedFrom.map((source: any) => source.title).join(', ')}
+            {member.accountType !== 'federated' && member.federatedHandle && member.email + ' · '}
+            {member.federatedHandle || member.email} · From {member.inheritedFrom.map((source: any) => source.title).join(', ')}
           </div>
         </div>
       </div>
@@ -185,10 +187,10 @@ function PendingInviteRow({ inviteItem, busy, memberMenu, onOpenMenu }: any) {
   return (
     <div className="flex min-w-0 items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2.5">
-        <MemberAvatar name="" email={inviteItem.email} />
+        <MemberAvatar name="" email={inviteItem.federatedHandle || inviteItem.email} />
         <div className="min-w-0">
           <div className="truncate font-medium" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
-            {inviteItem.email}
+            {inviteItem.federatedHandle || inviteItem.email}
           </div>
           <div className="truncate" style={{ fontSize: uiPx(11.5), color: 'var(--mila-text-muted-ink)' }}>
             Pending {inviteItem.role || 'viewer'} invite
@@ -199,7 +201,7 @@ function PendingInviteRow({ inviteItem, busy, memberMenu, onOpenMenu }: any) {
         disabled={busy}
         aria-haspopup="menu"
         aria-expanded={memberMenu?.key === menuKey}
-        aria-label={`Manage invitation for ${inviteItem.email}`}
+        aria-label={`Manage invitation for ${inviteItem.federatedHandle || inviteItem.email}`}
         onClick={event => onOpenMenu(event, { key: menuKey, kind: 'invite', inviteItem })}
         className="flex shrink-0 cursor-pointer items-center gap-1 rounded-ui-xs px-1.5 py-1 opacity-75 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
         style={{ fontSize: uiPx(12), color: 'var(--mila-text-muted-ink)' }}
@@ -237,10 +239,14 @@ const editorLinkPlaceholder = (loadFailed: boolean, settingsReady: boolean, link
 export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, onOpenShared, onUnauthorized, initialTab, notice, returnFocusRef }: any) {
   const editorLinkLabelId = useId();
   const ownerPhoto = useProfilePhoto(ownerUser?.userId);
+  const [federated, setFederated] = useState(false);
+  const ownHandle = ownerUser?.federatedHandle;
+  const handleLabel = ownHandle && <p className="mt-2 break-all text-ui-sm">Your Milaboard handle
+    {' '}<span className="select-all font-semibold">{ownHandle}</span></p>;
   const [email, setEmail] = useState('');
   const [editorLinkCopied, setEditorLinkCopied] = useState(false);
   const [memberMenu, setMemberMenu] = useState<any>(null);
-  const [members, setMembers] = useState<Array<{ email: string; firstName?: string; lastName?: string }>>([]);
+  const [members, setMembers] = useState<Array<{ federatedHandle?: string; accountType?: string; email: string; firstName?: string; lastName?: string }>>([]);
   const [inheritedMembers, setInheritedMembers] = useState([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [memberRosterLoadedForBoardId, setMemberRosterLoadedForBoardId] = useState('');
@@ -484,25 +490,25 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
     event.preventDefault();
     if (!boardId || busy || inviteBatch.current || memberRosterAccessLostRef.current) return;
     const addresses = parseInviteRecipients(email);
-    const invalid = addresses.filter(address => !validInviteEmail(address));
+    const invalid = addresses.filter(address => federated ? !/^[^\s@]+@[^\s@]+$/.test(address) : !validInviteEmail(address));
     setInviteStatus('');
     if (!addresses.length || invalid.length) {
-      setInviteError(invalid.length ? `Check these email addresses: ${invalid.join(', ')}.` : 'Enter an email address.');
+      setInviteError(federated ? 'Enter a handle such as alice@milaboard.example.com.' : invalid.length ? `Check these email addresses: ${invalid.join(', ')}.` : 'Enter an email address.');
       return;
     }
 
     const rosterIsCurrent = memberRosterLoadedForBoardIdRef.current === boardId;
     const direct = new Set([
-      ...(rosterIsCurrent ? members.map(member => member.email.toLowerCase()) : []),
-      ownerUser?.email?.toLowerCase()
+      ...(rosterIsCurrent ? members.map(member => (federated ? member.federatedHandle : member.email)?.toLowerCase()) : []),
+      federated ? ownHandle?.toLowerCase() : ownerUser?.email?.toLowerCase()
     ]);
     const alreadyHasAccess = addresses.filter(address => direct.has(address));
     if (alreadyHasAccess.length) {
       setInviteError(`These recipients already have direct access: ${alreadyHasAccess.join(', ')}. Use Manage in People with access to change their role.`);
       return;
     }
-    const existing = new Map(visibleInvites.map(invite => [invite.email, invite.role]));
-    const pending = new Map((rosterIsCurrent ? pendingInvites : []).map(invite => [invite.email.toLowerCase(), invite.role]));
+    const existing = new Map(visibleInvites.filter(invite => invite.federated === federated).map(invite => [invite.email, invite.role]));
+    const pending = new Map((rosterIsCurrent ? pendingInvites : []).map(invite => [(federated ? invite.federatedHandle : invite.email)?.toLowerCase(), invite.role]));
     const conflicts = addresses.filter(address => {
       const currentRole = existing.get(address);
       return currentRole ? currentRole !== inviteRole : pending.has(address);
@@ -533,13 +539,14 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
       for (let index = 0; index < remaining.length && isCurrent(); index += 1) {
         const address = remaining[index];
         try {
-          const result = await api.post(boardMembersPath(boardId), { email: address, role: inviteRole });
+          const result = await api.post(boardMembersPath(boardId), federated
+            ? { federatedHandle: address, role: inviteRole } : { email: address, role: inviteRole });
           if (!isCurrent()) return;
           if (typeof result?.inviteId !== 'string' || typeof result?.inviteToken !== 'string'
               || typeof result?.sharedBoardId !== 'string') throw new Error('The server did not return an invitation link.');
           const link = buildEditorLink(result.inviteToken, result.sharedBoardId);
           const createdInvite: CreatedInvite = {
-            id: result.inviteId, token: result.inviteToken, link, email: address, boardId, role: inviteRole, generation: ++inviteGeneration.current
+            federated, id: result.inviteId, token: result.inviteToken, link, email: address, boardId, role: inviteRole, generation: ++inviteGeneration.current
           };
           setRecipientInvites(current => [...current, createdInvite]);
           created += 1;
@@ -607,8 +614,8 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
       const directLabel = accessRoleLabel(result.directRole);
       const effectiveLabel = accessRoleLabel(result.effectiveRole);
       setMessage(result.effectiveRole && result.effectiveRole !== result.directRole
-        ? `${member.email}: direct role is ${directLabel}, but effective access is ${effectiveLabel} through a parent board.`
-        : `${member.email} now has ${effectiveLabel} access.`);
+        ? `${member.federatedHandle || member.email}: direct role is ${directLabel}, but effective access is ${effectiveLabel} through a parent board.`
+        : `${member.federatedHandle || member.email} now has ${effectiveLabel} access.`);
       await loadMembers();
     } catch (error: any) {
       if (!isCurrent() || memberRosterAccessLostRef.current) return;
@@ -739,7 +746,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
               void revoke('invites', inviteId);
             }}
           >
-            Revoke invitation for {memberMenu.inviteItem.email}
+            Revoke invitation for {memberMenu.inviteItem.federatedHandle || memberMenu.inviteItem.email}
           </Button>
         )}
       </PopoverShell>
@@ -841,6 +848,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
               <h2 id="sharing-title" className="font-semibold" style={{ fontSize: uiPx(18), color: 'var(--mila-text-heading)' }}>Shared with me</h2>
             </header>
             {visibleMessage && <p role={isAlertMessage ? 'alert' : 'status'} className={`mx-8 mt-4 ${isAlertMessage ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12) }}>{visibleMessage}</p>}
+            <div className="px-8">{handleLabel}</div>
             <div ref={sharedBoardsRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
               <SharedBoardList boards={sharedBoards} onOpenShared={openSharedBoard} openingSharedBoardId={openingSharedBoardId} />
             </div>
@@ -865,10 +873,21 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                   <p className="mt-1">Editors can change the board. Viewers can open it in read-only mode. Create a link for each recipient, then copy it or send email if the server supports delivery.</p>
                 </details>
 
+                {handleLabel}
                 <form onSubmit={invite} className="mt-6">
+                  {ownHandle && <select aria-label="Invite by" className="mb-3 rounded border border-edge bg-surface p-1 text-ui-sm"
+                    disabled={busy} value={federated ? 'handle' : 'email'} onChange={event => {
+                      setFederated(event.target.value === 'handle');
+                      setEmail('');
+                      setInviteError('');
+                      setInviteStatus('');
+                    }}>
+                    <option value="email">Email</option>
+                    <option value="handle">Milaboard handle</option>
+                  </select>}
                   <div className="flex items-center justify-between gap-2">
                     <label htmlFor="sharing-invite-email" className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
-                      Recipient emails
+                      {federated ? 'Milaboard handles' : 'Recipient emails'}
                     </label>
                     <Select
                       value={inviteRole}
@@ -882,10 +901,11 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                       <option value="viewer">Viewer</option>
                     </Select>
                   </div>
-                  <InviteRecipientInput inputRef={inviteEmailRef} value={email} onChange={value => {
+                  <InviteRecipientInput federated={federated} inputRef={inviteEmailRef} value={email} onChange={value => {
                     setEmail(value);
                     setInviteError('');
-                  }} contacts={rosterLoaded ? [...inheritedMembers, ...members.map(member => ({ ...member, directAccess: true }))] : []}
+                  }} contacts={!federated && rosterLoaded ? [...inheritedMembers.filter((member: any) => member.accountType !== 'federated'),
+                    ...members.filter(member => member.accountType !== 'federated').map(member => ({ ...member, directAccess: true }))] : []}
                     disabled={busy} busy={busy} />
                   {inviteError && <p role="alert" className="mt-2 break-words text-ui-sm text-danger-text">{inviteError}</p>}
                   {inviteStatus && <p role="status" className="mt-2 text-ui-sm text-muted">{inviteStatus}</p>}

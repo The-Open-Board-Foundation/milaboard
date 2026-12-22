@@ -3,7 +3,8 @@ import { onDemandComponent } from './lib/onDemandComponent';
 import { api } from './lib/api';
 import { useAuth } from './hooks/useAuth';
 import './lib/editorLinkInvitation';
-import { configPath } from '../shared/api/routes';
+import { getInvitationFromPath, getSharedBoardIdFromPath, getSharedBoardPath } from './lib/routes';
+import { configPath, sharedBoardsPath } from '../shared/api/routes';
 
 function PageLoadFailure() {
   return <main className="flex min-h-screen items-center justify-center px-6 text-center" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-heading)' }}>
@@ -23,7 +24,7 @@ const AuthenticatedWorkspace = onDemandComponent(() => import('./AuthenticatedWo
 const QuickNotesCapture = onDemandComponent(() => import('./features/quick-notes/QuickNotesCapture'), pageLoadOptions);
 const PublicBoardViewer = onDemandComponent(() => import('./features/public-sharing/PublicBoardViewer'), pageLoadOptions);
 
-function PublicRoutes({ registrationAllowed, registrationRequiresCode, passwordResetEnabled, googleLoginEnabled, appleLoginEnabled, onLogin }: any) {
+function PublicRoutes({ registrationAllowed, registrationRequiresCode, passwordResetEnabled, federationLoginEnabled, googleLoginEnabled, appleLoginEnabled, onLogin }: any) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
 
   useEffect(() => {
@@ -39,7 +40,27 @@ function PublicRoutes({ registrationAllowed, registrationRequiresCode, passwordR
 
   return pathname === '/' ? <LandingPage registrationAllowed={registrationAllowed} onNavigate={navigate} />
       : pathname === '/forgotten-password' ? <ForgotPasswordPage passwordResetEnabled={passwordResetEnabled} />
-        : <LoginPage registrationAllowed={registrationAllowed} registrationRequiresCode={registrationRequiresCode} onLogin={onLogin} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} />;
+        : <LoginPage registrationAllowed={registrationAllowed} registrationRequiresCode={registrationRequiresCode} onLogin={onLogin} federationLoginEnabled={federationLoginEnabled} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} />;
+}
+
+function SharedBoardHome({ handle, logout }: { handle: string; logout: () => void }) {
+  const [boards, setBoards] = useState<{ id: string; title: string }[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get(sharedBoardsPath, { signal: controller.signal }).then(data => setBoards(data.boards))
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, []);
+  return <main className="mx-auto max-w-lg space-y-4 p-8 text-body">
+    <h1 className="text-xl font-semibold">Shared with me</h1>
+    <p className="select-all break-all">{handle}</p>
+    {failed ? <p role="alert">Could not load shared boards. Reload the page to try again.</p>
+      : !boards ? <p>Loading boards…</p> : !boards.length ? <p>Open an invitation link to join a board.</p>
+        : boards.map(board => <a className="block rounded border border-edge p-3" key={board.id}
+          href={getSharedBoardPath(board.id)}>{board.title || 'Shared board'}</a>)}
+    <button type="button" className="underline" onClick={logout}>Log out</button>
+  </main>;
 }
 
 function AuthenticatedApp() {
@@ -47,6 +68,7 @@ function AuthenticatedApp() {
   const [registrationAllowed, setRegistrationAllowed] = useState<any>(null);
   const [registrationRequiresCode, setRegistrationRequiresCode] = useState(false);
   const [passwordResetEnabled, setPasswordResetEnabled] = useState(false);
+  const [federationLoginEnabled, setFederationLoginEnabled] = useState(false);
   const [googleLoginEnabled, setGoogleLoginEnabled] = useState(false);
   const [appleLoginEnabled, setAppleLoginEnabled] = useState(false);
 
@@ -59,6 +81,7 @@ function AuthenticatedApp() {
           setRegistrationAllowed(config?.allowRegistration === true);
           setRegistrationRequiresCode(config?.registrationRequiresCode === true);
           setPasswordResetEnabled(config?.passwordResetEnabled === true);
+          setFederationLoginEnabled(config?.federationLoginEnabled === true);
           setGoogleLoginEnabled(config?.googleLoginEnabled === true);
           setAppleLoginEnabled(config?.appleLoginEnabled === true);
         }
@@ -77,9 +100,13 @@ function AuthenticatedApp() {
 
   if (authState === false) {
     if (registrationAllowed === null) return loadingView;
-    return <PublicRoutes registrationAllowed={registrationAllowed} registrationRequiresCode={registrationRequiresCode} passwordResetEnabled={passwordResetEnabled} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} onLogin={setAuthState} />;
+    return <PublicRoutes registrationAllowed={registrationAllowed} registrationRequiresCode={registrationRequiresCode} passwordResetEnabled={passwordResetEnabled} federationLoginEnabled={federationLoginEnabled} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} onLogin={setAuthState} />;
   }
 
+  if (authState.accountType === 'federated' && !getSharedBoardIdFromPath() && !getInvitationFromPath()
+      && !new URLSearchParams(window.location.search).get('invite')) {
+    return <SharedBoardHome handle={authState.federatedHandle} logout={logout} />;
+  }
   const actorKey = authState.homeBoardId || authState.email || authState.username;
   if (window.location.pathname === '/quick-notes') {
     const query = new URLSearchParams(window.location.search);

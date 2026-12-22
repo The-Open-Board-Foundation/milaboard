@@ -7,6 +7,7 @@ export type InviteContact = { email: string; firstName?: string; lastName?: stri
 export type CreatedInvite = {
   id: string;
   email: string;
+  federated: boolean;
   token: string;
   link: string;
   boardId: string;
@@ -19,7 +20,8 @@ export type CreatedInvite = {
 
 const addressPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function InviteRecipientInput({ value, onChange, contacts, inputRef, disabled, busy }: {
+export function InviteRecipientInput({ federated, value, onChange, contacts, inputRef, disabled, busy }: {
+  federated: boolean;
   value: string;
   onChange: (value: string) => void;
   contacts: InviteContact[];
@@ -42,7 +44,7 @@ export function InviteRecipientInput({ value, onChange, contacts, inputRef, disa
     <div className="flex flex-wrap items-start gap-2">
       <textarea ref={inputRef} id="sharing-invite-email" rows={2} value={value}
         disabled={disabled} onChange={event => onChange(event.target.value)} aria-describedby={hintId}
-        placeholder="Email addresses" className="min-w-0 flex-1 resize-y rounded-ui-sm border border-edge bg-surface px-2 py-1 text-ui-sm" />
+        placeholder={federated ? 'alice@milaboard.example.com' : 'Email addresses'} className="min-w-0 flex-1 resize-y rounded-ui-sm border border-edge bg-surface px-2 py-1 text-ui-sm" />
       <Button variant="primary" size="small" type="submit" disabled={disabled || !recipients.length}>
         {busy ? 'Creating…' : recipients.length > 1 ? 'Create links' : 'Create link'}
       </Button>
@@ -94,7 +96,7 @@ function CreatedInviteRow({ invite, canSendEmail, disabled, onSend }: {
       <span className="min-w-0 break-all text-ui-sm font-medium">
         {invite.email} <span className="text-ui-xs text-muted">({invite.role === 'editor' ? 'Editor' : 'Viewer'})</span>
       </span>
-      {canSendEmail && <Button type="button" variant="ghost" size="small" disabled={disabled || invite.sending || invite.sent}
+      {canSendEmail && !invite.federated && <Button type="button" variant="ghost" size="small" disabled={disabled || invite.sending || invite.sent}
         aria-label={`Send invitation email to ${invite.email}`} onClick={onSend}>
         {invite.sending ? 'Sending email…' : invite.sent ? 'Email submitted' : 'Send email'}
       </Button>}

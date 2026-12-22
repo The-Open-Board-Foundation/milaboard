@@ -168,6 +168,10 @@ export function useWorkspaceNavigation({
     const ticket = await prepareEditorNavigationTicket();
     if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
     dismissFilePreviewForNavigation();
+    if (!homeBoardId) {
+      window.location.assign('/');
+      return true;
+    }
     setSharedBoardMode(false);
     const nextPath = getBoardPathForId('home', undefined, homeBoardId);
     lastBoardPathRef.current = nextPath;

@@ -37,7 +37,7 @@ import { getDrawingColor } from './lib/colors';
 import { isArrowItem } from '../shared/domain/itemTypes';
 import { useWorkspaceSelectionActions } from './features/boards/useWorkspaceSelectionActions';
 import { useWorkspaceLogout } from './hooks/useWorkspaceLogout';
-import { isFilePreviewPath } from './lib/routes';
+import { getSharedBoardIdFromPath, isFilePreviewPath } from './lib/routes';
 import { useCanvasViewport } from './features/canvas/useCanvasViewport';
 import { saveBoardViewport } from './features/canvas/boardViewportStorage';
 import { useMeasuredItemGeometry } from './features/canvas/useMeasuredItemGeometry';
@@ -274,6 +274,7 @@ function useWorkspaceView({ authState, setAuthState, logout, authError }: any) {
   });
 
   function getBoardDataEnabled() {
+    if (authState?.accountType === 'federated' && !getSharedBoardIdFromPath()) return false;
     return boardDataEnabled && (!isFilePreviewPath() || fileRouteActorKey === attachmentActorKey);
   }
   const {

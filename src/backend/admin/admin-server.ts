@@ -1,3 +1,4 @@
+import { getFederationConfig } from '../auth/federation-config';
 import { integrationsStore } from '../integrations/integrations-instance';
 import { createLogger, formatError } from '../utils/logger';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -109,6 +110,7 @@ const userDetail = (userId: string) => {
   const files = db.query('SELECT COUNT(*) AS count, COALESCE(SUM(size_bytes), 0) AS bytes FROM attachments WHERE owner_user_id = ?').get(userId) as any;
   return {
     user: { ...user, locked: Boolean(user.locked), admin: adminStore.isAdmin(userId) },
+    federatedIdentities: db.query('SELECT issuer, subject, handle, created_at, last_login_at FROM federated_identities WHERE user_id = ?').all(userId),
     identities: db.query('SELECT provider, created_at FROM auth_identities WHERE user_id = ? ORDER BY provider').all(userId),
     sessions: db.query(`SELECT id, created_at, expires_at FROM sessions
       WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY created_at DESC LIMIT 100`).all(userId),
@@ -225,6 +227,40 @@ async function updateGitHubSettings({ log, readBody }: AdminApiContext) {
   });
   if (changed.length) log('integration.github', '', changed.join(', '));
   return json({ ok: true, ...getGitHubAdminStatus() });
+}
+
+const federationFields = ['enabled', 'allowed_domains', 'blocked_domains'] as const;
+
+function federationSettings() {
+  const { enabled, allowedDomains, blockedDomains } = getFederationConfig();
+  const locked = federationFields.filter(field => Bun.env['MILABOARD_FEDERATION_' + field.toUpperCase()]?.trim());
+  return { enabled, allowed_domains: allowedDomains.join(', '), blocked_domains: blockedDomains.join(', '), locked };
+}
+
+async function updateFederationSettings({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const { locked } = federationSettings();
+  const changes = new Map<string, string>();
+  for (const field of federationFields) {
+    const value = body[field];
+    if (value === undefined) continue;
+    if (locked.includes(field)) return fail('This setting is set by the environment.', 409);
+    if (field === 'enabled') {
+      if (typeof value !== 'boolean') return fail('Select whether to enable federation.');
+      if (value && config.isProduction && !config.publicOrigin) return fail('Set the public origin first.');
+      changes.set(field, String(value));
+    } else {
+      if (typeof value !== 'string' || value.length > 4096) return fail('Enter a comma-separated list of domains.');
+      const domains = value.toLowerCase().split(',').map(domain => domain.trim()).filter(Boolean);
+      if (domains.some(domain => domain.length > 253 || domain.split('.').some(label =>
+        !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return fail('Enter domain names without a scheme, port or path.');
+      changes.set(field, [...new Set(domains)].join(','));
+    }
+  }
+  for (const [field, value] of changes) adminStore.setSetting('federation_' + field, value);
+  if (changes.size) log('integration.federation', '', [...changes.keys()].join(', '));
+  return json(federationSettings());
 }
 
 function getGoogleSettings() {
@@ -568,6 +604,17 @@ function handleUserApi(userMatch: RegExpMatchArray, pathname: string, method: st
   if (!action && method === 'PATCH') return updateUser(userId, user, context);
   const sessionMatch = pathname.match(/\/sessions\/([0-9a-f]{64})$/);
   if (sessionMatch && method === 'DELETE') return deleteUserSession(userId, user, sessionMatch, context);
+  if (action === 'identities/federated' && method === 'DELETE') {
+    const removed = db.transaction(() => {
+      const count = db.query('DELETE FROM federated_identities WHERE user_id = ?').run(userId).changes;
+      if (count) db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
+      return count;
+    }).immediate();
+    if (!removed) return fail('Federated identity not found.', 404);
+    revalidateConnections();
+    context.log('user.unlink', user.email, 'federated');
+    return json({ ok: true });
+  }
   const identityMatch = pathname.match(/\/identities\/(google|apple)$/);
   if (identityMatch && method === 'DELETE') return unlinkUserIdentity(userId, user, identityMatch, context);
   if (!action && method === 'DELETE') return deleteUser(userId, user, self, context);
@@ -628,6 +675,8 @@ function handleAdminIntegrationSettings(route: string, context: AdminApiContext)
   switch (route) {
     case 'GET /api/integrations/github': return getGitHubSettings();
     case 'PUT /api/integrations/github': return updateGitHubSettings(context);
+    case 'GET /api/integrations/federation': return json(federationSettings());
+    case 'PUT /api/integrations/federation': return updateFederationSettings(context);
     case 'GET /api/integrations/google': return getGoogleSettings();
     case 'PUT /api/integrations/google': return updateGoogleSettings(context);
     case 'GET /api/integrations/apple': return getAppleSettings();
@@ -678,7 +727,7 @@ const handleApi = async (request: Request, url: URL, session: PanelSession) => {
   const codeMatch = pathname.match(/^\/api\/codes\/([A-Za-z0-9-]{1,40})$/);
   if (codeMatch && method === 'DELETE') return deleteRegistrationCode(codeMatch, context);
 
-  const userMatch = pathname.match(/^\/api\/users\/([A-Za-z0-9-]{1,64})(?:\/(password|lock|unlock|sign-out|admin|sessions\/[0-9a-f]{64}|identities\/(?:google|apple)))?$/);
+  const userMatch = pathname.match(/^\/api\/users\/([A-Za-z0-9-]{1,64})(?:\/(password|lock|unlock|sign-out|admin|sessions\/[0-9a-f]{64}|identities\/(?:google|apple|federated)))?$/);
   if (userMatch) return handleUserApi(userMatch, pathname, method, context);
   return fail('Not found.', 404);
 };
