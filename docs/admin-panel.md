@@ -1,7 +1,7 @@
 # Admin panel
 
-The admin panel is for the person who runs the server. It listens on its own
-port, apart from the app. It lets you change settings while the server runs.
+The admin panel is for the person who runs the server. Admin accounts can open
+it at `/admin` on the app. A separate port supports private access and recovery.
 
 ## What it does
 
@@ -74,7 +74,7 @@ existing one, then press "Make admin".
 
 ## Who can sign in
 
-There are two ways to sign in:
+The separate port supports two sign-in methods. Only the second works at `/admin`.
 
 - **Operator password.** Leave the email field empty and enter
  `MILABOARD_ADMIN_PASSWORD`. This is optional. Keep it as a recovery path. The
@@ -164,13 +164,30 @@ at once, but a panel that did not start needs a restart.
 | `MILABOARD_ADMIN_HOST` | `127.0.0.1` | Address the process binds to. Compose sets `0.0.0.0` inside the container. |
 | `MILABOARD_ADMIN_HTTP_PORT` | `6453` | Host port that Compose publishes. |
 | `MILABOARD_ADMIN_BIND_ADDRESS` | `127.0.0.1` | Host address that Compose publishes on. |
-| `MILABOARD_ADMIN_URL` | none | Optional browser address for the account menu shortcut. |
+| `MILABOARD_ADMIN_EMBEDDED` | `true` | Set to `false` to disable the app route and its API. |
+| `MILABOARD_ADMIN_URL` | none | Separate panel address. Any nonempty value disables the app route. |
 | `MILABOARD_ADMIN_ALLOWED_HOSTS` | none | Extra host names that the panel accepts, separated by commas. |
 
 ## Account menu shortcut
 
-To show **Admin panel** next to **Settings**, set the browser address of an
-existing private HTTPS proxy in `.env`. For example, use these settings:
+By default, select **Admin panel** next to **Settings** to open `/admin` in a
+new tab. No extra DNS record, port or proxy rule is necessary. Sign in again
+with the same account email and local password. The operator password works
+only on the separate listener.
+
+The server checks the app session and admin rights on each request. The panel
+cookie applies only to `/admin` and is bound to that app session. Panel sign-out
+keeps the app open. App sign-out also ends access to the panel.
+
+The panel shares the app origin by default. For access only through an SSH
+tunnel, set `MILABOARD_ADMIN_EMBEDDED=false` and leave `MILABOARD_ADMIN_URL`
+empty. This hides the shortcut and disables `/admin` and `/admin/api`.
+The separate listener stays available. Restart after a configuration change.
+
+### Separate panel address
+
+To use an existing private HTTPS proxy, set its browser address in `.env`.
+An invalid address hides the shortcut and keeps `/admin` disabled.
 
 ```dotenv
 MILABOARD_ADMIN_URL=https://admin.example.com
@@ -190,12 +207,12 @@ nonstandard port, and its Origin header. Recreate the app container with
 
 Only accounts with admin rights see the shortcut. It opens the panel in a
 new tab. The panel still requires a separate sign-in. The app does not check
-network access to the proxy. Leave the URL empty if you use only an SSH tunnel.
+network access to the proxy.
 For local development, you can set `MILABOARD_ADMIN_URL=http://127.0.0.1:4001`.
 
-## Open it
+## Open the separate listener
 
-By default the panel is reachable only from the server itself:
+By default the separate port is reachable only from the server itself:
 `http://127.0.0.1:6453`. From another computer, use an SSH tunnel:
 
 ```sh
@@ -213,7 +230,7 @@ proxy.
 
 ## Security
 
-- The panel rejects requests whose `Host` header is not `localhost`,
+- The app checks its own host and origin for `/admin`. The separate listener rejects requests whose `Host` header is not `localhost`,
  `127.0.0.1`, `::1` or a name in `MILABOARD_ADMIN_ALLOWED_HOSTS`. This blocks
  DNS rebinding.
 - Changes must come from a page of the panel itself. The `Origin` header is

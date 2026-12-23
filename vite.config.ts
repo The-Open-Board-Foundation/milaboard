@@ -91,6 +91,7 @@ export default defineConfig(({ mode }) => {
       port: frontendPort,
       strictPort: true,
       proxy: {
+        '^/admin(?:/|[?]|$)': { target: `http://${proxyAddress}:${backendPort}` },
         '/api': { target: `http://${proxyAddress}:${backendPort}`, ws: true },
         '/media': { target: `http://${proxyAddress}:${backendPort}` }
       },

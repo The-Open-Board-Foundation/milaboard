@@ -36,7 +36,7 @@ import {
 import { buildAuthPayload } from './auth/auth-payload';
 import { deleteAccountData, insertAccount } from './auth/account.service';
 import { adminStore } from './admin/admin-instance';
-import { adminPanelLink, startAdminServer } from './admin/admin-server';
+import { adminPanelLink, serveAppAdmin, startAdminServer } from './admin/admin-server';
 import { startBackupScheduler } from './backup/backup.service';
 import { finalizeRestore } from './backup/restore.service';
 import { isMaintenance } from './backup/maintenance';
@@ -1499,6 +1499,11 @@ function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknow
   }
 
   if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') return upgradeBoardSubscription(request, url, server);
+
+  if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+    if (!adminServer) return json({ error: 'Not found.' }, 404);
+    return serveAppAdmin(request, url, configuredOrigin || url.origin, clientIp(request, server));
+  }
 
   if (url.pathname === accountAdminPanelPath && request.method === 'GET') {
     const user = getSessionUser(request);

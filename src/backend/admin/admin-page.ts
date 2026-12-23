@@ -1,6 +1,6 @@
 // The admin page is one self-contained document. It builds all dynamic content
 // with textContent, so values from the database are never parsed as HTML.
-export const ADMIN_PAGE = String.raw`<!doctype html>
+export const adminPage = (prefix: '' | '/admin') => String.raw`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -58,7 +58,7 @@ label.choice input { margin-top:3px; }
       <input id="login-password" class="grow" type="password" autocomplete="current-password" placeholder="Password" required>
       <button type="submit">Sign in</button>
     </form>
-    <p class="muted">Leave the email empty to use the operator password from the server settings.</p>
+    <p class="muted">${prefix ? 'Use the email and password of your current admin account.' : 'Leave the email empty to use the operator password from the server settings.'}</p>
   </section>
 
   <div id="app" class="hidden">
@@ -394,7 +394,7 @@ label.choice input { margin-top:3px; }
   }
 
   function call(method, path, body) {
-    return fetch(path, {
+    return fetch('${prefix}' + path, {
       method: method,
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body)
@@ -593,7 +593,7 @@ label.choice input { margin-top:3px; }
     b.archives.forEach(function (a) {
       archives.appendChild(el('tr', {}, [cell(date(a.modified)), cell(el('code', { text: a.name })), cell(bytes(a.sizeBytes)),
         cell(el('div', { 'class': 'row' }, [
-          el('a', { href: '/api/backups/' + encodeURIComponent(a.name) + '/download', text: 'Download' }),
+          el('a', { href: '${prefix}/api/backups/' + encodeURIComponent(a.name) + '/download', text: 'Download' }),
           b.restoreAvailable ? button('Restore', 'quiet', function () { restoreBackup(a); }) : null,
           button('Delete', 'danger', function () {
             if (confirm('Delete ' + a.name + '? This copy cannot be recovered.')) run(call('DELETE', '/api/backups/' + encodeURIComponent(a.name)), 'Copy deleted.').then(function () { return loadBackups(false); });
@@ -620,7 +620,7 @@ label.choice input { margin-top:3px; }
       var seenDown = false, tries = 0;
       var poll = setInterval(function () {
         tries++;
-        fetch('/api/backups', { cache: 'no-store' }).then(function (response) {
+        fetch('${prefix}/api/backups', { cache: 'no-store' }).then(function (response) {
           // After the restart the old panel session is gone, so a normal answer is 401.
           if ((seenDown || tries > 6) && (response.status === 401 || response.ok)) { clearInterval(poll); location.reload(); }
         }).catch(function () { seenDown = true; });

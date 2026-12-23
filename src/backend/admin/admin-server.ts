@@ -16,7 +16,8 @@ import { listActivePublicLinkReports, resolvePublicLinkReport } from '../boards/
 import { publishSearchAccessChanges, revalidateConnections } from '../boards/realtime';
 import { REGISTRATION_MODES } from './admin-store';
 import { adminStore } from './admin-instance';
-import { ADMIN_PAGE } from './admin-page';
+import { getSessionHash, getSessionUser, isSessionActive } from '../auth/session.service';
+import { adminPage } from './admin-page';
 import { archivePath, backupStatus, deleteArchive, runBackup, saveBackupSettings, testRemote } from '../backup/backup.service';
 import { startRestore } from '../backup/restore.service';
 import { parseBackupSettings, defaultBackupSettings } from '../backup/backup-config';
@@ -32,7 +33,9 @@ import { createRequestLogger } from '../http/request-log';
 const logger = createLogger('admin');
 const logRequest = createRequestLogger('admin-http');
 
-const SESSION_COOKIE = 'milaboard_admin';
+type Panel = { origin: URL; app?: { userId: string; hash: string } };
+const cookieName = (panel: Panel) => panel.app ? 'milaboard_app_admin' : 'milaboard_admin';
+const panelToken = (request: Request, panel: Panel) => parseCookies(request.headers.get('cookie'))[cookieName(panel)];
 const SESSION_MS = 8 * 60 * 60_000;
 const RATE_WINDOW_MS = 5 * 60_000;
 const RATE_MAX = 10;
@@ -47,7 +50,7 @@ const PAGE_HEADERS = {
 };
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
-type PanelSession = { expires: number; actor: string; userId: string | null };
+type PanelSession = { appHash?: string; expires: number; actor: string; userId: string | null };
 const sessions = new Map<string, PanelSession>();
 // Name shown in the audit log when someone signs in with the operator password.
 const OPERATOR = 'operator';
@@ -76,17 +79,21 @@ function configuredPanelUrl() {
 }
 
 const panelUrl = configuredPanelUrl();
+// An invalid private URL must never expose the panel on the app origin.
+const embedded = !Bun.env.MILABOARD_ADMIN_URL?.trim()
+  && (Bun.env.MILABOARD_ADMIN_EMBEDDED ?? 'true').trim() === 'true';
 
 // The private proxy preserves Host. Never infer the external origin from forwarded headers.
 const panelOrigin = (url: URL) => panelUrl?.host === url.host ? panelUrl : url;
 
 export const adminPanelLink = (userId: string) =>
-  panelUrl && accountMayAdminister(userId) ? panelUrl.href : null;
+  accountMayAdminister(userId) ? panelUrl?.href ?? (embedded ? '/admin' : null) : null;
 
-const activeSession = (request: Request): PanelSession | null => {
-  const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+const activeSession = (request: Request, panel: Panel): PanelSession | null => {
+  const token = panelToken(request, panel);
   const session = token ? sessions.get(token) : undefined;
-  if (!token || !session) return null;
+  if (!token || !session || session.appHash !== panel.app?.hash) return null;
+  if (panel.app && session.userId !== panel.app.userId) return null;
   if (session.expires <= Date.now()) { sessions.delete(token); return null; }
   // An account session ends when the account loses admin rights or is locked.
   if (session.userId && !accountMayAdminister(session.userId)) { sessions.delete(token); return null; }
@@ -101,8 +108,8 @@ const accountMayAdminister = (userId: string) => adminStore.isAdmin(userId)
   && Boolean(db.query('SELECT 1 FROM users WHERE id = ?').get(userId))
   && !db.query('SELECT 1 FROM account_security_locks WHERE user_id = ?').get(userId);
 
-const cookie = (value: string, maxAgeSeconds: number, secure: boolean) =>
-  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${secure ? '; Secure' : ''}`;
+const cookie = (value: string, maxAgeSeconds: number, panel: Panel) =>
+  `${cookieName(panel)}=${value}; Path=${panel.app ? '/admin' : '/'}; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${panel.origin.protocol === 'https:' ? '; Secure' : ''}`;
 
 const maskCode = (code: string) => code.replace(/^([A-Z0-9]{4})-.*-([A-Z0-9]{4})$/, '$1-****-$2');
 
@@ -147,14 +154,18 @@ const userDetail = (userId: string) => {
 
 const fail = (message: string, status = 400) => json({ error: message }, status);
 
-function createAdminApiContext(request: Request, session: PanelSession) {
+function createAdminApiContext(request: Request, session: PanelSession, panel: Panel) {
+  // A session can end while the server reads a body or hashes a password.
+  const authorized = () => activeSession(request, panel) === session
+    && (!panel.app || isSessionActive(panel.app.hash, panel.app.userId));
   const actor = session.actor;
   const log = (action: string, target = '', detail = '') => adminStore.audit({ actor, action, target, detail });
   const readBody = async () => {
     const parsed = await readJson(request, 16 * 1024);
+    if (!authorized()) return { error: fail('Sign in required.', 401) };
     return parsed.error ? { error: fail(parsed.error, parsed.status) } : { body: (parsed.body || {}) as any };
   };
-  return { actor, log, readBody, session };
+  return { actor, authorized, log, readBody, session };
 }
 
 type AdminApiContext = ReturnType<typeof createAdminApiContext>;
@@ -319,7 +330,7 @@ function validateAppleIdentifiers(clientId: string | null | undefined, teamId: s
   return null;
 }
 
-async function updateAppleSettings({ log, readBody }: AdminApiContext) {
+async function updateAppleSettings({ authorized, log, readBody }: AdminApiContext) {
   const { body, error } = await readBody();
   if (error) return error;
   const clientId = optionalField(body.clientId, 200);
@@ -333,6 +344,7 @@ async function updateAppleSettings({ log, readBody }: AdminApiContext) {
   if (identifierError) return fail(identifierError);
   if (privateKey) {
     try { await importPKCS8(privateKey, 'ES256'); } catch { return fail('Private key must be the PEM text of the .p8 file from Apple.'); }
+    if (!authorized()) return fail('Sign in required.', 401);
   }
   if (redirectUri) { const problem = validateAppleRedirectUri(redirectUri); if (problem) return fail(problem); }
   const changed = saveAppleAdminSettings({
@@ -453,7 +465,7 @@ async function createRegistrationCode({ log, readBody }: AdminApiContext) {
   return json({ ok: true, code }, 201);
 }
 
-async function createUser({ log, readBody }: AdminApiContext) {
+async function createUser({ authorized, log, readBody }: AdminApiContext) {
   const { body, error } = await readBody();
   if (error) return error;
   const email = (text(body.email, 254) || '').trim().toLowerCase();
@@ -464,6 +476,7 @@ async function createUser({ log, readBody }: AdminApiContext) {
   if (problem) return fail(problem);
   if (db.query('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email)) return fail('An account with this email already exists.', 409);
   const passwordHash = await Bun.password.hash(password!, { algorithm: 'argon2id' });
+  if (!authorized()) return fail('Sign in required.', 401);
   const created = db.transaction(() => {
     if (db.query('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email)) return null;
     return insertAccount({ email, firstName, lastName, passwordHash });
@@ -543,13 +556,14 @@ async function deleteUser(userId: string, user: { email: string }, self: boolean
   return json({ ok: true });
 }
 
-async function resetUserPassword(userId: string, user: { email: string }, { log, readBody }: AdminApiContext) {
+async function resetUserPassword(userId: string, user: { email: string }, { authorized, log, readBody }: AdminApiContext) {
   const { body, error } = await readBody();
   if (error) return error;
   const password = text(body.password, 128);
   const problem = validatePassword(password);
   if (problem) return fail(problem);
   const passwordHash = await Bun.password.hash(password!, { algorithm: 'argon2id' });
+  if (!authorized()) return fail('Sign in required.', 401);
   db.transaction(() => {
     db.query('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, userId);
     db.query('DELETE FROM password_reset_tokens WHERE user_id = ?').run(userId);
@@ -723,8 +737,8 @@ function handleAdminSettings(route: string, context: AdminApiContext, url: URL) 
   }
 }
 
-const handleApi = async (request: Request, url: URL, session: PanelSession) => {
-  const context = createAdminApiContext(request, session);
+const handleApi = async (request: Request, url: URL, session: PanelSession, panel: Panel) => {
+  const context = createAdminApiContext(request, session, panel);
   const { pathname } = url;
   const method = request.method;
   const route = `${method} ${pathname}`;
@@ -772,20 +786,7 @@ export const startAdminServer = () => {
       return logRequest(request, url, async () => {
         const rejection = validateAdminRequest(request, url, hosts);
         if (rejection) return rejection;
-        if (url.pathname === '/' && request.method === 'GET') return new Response(ADMIN_PAGE, { headers: PAGE_HEADERS });
-
-        if (url.pathname === '/api/login' && request.method === 'POST') {
-          return signInAdmin(request, url, server.requestIP(request)?.address || 'unknown', passwordDigest);
-        }
-
-        if (url.pathname === '/api/logout' && request.method === 'POST') {
-          return signOutAdmin(request, url);
-        }
-
-        if (!url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
-        const session = activeSession(request);
-        if (!session) return json({ error: 'Sign in required.' }, 401);
-        return handleApi(request, url, session);
+        return servePanel(request, url, { origin: panelOrigin(url) }, server.requestIP(request)?.address || 'unknown', passwordDigest);
       });
     },
     error() {
@@ -794,7 +795,34 @@ export const startAdminServer = () => {
   });
 };
 
-async function signInAdmin(request: Request, url: URL, ip: string, passwordDigest: ReturnType<typeof digest> | null) {
+export function serveAppAdmin(request: Request, url: URL, origin: string, ip: string) {
+  if (!embedded) return fail('Not found.', 404);
+  const source = request.headers.get('origin');
+  if ((source !== null || request.method !== 'GET') && source !== origin) return fail('Origin is not allowed.', 403);
+  const user = getSessionUser(request);
+  if (!user) return fail('Sign in required.', 401);
+  if (!accountMayAdminister(user.user_id)) return fail('Forbidden.', 403);
+  const panel = { origin: new URL(origin), app: { userId: user.user_id, hash: getSessionHash(request) } };
+  const route = new URL(url);
+  route.pathname = url.pathname.slice('/admin'.length) || '/';
+  return servePanel(request, route, panel, ip, null);
+}
+
+function servePanel(request: Request, url: URL, panel: Panel, ip: string, passwordDigest: ReturnType<typeof digest> | null) {
+  if (url.pathname === '/' && request.method === 'GET') {
+    return new Response(adminPage(panel.app ? '/admin' : ''), { headers: PAGE_HEADERS });
+  }
+  if (url.pathname === '/api/login' && request.method === 'POST') {
+    return signInAdmin(request, panel, ip, passwordDigest);
+  }
+  if (url.pathname === '/api/logout' && request.method === 'POST') return signOutAdmin(request, panel);
+  if (!url.pathname.startsWith('/api/')) return fail('Not found.', 404);
+  const session = activeSession(request, panel);
+  if (!session) return fail('Sign in required.', 401);
+  return handleApi(request, url, session, panel);
+}
+
+async function signInAdmin(request: Request, panel: Panel, ip: string, passwordDigest: ReturnType<typeof digest> | null) {
   if (rateLimited(`login:${ip}`)) {
     logger.warn('Admin sign-in rejected', { reason: 'rate_limit' });
     return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
@@ -803,27 +831,27 @@ async function signInAdmin(request: Request, url: URL, ip: string, passwordDiges
   const email = parsed.error ? '' : (text(parsed.body?.email, 254) || '').trim().toLowerCase();
   const password = parsed.error ? '' : text(parsed.body?.password, 256) || '';
   const signedIn = await verifyAdminCredentials(email, password, passwordDigest);
-  if (!signedIn) {
+  if (!signedIn || (panel.app && (signedIn.userId !== panel.app.userId || !isSessionActive(panel.app.hash, panel.app.userId)))) {
     adminStore.audit({ actor: email || OPERATOR, action: 'login.failed', detail: ip });
     logger.warn('Admin sign-in rejected', { reason: parsed.error ? 'invalid_request' : 'credentials_or_access' });
     return json({ error: email ? 'Incorrect email or password, or this account is not an admin.' : 'Incorrect password.' }, 401);
   }
   const token = randomBytes(32).toString('hex');
-  sessions.set(token, { expires: Date.now() + SESSION_MS, ...signedIn });
+  sessions.set(token, { appHash: panel.app?.hash, expires: Date.now() + SESSION_MS, ...signedIn });
   adminStore.audit({ actor: signedIn.actor, action: 'login', detail: ip });
   logger.info('Admin signed in', { account: Boolean(signedIn.userId) });
-  return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION_MS / 1000, panelOrigin(url).protocol === 'https:') });
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION_MS / 1000, panel) });
 }
 
-function signOutAdmin(request: Request, url: URL) {
-  const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
-  const session = token ? sessions.get(token) : undefined;
-  if (token) sessions.delete(token);
+function signOutAdmin(request: Request, panel: Panel) {
+  const token = panelToken(request, panel);
+  const session = activeSession(request, panel);
   if (session) {
+    sessions.delete(token);
     adminStore.audit({ actor: session.actor, action: 'logout' });
     logger.info('Admin signed out');
   }
-  return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, panelOrigin(url).protocol === 'https:') });
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, panel) });
 }
 
 async function verifyAdminCredentials(email: string, password: string, passwordDigest: ReturnType<typeof digest> | null) {
