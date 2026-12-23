@@ -15,7 +15,7 @@ port, apart from the app. It lets you change settings while the server runs.
 - Sets up backups: on or off, how often, how many copies to keep, and where to
  save them (see [Backups](container-deployment.md#backups)).
 
-The panel has six tabs. They are Users, Registration, Backups, Integrations, Public reports, and Audit log.
+The panel has seven tabs. They are Users, Registration, Backups, Integrations, Public reports, Audit log, and About.
 The address keeps the tab, for example `#/registration`.
 
 ### User page
@@ -164,7 +164,34 @@ at once, but a panel that did not start needs a restart.
 | `MILABOARD_ADMIN_HOST` | `127.0.0.1` | Address the process binds to. Compose sets `0.0.0.0` inside the container. |
 | `MILABOARD_ADMIN_HTTP_PORT` | `6453` | Host port that Compose publishes. |
 | `MILABOARD_ADMIN_BIND_ADDRESS` | `127.0.0.1` | Host address that Compose publishes on. |
+| `MILABOARD_ADMIN_URL` | none | Optional browser address for the account menu shortcut. |
 | `MILABOARD_ADMIN_ALLOWED_HOSTS` | none | Extra host names that the panel accepts, separated by commas. |
+
+## Account menu shortcut
+
+To show **Admin panel** next to **Settings**, set the browser address of an
+existing private HTTPS proxy in `.env`. For example, use these settings:
+
+```dotenv
+MILABOARD_ADMIN_URL=https://admin.example.com
+MILABOARD_ADMIN_ALLOWED_HOSTS=admin.example.com
+```
+
+Replace the example name with the private DNS name. Keep any other allowed
+names in the comma-separated list. Use a separate host from the app.
+Include a nonstandard HTTPS port in the URL only. Do not add a path, query,
+fragment, or credentials.
+
+Keep the Compose port on loopback. Restrict proxy access to trusted clients,
+for example through a VPN. On the same host, proxy the entire site to
+`http://127.0.0.1:6453`. Preserve the browser's Host header, including any
+nonstandard port, and its Origin header. Recreate the app container with
+`docker compose up -d --force-recreate app`.
+
+Only accounts with admin rights see the shortcut. It opens the panel in a
+new tab. The panel still requires a separate sign-in. The app does not check
+network access to the proxy. Leave the URL empty if you use only an SSH tunnel.
+For local development, you can set `MILABOARD_ADMIN_URL=http://127.0.0.1:4001`.
 
 ## Open it
 

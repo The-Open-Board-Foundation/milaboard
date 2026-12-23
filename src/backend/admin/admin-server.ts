@@ -65,6 +65,24 @@ const allowedHostnames = () => new Set([
   ...(Bun.env.MILABOARD_ADMIN_ALLOWED_HOSTS || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean)
 ]);
 
+function configuredPanelUrl() {
+  const value = Bun.env.MILABOARD_ADMIN_URL?.trim();
+  if (!value || !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value)) return null;
+  const url = URL.parse(value);
+  if (!url || !allowedHostnames().has(url.hostname) || url.origin === URL.parse(config.publicOrigin)?.origin) return null;
+  if (loopback.has(url.hostname)) return config.isProduction ? null : url;
+  if (url.protocol !== 'https:' || isIpLiteral(url.hostname) || !url.hostname.includes('.')) return null;
+  return url;
+}
+
+const panelUrl = configuredPanelUrl();
+
+// The private proxy preserves Host. Never infer the external origin from forwarded headers.
+const panelOrigin = (url: URL) => panelUrl?.host === url.host ? panelUrl : url;
+
+export const adminPanelLink = (userId: string) =>
+  panelUrl && accountMayAdminister(userId) ? panelUrl.href : null;
+
 const activeSession = (request: Request): PanelSession | null => {
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
   const session = token ? sessions.get(token) : undefined;
@@ -794,7 +812,7 @@ async function signInAdmin(request: Request, url: URL, ip: string, passwordDiges
   sessions.set(token, { expires: Date.now() + SESSION_MS, ...signedIn });
   adminStore.audit({ actor: signedIn.actor, action: 'login', detail: ip });
   logger.info('Admin signed in', { account: Boolean(signedIn.userId) });
-  return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION_MS / 1000, url.protocol === 'https:') });
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION_MS / 1000, panelOrigin(url).protocol === 'https:') });
 }
 
 function signOutAdmin(request: Request, url: URL) {
@@ -805,7 +823,7 @@ function signOutAdmin(request: Request, url: URL) {
     adminStore.audit({ actor: session.actor, action: 'logout' });
     logger.info('Admin signed out');
   }
-  return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, url.protocol === 'https:') });
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, panelOrigin(url).protocol === 'https:') });
 }
 
 async function verifyAdminCredentials(email: string, password: string, passwordDigest: ReturnType<typeof digest> | null) {
@@ -828,7 +846,7 @@ function validateAdminRequest(request: Request, url: URL, hosts: ReturnType<type
     logger.warn('Admin request host rejected');
     return json({ error: 'Host is not allowed.' }, 403);
   }
-  if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.get('origin') !== url.origin) {
+  if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.get('origin') !== panelOrigin(url).origin) {
     logger.warn('Admin request origin rejected');
     return json({ error: 'Origin is not allowed.' }, 403);
   }

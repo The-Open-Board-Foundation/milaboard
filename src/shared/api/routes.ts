@@ -56,6 +56,7 @@ export const authAppleStartPath = '/api/auth/apple/start';
 export const authModePath = (mode: string) => `/api/auth/${mode}`;
 export const accountPath = '/api/account';
 export const accountProfilePath = '/api/account/profile';
+export const accountAdminPanelPath = '/api/account/admin-panel';
 export const accountPasswordPath = '/api/account/password';
 export const accountSettingsPath = '/api/account/settings';
 export const accountProfilePhotoPath = '/api/account/profile-photo';

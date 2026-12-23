@@ -2,7 +2,7 @@ import { buildInfo } from './build-info';
 import { federationInboxPath, handleFederationInbox } from './routes/federation-inbox.routes';
 import { getFederationConfig } from './auth/federation-config';
 import { handleFederationIdpRoutes } from './routes/federation-idp.routes';
-import { githubWebhookPath, healthPath } from '../shared/api/routes';
+import { accountAdminPanelPath, githubWebhookPath, healthPath } from '../shared/api/routes';
 import { handleGitHubWebhook } from './integrations/github-webhook.service';
 import { handleIntegrationsRoutes } from './routes/integrations.routes';
 import { resolveGitUrlForUser } from './integrations/integration.service';
@@ -36,7 +36,7 @@ import {
 import { buildAuthPayload } from './auth/auth-payload';
 import { deleteAccountData, insertAccount } from './auth/account.service';
 import { adminStore } from './admin/admin-instance';
-import { startAdminServer } from './admin/admin-server';
+import { adminPanelLink, startAdminServer } from './admin/admin-server';
 import { startBackupScheduler } from './backup/backup.service';
 import { finalizeRestore } from './backup/restore.service';
 import { isMaintenance } from './backup/maintenance';
@@ -1499,6 +1499,12 @@ function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknow
   }
 
   if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') return upgradeBoardSubscription(request, url, server);
+
+  if (url.pathname === accountAdminPanelPath && request.method === 'GET') {
+    const user = getSessionUser(request);
+    if (!user) return json({ error: 'Unauthorized' }, 401);
+    return json({ url: adminServer ? adminPanelLink(user.user_id) : null });
+  }
 
   // ── Health ──────────────────────────────────────────────────────────────
   if (url.pathname === healthPath) return getHealthResponse();
