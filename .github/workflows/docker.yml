@@ -9,6 +9,11 @@ on:
         description: Approve this staged digest for production (sha256 followed by a colon and 64 hex digits)
         required: true
         type: string
+      staging_verified:
+        description: I confirmed that staging runs this digest, is healthy, and passed my tests
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -64,17 +69,16 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-  deploy:
+  update-tag:
     needs: publish
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
-      vars.MILABOARD_DEPLOY_ENABLED == 'true' &&
       ((github.event_name == 'push' && needs.publish.result == 'success') ||
-       github.event_name == 'workflow_dispatch')
-    runs-on: ${{ vars.MILABOARD_DEPLOY_RUNNER || 'ubuntu-latest' }}
+       (github.event_name == 'workflow_dispatch' && inputs.staging_verified))
+    runs-on: ubuntu-latest
     environment: ${{ github.event_name == 'push' && 'staging' || 'production' }}
     concurrency:
-      group: milaboard-deploy
+      group: milaboard-release-tags
       cancel-in-progress: false
     permissions:
       contents: read
@@ -88,43 +92,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Verify the approved image and current main commit
+      - name: Verify the image and main commit, then update the registry tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            staged=$(docker buildx imagetools inspect "$image:staging" --format '{{.Manifest.Digest}}')
-            [[ "$staged" == "$DIGEST" ]] || { echo "The staging digest has changed."; exit 1; }
-          fi
           docker pull "$image@$DIGEST"
           revision=$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image@$DIGEST")
           [[ "$revision" == "$GITHUB_SHA" ]] || { echo "The image is for another commit."; exit 1; }
+          tag=staging
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            staged=$(docker buildx imagetools inspect "$image:staging" --format '{{.Manifest.Digest}}')
+            [[ "$staged" == "$DIGEST" ]] || { echo "The staging digest has changed."; exit 1; }
+            tag=latest
+          fi
           head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           [[ "$head" == "$GITHUB_SHA" ]] || { echo "Main has changed."; exit 1; }
-      - name: Deploy and wait for remote health
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
-        run: |
-          umask 077
-          dir=$(mktemp -d)
-          trap 'rm -rf "$dir"' EXIT
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$dir/key"
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$dir/known_hosts"
-          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o "UserKnownHostsFile=$dir/known_hosts" -o ConnectTimeout=15 \
-            -i "$dir/key" -p "$DEPLOY_PORT" -l "$DEPLOY_USER" -- "$DEPLOY_HOST" "deploy $DIGEST"
-      - name: Tag the healthy deployment
-        run: |
-          tag=staging
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then tag=latest; fi
-          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$tag" "$IMAGE@$DIGEST"
-          actual=$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')
+          docker buildx imagetools create --prefer-index=false --tag "$image:$tag" "$image@$DIGEST"
+          actual=$(docker buildx imagetools inspect "$image:$tag" --format '{{.Manifest.Digest}}')
           [[ "$actual" == "$DIGEST" ]]
-          printf 'Deployed `%s:%s` at `%s`\n' "$IMAGE" "$tag" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published `%s:%s` at `%s`. Check the running digest and health on the host.\n' "$image" "$tag" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
