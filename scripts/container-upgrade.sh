@@ -78,6 +78,29 @@ if [[ -n "$image" ]]; then
   [[ -n "$current" && "$current" != *$'\n'* ]]
   mount=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$current")
   [[ "$mount" == "$PWD/data" ]]
+  backup_mount=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/backups"}}{{.Source}}{{end}}{{end}}' "$current")
+  [[ "$backup_mount" == "$PWD/backups" ]]
+  # The backup and migration scripts use fixed paths. Check the running
+  # container and the next Compose environment before stopping the app.
+  check_storage_paths() {
+    python3 -c '
+import json, sys
+env = json.load(sys.stdin)
+if isinstance(env, list):
+    env = dict(item.split("=", 1) for item in env if "=" in item)
+else:
+    env = env["services"]["app"].get("environment", {})
+for key, path in {
+    "MILABOARD_DATABASE_PATH": "/data/milaboard.sqlite",
+    "MILABOARD_FILE_STORAGE_PATH": "/data/files",
+    "MILABOARD_BACKUP_DIR": "/backups",
+}.items():
+    if env.get(key, path) != path:
+        sys.exit(f"Deployment requires {key}={path}.")
+'
+  }
+  docker inspect -f '{{json .Config.Env}}' "$current" | check_storage_paths
+  docker compose config --format json | check_storage_paths
   override=compose.override.yaml
   project_dir=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$current")
   [[ "$project_dir" == "$PWD" ]]

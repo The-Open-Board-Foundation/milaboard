@@ -18,6 +18,10 @@ Docker access can give full host control. Use UID 1000 for access to private
 data and backups. If GHCR is private, sign in on each host with read access.
 
 Follow the container guide for `.env`, network settings and folder permissions.
+Use the container settings in that guide. The development `.env.example`
+sets different storage paths. Leave `MILABOARD_DATABASE_PATH`,
+`MILABOARD_FILE_STORAGE_PATH` and `MILABOARD_BACKUP_DIR` unset to use
+`/data/milaboard.sqlite`, `/data/files` and `/backups`, respectively.
 Keep Docker and Compose control variables out of `.env`. Use the default local
 Docker socket. Use a unique project directory name. Do not use custom Compose
 files, external project flags or other deployment tools for this installation.
