@@ -281,6 +281,7 @@ function renderFullItem({
       <ItemRenderBoundary resetType={item.type} resetKey={item.data}>
         <ItemToolRender tool={tool} item={item} renderProps={{
           isSelected: isPreview ? false : isSelected,
+          isMixedSelected: isPreview ? false : isMixedSelected,
           isEditing: isPreview ? false : isEditing,
           allowSelectedNoteClick,
           columnDropCard,
@@ -349,7 +350,7 @@ function renderFullItem({
     const canSelectFromKeyboard = Boolean(onSelectOverviewItem && !isEditing && !isDrawingActive);
     const getPositionedItemProps = () => ({
       inert: isPreview || measurementOnly || undefined,
-      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} ${isMixedSelected ? 'mila-card-selected' : ''} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
+      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} ${isMixedSelected && !isBoardReferenceType(item.type) ? 'mila-card-selected' : ''} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
       style: getPositionedItemStyle(),
       'data-card-surface': getCardSurface(item, attachments),
       'data-card-placement': 'canvas',
