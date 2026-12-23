@@ -116,10 +116,17 @@ Disable the schedule during manual maintenance.
 
 2. Confirm the app is healthy. Compare the full `sha256:…` value after `@`
    with the staging job summary. Verify the staging site and its data.
-3. Run **Release Milaboard** manually on main. Enter that digest and select
-   `staging_verified`. Complete any production review. If main or staging
-   changed, verify the new staging release before trying again.
-4. After the production poll, repeat the checks in the production directory.
+3. Open **Release Milaboard** in GitHub Actions. Select **Run workflow**,
+   choose main, select the staging confirmation box (`staging_verified`),
+   and start the run. The workflow reads the staging digest automatically.
+4. If production requires approval, check the digest and commit in the
+   `resolve-staging` summary. Approve only if they match the release you
+   tested. Without a reviewer rule, promotion starts automatically after
+   these workflow checks pass.
+5. The workflow checks main, the image revision and the staging digest again
+   before it updates `:latest` without a rebuild. If main or staging changes,
+   verify the new release and start a new run.
+6. After the production poll, repeat the checks in the production directory.
    Confirm that the running digest matches the approved value.
 
 ## Hosts that manage the app lifecycle
