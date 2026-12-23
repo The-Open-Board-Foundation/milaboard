@@ -8,3 +8,17 @@ updates:
       github-actions:
         patterns: ["*"]
         update-types: [minor, patch]
+  - package-ecosystem: bun
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      bun-dependencies:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    # Update these packages and their version-specific patches together.
+    ignore:
+      - dependency-name: ntcjs
+        update-types: [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: pdfmake
+        update-types: [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
