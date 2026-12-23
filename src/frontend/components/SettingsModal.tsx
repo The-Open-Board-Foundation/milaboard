@@ -9,6 +9,7 @@ import { ICON_SIZE, uiPx } from '../lib/uiScale';
 import { accountAppleLinkStartPath, accountApplePath, accountGoogleLinkStartPath, accountGooglePath, accountPasswordPath, authVerifyPasswordPath, configPath } from '../../shared/api/routes';
 import { Button, NavList, NavListItem, Select } from '@the-open-board-foundation/milaboard-design/react';
 
+import AboutTab from '../features/settings/AboutTab';
 import AccountTab from '../features/settings/AccountTab';
 import AppearanceTab from '../features/settings/AppearanceTab';
 import DeleteAccountTab from '../features/settings/DeleteAccountTab';
@@ -123,7 +124,8 @@ const NAV_ITEMS = [
   { id: 'localization', label: 'Localization' },
   { id: 'toolbar', label: 'Toolbar options' },
   { id: 'privacy', label: 'Privacy' },
-  { id: 'integrations', label: 'Integrations' }
+  { id: 'integrations', label: 'Integrations' },
+  { id: 'about', label: 'About' }
 ];
 
 export default function SettingsModal({
@@ -563,6 +565,7 @@ export default function SettingsModal({
                 {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameError={nameError} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}
                 {activeTab === 'delete' && <DeleteAccountTab deleteEmail={deleteEmail} displayEmail={displayEmail} setDeleteEmail={setDeleteEmail} setDeleteError={setDeleteError} deleteAccount={deleteAccount} cancelDeleteAccount={cancelDeleteAccount} deletePassword={deletePassword} setDeletePassword={setDeletePassword} deleteError={deleteError} isDeletingAccount={isDeletingAccount} />}
                 {activeTab === 'integrations' && <IntegrationsTab callbackResult={githubResult} />}
+                {activeTab === 'about' && <AboutTab />}
                 {activeTab === 'emails' && <EmailsTab key={notificationAccountKey} notifications={userSettings?.notifications} onSaveUserSettings={onSaveUserSettings} />}
                 {activeTab === 'appearance' && <AppearanceTab themeMode={themeMode} appearance={appearance} updateUserSetting={updateUserSetting} onChangeThemeMode={onChangeThemeMode} />}
                 {activeTab === 'preferences' && <PreferencesTab preferences={preferences} canvasSettings={canvasSettings} updateUserSetting={updateUserSetting} updateCanvasSetting={updateCanvasSetting} />}

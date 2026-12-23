@@ -1,3 +1,4 @@
+import { buildInfo, checkLatestRelease } from '../build-info';
 import { getFederationConfig } from '../auth/federation-config';
 import { integrationsStore } from '../integrations/integrations-instance';
 import { createLogger, formatError } from '../utils/logger';
@@ -149,6 +150,7 @@ function getOverview({ actor }: AdminApiContext) {
     envRegistrationDefault: config.allowRegistration ? 'open' : 'closed',
     publicOrigin: config.publicOrigin,
     signedInAs: actor,
+    buildInfo,
     users: listUsers(),
     codes: adminStore.listCodes()
   });
@@ -690,6 +692,7 @@ function handleAdminIntegrationSettings(route: string, context: AdminApiContext)
 function handleAdminSettings(route: string, context: AdminApiContext, url: URL) {
   switch (route) {
     case 'GET /api/overview': return getOverview(context);
+    case 'POST /api/releases/check': return checkLatestRelease().then(message => json({ message }));
     case 'GET /api/audit': return getAuditEntries(url);
     case 'GET /api/reports': return json({ reports: listActivePublicLinkReports() });
     case 'GET /api/backups': return getBackupStatus();

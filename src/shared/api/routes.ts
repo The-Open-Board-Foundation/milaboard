@@ -5,6 +5,7 @@ const enc = (value: unknown) => encodeURIComponent(String(value));
 
 // Fixed paths
 export const configPath = '/api/config';
+export const healthPath = '/api/health';
 export const attachmentsConfigPath = '/api/attachments/config';
 export const linkPreviewPath = '/api/link-preview';
 export const integrationsPath = '/api/integrations';

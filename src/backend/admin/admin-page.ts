@@ -75,6 +75,7 @@ label.choice input { margin-top:3px; }
       <a href="#/integrations" data-tab="integrations">Integrations <span class="count" id="nav-github"></span></a>
       <a href="#/reports" data-tab="reports">Public reports</a>
       <a href="#/audit" data-tab="audit">Audit log</a>
+      <a href="#/about" data-tab="about">About</a>
     </nav>
     <div>
     <div data-pane="registration" class="hidden">
@@ -350,6 +351,19 @@ label.choice input { margin-top:3px; }
       </section>
     </div>
 
+    <div data-pane="about" class="hidden">
+    <section>
+      <h2>About Milaboard</h2>
+      <p>Version: <strong id="version"></strong></p>
+      <p>Build number: <span id="build-number"></span></p>
+      <p>Commit: <code id="commit" style="overflow-wrap:anywhere"></code></p>
+      <p>Build date (UTC): <span id="build-date"></span></p>
+      <p class="muted">This check asks GitHub for the latest stable release. It does not send build or account details.</p>
+      <button id="check-release" type="button">Check for updates</button>
+      <p id="release-result" role="status"></p>
+    </section>
+    </div>
+
     <div data-pane="audit" class="hidden">
     <section>
       <h2>Audit log</h2>
@@ -458,7 +472,7 @@ label.choice input { margin-top:3px; }
     });
   }
 
-  var TABS = ['users', 'registration', 'backups', 'integrations', 'reports', 'audit'];
+  var TABS = ['users', 'registration', 'backups', 'integrations', 'reports', 'audit', 'about'];
 
   function route() {
     var parts = (location.hash || '').replace(/^#\/?/, '').split('/');
@@ -879,6 +893,10 @@ label.choice input { margin-top:3px; }
       state = data;
       showApp();
       $('who').textContent = 'Signed in as ' + data.signedInAs;
+      $('version').textContent = data.buildInfo.version || 'Unversioned';
+      $('build-number').textContent = data.buildInfo.buildNumber || 'Unavailable';
+      $('commit').textContent = data.buildInfo.commit || 'Unavailable';
+      $('build-date').textContent = data.buildInfo.buildDate || 'Unavailable';
       renderModes(); renderCodes(); renderUsers();
       var r = route();
       if (r.pane === 'user') loadUser(r.userId);
@@ -996,6 +1014,15 @@ label.choice input { margin-top:3px; }
   window.addEventListener('hashchange', showTab);
   showTab();
   $('reports-refresh').addEventListener('click', loadReports);
+  $('check-release').addEventListener('click', function () {
+    var result = $('release-result');
+    $('check-release').disabled = true;
+    result.textContent = 'Checking GitHub…';
+    call('POST', '/api/releases/check')
+      .then(function (data) { result.textContent = data.message; })
+      .catch(function (error) { result.textContent = error.message; })
+      .finally(function () { $('check-release').disabled = false; });
+  });
   $('audit-more').addEventListener('click', function () { loadAudit(true).catch(function (error) { toast(error.message); }); });
   $('logout').addEventListener('click', function () { call('POST', '/api/logout').then(showLogin); });
 

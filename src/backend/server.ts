@@ -1,7 +1,8 @@
+import { buildInfo } from './build-info';
 import { federationInboxPath, handleFederationInbox } from './routes/federation-inbox.routes';
 import { getFederationConfig } from './auth/federation-config';
 import { handleFederationIdpRoutes } from './routes/federation-idp.routes';
-import { githubWebhookPath } from '../shared/api/routes';
+import { githubWebhookPath, healthPath } from '../shared/api/routes';
 import { handleGitHubWebhook } from './integrations/github-webhook.service';
 import { handleIntegrationsRoutes } from './routes/integrations.routes';
 import { resolveGitUrlForUser } from './integrations/integration.service';
@@ -383,6 +384,7 @@ function getHealthResponse() {
   return json({
     ok: true,
     app: 'milaboard',
+    ...buildInfo,
     mode: isProduction ? 'production' : 'development'
   });
 }
@@ -1492,14 +1494,14 @@ function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknow
   }
 
   // During a restore the server refuses normal requests. The health check still answers.
-  if (isMaintenance() && url.pathname !== '/api/health') {
+  if (isMaintenance() && url.pathname !== healthPath) {
     return json({ error: 'The server is restoring a backup. Try again in a minute.' }, 503, { 'Retry-After': '30' });
   }
 
   if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') return upgradeBoardSubscription(request, url, server);
 
   // ── Health ──────────────────────────────────────────────────────────────
-  if (url.pathname === '/api/health') return getHealthResponse();
+  if (url.pathname === healthPath) return getHealthResponse();
   if (url.pathname === '/embed' || url.pathname.startsWith('/embed/')) return handlePublicEmbedRoute(request, url);
 
   return handleRequestRoutes(request, url, server);
