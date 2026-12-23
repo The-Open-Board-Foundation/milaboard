@@ -10,3 +10,5 @@ dist/
 /backups/
 /data.restore.*
 /.milaboard-maintenance.lock/
+
+/compose.override.yaml

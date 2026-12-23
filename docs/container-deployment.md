@@ -1,5 +1,7 @@
 # Container deployment
 
+For automatic staging and manual production releases, see [Deploy a release by digest](compose-releases.md).
+
 This guide covers Docker Compose. The image uses `oven/bun:1` and runs
 `bun src/backend/server.ts` as the unprivileged `bun` user (UID 1000). One
 process serves the API and the built frontend on port 4000 inside the container.

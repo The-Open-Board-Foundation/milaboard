@@ -3,7 +3,10 @@ set -euo pipefail
 APP_PORT=4000
 umask 077
 
-if [ "$#" -ne 0 ]; then
+image=''
+if [[ $# == 2 && $1 == --deploy && $2 =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  image="ghcr.io/the-open-board-foundation/milaboard@$2"
+elif [ "$#" -ne 0 ]; then
   printf 'Usage: scripts/container-upgrade.sh\n' >&2
   exit 2
 fi
@@ -61,13 +64,69 @@ owner_nonce="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 printf '%s\n' "$owner_nonce" > "$lock/owner"
 chmod 600 "$lock/owner"
 
-docker compose build app
+release_override() {
+  printf '# Managed by scripts/container-deploy.sh\nservices:\n  app:\n    build: !reset null\n    image: %s\n' "$1"
+}
+
+run_options=()
+up_options=()
+if [[ -n "$image" ]]; then
+  # Only manage a standard installation with an existing app and data.
+  export COMPOSE_FILE=compose.yaml
+  [[ -f .env && -f data/milaboard.sqlite && -d data/files && -d backups ]]
+  current=$(docker compose ps -q app)
+  [[ -n "$current" && "$current" != *$'\n'* ]]
+  mount=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$current")
+  [[ "$mount" == "$PWD/data" ]]
+  override=compose.override.yaml
+  project_dir=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$current")
+  [[ "$project_dir" == "$PWD" ]]
+  files=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$current")
+  [[ "$files" == "$PWD/compose.yaml" || "$files" == "$PWD/compose.yaml,$PWD/$override" ]]
+  if [[ -L "$override" || ( -e "$override" && ! -f "$override" ) ]] ||
+     [[ -e compose.override.yml || -e docker-compose.override.yml || -e docker-compose.override.yaml ]]; then
+    printf 'Check existing Compose overrides before deployment.\n' >&2
+    exit 1
+  fi
+  previous=''
+  if [[ -f "$override" ]]; then
+    previous=$(docker compose -f compose.yaml -f "$override" config --images)
+    if ! [[ "$previous" =~ ^ghcr\.io/the-open-board-foundation/milaboard@sha256:[0-9a-f]{64}$ ]] ||
+       ! release_override "$previous" | cmp -s - "$override"; then
+      printf 'Refusing to replace a custom Compose override.\n' >&2
+      exit 1
+    fi
+  fi
+  resolved=$(release_override "$image" | docker compose -f compose.yaml -f - config --images)
+  [[ "$resolved" == "$image" ]]
+  docker pull "$image"
+  docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep -Fx -- "$image"
+  image_id=$(docker image inspect -f '{{.Id}}' "$image")
+  run_options=(-T --pull never)
+  up_options=(--no-build --pull never --wait --wait-timeout 120)
+else
+  docker compose build app
+fi
 migration_started=1
 docker compose stop app
 MILABOARD_MAINTENANCE_OWNER="$owner_nonce" scripts/container-backup.sh --locked
-docker compose run --rm --no-deps app bun scripts/upgrade-db.ts /data/milaboard.sqlite
-docker compose run --rm --no-deps app bun scripts/upgrade-db.ts --apply /data/milaboard.sqlite
-docker compose up -d --force-recreate app
+if [[ -n "$image" ]]; then
+  # Persist the new pin before any schema change. Never revert it on failure.
+  release_override "$image" > "$lock/candidate.yaml"
+  if [[ -n "$previous" ]]; then
+    [[ -f "$override" && ! -L "$override" ]]
+    release_override "$previous" | cmp -s - "$override"
+    mv -T "$lock/candidate.yaml" "$override"
+  else
+    ln -T "$lock/candidate.yaml" "$override"
+    unlink "$lock/candidate.yaml"
+  fi
+  export COMPOSE_FILE=compose.yaml:compose.override.yaml
+  [[ $(docker compose config --images) == "$image" ]]
+fi
+docker compose run --rm --no-deps "${run_options[@]}" app bun scripts/upgrade-db.ts /data/milaboard.sqlite
+docker compose run --rm --no-deps "${run_options[@]}" app bun scripts/upgrade-db.ts --apply /data/milaboard.sqlite
+docker compose up -d --force-recreate "${up_options[@]}" app
 
 healthy=0
 for _ in $(seq 1 30); do
@@ -80,6 +139,12 @@ done
 if [ "$healthy" -ne 1 ]; then
   printf 'The upgraded app did not become healthy. It will be stopped and the maintenance lock kept.\n' >&2
   exit 1
+fi
+
+if [[ -n "$image" ]]; then
+  current=$(docker compose ps -q app)
+  actual=$(docker inspect -f '{{.Config.Image}} {{.Image}} {{.State.Running}} {{.State.Health.Status}}' "$current")
+  [[ "$actual" == "$image $image_id true healthy" ]]
 fi
 
 trap '' INT TERM HUP
