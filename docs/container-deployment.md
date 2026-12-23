@@ -245,8 +245,9 @@ that supports the schema of the archive. Then run the upgrades in
 
 ## Upgrades
 
-See [upgrading.md](upgrading.md). It lists the order of the schema scripts and
-the Docker wrappers. After an upgrade, run `docker compose up -d --build`.
+For a pinned release, follow the [pull release guide](compose-releases.md).
+For a local build, see [upgrading.md](upgrading.md). Both scripts restart
+the app and check its health after migration.
 
 ## Operator password reset
 

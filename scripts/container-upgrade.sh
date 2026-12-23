@@ -170,6 +170,10 @@ for key, path in {
   run_options=(-T --pull never)
   up_options=(--no-build --pull never --wait --wait-timeout 120)
 else
+  if [[ -e .milaboard-channel || -L .milaboard-channel ]]; then
+    printf 'This project uses a release channel. Run scripts/container-deploy.sh instead.\n' >&2
+    exit 2
+  fi
   docker compose build app
 fi
 migration_started=1

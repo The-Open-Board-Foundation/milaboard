@@ -4,6 +4,11 @@ This build uses database schema 35, board-operation protocol 47 and search
 projection 16. The server does not upgrade a database at startup. Upgrades
 are supported from schema 7 through schema 35.
 
+For a project with `.milaboard-channel`, follow the
+[pull release guide](compose-releases.md). Run `scripts/container-deploy.sh`
+with the app running. The helper stops the app and makes a backup when the
+digest changes. The manual steps below apply to local builds.
+
 ## Before you start
 
 1. Stop every process that uses the database.
