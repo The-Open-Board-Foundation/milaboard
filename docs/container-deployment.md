@@ -55,9 +55,10 @@ WebSocket traffic.
 
 ### Admin port
 
-Admin accounts can open `/admin` on the app by default. Set
-`MILABOARD_ADMIN_EMBEDDED=false` to allow only the separate listener.
-A separate `MILABOARD_ADMIN_URL` also disables the app route.
+Only the separate listener is enabled by default. To allow admin accounts to
+open `/admin` on the app, set `MILABOARD_ADMIN_EMBEDDED=true` in `.env` and
+recreate the app container. Leave `MILABOARD_ADMIN_URL` empty. A separate
+panel address takes precedence and disables the app route.
 Compose publishes the separate port on the host:
 
 | Setting | Default | Meaning |

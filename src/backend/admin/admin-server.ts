@@ -81,7 +81,7 @@ function configuredPanelUrl() {
 const panelUrl = configuredPanelUrl();
 // An invalid private URL must never expose the panel on the app origin.
 const embedded = !Bun.env.MILABOARD_ADMIN_URL?.trim()
-  && (Bun.env.MILABOARD_ADMIN_EMBEDDED ?? 'true').trim() === 'true';
+  && Bun.env.MILABOARD_ADMIN_EMBEDDED?.trim() === 'true';
 
 // The private proxy preserves Host. Never infer the external origin from forwarded headers.
 const panelOrigin = (url: URL) => panelUrl?.host === url.host ? panelUrl : url;
@@ -800,7 +800,12 @@ export function serveAppAdmin(request: Request, url: URL, origin: string, ip: st
   const source = request.headers.get('origin');
   if ((source !== null || request.method !== 'GET') && source !== origin) return fail('Origin is not allowed.', 403);
   const user = getSessionUser(request);
-  if (!user) return fail('Sign in required.', 401);
+  if (!user) {
+    if (request.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
+      return new Response(null, { status: 303, headers: { Location: '/login', 'Cache-Control': 'no-store' } });
+    }
+    return json({ error: 'Sign in required.', code: 'app_session_required' }, 401);
+  }
   if (!accountMayAdminister(user.user_id)) return fail('Forbidden.', 403);
   const panel = { origin: new URL(origin), app: { userId: user.user_id, hash: getSessionHash(request) } };
   const route = new URL(url);

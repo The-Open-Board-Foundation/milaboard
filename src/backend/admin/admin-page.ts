@@ -393,6 +393,14 @@ label.choice input { margin-top:3px; }
     toast.t = setTimeout(function () { el.classList.remove('show'); }, 3500);
   }
 
+  function redirectToAppLogin(response, data) {
+    if ('${prefix}' && response.status === 401 && data.code === 'app_session_required') {
+      location.replace('/login');
+      return true;
+    }
+    return false;
+  }
+
   function call(method, path, body) {
     return fetch('${prefix}' + path, {
       method: method,
@@ -400,6 +408,7 @@ label.choice input { margin-top:3px; }
       body: body === undefined ? undefined : JSON.stringify(body)
     }).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (data) {
+        if (redirectToAppLogin(response, data)) throw new Error('Sign in required.');
         if (response.status === 401 && path !== '/api/login') { showLogin(); throw new Error('Sign in required.'); }
         if (!response.ok) throw new Error(data.error || 'Request failed.');
         return data;
@@ -621,8 +630,14 @@ label.choice input { margin-top:3px; }
       var poll = setInterval(function () {
         tries++;
         fetch('${prefix}/api/backups', { cache: 'no-store' }).then(function (response) {
-          // After the restart the old panel session is gone, so a normal answer is 401.
-          if ((seenDown || tries > 6) && (response.status === 401 || response.ok)) { clearInterval(poll); location.reload(); }
+          if (!seenDown && tries <= 6) return;
+          if (response.status === 401) {
+            return response.json().then(function (data) {
+              clearInterval(poll);
+              if (!redirectToAppLogin(response, data)) location.reload();
+            });
+          }
+          if (response.ok) { clearInterval(poll); location.reload(); }
         }).catch(function () { seenDown = true; });
         if (tries > 90) { clearInterval(poll); $('restoring-text').textContent = 'The server did not come back in 3 minutes. Check it on the server: docker compose ps and docker compose logs app.'; }
       }, 2000);

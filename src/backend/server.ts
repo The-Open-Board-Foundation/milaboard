@@ -1483,11 +1483,15 @@ const backendServer = startListener('backend', () => Bun.serve({
   }
 }));
 
-function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknown>) {
+function isBoardSubscription(request: Request, url: URL) {
+  return url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket';
+}
+
+function rejectHttpRequest(request: Request, url: URL) {
   const rejection = requestRejectionReason(request, url);
   if (rejection) {
     httpLog.warn('Request host or origin rejected', { reason: rejection });
-    if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
+    if (isBoardSubscription(request, url)) {
       realtimeLog.warn('WebSocket upgrade rejected', { reason: rejection });
     }
     return json({ error: 'Origin is not allowed.' }, 403);
@@ -1497,9 +1501,10 @@ function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknow
   if (isMaintenance() && url.pathname !== healthPath) {
     return json({ error: 'The server is restoring a backup. Try again in a minute.' }, 503, { 'Retry-After': '30' });
   }
+  return null;
+}
 
-  if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') return upgradeBoardSubscription(request, url, server);
-
+function handleAdminRoutes(request: Request, url: URL, server: Bun.Server<unknown>) {
   if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
     if (!adminServer) return json({ error: 'Not found.' }, 404);
     return serveAppAdmin(request, url, configuredOrigin || url.origin, clientIp(request, server));
@@ -1510,6 +1515,16 @@ function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknow
     if (!user) return json({ error: 'Unauthorized' }, 401);
     return json({ url: adminServer ? adminPanelLink(user.user_id) : null });
   }
+  return null;
+}
+
+function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknown>) {
+  const rejection = rejectHttpRequest(request, url);
+  if (rejection) return rejection;
+  if (isBoardSubscription(request, url)) return upgradeBoardSubscription(request, url, server);
+
+  const adminResponse = handleAdminRoutes(request, url, server);
+  if (adminResponse) return adminResponse;
 
   // ── Health ──────────────────────────────────────────────────────────────
   if (url.pathname === healthPath) return getHealthResponse();

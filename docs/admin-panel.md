@@ -1,7 +1,8 @@
 # Admin panel
 
-The admin panel is for the person who runs the server. Admin accounts can open
-it at `/admin` on the app. A separate port supports private access and recovery.
+The admin panel is for the person who runs the server. By default, it uses
+a separate port for private access and recovery. You can also enable `/admin`
+on the app origin.
 
 ## What it does
 
@@ -164,13 +165,24 @@ at once, but a panel that did not start needs a restart.
 | `MILABOARD_ADMIN_HOST` | `127.0.0.1` | Address the process binds to. Compose sets `0.0.0.0` inside the container. |
 | `MILABOARD_ADMIN_HTTP_PORT` | `6453` | Host port that Compose publishes. |
 | `MILABOARD_ADMIN_BIND_ADDRESS` | `127.0.0.1` | Host address that Compose publishes on. |
-| `MILABOARD_ADMIN_EMBEDDED` | `true` | Set to `false` to disable the app route and its API. |
+| `MILABOARD_ADMIN_EMBEDDED` | `false` | Set to `true` to enable the app route and its API. |
 | `MILABOARD_ADMIN_URL` | none | Separate panel address. Any nonempty value disables the app route. |
 | `MILABOARD_ADMIN_ALLOWED_HOSTS` | none | Extra host names that the panel accepts, separated by commas. |
 
 ## Account menu shortcut
 
-By default, select **Admin panel** next to **Settings** to open `/admin` in a
+The shortcut and `/admin` are off by default, including after an upgrade.
+For access by SSH tunnel only, leave both settings below unset.
+
+To share the app origin, put these settings in `.env` and recreate the container
+with `docker compose up -d --force-recreate app`.
+
+```dotenv
+MILABOARD_ADMIN_EMBEDDED=true
+MILABOARD_ADMIN_URL=
+```
+
+Select **Admin panel** next to **Settings** to open `/admin` in a
 new tab. No extra DNS record, port or proxy rule is necessary. Sign in again
 with the same account email and local password. The operator password works
 only on the separate listener.
@@ -179,10 +191,9 @@ The server checks the app session and admin rights on each request. The panel
 cookie applies only to `/admin` and is bound to that app session. Panel sign-out
 keeps the app open. App sign-out also ends access to the panel.
 
-The panel shares the app origin by default. For access only through an SSH
-tunnel, set `MILABOARD_ADMIN_EMBEDDED=false` and leave `MILABOARD_ADMIN_URL`
-empty. This hides the shortcut and disables `/admin` and `/admin/api`.
-The separate listener stays available. Restart after a configuration change.
+After a restore, sign in to the app again. Then open the panel and sign in
+there. To disable the app route and its API, set `MILABOARD_ADMIN_EMBEDDED=false`.
+The separate listener stays available.
 
 ### Separate panel address
 
