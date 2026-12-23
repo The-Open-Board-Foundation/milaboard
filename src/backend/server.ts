@@ -1,7 +1,8 @@
+import { buildInfo } from './build-info';
 import { federationInboxPath, handleFederationInbox } from './routes/federation-inbox.routes';
 import { getFederationConfig } from './auth/federation-config';
 import { handleFederationIdpRoutes } from './routes/federation-idp.routes';
-import { githubWebhookPath } from '../shared/api/routes';
+import { accountAdminPanelPath, githubWebhookPath, healthPath } from '../shared/api/routes';
 import { handleGitHubWebhook } from './integrations/github-webhook.service';
 import { handleIntegrationsRoutes } from './routes/integrations.routes';
 import { resolveGitUrlForUser } from './integrations/integration.service';
@@ -35,7 +36,7 @@ import {
 import { buildAuthPayload } from './auth/auth-payload';
 import { deleteAccountData, insertAccount } from './auth/account.service';
 import { adminStore } from './admin/admin-instance';
-import { startAdminServer } from './admin/admin-server';
+import { adminPanelLink, serveAppAdmin, startAdminServer } from './admin/admin-server';
 import { startBackupScheduler } from './backup/backup.service';
 import { finalizeRestore } from './backup/restore.service';
 import { isMaintenance } from './backup/maintenance';
@@ -383,6 +384,7 @@ function getHealthResponse() {
   return json({
     ok: true,
     app: 'milaboard',
+    ...buildInfo,
     mode: isProduction ? 'production' : 'development'
   });
 }
@@ -1481,25 +1483,51 @@ const backendServer = startListener('backend', () => Bun.serve({
   }
 }));
 
-function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknown>) {
+function isBoardSubscription(request: Request, url: URL) {
+  return url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket';
+}
+
+function rejectHttpRequest(request: Request, url: URL) {
   const rejection = requestRejectionReason(request, url);
   if (rejection) {
     httpLog.warn('Request host or origin rejected', { reason: rejection });
-    if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
+    if (isBoardSubscription(request, url)) {
       realtimeLog.warn('WebSocket upgrade rejected', { reason: rejection });
     }
     return json({ error: 'Origin is not allowed.' }, 403);
   }
 
   // During a restore the server refuses normal requests. The health check still answers.
-  if (isMaintenance() && url.pathname !== '/api/health') {
+  if (isMaintenance() && url.pathname !== healthPath) {
     return json({ error: 'The server is restoring a backup. Try again in a minute.' }, 503, { 'Retry-After': '30' });
   }
+  return null;
+}
 
-  if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') return upgradeBoardSubscription(request, url, server);
+function handleAdminRoutes(request: Request, url: URL, server: Bun.Server<unknown>) {
+  if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+    if (!adminServer) return json({ error: 'Not found.' }, 404);
+    return serveAppAdmin(request, url, configuredOrigin || url.origin, clientIp(request, server));
+  }
+
+  if (url.pathname === accountAdminPanelPath && request.method === 'GET') {
+    const user = getSessionUser(request);
+    if (!user) return json({ error: 'Unauthorized' }, 401);
+    return json({ url: adminServer ? adminPanelLink(user.user_id) : null });
+  }
+  return null;
+}
+
+function handleHttpRequest(request: Request, url: URL, server: Bun.Server<unknown>) {
+  const rejection = rejectHttpRequest(request, url);
+  if (rejection) return rejection;
+  if (isBoardSubscription(request, url)) return upgradeBoardSubscription(request, url, server);
+
+  const adminResponse = handleAdminRoutes(request, url, server);
+  if (adminResponse) return adminResponse;
 
   // ── Health ──────────────────────────────────────────────────────────────
-  if (url.pathname === '/api/health') return getHealthResponse();
+  if (url.pathname === healthPath) return getHealthResponse();
   if (url.pathname === '/embed' || url.pathname.startsWith('/embed/')) return handlePublicEmbedRoute(request, url);
 
   return handleRequestRoutes(request, url, server);

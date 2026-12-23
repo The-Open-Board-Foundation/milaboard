@@ -5,6 +5,7 @@ const enc = (value: unknown) => encodeURIComponent(String(value));
 
 // Fixed paths
 export const configPath = '/api/config';
+export const healthPath = '/api/health';
 export const attachmentsConfigPath = '/api/attachments/config';
 export const linkPreviewPath = '/api/link-preview';
 export const integrationsPath = '/api/integrations';
@@ -55,6 +56,7 @@ export const authAppleStartPath = '/api/auth/apple/start';
 export const authModePath = (mode: string) => `/api/auth/${mode}`;
 export const accountPath = '/api/account';
 export const accountProfilePath = '/api/account/profile';
+export const accountAdminPanelPath = '/api/account/admin-panel';
 export const accountPasswordPath = '/api/account/password';
 export const accountSettingsPath = '/api/account/settings';
 export const accountProfilePhotoPath = '/api/account/profile-photo';

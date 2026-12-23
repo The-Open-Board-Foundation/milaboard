@@ -33,6 +33,14 @@ COPY --from=build --chown=bun:bun /app/scripts/reset-password.ts ./scripts/reset
 COPY --from=build --chown=bun:bun /app/scripts/upgrade-db.ts ./scripts/upgrade-db.ts
 COPY --from=build --chown=bun:bun /app/dist ./dist
 RUN mkdir -p /data/files && chown -R bun:bun /data
+ARG MILABOARD_VERSION
+ARG MILABOARD_BUILD_NUMBER
+ARG MILABOARD_COMMIT
+ARG MILABOARD_BUILD_DATE
+ENV MILABOARD_VERSION=$MILABOARD_VERSION \
+    MILABOARD_BUILD_NUMBER=$MILABOARD_BUILD_NUMBER \
+    MILABOARD_COMMIT=$MILABOARD_COMMIT \
+    MILABOARD_BUILD_DATE=$MILABOARD_BUILD_DATE
 USER bun
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

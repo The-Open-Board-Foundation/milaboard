@@ -1,6 +1,6 @@
 // The admin page is one self-contained document. It builds all dynamic content
 // with textContent, so values from the database are never parsed as HTML.
-export const ADMIN_PAGE = String.raw`<!doctype html>
+export const adminPage = (prefix: '' | '/admin') => String.raw`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -58,7 +58,7 @@ label.choice input { margin-top:3px; }
       <input id="login-password" class="grow" type="password" autocomplete="current-password" placeholder="Password" required>
       <button type="submit">Sign in</button>
     </form>
-    <p class="muted">Leave the email empty to use the operator password from the server settings.</p>
+    <p class="muted">${prefix ? 'Use the email and password of your current admin account.' : 'Leave the email empty to use the operator password from the server settings.'}</p>
   </section>
 
   <div id="app" class="hidden">
@@ -75,6 +75,7 @@ label.choice input { margin-top:3px; }
       <a href="#/integrations" data-tab="integrations">Integrations <span class="count" id="nav-github"></span></a>
       <a href="#/reports" data-tab="reports">Public reports</a>
       <a href="#/audit" data-tab="audit">Audit log</a>
+      <a href="#/about" data-tab="about">About</a>
     </nav>
     <div>
     <div data-pane="registration" class="hidden">
@@ -350,6 +351,19 @@ label.choice input { margin-top:3px; }
       </section>
     </div>
 
+    <div data-pane="about" class="hidden">
+    <section>
+      <h2>About Milaboard</h2>
+      <p>Version: <strong id="version"></strong></p>
+      <p>Build number: <span id="build-number"></span></p>
+      <p>Commit: <code id="commit" style="overflow-wrap:anywhere"></code></p>
+      <p>Build date (UTC): <span id="build-date"></span></p>
+      <p class="muted">This check asks GitHub for the latest stable release. It does not send build or account details.</p>
+      <button id="check-release" type="button">Check for updates</button>
+      <p id="release-result" role="status"></p>
+    </section>
+    </div>
+
     <div data-pane="audit" class="hidden">
     <section>
       <h2>Audit log</h2>
@@ -379,13 +393,22 @@ label.choice input { margin-top:3px; }
     toast.t = setTimeout(function () { el.classList.remove('show'); }, 3500);
   }
 
+  function redirectToAppLogin(response, data) {
+    if ('${prefix}' && response.status === 401 && data.code === 'app_session_required') {
+      location.replace('/login');
+      return true;
+    }
+    return false;
+  }
+
   function call(method, path, body) {
-    return fetch(path, {
+    return fetch('${prefix}' + path, {
       method: method,
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body)
     }).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (data) {
+        if (redirectToAppLogin(response, data)) throw new Error('Sign in required.');
         if (response.status === 401 && path !== '/api/login') { showLogin(); throw new Error('Sign in required.'); }
         if (!response.ok) throw new Error(data.error || 'Request failed.');
         return data;
@@ -458,7 +481,7 @@ label.choice input { margin-top:3px; }
     });
   }
 
-  var TABS = ['users', 'registration', 'backups', 'integrations', 'reports', 'audit'];
+  var TABS = ['users', 'registration', 'backups', 'integrations', 'reports', 'audit', 'about'];
 
   function route() {
     var parts = (location.hash || '').replace(/^#\/?/, '').split('/');
@@ -579,7 +602,7 @@ label.choice input { margin-top:3px; }
     b.archives.forEach(function (a) {
       archives.appendChild(el('tr', {}, [cell(date(a.modified)), cell(el('code', { text: a.name })), cell(bytes(a.sizeBytes)),
         cell(el('div', { 'class': 'row' }, [
-          el('a', { href: '/api/backups/' + encodeURIComponent(a.name) + '/download', text: 'Download' }),
+          el('a', { href: '${prefix}/api/backups/' + encodeURIComponent(a.name) + '/download', text: 'Download' }),
           b.restoreAvailable ? button('Restore', 'quiet', function () { restoreBackup(a); }) : null,
           button('Delete', 'danger', function () {
             if (confirm('Delete ' + a.name + '? This copy cannot be recovered.')) run(call('DELETE', '/api/backups/' + encodeURIComponent(a.name)), 'Copy deleted.').then(function () { return loadBackups(false); });
@@ -606,9 +629,15 @@ label.choice input { margin-top:3px; }
       var seenDown = false, tries = 0;
       var poll = setInterval(function () {
         tries++;
-        fetch('/api/backups', { cache: 'no-store' }).then(function (response) {
-          // After the restart the old panel session is gone, so a normal answer is 401.
-          if ((seenDown || tries > 6) && (response.status === 401 || response.ok)) { clearInterval(poll); location.reload(); }
+        fetch('${prefix}/api/backups', { cache: 'no-store' }).then(function (response) {
+          if (!seenDown && tries <= 6) return;
+          if (response.status === 401) {
+            return response.json().then(function (data) {
+              clearInterval(poll);
+              if (!redirectToAppLogin(response, data)) location.reload();
+            });
+          }
+          if (response.ok) { clearInterval(poll); location.reload(); }
         }).catch(function () { seenDown = true; });
         if (tries > 90) { clearInterval(poll); $('restoring-text').textContent = 'The server did not come back in 3 minutes. Check it on the server: docker compose ps and docker compose logs app.'; }
       }, 2000);
@@ -879,6 +908,10 @@ label.choice input { margin-top:3px; }
       state = data;
       showApp();
       $('who').textContent = 'Signed in as ' + data.signedInAs;
+      $('version').textContent = data.buildInfo.version || 'Unversioned';
+      $('build-number').textContent = data.buildInfo.buildNumber || 'Unavailable';
+      $('commit').textContent = data.buildInfo.commit || 'Unavailable';
+      $('build-date').textContent = data.buildInfo.buildDate || 'Unavailable';
       renderModes(); renderCodes(); renderUsers();
       var r = route();
       if (r.pane === 'user') loadUser(r.userId);
@@ -996,6 +1029,15 @@ label.choice input { margin-top:3px; }
   window.addEventListener('hashchange', showTab);
   showTab();
   $('reports-refresh').addEventListener('click', loadReports);
+  $('check-release').addEventListener('click', function () {
+    var result = $('release-result');
+    $('check-release').disabled = true;
+    result.textContent = 'Checking GitHub…';
+    call('POST', '/api/releases/check')
+      .then(function (data) { result.textContent = data.message; })
+      .catch(function (error) { result.textContent = error.message; })
+      .finally(function () { $('check-release').disabled = false; });
+  });
   $('audit-more').addEventListener('click', function () { loadAudit(true).catch(function (error) { toast(error.message); }); });
   $('logout').addEventListener('click', function () { call('POST', '/api/logout').then(showLogin); });
 

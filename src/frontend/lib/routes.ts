@@ -6,6 +6,7 @@ import { getEditorLinkInvitation } from './editorLinkInvitation';
 export const settingsTabToPath = {
   account: '/account/settings',
   integrations: '/account/integrations',
+  about: '/account/about',
   emails: '/account/notifications',
   appearance: '/account/interface',
   preferences: '/account/preferences',

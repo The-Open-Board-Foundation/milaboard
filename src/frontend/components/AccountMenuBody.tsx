@@ -1,5 +1,7 @@
 import { usePopupPosition } from '../hooks/usePopupPosition';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { accountAdminPanelPath } from '../../shared/api/routes';
+import { api } from '../lib/api';
 import { AccountMenu as DesignAccountMenu } from '@the-open-board-foundation/milaboard-design/react';
 import { useProfilePhoto } from '../features/profile/useProfilePhoto';
 
@@ -17,6 +19,17 @@ export default function AccountMenu({
   const displayName = accountName || username || userSettings?.name || 'Milaboard User';
   const email = accountEmail || userSettings?.email || (username ? `${username}@milaboard.local` : '');
   const photo = useProfilePhoto(userId);
+  const [panel, setPanel] = useState<{ userId: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    const controller = new AbortController();
+    api.get(accountAdminPanelPath, { signal: controller.signal, cache: 'no-store' })
+      .then(data => {
+        if (!controller.signal.aborted && data?.url) setPanel({ userId, url: data.url });
+      })
+      .catch(() => { /* Keep the menu available when the panel cannot be reached. */ });
+    return () => controller.abort();
+  }, [userId]);
   const menuRef = useRef<HTMLDivElement>(null);
   usePopupPosition({ anchorRef: triggerRef, popupRef: menuRef, placement: 'bottom-end', gap: 3, stayBelowAnchor: true, viewportEndOffset: 8, y: 47 });
 
@@ -34,6 +47,13 @@ export default function AccountMenu({
           avatarColor={userSettings?.avatarColor}
           actions={[
             { label: 'Settings', onClick: () => onOpenSettings('account') },
+            ...(panel && panel.userId === userId ? [{
+              label: 'Admin panel',
+              onClick: () => {
+                window.open(panel.url, '_blank', 'noopener,noreferrer');
+                onClose({ restoreFocus: true });
+              }
+            }] : []),
             { label: 'Log out', onClick: onLogout }
           ]}
           onUploadPhoto={photo.metadata ? (file) => { void photo.upload(file); } : undefined}

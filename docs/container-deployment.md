@@ -55,7 +55,11 @@ WebSocket traffic.
 
 ### Admin port
 
-The admin panel has its own port. Compose publishes it on the host:
+Only the separate listener is enabled by default. To allow admin accounts to
+open `/admin` on the app, set `MILABOARD_ADMIN_EMBEDDED=true` in `.env` and
+recreate the app container. Leave `MILABOARD_ADMIN_URL` empty. A separate
+panel address takes precedence and disables the app route.
+Compose publishes the separate port on the host:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

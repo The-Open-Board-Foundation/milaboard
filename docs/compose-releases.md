@@ -6,6 +6,28 @@ updates `:staging` after CI and the container health check pass. Manual approval
 updates `:latest` to the same digest for production. The workflow has no
 connection to the host. A successful job confirms publication only.
 
+## Release versions
+
+The first production version is `0.1.0`. Each build checks all commit messages
+since the highest stable Git tag of the form `vX.Y.Z`. That tag must be an
+ancestor of the main commit. The largest applicable change wins.
+
+- A header such as `feat!:` or `fix(api)!:`, or a line that starts with
+  `BREAKING CHANGE: ` or `BREAKING-CHANGE: `, increases the major version.
+- A header such as `feat:` or `feat(ui):` increases the minor version.
+- All other changes increase the patch version. This includes fixes,
+  maintenance and messages without a conventional prefix.
+
+Use a space after the colon. For squash merges, use the prefix in the final
+commit title. Unapproved builds do not reserve a version.
+
+For example, run 42 publishes `:0.1.0-rc.42` and `:staging` after the health
+check. The container reports `MILABOARD_VERSION=0.1.0` and
+`MILABOARD_BUILD_NUMBER=42` on both channels. `MILABOARD_COMMIT` contains
+the full commit SHA. `MILABOARD_BUILD_DATE` contains the UTC build time
+in ISO 8601 format. Approval reserves Git tag `v0.1.0`, publishes `:0.1.0`
+and `:latest`, then creates a GitHub release with generated release notes.
+
 ## Configure publication
 
 Before you push to main, configure the GitHub `production` environment.
@@ -13,7 +35,11 @@ Add at least one required reviewer and disable bypass of protection rules.
 Restrict both `staging` and `production` to main. Allow staging without review.
 The workflow stops before publication to `:latest` if it cannot verify a
 production approval in the run history. Limit package
-write access to trusted publishers. The host trusts these registry tags.
+write access to this workflow. The host trusts these registry tags.
+Allow the workflow token to write packages and cancel runs. Allow the
+production job to create Git tags and releases with `contents: write`.
+Protect stable Git tags from updates and deletion. Keep other publishers
+from writing version tags because registry checks and writes are separate.
 Remove obsolete remote deployment keys, host credentials and deployment
 runner settings when you switch to local updates.
 
@@ -143,10 +169,26 @@ the API fails.
    run instead. A repeat attempt can reuse the review history. To prevent
    reuse of an approval, the approval job accepts only the first attempt.
    Push a new commit to start a fresh release if necessary.
-5. Approval updates the registry only. Wait for the production LXC to poll.
+5. Approval does not update the host. Wait for the production LXC to poll.
    For manual updates, run `scripts/container-deploy.sh` separately in the
    production project directory. Repeat the health and digest checks there.
    Confirm that the running digest matches the approved value.
+
+## Interrupted publication
+
+Main can advance between the final commit check and a GHCR tag update.
+Compare the current main SHA with the run commit. Check the registry digest
+with `docker buildx imagetools inspect` for `:staging` or `:latest`. Compare it
+with the job summary and the digest on the host. If an older run updated a
+channel, wait for the current main run to update staging. Verify that build
+and approve it for production when ready. Keep the version tags unchanged.
+
+GitHub and the registry cannot update all tags in one transaction. If a
+job fails after it reserves a Git tag, compare that tag, the release and
+the registry digests with the approved run. Do not move or reuse a reserved
+version. A new push starts a fresh review and uses the next version.
+Check the production host even if only release note publication failed.
+The host can already have pulled the new `:latest` digest.
 
 ## Hosts that manage the app lifecycle
 
