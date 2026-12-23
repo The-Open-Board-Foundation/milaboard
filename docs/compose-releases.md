@@ -108,6 +108,19 @@ the running image. Keep `compose.override.yaml` for standard Compose commands.
 A Docker restart uses the existing image. Update the host scripts separately.
 Disable the schedule during manual maintenance.
 
+## Pending production reviews
+
+Each push to main starts a cleanup job in parallel with CI. It uses
+`actions: write` to cancel older runs of this workflow for other commits
+that still await production review. A second check runs after staging
+finishes or is skipped, including when CI fails. Neither check blocks approval.
+
+The checks skip active tag updates. GitHub handles review and cancellation
+as separate requests. If you approve during cancellation, the old run can
+still be canceled. The approval and tag jobs also check the main commit.
+Cancel obsolete reviews manually if they appear after both checks or if
+the API fails.
+
 ## Approve production
 
 1. Open the **Release Milaboard** run for the current main commit. Wait for

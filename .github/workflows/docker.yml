@@ -8,6 +8,39 @@ permissions:
   contents: read
 
 jobs:
+  cancel-stale-approvals:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    permissions: &cleanup-permissions
+      actions: write
+      contents: read
+    steps: &cleanup-steps
+      - name: Cancel older main releases waiting for production approval
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          # Collect all pages before cancellation changes the result set.
+          runs=$(gh api --paginate "$repo/actions/workflows/docker.yml/runs?branch=main&event=push&status=waiting&per_page=100" |
+            jq -r --argjson number "$GITHUB_RUN_NUMBER" --arg sha "$GITHUB_SHA" '
+              .workflow_runs[] | select(.run_number < $number and .head_sha != $sha) | .id')
+          for id in $runs; do
+            run="$repo/actions/runs/$id"
+            head=$(gh api "$repo/git/ref/heads/main" --jq .object.sha)
+            [[ "$head" == "$GITHUB_SHA" ]] || exit 0
+            pending=$(gh api "$run/pending_deployments" --jq 'map(.environment.name) == ["production"]')
+            [[ "$pending" == true ]] || continue
+            status=$(gh api "$run" --jq .status)
+            [[ "$status" == waiting ]] || continue
+            echo "Canceling pending production review for run $id"
+            if ! gh api --method POST "$run/cancel"; then
+              # Another scan or a review can finish while the request is in flight.
+              status=$(gh api "$run" --jq .status)
+              [[ "$status" != waiting ]] || exit 1
+            fi
+          done
+
   ci:
     uses: ./.github/workflows/ci.yml
 
@@ -100,6 +133,14 @@ jobs:
           [[ "$actual" == "$DIGEST" ]]
           echo "digest=$actual" >> "$GITHUB_OUTPUT"
           printf 'Published `%s:%s` at `%s`. Check the running digest and health on the host.\n' "$image" "$TAG" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  # An older staging job can finish after the first scan.
+  recheck-stale-approvals:
+    needs: staging
+    if: ${{ !cancelled() && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    permissions: *cleanup-permissions
+    steps: *cleanup-steps
 
   approve:
     needs: staging
