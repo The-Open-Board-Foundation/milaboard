@@ -5,6 +5,7 @@
 - [Development](development.md): requirements, dev commands, settings, and theming.
 - [Contributing](../CONTRIBUTING.md): local setup, checks, code boundaries, and pull request rules.
 - [Container deployment](container-deployment.md): Docker setup, backups, and restore.
+- [Pull releases by digest](compose-releases.md) covers staging, approval and scheduled updates.
 - [Admin panel](admin-panel.md): user management and registration controls.
 - [Upgrading](upgrading.md): database schema upgrade order and Docker wrappers.
 - [Architecture](architecture.md): backend, frontend, and shared domain boundaries.

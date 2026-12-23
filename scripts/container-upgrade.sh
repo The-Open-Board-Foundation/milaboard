@@ -3,9 +3,18 @@ set -euo pipefail
 APP_PORT=4000
 umask 077
 
-image=''
-if [[ $# == 2 && $1 == --deploy && $2 =~ ^sha256:[0-9a-f]{64}$ ]]; then
-  image="ghcr.io/the-open-board-foundation/milaboard@$2"
+tag=''
+repository=ghcr.io/the-open-board-foundation/milaboard
+if [[ $# == 1 && $1 == --pull ]]; then
+  if [[ ! -f .milaboard-channel || -L .milaboard-channel ]]; then
+    printf 'Create a local .milaboard-channel file first.\n' >&2
+    exit 2
+  fi
+  case "$(cat .milaboard-channel)" in
+    staging) tag=staging ;;
+    production) tag=latest ;;
+    *) printf 'Expected staging or production in .milaboard-channel.\n' >&2; exit 2 ;;
+  esac
 elif [ "$#" -ne 0 ]; then
   printf 'Usage: scripts/container-upgrade.sh\n' >&2
   exit 2
@@ -70,16 +79,24 @@ release_override() {
 
 run_options=()
 up_options=()
-if [[ -n "$image" ]]; then
+if [[ -n "$tag" ]]; then
   # Only manage a standard installation with an existing app and data.
   export COMPOSE_FILE=compose.yaml
-  [[ -f .env && -f data/milaboard.sqlite && -d data/files && -d backups ]]
-  current=$(docker compose ps -q app)
-  [[ -n "$current" && "$current" != *$'\n'* ]]
-  mount=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$current")
-  [[ "$mount" == "$PWD/data" ]]
-  backup_mount=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/backups"}}{{.Source}}{{end}}{{end}}' "$current")
-  [[ "$backup_mount" == "$PWD/backups" ]]
+  if [[ ! -f .env || ! -f data/milaboard.sqlite || ! -d data/files || ! -d backups ]]; then
+    printf 'Expected .env, data/milaboard.sqlite, data/files and backups in %s.\n' "$PWD" >&2
+    exit 1
+  fi
+  for path in .env data data/milaboard.sqlite data/files backups; do
+    if [[ -L "$path" ]]; then
+      printf 'Refusing a symbolic link at %s.\n' "$path" >&2
+      exit 1
+    fi
+  done
+  current=$(docker compose ps --all -q app)
+  if [[ -z "$current" || "$current" == *$'\n'* || $(docker inspect -f '{{.State.Status}}' "$current") != running ]]; then
+    printf 'Expected one running app in %s.\n' "$PWD" >&2
+    exit 1
+  fi
   # The backup and migration scripts use fixed paths. Check the running
   # container and the next Compose environment before stopping the app.
   check_storage_paths() {
@@ -87,25 +104,35 @@ if [[ -n "$image" ]]; then
 import json, sys
 env = json.load(sys.stdin)
 if isinstance(env, list):
-    env = dict(item.split("=", 1) for item in env if "=" in item)
+    app = env[0]
+    mounts = sorted((m["Type"], m["Source"], m["Destination"]) for m in app["Mounts"] if m["Type"] != "tmpfs")
+    env = dict(item.split("=", 1) for item in app["Config"]["Env"] if "=" in item)
 else:
-    env = env["services"]["app"].get("environment", {})
+    app = env["services"]["app"]
+    mounts = sorted((m["type"], m["source"], m["target"]) for m in app["volumes"])
+    env = app.get("environment", {})
+if mounts != [("bind", sys.argv[1] + p, p) for p in ("/backups", "/data")]:
+    sys.exit("Expected local data and backups bind mounts.")
 for key, path in {
     "MILABOARD_DATABASE_PATH": "/data/milaboard.sqlite",
+    "MILABOARD_ADMIN_DATABASE_PATH": "/data/admin.sqlite",
+    "MILABOARD_INTEGRATIONS_DATABASE_PATH": "/data/integrations.sqlite",
     "MILABOARD_FILE_STORAGE_PATH": "/data/files",
     "MILABOARD_BACKUP_DIR": "/backups",
 }.items():
     if env.get(key, path) != path:
         sys.exit(f"Deployment requires {key}={path}.")
-'
+' "$PWD"
   }
-  docker inspect -f '{{json .Config.Env}}' "$current" | check_storage_paths
+  docker inspect "$current" | check_storage_paths
   docker compose config --format json | check_storage_paths
   override=compose.override.yaml
   project_dir=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$current")
-  [[ "$project_dir" == "$PWD" ]]
   files=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$current")
-  [[ "$files" == "$PWD/compose.yaml" || "$files" == "$PWD/compose.yaml,$PWD/$override" ]]
+  if [[ "$project_dir" != "$PWD" || ( "$files" != "$PWD/compose.yaml" && "$files" != "$PWD/compose.yaml,$PWD/$override" ) ]]; then
+    printf 'The running app does not use the expected Compose project in %s.\n' "$PWD" >&2
+    exit 1
+  fi
   if [[ -L "$override" || ( -e "$override" && ! -f "$override" ) ]] ||
      [[ -e compose.override.yml || -e docker-compose.override.yml || -e docker-compose.override.yaml ]]; then
     printf 'Check existing Compose overrides before deployment.\n' >&2
@@ -120,6 +147,21 @@ for key, path in {
       exit 1
     fi
   fi
+  digest=$(docker buildx imagetools inspect "$repository:$tag" --format '{{.Manifest.Digest}}')
+  if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    printf 'Cannot resolve the release digest for %s.\n' "$tag" >&2
+    exit 1
+  fi
+  image="$repository@$digest"
+  printf 'Project directory %s, tag %s, target %s\n' "$PWD" "$tag" "$image"
+  if [[ "$previous" == "$image" && $(docker inspect -f '{{.Config.Image}}' "$current") == "$image" ]]; then
+    [[ $(docker inspect -f '{{.State.Health.Status}}' "$current") == healthy ]] || {
+      printf 'The pinned app is unhealthy. Check the app logs.\n' >&2
+      exit 1
+    }
+    printf 'Already healthy at %s\n' "$image"
+    exit 0
+  fi
   resolved=$(release_override "$image" | docker compose -f compose.yaml -f - config --images)
   [[ "$resolved" == "$image" ]]
   docker pull "$image"
@@ -133,7 +175,7 @@ fi
 migration_started=1
 docker compose stop app
 MILABOARD_MAINTENANCE_OWNER="$owner_nonce" scripts/container-backup.sh --locked
-if [[ -n "$image" ]]; then
+if [[ -n "$tag" ]]; then
   # Persist the new pin before any schema change. Never revert it on failure.
   release_override "$image" > "$lock/candidate.yaml"
   if [[ -n "$previous" ]]; then
@@ -164,10 +206,11 @@ if [ "$healthy" -ne 1 ]; then
   exit 1
 fi
 
-if [[ -n "$image" ]]; then
+if [[ -n "$tag" ]]; then
   current=$(docker compose ps -q app)
   actual=$(docker inspect -f '{{.Config.Image}} {{.Image}} {{.State.Running}} {{.State.Health.Status}}' "$current")
   [[ "$actual" == "$image $image_id true healthy" ]]
+  printf 'Running healthy at %s\n' "$image"
 fi
 
 trap '' INT TERM HUP

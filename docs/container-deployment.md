@@ -1,6 +1,6 @@
 # Container deployment
 
-For automatic staging and manual production releases, see [Deploy a release by digest](compose-releases.md).
+For automatic staging and manual production releases, see [Pull releases by digest](compose-releases.md).
 
 This guide covers Docker Compose. The image uses `oven/bun:1` and runs
 `bun src/backend/server.ts` as the unprivileged `bun` user (UID 1000). One

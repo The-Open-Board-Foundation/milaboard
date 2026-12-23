@@ -12,3 +12,4 @@ dist/
 /.milaboard-maintenance.lock/
 
 /compose.override.yaml
+/.milaboard-channel

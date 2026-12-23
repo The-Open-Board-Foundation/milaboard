@@ -1,100 +1,150 @@
-# Deploy a release by digest
+# Pull releases by digest
 
-This option is for the standard Linux Compose installation. Local builds still
-use the [container guide](container-deployment.md). A push to main runs CI,
-checks a candidate container and publishes a unique candidate tag. With
-`MILABOARD_DEPLOY_ENABLED` unset or false, the workflow leaves both `staging`
-and `latest` unchanged. The tag `latest` can be old or absent.
+The release workflow publishes images to
+`ghcr.io/the-open-board-foundation/milaboard`. A successful push to main
+updates `:staging` after CI and the container health check pass. Manual approval
+updates `:latest` to the same digest for production. The workflow has no
+connection to the host. A successful job confirms publication only.
 
-## Prepare each host
+## Configure publication
 
-Use a separate host or VM for each environment. Use separate SSH keys, Docker
-daemons, data, backups, origins and secrets. Keep the staging service private.
-Use a trusted checkout with the supplied scripts and unmodified `compose.yaml`.
-Install Bash, Python 3, GNU utilities, Docker and Compose with support for
-`!reset`, optional environment files and `up --wait`. Use the candidate's CPU
-architecture. Give the deployment account access to Docker and the checkout.
-Docker access can give full host control. Use UID 1000 for access to private
-data and backups. If GHCR is private, sign in on each host with read access.
+Restrict the `staging` and `production` environments to main. Allow staging
+without reviewers. Require production reviewers where available. Limit package
+write access to trusted publishers. The host trusts these registry tags.
+Remove obsolete remote deployment keys, host credentials and deployment
+runner settings when you switch to local updates.
 
-Follow the container guide for `.env`, network settings and folder permissions.
-Use the container settings in that guide. The development `.env.example`
-sets different storage paths. Leave `MILABOARD_DATABASE_PATH`,
-`MILABOARD_FILE_STORAGE_PATH` and `MILABOARD_BACKUP_DIR` unset to use
-`/data/milaboard.sqlite`, `/data/files` and `/backups`, respectively.
-Keep Docker and Compose control variables out of `.env`. Use the default local
-Docker socket. Use a unique project directory name. Do not use custom Compose
-files, external project flags or other deployment tools for this installation.
+## Prepare the host
 
-For an existing running installation, make a separate verified backup first.
-Skip the following initialization commands. For a **new, empty** installation,
-set `DIGEST` to a reviewed candidate digest from the publication job. Run
-these commands in Bash from the checkout. They create a private Compose
-override and refuse to replace an existing file.
+Use a trusted Linux account with Bash, Python 3, GNU utilities, local Docker,
+Buildx and Compose. Compose must support `!reset`, optional environment files
+and `up --wait`. Use the same CPU architecture as the published image.
+For a private package, sign in to GHCR with read access as this account.
+The helper uses the account's home directory and default Docker context.
+Docker access can give full host control. Never mount the Docker socket in
+the app. Keep the checkout and scheduler under trusted control.
+
+Two installations can share one Docker daemon. Use separate checkouts with
+different directory names. Compose uses each directory name as its project
+name. For example, use these settings in each checkout's private `.env`.
+
+| Directory | Channel | `MILABOARD_HTTP_PORT` | `MILABOARD_ADMIN_HTTP_PORT` |
+| --- | --- | --- | --- |
+| `/srv/milaboard-staging` | staging | 6454 | 6455 |
+| `/srv/milaboard-production` | production | 6452 | 6453 |
+
+Use a different `MILABOARD_PUBLIC_ORIGIN`, proxy route, passwords, integration
+secret and external credentials for each project. Keep staging private.
+Keep both admin ports local. Give each project its own `data`, `backups`,
+maintenance lock and image pin. Do not share files through links or mounts.
+Use separate hosts if the operators need different levels of Docker access.
+
+Follow the [container guide](container-deployment.md) for network settings
+and permissions. Use the supplied `compose.yaml` and default storage paths.
+Keep Docker and Compose control variables out of `.env`. Do not use the
+development environment file, custom overrides or project flags.
+
+## Start each project
+
+From the checkout, set the channel once. Use `production` in the production
+directory. The command refuses to overwrite an existing channel file.
+
+```bash
+(set -C; printf '%s\n' staging > .milaboard-channel)
+```
+
+For a running installation, make a verified backup and skip initialization.
+Review the selected tag before the first update. An existing local build
+will be replaced on that update. Keep any generated pin.
+
+For a **new, empty** project, first wait for the corresponding tag to exist.
+Use Bash as the account that owns the data and backup folders (UID 1000).
+Create `.env` first. The following commands refuse to overwrite a pin or
+reuse an existing data folder.
 
 ```bash
 (
   set -euC
   umask 077
-  [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-  image="ghcr.io/the-open-board-foundation/milaboard@$DIGEST"
-  mkdir -p data/files backups
+  case "$(cat .milaboard-channel)" in
+    staging) tag=staging ;;
+    production) tag=latest ;;
+    *) exit 2 ;;
+  esac
+  repository=ghcr.io/the-open-board-foundation/milaboard
+  digest=$(docker buildx imagetools inspect "$repository:$tag" --format '{{.Manifest.Digest}}')
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ && -f .env ]]
+  image="$repository@$digest"
   docker pull "$image"
+  mkdir data backups
+  mkdir data/files
   printf '# Managed by scripts/container-deploy.sh\nservices:\n  app:\n    build: !reset null\n    image: %s\n' "$image" > compose.override.yaml
   docker compose up -d --no-build --pull never --wait app
 )
 ```
 
-Check the public origin and the admin account. Confirm that `docker compose ps`
-shows one healthy app. The deployment command requires a running instance
-with the local database and upload folder. It does not initialize empty data.
+Check the origin and admin account. Run `scripts/container-deploy.sh` once.
+It needs one running app with a database and upload folder. It checks the
+project directory, Compose files, mounts and storage paths. If the healthy
+app and pin already match the registry digest, it exits without downtime.
 
-Add one line to the deployment account's `authorized_keys`. Replace the path
-and public key. Keep the checkout and SSH configuration under trusted control.
-Disable password login and client environment imports for this account.
+## Schedule local updates
 
-```text
-restrict,command="/srv/milaboard/scripts/container-deploy.sh" ssh-ed25519 PUBLIC_KEY
+For example, add these entries to the trusted account's crontab. Configure
+the scheduler to retain output and report errors.
+
+```cron
+*/5 * * * * /srv/milaboard-staging/scripts/container-deploy.sh
+2-59/5 * * * * /srv/milaboard-production/scripts/container-deploy.sh
 ```
 
-The key permits only `deploy sha256:<64 lowercase hex digits>` for the fixed
-Milaboard GHCR repository. A key holder can select any digest in that repository.
-Protect the key like an administrator credential.
+The helper holds the project maintenance lock. It resolves the tag and pulls
+by digest before downtime. It stops the app, verifies a backup, writes the
+pin, plans and applies migrations, then checks API health, Docker health and
+the running image. Keep `compose.override.yaml` for standard Compose commands.
+A Docker restart uses the existing image. Update the host scripts separately.
+Disable the schedule during manual maintenance.
 
-## Activate the workflow
+## Approve production
 
-1. Create GitHub environments named `staging` and `production`. Restrict both
-   to main. Require production reviewers where available.
-2. In each environment set secrets `DEPLOY_HOST`, `DEPLOY_USER`,
-   `DEPLOY_SSH_KEY` (private key) and `DEPLOY_KNOWN_HOSTS` (independently
-   verified host key). Set variable `DEPLOY_PORT` if SSH uses a port other
-   than 22. Use the matching `[host]:port` entry for that port.
-3. The deployment job uses `ubuntu-latest` by default. For private hosts, set
-   repository variable `MILABOARD_DEPLOY_RUNNER` to a trusted runner label.
-   The runner needs Docker, Bash, GitHub CLI, SSH, GHCR and access to both
-   targets. Keep untrusted jobs off that runner. Configure the runner service
-   to start at boot and check its status after a restart.
-4. Set repository variable `MILABOARD_DEPLOY_ENABLED` to `true`. The next
-   successful main push deploys to staging. Check the staging site and copy
-   the digest from the job summary.
-5. Run **Release Milaboard** manually on main with that exact digest. Approve
-   the production job. The workflow checks the staging tag and current main
-   revision. Only a healthy production deployment advances `latest`.
+1. Check staging after a local update. Run these commands in its directory.
 
-## Operation and recovery
+   ```sh
+   docker compose ps app
+   docker inspect -f '{{.Config.Image}} {{.State.Health.Status}}' "$(docker compose ps -q app)"
+   ```
 
-The host checks the pull before downtime. It holds the maintenance lock,
-stops the app, verifies a backup, pins the image, plans and applies migrations,
-then checks the API, Docker health and running image. Keep the generated
-`compose.override.yaml`. Standard Compose commands use that pin. The app
-uses `unless-stopped` across Docker restarts. A restart does not fetch a release.
-Update host scripts separately when the maintenance procedure changes.
+2. Confirm the app is healthy. Compare the full `sha256:…` value after `@`
+   with the staging job summary. Verify the staging site and its data.
+3. Run **Release Milaboard** manually on main. Enter that digest and select
+   `staging_verified`. Complete any production review. If main or staging
+   changed, verify the new staging release before trying again.
+4. After the production poll, repeat the checks in the production directory.
+   Confirm that the running digest matches the approved value.
 
-On failure, disable deployment and check the workflow log, `docker compose ps -a`,
-`docker compose logs app` and the pin. A lost SSH connection or tag failure
-can leave a successful deployment in place. If the lock remains, check for
-active maintenance or migration containers. Confirm the app is stopped.
-Preserve the lock, data, archives and any candidate file during diagnosis.
+## Hosts that manage the app lifecycle
+
+Use one controller per app. If the host manages containers, disable the
+Compose scheduler. Configure the controller to poll the same tag and pin
+the resolved digest. Give each app separate persistent storage at `/data`
+and `/backups`, its own secrets and origin, and a private admin port.
+Run one app replica. Disable rolling replacement and automatic rollback.
+
+Before replacement, block other maintenance, stop all writers and verify a
+backup of the full data directory. With the new image and the same mounts
+and settings, run `bun scripts/upgrade-db.ts /data/milaboard.sqlite`, then
+`bun scripts/upgrade-db.ts --apply /data/milaboard.sqlite`. Start that digest
+only after both commands succeed. Check the image digest, container health
+and `/api/health` with the configured host. If the controller cannot run this
+sequence, keep updates manual. Stop on failure and use the recovery steps below.
+
+## Recovery
+
+Disable polling. Check scheduler output, `docker compose ps -a`,
+`docker compose logs app` and the pin. After a failure during maintenance,
+the helper attempts to stop the app and keeps the lock. Check for active
+maintenance or migration containers. Confirm the app is stopped. Preserve
+the lock, data, archives and any candidate file during diagnosis.
 
 Check SQLite `PRAGMA user_version` against the image schema. Never start an
 older image on a changed database. Recover with a compatible image or restore
