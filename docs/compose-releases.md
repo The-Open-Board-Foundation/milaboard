@@ -8,8 +8,11 @@ connection to the host. A successful job confirms publication only.
 
 ## Configure publication
 
-Restrict the `staging` and `production` environments to main. Allow staging
-without reviewers. Require production reviewers where available. Limit package
+Before you push to main, configure the GitHub `production` environment.
+Add at least one required reviewer and disable bypass of protection rules.
+Restrict both `staging` and `production` to main. Allow staging without review.
+The workflow stops before publication to `:latest` if it cannot verify a
+production approval in the run history. Limit package
 write access to trusted publishers. The host trusts these registry tags.
 Remove obsolete remote deployment keys, host credentials and deployment
 runner settings when you switch to local updates.
@@ -107,7 +110,9 @@ Disable the schedule during manual maintenance.
 
 ## Approve production
 
-1. Check staging after a local update. Run these commands in its directory.
+1. Open the **Release Milaboard** run for the current main commit. Wait for
+   the staging LXC to poll and install the digest in the `staging` job summary.
+   Run these commands in the staging project directory.
 
    ```sh
    docker compose ps app
@@ -116,17 +121,18 @@ Disable the schedule during manual maintenance.
 
 2. Confirm the app is healthy. Compare the full `sha256:…` value after `@`
    with the staging job summary. Verify the staging site and its data.
-3. Open **Release Milaboard** in GitHub Actions. Select **Run workflow**,
-   choose main, select the staging confirmation box (`staging_verified`),
-   and start the run. The workflow reads the staging digest automatically.
-4. If production requires approval, check the digest and commit in the
-   `resolve-staging` summary. Approve only if they match the release you
-   tested. Without a reviewer rule, promotion starts automatically after
-   these workflow checks pass.
-5. The workflow checks main, the image revision and the staging digest again
-   before it updates `:latest` without a rebuild. If main or staging changes,
-   verify the new release and start a new run.
-6. After the production poll, repeat the checks in the production directory.
+3. In the same run, select **Review deployments**. Select `production`
+   and **Approve and deploy** only for the commit and digest you checked.
+   While approval is pending, new pushes can still update staging.
+4. Check the `production` job summary. After approval, the workflow checks
+   main, the image revision and the staging digest before it updates
+   `:latest` without a rebuild. If main or staging changed, check the new
+   run instead. A repeat attempt can reuse the review history. To prevent
+   reuse of an approval, the approval job accepts only the first attempt.
+   Push a new commit to start a fresh release if necessary.
+5. Approval updates the registry only. Wait for the production LXC to poll.
+   For manual updates, run `scripts/container-deploy.sh` separately in the
+   production project directory. Repeat the health and digest checks there.
    Confirm that the running digest matches the approved value.
 
 ## Hosts that manage the app lifecycle
