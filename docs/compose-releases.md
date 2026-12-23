@@ -176,6 +176,13 @@ the API fails.
 
 ## Interrupted publication
 
+Main can advance between the final commit check and a GHCR tag update.
+Compare the current main SHA with the run commit. Check the registry digest
+with `docker buildx imagetools inspect` for `:staging` or `:latest`. Compare it
+with the job summary and the digest on the host. If an older run updated a
+channel, wait for the current main run to update staging. Verify that build
+and approve it for production when ready. Keep the version tags unchanged.
+
 GitHub and the registry cannot update all tags in one transaction. If a
 job fails after it reserves a Git tag, compare that tag, the release and
 the registry digests with the approved run. Do not move or reuse a reserved
