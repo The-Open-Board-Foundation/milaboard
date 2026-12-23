@@ -12,7 +12,7 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "types": ["bun"]
+    "types": ["bun", "vite/client"]
   },
   "include": ["src", "scripts", "vite.config.ts", "eslint.config.ts", "tailwind.config.ts"]
 }
