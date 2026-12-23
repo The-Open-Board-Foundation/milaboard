@@ -626,7 +626,6 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
       loadingTask = getDocument({
         data: bytes,
         worker,
-        isEvalSupported: false,
         enableXfa: false,
         disableAutoFetch: true,
         maxImageSize: MAX_CANVAS_PIXELS,

@@ -1,9 +1,13 @@
 import { Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import { validateNoteContent } from '../../../shared/domain/noteContent';
+import type { NoteNode } from './noteTypes';
 
 /** Reject a document-changing transaction before invalid data can reach saves. */
-export const NoteContentGuard = Extension.create({
+export const NoteContentGuard = Extension.create<{
+  onValidationError: (error: string | null) => void;
+  validateContent: (doc: NoteNode) => string | null;
+}>({
   name: 'noteContentGuard',
   addOptions() {
     return { onValidationError: () => {}, validateContent: validateNoteContent };
