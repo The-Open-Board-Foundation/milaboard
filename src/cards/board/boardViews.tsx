@@ -29,7 +29,7 @@ import type { CardProps, ItemMenuProps, ToolItem, ItemData } from '../../fronten
 export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?: ReactNode }) {
   const renderBoardCover = () => (
     <BoardIconTile
-      className={`mila-board-node-icon relative flex shrink-0 items-center justify-center ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
+      className={`mila-board-node-icon relative flex shrink-0 items-center justify-center ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected || isMixedSelected ? 'mila-card-selected' : ''}`}
       data={item.data}
       showSymbol={item.type !== 'board' || Boolean(item.data.label?.trim())}
       cover={showCover ? (
@@ -107,7 +107,7 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
     </div>
   );
 
-  const { isSelected, isEditing, setEditing, updateItemData, onLinkStart, readOnly } = ctx;
+  const { isSelected, isMixedSelected, isEditing, setEditing, updateItemData, onLinkStart, readOnly } = ctx;
   const isColumnCard = Boolean(ctx.isColumnCard);
   const dimensions = getItemDimensions(item);
   const childCount = (isSharedBoardShortcut(item) ? ctx.childCounts?.[item.data.targetBoardId] : ctx.childCount) ?? EMPTY_CONTENT_COUNTS;

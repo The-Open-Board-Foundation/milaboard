@@ -169,6 +169,7 @@ export interface DrawingMode {
 export interface ToolContext {
   // State of this card
   isSelected?: boolean;
+  isMixedSelected?: boolean;
   isPreview?: boolean;
   isTrashPreview?: boolean;
   isEditing?: boolean;

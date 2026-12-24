@@ -281,6 +281,7 @@ function renderFullItem({
       <ItemRenderBoundary resetType={item.type} resetKey={item.data}>
         <ItemToolRender tool={tool} item={item} renderProps={{
           isSelected: isPreview ? false : isSelected,
+          isMixedSelected: isPreview ? false : isMixedSelected,
           isEditing: isPreview ? false : isEditing,
           allowSelectedNoteClick,
           columnDropCard,
@@ -345,11 +346,12 @@ function renderFullItem({
     const getPositionedItemStyle = (): React.CSSProperties => isPresentationFocus
       ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
       : { transform: isBeingDragged ? `translate3d(${item.x}px, ${item.y}px, 0)` : `translate(${item.x}px, ${item.y}px)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined };
+    const getPositionedItemClassName = () => `${isPresentationFocus ? 'relative block' : 'absolute group'} ${isMixedSelected && !isBoardReferenceType(item.type) ? 'mila-card-selected' : ''} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`;
     const canEnterNote = item.type === 'note' && !measurementOnly && !locked && !isPresentationFocus && !presentationActive && !isDrawingActive;
     const canSelectFromKeyboard = Boolean(onSelectOverviewItem && !isEditing && !isDrawingActive);
     const getPositionedItemProps = () => ({
       inert: isPreview || measurementOnly || undefined,
-      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} ${isMixedSelected ? 'mila-card-selected' : ''} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
+      className: getPositionedItemClassName(),
       style: getPositionedItemStyle(),
       'data-card-surface': getCardSurface(item, attachments),
       'data-card-placement': 'canvas',
